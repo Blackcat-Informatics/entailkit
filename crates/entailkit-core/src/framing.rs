@@ -32,6 +32,8 @@ pub enum Domain {
     Contract,
     /// A named scope.
     Scope,
+    /// A piece of evidence, or one step of a derivation.
+    Evidence,
 }
 
 impl Domain {
@@ -48,6 +50,7 @@ impl Domain {
             Self::Theory => 7,
             Self::Contract => 8,
             Self::Scope => 9,
+            Self::Evidence => 10,
         }
     }
 }

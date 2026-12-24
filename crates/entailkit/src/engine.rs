@@ -18,7 +18,7 @@ use entailkit_session::{Cancellation, Ledger};
 
 use crate::evaluate::{Halt, evaluate};
 use crate::rejection::{Cause, Rejection};
-use crate::report::{Attempt, Input, Report, Unverified};
+use crate::report::{Attempt, Identities, Input, Report, Unverified};
 use crate::request::{AdmittedRequest, Request, RequestError};
 
 /// The operations of an engine with the status of each.
@@ -295,6 +295,7 @@ pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<Attempt>) -> 
         proof: settled.proof,
         counterproof: settled.counterproof,
         countermodel: settled.countermodel,
+        identities: settled.identities,
     }
 }
 
@@ -305,6 +306,7 @@ pub(crate) struct Settled {
     proof: Option<Evidence>,
     counterproof: Option<Evidence>,
     countermodel: Option<Evidence>,
+    identities: Identities,
 }
 
 impl Settled {
@@ -315,11 +317,17 @@ impl Settled {
             proof: None,
             counterproof: None,
             countermodel: None,
+            identities: Identities {
+                proof: None,
+                counterproof: None,
+                countermodel: None,
+            },
         }
     }
 }
 
-/// Checks every proposal and reads the answer from the judgments.
+/// Checks every proposal and reads the answer from the judgments. Each
+/// accepted proposal is reported with its content identity.
 ///
 /// A proposal the checker refuses ends the attempt as a fault of the
 /// engine, and no proposal is reported.
@@ -341,12 +349,17 @@ pub(crate) fn settle(
         })?;
         supported = supported.or(judgment.supported());
         opposed = opposed.or(judgment.opposed());
-        let slot = match judgment.finding() {
-            Finding::Holds(Sign::Positive) => &mut settled.proof,
-            Finding::Holds(Sign::Negative) => &mut settled.counterproof,
-            Finding::Fails { .. } => &mut settled.countermodel,
+        let identity = evidence.identity(inputs.theory).map_err(Halt::Failed)?;
+        let identities = &mut settled.identities;
+        let (slot, mark) = match judgment.finding() {
+            Finding::Holds(Sign::Positive) => (&mut settled.proof, &mut identities.proof),
+            Finding::Holds(Sign::Negative) => {
+                (&mut settled.counterproof, &mut identities.counterproof)
+            }
+            Finding::Fails { .. } => (&mut settled.countermodel, &mut identities.countermodel),
         };
         *slot = Some(evidence);
+        *mark = Some(identity);
     }
     settled.information = match (supported, opposed) {
         (Some(true), Some(true)) => Information::Both,

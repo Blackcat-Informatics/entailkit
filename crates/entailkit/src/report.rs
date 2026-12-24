@@ -42,6 +42,22 @@ pub struct Attempt {
     pub engine: &'static str,
 }
 
+/// The content identity of each piece of evidence of a report.
+///
+/// An identity is present exactly when its piece of evidence is, and it is
+/// the [`Evidence::identity`] of that piece. Two attempts on theories with
+/// one snapshot that return the same evidence return equal identities,
+/// whatever the order in which each theory was declared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Identities {
+    /// The identity of the proof.
+    pub proof: Option<Digest>,
+    /// The identity of the counterproof.
+    pub counterproof: Option<Digest>,
+    /// The identity of the countermodel.
+    pub countermodel: Option<Digest>,
+}
+
 /// The result of one investigation.
 ///
 /// The five fields `input`, `evaluation`, `completeness`, `preservation`
@@ -74,6 +90,8 @@ pub struct Report {
     /// question does not follow with that sign. It does not show that the
     /// opposite follows.
     pub countermodel: Option<Evidence>,
+    /// The content identity of each piece of evidence.
+    pub identities: Identities,
 }
 
 impl Report {
@@ -89,6 +107,7 @@ impl Report {
             proof: None,
             counterproof: None,
             countermodel: None,
+            identities: Identities::default(),
         }
     }
 }

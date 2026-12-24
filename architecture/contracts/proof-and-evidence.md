@@ -24,6 +24,8 @@ Design a certificate so that checking costs less than search. Deliver steps in t
 
 Use a DAG for shared proof content and ordered occurrence edges for its uses. Include schema and calculus editions, source selection, context, snapshot, assumptions, contract, engine and proof root. Retrieve large bodies by verified binary references. Validate counts, acyclicity, lengths, types, reachable premises and authorization before trusting references. Disallow circular justification.
 
+Give each piece of evidence a content identity under its snapshot. The identity of a derivation covers the claims and rule instances it uses, their substitutions and the shape of their premises. It does not cover the numbering of its steps or the steps its conclusion does not use. The identity of an interpretation covers its rows and the relations it closes, and not the order of its tables or rows. Two runs that find the same evidence report the same identity. An identity names evidence and verifies nothing.
+
 ## Completeness and reuse
 
 A verified inference can survive a stopped search. A negative answer from table completion needs a separate exhaustion argument. A complete consistency result requires a checked model, decision procedure or harmlessness evidence for every selected omitted unit. Transfer across a weaker lowering only in the established direction. Recheck proofs after any changed assumption. Require proof-independent provenance for observed facts.

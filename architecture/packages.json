@@ -402,8 +402,9 @@
     {
       "id": "rdf",
       "package": "entailkit-rdf",
-      "stage": "C",
+      "stage": "A",
       "dependencies": [
+        "core",
         "ir"
       ],
       "goal": "Loss-aware RDF 1.2 views and term bindings",

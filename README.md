@@ -31,13 +31,23 @@ accepted. An attempt that reaches its step ceiling or is cancelled
 reports the stop and decides nothing. `Engine::verify` checks evidence
 that a caller presents. A question that depends on an atom with an
 applied operand, or on a rule whose body does not bind every variable of
-the rule, is reported as unsupported. No parser and no query language
-exist.
+the rule, is reported as unsupported. A report carries the content
+identity of each piece of evidence it holds, and an answer does not depend
+on the order in which a theory is declared.
+
+The `entailkit-rdf` package reads a borrowed RDF 1.2 graph into the same
+typed theory. The caller binds each predicate to a relation and names the
+predicates that reify and that annotate a scope. A triple term that is
+reified and not asserted stays unasserted, and a predicate with no binding
+or with two bindings is rejected with the position of its triple. A theory
+read from a graph and the same theory stated natively have one snapshot
+identity and answer alike. The library does not depend on this package. No
+parser and no query language exist.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
 `terms`, `contract`, `ir`, `evidence`, `kernel` and `session` packages
-that the library is built from.
+that the library is built from and the `rdf` package.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.
@@ -189,7 +199,8 @@ The `entailkit` names on crates.io, npm and PyPI belong to this project.
 The `entailkit` crate is the library. It is published together with the
 `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
 `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel` and
-`entailkit-session` crates it depends on, at one version.
+`entailkit-session` crates it depends on and with the `entailkit-rdf`
+crate, at one version.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

@@ -5,7 +5,7 @@
 //! theories of ordered comparisons.
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -154,16 +154,36 @@ impl World {
         self.order.draft.rule(variables, body, head).unwrap();
     }
 
-    /// States `chain(X, Z)` when `lt(X, Y)` and `lt(Y, Z)`.
-    fn chaining(&mut self) {
+    /// States a head over `X` and `Z` when `lt(X, Y)` and `lt(Y, Z)`.
+    fn two_steps(&mut self, head: fn(&mut Self, TermRef, TermRef) -> TermRef) {
         let (x, x_term) = self.order.variable("x");
         let (y, y_term) = self.order.variable("y");
         let (z, z_term) = self.order.variable("z");
         let first = self.order.less(x_term, y_term);
         let second = self.order.less(y_term, z_term);
-        let head = self.atom(self.chain, &[x_term, z_term]);
+        let head = head(self, x_term, z_term);
         let body = [Literal::positive(first), Literal::positive(second)];
         self.rule(&[x, y, z], &body, Literal::positive(head));
+    }
+
+    /// States `chain(X, Z)` when `lt(X, Y)` and `lt(Y, Z)`.
+    fn chaining(&mut self) {
+        self.two_steps(|world, x, z| world.atom(world.chain, &[x, z]));
+    }
+
+    /// States `gt(Z, X)` when `lt(X, Y)` and `lt(Y, Z)`.
+    fn above_in_two_steps(&mut self) {
+        self.two_steps(|world, x, z| world.atom(world.gt, &[z, x]));
+    }
+
+    /// States `gt(Z, X)` when `chain(X, Z)`.
+    fn above_a_chain(&mut self) {
+        let (x, x_term) = self.order.variable("x");
+        let (z, z_term) = self.order.variable("z");
+        let chained = self.atom(self.chain, &[x_term, z_term]);
+        let head = self.atom(self.gt, &[z_term, x_term]);
+        let body = [Literal::positive(chained)];
+        self.rule(&[x, z], &body, Literal::positive(head));
     }
 
     fn query(&mut self, atom: TermRef) -> QueryRef {
@@ -268,7 +288,11 @@ fn a_supported_comparison_returns_a_proof_the_checker_accepts() {
     assert_eq!(report.counterproof, None);
 
     let proof = report.proof.unwrap();
-    assert_eq!(proof, derivation(theory, chained.proof()));
+    let stated = derivation(theory, chained.proof())
+        .identity(theory)
+        .unwrap();
+    assert_eq!(proof.identity(theory), Ok(stated));
+    assert_eq!(report.identities.proof, Some(stated));
     let judgment = engine().verify(theory, request, &proof).unwrap();
     assert_eq!(judgment.finding(), Finding::Holds(Sign::Positive));
     assert_eq!(judgment.snapshot(), theory.snapshot());
@@ -1426,4 +1450,185 @@ fn the_engine_agrees_with_a_reference_that_tries_every_assignment() {
         by_order |= answers[1] != answers[2];
     }
     assert!(by_scope && by_order);
+}
+
+/// `a` is below `c` through `b` and through `d` in the survey, and the audit
+/// repeats that `a` is below `b` and below `d`. A chain is two steps of `lt`,
+/// `lt` is asymmetric, and `gt(Z, X)` follows from `chain(X, Z)` and, by a
+/// second rule, from two steps of `lt`. The items, the claims and the rules
+/// are declared in one order or in the opposite one. The requests ask from
+/// the survey whether `a` chains to `c` and whether `c` chains to `a`, and
+/// from both scopes whether `c` is above `a`.
+fn forked(reversed: bool) -> (PreparedTheory, [Request; 3]) {
+    let mut world = World::new();
+    let (survey, audit) = (world.order.survey, world.audit);
+    let mut names = ["a", "b", "c", "d"];
+    let mut pairs = [
+        ("a", "b", survey),
+        ("b", "c", survey),
+        ("a", "d", survey),
+        ("d", "c", survey),
+        ("a", "b", audit),
+        ("a", "d", audit),
+    ];
+    let mut laws: [fn(&mut World); 4] = [
+        World::chaining,
+        World::above_a_chain,
+        World::above_in_two_steps,
+        |world| world.order.asymmetry("x", "y"),
+    ];
+    if reversed {
+        names.reverse();
+        pairs.reverse();
+        laws.reverse();
+    }
+    let items: BTreeMap<&str, TermRef> = names
+        .iter()
+        .map(|&name| (name, world.order.individual(name)))
+        .collect();
+    for (lower, upper, scope) in pairs {
+        let atom = world.order.less(items[lower], items[upper]);
+        world.state(Literal::positive(atom), scope, Force::Asserted);
+    }
+    for law in laws {
+        law(&mut world);
+    }
+    let goal = world.atom(world.chain, &[items["a"], items["c"]]);
+    let converse = world.atom(world.chain, &[items["c"], items["a"]]);
+    let above = world.atom(world.gt, &[items["c"], items["a"]]);
+    let [query, reverse, higher] = [goal, converse, above].map(|atom| world.query(atom));
+    let requests = [
+        asked(query, &["survey"], WIDE.steps),
+        asked(reverse, &["survey"], WIDE.steps),
+        asked(higher, &["survey", "audit"], WIDE.steps),
+    ];
+    (world.prepare(), requests)
+}
+
+/// INVARIANT: an answer follows the content of a theory and not the order of
+/// its declarations. Two drafts that declare one theory in opposite orders
+/// return the same fields, the same work and the same evidence identities. A
+/// search that keeps the first derivation in declaration order chains through
+/// `b` in one and through `d` in the other. For `c` above `a` it applies the
+/// first of the two rules with that head and reads the first of the two
+/// claims of one atom, and each is another rule and another claim in the
+/// other draft. An identity over positions differs for the same derivation.
+#[test]
+fn an_answer_follows_the_content_of_a_theory_and_not_its_declaration_order() {
+    let ((theory, requests), (twin, twins)) = (forked(false), forked(true));
+    assert_eq!(theory.snapshot(), twin.snapshot());
+    let expected = [
+        Information::Supported,
+        Information::Neither,
+        Information::Supported,
+    ];
+    for ((request, other), information) in requests.iter().zip(&twins).zip(expected) {
+        let (report, mirror) = (investigate(&theory, request), investigate(&twin, other));
+        assert_eq!(report.evaluation, Evaluation::Completed);
+        assert_eq!(report.information, information);
+        assert_eq!(mirror.information, information);
+        assert_eq!(report.attempt, mirror.attempt);
+        assert_eq!(report.identities, mirror.identities);
+        let present = report.identities;
+        assert_eq!(present.proof.is_some(), report.proof.is_some());
+        assert_eq!(
+            present.counterproof.is_some(),
+            report.counterproof.is_some()
+        );
+        assert_eq!(
+            present.countermodel.is_some(),
+            report.countermodel.is_some()
+        );
+        assert!(present.countermodel.is_some());
+    }
+}
+
+/// INVARIANT: the identity of a derivation covers what it concludes and how.
+/// A renumbering and a step the conclusion does not rest on keep it. Another
+/// order of the premise ports, another value of a variable and a shorter
+/// derivation change it. A derivation with no identity names the part that
+/// has none.
+#[test]
+fn the_identity_of_a_derivation_covers_its_content_and_not_its_numbering() {
+    let chained = chained();
+    let theory = &chained.theory;
+    let stated = derivation(theory, chained.proof())
+        .identity(theory)
+        .unwrap();
+    let renumbered = vec![
+        Step::Claim(2),
+        Step::Claim(1),
+        Step::Claim(0),
+        Step::Rule {
+            rule: 0,
+            substitution: chained.items.into(),
+            premises: [2, 1].into(),
+        },
+    ];
+    assert_eq!(derivation(theory, renumbered).identity(theory), Ok(stated));
+
+    let crossed = chained.ending(0, &chained.items, &[1, 0]);
+    assert_ne!(crossed.identity(theory), Ok(stated));
+    let [a, b, _] = chained.items;
+    let valued = chained.ending(0, &[a, b, a], &[0, 1]);
+    assert_ne!(valued.identity(theory), Ok(stated));
+    let shorter = derivation(theory, vec![Step::Claim(0)]);
+    assert_ne!(shorter.identity(theory), Ok(stated));
+
+    let empty = derivation(theory, Vec::new());
+    assert_eq!(empty.identity(theory), Err(Mismatch::Empty));
+    let absent = derivation(theory, vec![Step::Claim(9)]);
+    assert_eq!(absent.identity(theory), Err(Mismatch::Claim { step: 0 }));
+    let later = chained.ending(0, &chained.items, &[0, 2]);
+    let order = Mismatch::Order { step: 2, port: 1 };
+    assert_eq!(later.identity(theory), Err(order));
+    let other = unrelated().theory;
+    let found = derivation(theory, chained.proof()).identity(&other);
+    assert!(matches!(found, Err(Mismatch::Snapshot { .. })));
+}
+
+/// INVARIANT: the identity of an interpretation covers the rows of each
+/// signed relation it closes. The order of tables and rows, a relation split
+/// over two tables and a repeated row keep it. A further row changes it, and
+/// so does a table with no row, which closes a relation that was open. So do
+/// another entry of a row, the other sign of a table and another symbol of a
+/// table.
+#[test]
+fn the_identity_of_an_interpretation_covers_its_rows_and_the_relations_it_closes() {
+    let unrelated = unrelated();
+    let theory = &unrelated.theory;
+    let [a, b] = unrelated.stated;
+    let identity = |tables: Vec<Table>| interpretation(theory, tables).identity(theory).unwrap();
+    let least = identity(unrelated.least());
+    let rearranged = vec![
+        unrelated.table(Sign::Negative, &[[b, a], [b, a]]),
+        unrelated.table(Sign::Positive, &[]),
+        unrelated.table(Sign::Positive, &[[a, b]]),
+    ];
+    assert_eq!(identity(rearranged), least);
+
+    let larger = vec![
+        unrelated.table(Sign::Positive, &[[a, b], [b, a]]),
+        unrelated.table(Sign::Negative, &[[b, a]]),
+    ];
+    assert_ne!(identity(larger), least);
+    let open = identity(vec![unrelated.table(Sign::Positive, &[[a, b]])]);
+    let closed = vec![
+        unrelated.table(Sign::Positive, &[[a, b]]),
+        unrelated.table(Sign::Negative, &[]),
+    ];
+    assert_ne!(identity(closed), open);
+
+    let turned = unrelated.table(Sign::Positive, &[[b, a]]);
+    assert_ne!(identity(vec![turned]), open);
+    let opposed = unrelated.table(Sign::Negative, &[[a, b]]);
+    assert_ne!(identity(vec![opposed]), open);
+    let Ok(&Term::Const(named)) = theory.terms().term(a) else {
+        panic!("the operand of a claim is a constant");
+    };
+    let renamed = Table {
+        relation: named,
+        ..unrelated.table(Sign::Positive, &[[a, b]])
+    };
+    assert_ne!(identity(vec![renamed]), open);
 }

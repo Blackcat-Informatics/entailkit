@@ -1,0 +1,179 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The content identity of a piece of evidence.
+
+use alloc::boxed::Box;
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::vec::Vec;
+
+use entailkit_core::{Digest, Domain, KeyWriter};
+use entailkit_ir::{PreparedTheory, Sign};
+use entailkit_terms::{TermError, TermId};
+
+use crate::mismatch::Mismatch;
+use crate::proof::{Body, Derivation, Evidence, Interpretation, Step};
+
+/// The version of the layout of every key written here.
+const VERSION: u8 = 1;
+
+/// The field that opens the key of a step that uses a claim.
+const CLAIM: u64 = 0;
+/// The field that opens the key of a step that applies a rule.
+const RULE: u64 = 1;
+/// The field that opens the key of a derivation.
+const DERIVATION: u64 = 2;
+/// The field that opens the key of an interpretation.
+const INTERPRETATION: u64 = 3;
+
+/// The rows of each signed relation, by the digests of their content.
+type Tables = BTreeMap<(Sign, Digest), BTreeSet<Box<[Digest]>>>;
+
+impl Evidence {
+    /// The identity of what the evidence states about `theory`.
+    ///
+    /// The identity names a claim and a rule by its identity and a term and
+    /// a relation by the digest of its content. It holds no handle and no
+    /// position, so two theories with one snapshot give one identity to
+    /// the same evidence, whatever the order of their declarations.
+    ///
+    /// The identity of a derivation covers its last step and every step
+    /// that step rests on. The numbering of the steps, their order and a
+    /// step the last one does not rest on leave it unchanged. The identity
+    /// of an interpretation covers the rows of each signed relation it has
+    /// a table for. The order of the tables and of the rows, a relation
+    /// split over two tables and a repeated row leave it unchanged, and a
+    /// table with no row changes it.
+    ///
+    /// An identity identifies content. It does not show that a checker
+    /// accepts the evidence.
+    ///
+    /// A step names a claim or a rule by its position in `theory`. A
+    /// derivation built on another instance with the same snapshot is read
+    /// at the positions of this one, so the caller presents evidence to
+    /// the instance it was built on. The work is bounded by the size of the
+    /// evidence, up to the sorting of its rows, and no meter counts it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Mismatch`] of the first part that has no identity in
+    /// `theory`: [`Mismatch::Snapshot`] for evidence about another theory,
+    /// [`Mismatch::Empty`] for a derivation with no step,
+    /// [`Mismatch::Claim`] and [`Mismatch::Rule`] for a position the theory
+    /// does not hold, [`Mismatch::Order`] for a premise that is not an
+    /// earlier step, [`Mismatch::Open`] and [`Mismatch::Entry`] for a term
+    /// with a variable in it, [`Mismatch::Foreign`] for a term or a symbol
+    /// of another instance of the theory, and [`Mismatch::Length`] for more
+    /// steps or tables than a position can name.
+    pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
+        let expected = theory.snapshot();
+        if self.snapshot != expected {
+            let found = self.snapshot;
+            return Err(Mismatch::Snapshot { expected, found });
+        }
+        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        match &self.body {
+            Body::Derivation(derivation) => {
+                let last = concluded(theory, derivation)?;
+                key.uint(DERIVATION).digest(&expected).digest(&last);
+            }
+            Body::Interpretation(interpretation) => {
+                key.uint(INTERPRETATION).digest(&expected);
+                write(&tabulated(theory, interpretation)?, &mut key);
+            }
+        }
+        Ok(key.finish().digest())
+    }
+}
+
+/// The digest of the last step of a derivation. The digest of a step covers
+/// the digests of the steps it rests on.
+fn concluded(theory: &PreparedTheory, derivation: &Derivation) -> Result<Digest, Mismatch> {
+    let mut steps: Vec<Digest> = Vec::with_capacity(derivation.steps.len());
+    for (index, step) in derivation.steps.iter().enumerate() {
+        let position = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
+        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        match step {
+            Step::Claim(claim) => {
+                let found = at(theory.claims(), *claim, Mismatch::Claim { step: position })?;
+                key.uint(CLAIM).digest(&found.identity);
+            }
+            Step::Rule {
+                rule,
+                substitution,
+                premises,
+            } => {
+                let law = at(theory.rules(), *rule, Mismatch::Rule { step: position })?;
+                key.uint(RULE).digest(&law.identity);
+                key.uint(substitution.len() as u64);
+                for (variable, &value) in (0_u32..).zip(substitution) {
+                    let step = position;
+                    key.digest(&content(theory, value, Mismatch::Open { step, variable })?);
+                }
+                key.uint(premises.len() as u64);
+                for (port, &premise) in (0_u32..).zip(premises) {
+                    let step = position;
+                    let earlier = at(&steps, premise, Mismatch::Order { step, port })?;
+                    key.digest(earlier);
+                }
+            }
+        }
+        steps.push(key.finish().digest());
+    }
+    steps.last().copied().ok_or(Mismatch::Empty)
+}
+
+/// The rows an interpretation gives each signed relation.
+fn tabulated(theory: &PreparedTheory, interpretation: &Interpretation) -> Result<Tables, Mismatch> {
+    let mut tables = Tables::new();
+    for (index, stated) in interpretation.tables.iter().enumerate() {
+        let table = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
+        let relation = theory.terms().symbol_digest(stated.relation);
+        let relation = relation.map_err(|_error| Mismatch::Foreign)?;
+        let rows = tables.entry((stated.sign, relation)).or_default();
+        for (row, entries) in (0_u32..).zip(&stated.rows) {
+            let read = |(operand, &entry): (u32, &TermId)| {
+                let open = Mismatch::Entry {
+                    table,
+                    row,
+                    operand,
+                };
+                content(theory, entry, open)
+            };
+            rows.insert((0_u32..).zip(entries).map(read).collect::<Result<_, _>>()?);
+        }
+    }
+    Ok(tables)
+}
+
+/// Appends the signed relations and their rows in the order of their
+/// content.
+fn write(tables: &Tables, key: &mut KeyWriter) {
+    key.uint(tables.len() as u64);
+    for ((sign, relation), rows) in tables {
+        key.uint(u64::from(*sign == Sign::Negative));
+        key.digest(relation).uint(rows.len() as u64);
+        for row in rows {
+            key.uint(row.len() as u64);
+            for entry in row {
+                key.digest(entry);
+            }
+        }
+    }
+}
+
+/// The entry of a list at a position that evidence names. Returns
+/// `missing` for a position the list does not hold.
+fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&T, Mismatch> {
+    let index = usize::try_from(position).ok();
+    index.and_then(|index| entries.get(index)).ok_or(missing)
+}
+
+/// The digest of a closed term of the theory. Returns `open` for a term
+/// with a variable in it.
+fn content(theory: &PreparedTheory, term: TermId, open: Mismatch) -> Result<Digest, Mismatch> {
+    theory.terms().digest(term).map_err(|error| match error {
+        TermError::OpenTerm { .. } => open,
+        _ => Mismatch::Foreign,
+    })
+}

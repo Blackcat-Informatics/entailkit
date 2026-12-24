@@ -13,6 +13,12 @@
 //! derived once, after the relations its rules read. Every loop reserves
 //! its steps before it takes them, or handles an entry that was charged
 //! when it was built.
+//!
+//! Claims and rules are read in the order of their identities, and the
+//! facts of a relation in the order of the digests of their terms. The
+//! proposals, the order of their parts and the steps a completed attempt
+//! takes therefore follow the content of the theory and not the order in
+//! which it was declared.
 
 use alloc::boxed::Box;
 use alloc::collections::btree_map::Entry;
@@ -20,6 +26,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::Digest;
 use entailkit_evidence::{
     Body, Derivation, Interpretation, Meter, Mismatch, Step, Stop, Table, Unsupported,
 };
@@ -32,11 +39,17 @@ use entailkit_terms::{SymbolId, TermError, TermId};
 /// are derived apart.
 type Node = (Sign, SymbolId);
 
-/// The rules by the signed relation of their head, with their positions.
-type Heads<'a> = BTreeMap<Node, Vec<(u32, &'a Rule)>>;
+/// The rules by the signed relation of their head, each under its identity
+/// and its position.
+type Heads<'a> = BTreeMap<Node, BTreeMap<(Digest, u32), &'a Rule>>;
 
-/// The selected asserted claims by signed relation, with their positions.
-type Stated<'a> = BTreeMap<Node, Vec<(u32, &'a Claim)>>;
+/// The selected asserted claims by signed relation, each under its identity
+/// and its position.
+type Stated<'a> = BTreeMap<Node, BTreeMap<(Digest, u32), &'a Claim>>;
+
+/// The facts of one signed relation. A fact is kept under the digests of
+/// its arguments, with the arguments and its position among the facts.
+type Rows = BTreeMap<Box<[Digest]>, (Box<[TermId]>, usize)>;
 
 /// A way some first literals of a rule body hold: the values of the
 /// variables bound so far and the fact each literal reads.
@@ -108,7 +121,7 @@ struct Search<'a> {
     origins: Vec<Origin>,
     /// The facts of each signed relation derived so far, each with its
     /// position in `origins`. A relation with a table is derived in full.
-    tables: BTreeMap<Node, BTreeMap<Box<[TermId]>, usize>>,
+    tables: BTreeMap<Node, Rows>,
 }
 
 /// Proposes evidence about a question from the asserted claims of the
@@ -136,6 +149,7 @@ pub(crate) fn evaluate(
         occurrence: question.occurrence,
     };
     let goal = search.ground(&asked)?;
+    let goal = search.key(&goal)?;
     let heads = search.heads()?;
     let stated = search.stated(premises)?;
     let mut proposals = Vec::new();
@@ -147,7 +161,7 @@ pub(crate) fn evaluate(
             search.saturate(node, &heads, &stated)?;
         }
         match search.tables.get(&side).and_then(|rows| rows.get(&goal)) {
-            Some(&fact) => proposals.push(Body::Derivation(search.derivation(fact)?)),
+            Some(&(_, fact)) => proposals.push(Body::Derivation(search.derivation(fact)?)),
             None => open.push(reached),
         }
     }
@@ -201,7 +215,8 @@ impl<'a> Search<'a> {
         for (position, rule) in (0_u32..).zip(self.theory.rules()) {
             self.meter.reserve(1)?;
             let node = (rule.head.sign, rule.head.relation);
-            heads.entry(node).or_default().push((position, rule));
+            let place = (rule.identity, position);
+            heads.entry(node).or_default().insert(place, rule);
         }
         Ok(heads)
     }
@@ -215,7 +230,8 @@ impl<'a> Search<'a> {
             self.meter.reserve(1)?;
             if claim.force == Force::Asserted && scopes.contains(&claim.scope) {
                 let node = (claim.content.sign, claim.content.relation);
-                stated.entry(node).or_default().push((position, claim));
+                let place = (claim.identity, position);
+                stated.entry(node).or_default().insert(place, claim);
             }
         }
         Ok(stated)
@@ -261,12 +277,12 @@ impl<'a> Search<'a> {
         if self.tables.contains_key(&node) {
             return Ok(());
         }
-        self.tables.insert(node, BTreeMap::new());
-        for &(position, claim) in stated.get(&node).into_iter().flatten() {
+        self.tables.insert(node, Rows::new());
+        for (&(_, position), &claim) in stated.get(&node).into_iter().flatten() {
             let arguments = self.ground(&claim.content)?;
             self.insert(node, arguments, Origin::Claim(position))?;
         }
-        for &(rule, law) in heads.get(&node).into_iter().flatten() {
+        for (&(_, rule), &law) in heads.get(&node).into_iter().flatten() {
             let plan = self.plan(rule, law)?;
             let mut partial: Vec<Partial> = vec![(vec![None; plan.width], Vec::new())];
             for (source, pattern) in &plan.body {
@@ -290,11 +306,19 @@ impl<'a> Search<'a> {
     fn insert(&mut self, node: Node, arguments: Box<[TermId]>, origin: Origin) -> Result<(), Halt> {
         self.meter
             .reserve(1_u64.saturating_add(arguments.len() as u64))?;
-        if let Entry::Vacant(slot) = self.tables.entry(node).or_default().entry(arguments) {
-            slot.insert(self.origins.len());
+        let key = self.key(&arguments)?;
+        if let Entry::Vacant(slot) = self.tables.entry(node).or_default().entry(key) {
+            slot.insert((arguments, self.origins.len()));
             self.origins.push(origin);
         }
         Ok(())
+    }
+
+    /// The digests of the terms of a row. Their order is the order facts
+    /// are read in.
+    fn key(&self, row: &[TermId]) -> Result<Box<[Digest]>, Halt> {
+        let terms = self.theory.terms();
+        row.iter().map(|&term| Ok(terms.digest(term)?)).collect()
     }
 
     /// Reads a rule and checks that its body binds every variable.
@@ -331,7 +355,8 @@ impl<'a> Search<'a> {
     ) -> Result<Vec<Partial>, Halt> {
         let mut extended = Vec::new();
         for (binding, premises) in partial {
-            for (row, &fact) in self.tables.get(&source).into_iter().flatten() {
+            let facts = self.tables.get(&source);
+            for (row, fact) in facts.into_iter().flat_map(BTreeMap::values) {
                 let read = (row.len() as u64).saturating_add(binding.len() as u64);
                 self.meter.reserve(read.saturating_add(1))?;
                 let mut binding = binding.clone();
@@ -339,7 +364,7 @@ impl<'a> Search<'a> {
                     self.meter
                         .reserve(1_u64.saturating_add(premises.len() as u64))?;
                     let mut premises = premises.clone();
-                    premises.push(fact);
+                    premises.push(*fact);
                     extended.push((binding, premises));
                 }
             }
@@ -436,7 +461,7 @@ impl<'a> Search<'a> {
             }
             let mut rows = Vec::new();
             let facts = self.tables.get(&(sign, relation));
-            for arguments in facts.into_iter().flat_map(BTreeMap::keys) {
+            for (arguments, _) in facts.into_iter().flat_map(BTreeMap::values) {
                 self.meter
                     .reserve(1_u64.saturating_add(arguments.len() as u64))?;
                 rows.push(arguments.clone());

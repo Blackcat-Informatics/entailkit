@@ -37,7 +37,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `cognition` | inference, modal | Reasoning assessment, justification and necessary-condition arguments | No global factivity from an attribution |
 | `planner` | session | Costing, fragment routing and legal action scheduling via descriptors | No solver imports or semantic authority |
 | `investigation` | planner, inference, kernel | Branch control, gaps, alternatives and next actions | No silent change of envelope |
-| `rdf` | ir | Loss-aware RDF 1.2 views and term bindings | No compulsory serialization of native inputs |
+| `rdf` | core, ir | Loss-aware RDF 1.2 views and term bindings | No compulsory serialization of native inputs |
 | `entailment` | rdf, chase, theories | RDF, RDFS, D, OWL and RIF regimes | No universal claim from profile coverage |
 | `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No second general SPARQL evaluator |
 | `shacl` | sparql | Constraint evaluation, rule execution and structured findings | No conflation of validation with entailment |
