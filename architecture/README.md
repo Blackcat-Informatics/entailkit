@@ -1,0 +1,112 @@
+# EntailKit architecture and extraction plan
+
+**Design goal** — Make an explicitly bounded investigation useful even when no final proof is available. Provide checked consequences, competing interpretations, the least known gap between states and the most valuable permitted next action. Preserve the evidence a person or another machine would need to challenge the result.
+
+This package specifies the intended architecture. The existing EntailKit library has no engine implementation at the inspected revision. Use this book to plan and qualify the extraction. The package lives in the main checkout's ignored `.stage/architecture/` directory. Keep the issue inventory local.
+
+## Start here
+
+1. Read the [architecture](architecture.md), [glossary](glossary.md) and [dependency graph](dependency-graph.md). The graph names 42 proposed packages and their boundaries.
+2. Follow an [investigation](contracts/investigation-api.md) from [epistemic truth](contracts/epistemic-truth.md) through [resource, epistemic and value envelopes](contracts/envelopes.md) to [results and alternatives](contracts/results-and-alternatives.md).
+3. Review the [extraction crosswalk](extraction/capability-traceability.md) and [grounding coverage](extraction/grounding.md). Find the original obligations and the distinguishing cases that must survive migration.
+4. Use the [delivery sequence](migration/delivery-sequence.md) and [acceptance scenarios](qualification/acceptance-scenarios.md) to select a complete first implementation unit.
+
+## Decisions that cut across the design
+
+- Support standard and Henkin fourth-order semantics separately. Keep proof checking independent of search.
+- Preserve GMEOW's underdetermination, contradictory evidence, provenance, interpretation choices, attitudes and time. No global perspective wins by default.
+- Use RDF 1.2 as the reference inspectable representation. Accept typed native input without requiring graph construction. Preserve equivalent judgments through registered bindings.
+- Move Datalog, entailment, rule and validation evaluation into EntailKit. Keep general query execution and RDF services in PurRDF. Isotrip supplies I/O and consumes the independent correspondence libraries. GMEOW supplies vocabulary, theory and policy.
+- Keep production reasoning in portable Rust. Verify decisive distributed and accelerated results on CPU. External reasoning tools run only for independent release verification.
+- Use one common investigation API for humans and agents with explicit authorization and distinct receipts for alternate envelopes.
+- Adopt one coordinated breaking cutover with verified data compatibility, existing host capabilities and a tested rollback path.
+
+## Machine-readable inputs
+
+- [packages.json](packages.json) records package IDs, target names, dependencies, goals, exclusions, first deliveries and acceptance examples.
+- [logic-catalog.json](contracts/logic-catalog.json) indexes 57 proposed logic profiles and inference operations. Each entry identifies a scope, verification obligation, distinguishing case, component and contract. All entries are marked planned.
+- [issue-inventory.json](extraction/issue-inventory.json) records source revisions and all 456 open donor issues in the reviewed selection. Resolve an issue's route to a document and package before choosing implementation work. A route includes an acceptance goal and conveys no completion status.
+
+## Extraction and governance
+
+- [Capability traceability](extraction/capability-traceability.md)
+- [Consumer impact](extraction/consumers.md)
+- [GMEOW evaluation extraction](extraction/gmeow.md)
+- [Grounding document coverage](extraction/grounding.md)
+- [Isotrip integration](extraction/isotrip.md)
+- [PurRDF extraction](extraction/purrdf.md)
+
+## Contracts
+
+- [Governing an investigation](contracts/envelopes.md)
+- [Truth, knowledge and disagreement](contracts/epistemic-truth.md)
+- [Investigation API](contracts/investigation-api.md)
+- [Proof and evidence architecture](contracts/proof-and-evidence.md)
+- [Reasoning results and alternatives](contracts/results-and-alternatives.md)
+- [Selecting a semantic contract](contracts/semantic-facets.md)
+
+## Representation
+
+- [Identity, occurrences and provenance](representation/identity-and-occurrences.md)
+- [Native and neurosymbolic inputs](representation/neurosymbolic-input.md)
+- [RDF 1.2 reference representation](representation/rdf12.md)
+- [Typed intermediate representation](representation/typed-ir.md)
+
+## Calculi
+
+- [Classical and fourth-order reasoning](calculi/classical-and-higher-order.md)
+- [Datalog and existential rules](calculi/datalog-and-chase.md)
+- [Inference modes and warrants](calculi/inference-modes.md)
+- [Context, modality and probability](calculi/modal-and-probabilistic.md)
+- [Truth algebras, vagueness and plural readings](calculi/nonclassical.md)
+- [Defaults, belief change and argumentation](calculi/nonmonotonic.md)
+- [Symbolic resolution and Prolog](calculi/prolog-and-resolution.md)
+- [Constructive and resource-sensitive proof](calculi/structural-and-linear.md)
+- [Transcendental arguments and cognition](calculi/transcendental.md)
+
+## Evaluation domains
+
+- [Actions, plans and enactment](domains/actions-and-enactment.md)
+- [Correspondence, preservation and recovery](domains/correspondence.md)
+- [Linguistic interpretation](domains/language.md)
+- [Law, authority and interpretation](domains/legal-reasoning.md)
+- [Mathematical evaluation](domains/mathematics.md)
+
+## Execution
+
+- [Accelerator contracts](execution/acceleration.md)
+- [Distributed Rust workers](execution/distributed.md)
+- [Incremental reasoning and restart](execution/incremental-reasoning.md)
+- [Semantics-preserving planning](execution/optimization.md)
+- [Physical execution engine](execution/physical-engine.md)
+
+## Public interfaces
+
+- [Investigation tools for people and autonomous consumers](interfaces/agent-tools.md)
+- [C interface](interfaces/c.md)
+- [JavaScript, TypeScript and browser WASM](interfaces/javascript-and-wasm.md)
+- [Rust library contract](interfaces/rust.md)
+
+## Qualification
+
+- [End-to-end acceptance scenarios](qualification/acceptance-scenarios.md)
+- [Workloads and measurement](qualification/benchmarks.md)
+- [Routine engineering verification](qualification/internal-testing.md)
+- [Independent release certification](qualification/release-certification.md)
+
+## Research
+
+- [Algorithm comparisons](research/algorithm-comparisons.md)
+- [Research and standards register](research/bibliography.md)
+- [Admitting experimental techniques](research/experimental-admission.md)
+- [Research programme](research/research-programme.md)
+
+## Migration
+
+- [API migration guide](migration/api-migration.md)
+- [Coordinated cutover and rollback](migration/coordinated-cutover.md)
+- [Delivery sequence and exit conditions](migration/delivery-sequence.md)
+
+## Maintenance
+
+The inventory pins the inspected source snapshots. Refresh the current governing documents and open issues at each extraction boundary. Keep changing delivery state and tracker references outside maintained capability documents. Promote a contract only with its evidence, explicit limitations and current ownership. Retain source provenance and third-party terms for imported material.

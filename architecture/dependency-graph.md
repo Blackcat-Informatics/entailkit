@@ -1,0 +1,89 @@
+# Crate layout and allowed dependency directions
+
+Read each row as a proposed package under `crates/`. Prefix short names with `entailkit-` except the public `entailkit` library. [The machine-readable graph](packages.json) names every internal edge, goal, exclusion, first delivery and distinguishing test. Use it for cycle checks and review changes to the intended architecture before introducing a dependency. A stage identifies the first work on a component. The settled facade gains edges as their consumers arrive.
+
+| Crate | Direct internal dependencies | Goal | Exclusion |
+|---|---|---|---|
+| `core` | None | Typed IDs, errors, provenance references and deterministic framing | No solver state or host services |
+| `terms` | core | Interned sorted terms, scoped variables, substitution and sharing | No graph parser or vocabulary policy |
+| `contract` | core | Facet selections, envelopes, compatibility and capability registry | No execution chosen by declarations |
+| `ir` | terms, contract | Typed formula, expression, program and mapping graphs | No physical planning |
+| `evidence` | ir | Obligations, proof occurrences, witnesses and results | Cannot certify its own output |
+| `kernel` | evidence | Independent small rule checkers and verified judgment constructors | No search, ranking, models as services or I/O |
+| `session` | evidence | Immutable generations, governed work, cancellation and replay | No global mutable cache |
+| `relations` | session | Dense columns, joins, annotations and signed deltas | No inference semantics by default |
+| `unify` | terms, contract | Trails, scopes, typed matching and substitutions | No hidden term generation |
+| `sat` | session, kernel | Incremental clauses, optimization, refutations and witnesses | No unchecked solver verdict |
+| `constraints` | unify, session | Attributed variables, wake lists, arithmetic domains and propagation | No automatic closure on unfinished stores |
+| `theories` | sat, constraints | Combined equality, arithmetic and finite structure procedures | No unproved assumptions of theory independence |
+| `datalog` | relations, constraints, kernel | General Datalog, stratification, aggregates and maintenance | No operational cut or silent truncation |
+| `chase` | datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
+| `resolution` | datalog, unify | Symbolic SLG tables, completion, delays and proof queries | No ground-only projection of a symbolic answer |
+| `prolog` | resolution | Ordered control, reader, dynamic predicates, modules and DCGs | No file access without host capabilities |
+| `rewrite` | session, kernel | Typed congruence and checked cost extraction | No unchecked equation crosses a context |
+| `higher-order` | resolution, theories, rewrite | Typed proof search and model construction | No automatic transfer of general countermodels to full semantics |
+| `truth` | session, kernel | Truth matrices, precisifications, evidence orders and fuzzy operations | No conversion from score to truth by default |
+| `modal` | truth, relations | Typed frames, standpoint refinement and trace monitoring | No inference across unrelated edge types |
+| `nonmonotonic` | truth, sat, resolution | Stable models, belief revision, defaults and circumscription | No global ranking of claims |
+| `argumentation` | truth, relations | Typed attacks, standards and extensions | No automatic rejection on disagreement |
+| `structural` | session, kernel | Constructive proofs, focused search and resource-sensitive nets | No implicit contraction |
+| `probability` | truth, theories | Weighted counts, dependence, conditioning and Bayesian models | No invented independence |
+| `inference` | argumentation, nonmonotonic, probability | Explanations, generalizations, analogies, transduction and mechanism tests | No hypothesis promoted by score |
+| `action` | modal, structural, nonmonotonic | Goals, transaction paths, scheduling, lifecycle and protocol analysis | No implicit external commit |
+| `correspondence` | action, chase, rewrite | Typed bidirectional mappings, witnesses, law checking and merge | No conversion library dependency |
+| `language` | modal, inference | Compositional readings, discourse, scope and reference | No unprovided lexical meaning |
+| `math` | theories, rewrite | Exact and enclosed evaluation over declared structures | No implicit metric, dimension or rounding |
+| `cognition` | inference, modal | Reasoning assessment, justification and necessary-condition arguments | No global factivity from an attribution |
+| `planner` | session | Costing, fragment routing and legal action scheduling via descriptors | No solver imports or semantic authority |
+| `investigation` | planner, inference, kernel | Branch control, gaps, alternatives and next actions | No silent change of envelope |
+| `rdf` | ir | Loss-aware RDF 1.2 views and term bindings | No compulsory serialization of native inputs |
+| `entailment` | rdf, chase, theories | RDF, RDFS, D, OWL and RIF regimes | No universal claim from profile coverage |
+| `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No second general SPARQL evaluator |
+| `shacl` | sparql | Constraint evaluation, rule execution and structured findings | No conflation of validation with entailment |
+| `shex` | rdf, session, kernel | Schema preparation, neighborhood matching and evidence | No hidden recursion through host stack |
+| `gmeow` | rdf, entailment, shacl, shex, correspondence, investigation | Bind canonical declarations, authored contexts and receipts to native operations | No ownership of product policy |
+| `isotrip` | rdf, correspondence | Adapt logical units, losses and source assets for interchange | No local copy of file codecs |
+| `distributed` | session, kernel | Work leases, immutable tasks, receipt validation and aggregation | No network or process management in the library |
+| `accelerate` | session, kernel | Typed batch interfaces and CPU acceptance of accelerated work | No driver dependency in portable libraries |
+| `entailkit` | investigation, kernel | Public entry points, strategy registration and result views | No divergent host semantics |
+
+## Composition
+
+The public library begins with admission and checking. Register engines through versioned descriptor implementations at the composition root. Put request and response types in the lowest layer that needs them. A planner consumes the declared cost and semantic profiles. Only the composition root connects it to a concrete evaluator. A generic check cannot call the solver that produced its input.
+
+At initial delivery keep the kernel a single package with private rule modules. Separate the arithmetic and structural checking modules only if a measured review or deployment boundary requires it. Never split a package merely to reserve its name. All production libraries inherit workspace lints, forbid unsafe code, compile on `wasm32-unknown-unknown`, and avoid direct OS access. Declare third-party versions once. Keep semantic capabilities explicit at runtime.
+
+## External edges
+
+Arrows point from consumer to supplier.
+
+```mermaid
+flowchart TD
+  Product[GMEOW CLI, producer and browser] --> App[Host composition]
+  App --> Public[EntailKit facade]
+  App --> Adapter[EntailKit GMEOW bindings]
+  App --> IO[EntailKit I/O adapter]
+  IO --> Iso[Isotrip API and conversion]
+  Iso --> Corr[EntailKit correspondence]
+  Iso --> Ent[EntailKit RDF entailment]
+  Iso --> Codec[Isotrip model, RDF and wire]
+  Adapter --> Corr
+  Adapter --> Shapes[EntailKit SHACL and ShEx]
+  Shapes --> Rdf[EntailKit RDF views]
+  Adapter --> Query[EntailKit regime-aware SPARQL]
+  Query --> General[PurRDF SPARQL algebra and evaluation]
+  Query --> Ent
+  Ent --> Rdf
+  Rdf --> Base[PurRDF core and datatype primitives]
+  General --> Base
+  Codec --> Base
+  Public --> Native[EntailKit native layers]
+  Corr --> Native
+  Ent --> Native
+```
+
+Only the RDF integration layer and its consumers require the graph carrier. A native solver can use low-level lexical, numeric and hashing primitives without linking an RDF evaluator. Direct native invocation must run with no graph or file parser. Keep declaration codecs and syntax trees needed by shape evaluation below any PurRDF consumer that calls EntailKit. Split shared syntax into a leaf if necessary. Never link the PurRDF umbrella, GMEOW products or Isotrip conversion from the native layers.
+
+The host build assembles the public facade with selected integration packages. Expose the same profile registry on every host. Separate worker executables, driver integrations, generated ABI packaging, benchmarks and certification from portable libraries. Check the resolved Cargo graph for cycles and forbidden reverse paths including transitive edges at each supplier cut.
+
+[Architecture index](README.md)

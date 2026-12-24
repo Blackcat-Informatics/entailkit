@@ -1,0 +1,27 @@
+# Workloads and measurement
+
+The principal measure is useful verified output under a fixed resource envelope. Keep a vector of measures. A higher row count alone cannot establish a better answer.
+
+## Corpus ladder
+
+| Family | Scale and perturbations | Required observation |
+|---|---|---|
+| Rules and shapes | Donor empty-rule validation case around 2.7 million triples, changed targets, directed literals and reifiers | Borrowed base, incremental overlay, allocation and retained-byte deltas |
+| OWL RL | One and ten million enterprise-style triples under a stated cap, including the reported 28 GiB case | Governed stop or complete checked closure, separation of built-ins and domain consequences |
+| Graph scale | Reifier-heavy datasets at 100 million and one billion statements, capped off ordinary CI | Index construction, selected reads, memory growth, witnesses and partial progress |
+| Datalog and chase | High fanout, deep recursion, dense triangles, evolving writers, skew and insertion or removal | Join work, generated witnesses, termination analysis, deltas and comparison with rebuild |
+| GMEOW | Selected slices, full producer, cold and warm cache, a small rule change and distributed replay | Coverage by obstruction, consumed work, deadlock freedom, peak resident memory, proof blobs and installed recovery |
+| Higher order | Pattern and non-pattern problems, context nesting, irrelevant premise growth and finite models | Checked proof yield, residuals, model space and search fairness |
+| Language and law | Correlated ambiguities, contested precedents, amendments, multilingual texts and cross-jurisdiction references | Certified common consequences, retained readings and distinctions per budget |
+| Mathematics | Sparse and dense Clifford grades, nonorthogonal metrics, coupled Hamiltonians, signed derivatives and interval widths | Checked identities, memory growth, proof size and enclosure quality |
+| Distributed and device | Vary partitions, skew, retry rate, loss of a worker and transfer size | Confirmed work, transfer and verification costs, stale receipt rejection and frontier recovery |
+
+## Measurement protocol
+
+Pin the data generator, inputs, source selection, build profile, contract, host, accounting version, strategy, warm state and output projection. Preserve established donor reproduction recipes and all functional criteria. Treat historic issue measurements as reports pending independent reproduction. Never turn the donor work-count campaigns into elapsed-time gates.
+
+Record instruction and logical work counts, reads, allocations, retained and peak bytes, intermediate sizes, proof bytes, communication and checker cost. Record elapsed time for the workloads that require it under controlled conditions. Show cold build, repeated query, incremental update and restart separately. Publish scale curves, including interrupted and exhausted attempts. Always compare answer quality and assurance at equal resources.
+
+Run the largest studies only under an explicit host cap on dedicated qualification capacity. A machine that cannot admit a case yields an unqualified scale point. It cannot justify extrapolating the next point.
+
+[Architecture index](../README.md)

@@ -1,0 +1,40 @@
+# Glossary
+
+| Term | Meaning in this design |
+|---|---|
+| Admission | Checking whether an input, combination of semantics and operation has a defined interpretation within authorized limits |
+| Algebra | Values, operations and laws chosen for truth, evidence annotations or computation. Each use has a separate type |
+| Alternative | A candidate account with its own premises, conditions and evidence grade |
+| Assumption | A premise admitted for a particular judgment, including closure and equality choices |
+| Attempt | One authorized execution of a question under a fixed effective contract |
+| Canon | The selected authored source theory with a disposition for each contributing occurrence |
+| Certificate | A portable object from which a checker can reconstruct a stated judgment |
+| Certified fragment | An explicitly recognized subset with a justified decision or coverage guarantee |
+| Claim | A particular act concerning propositional content, with a source, standpoint, time and force |
+| Closure | Either the derived consequences of a rule set or an explicit completeness assumption on a predicate and scope. The two API types differ |
+| Complement | Additional information required to reconstruct a source from a projected view under a specified recovery policy |
+| Consequence | The relation between premises and conclusion defined by a selected logic |
+| Context | The typed coordinates at which a claim is interpreted |
+| Contract | Versioned semantic selections and effective evaluation requirements that define the question and admissible claims |
+| Countermodel | An admitted interpretation satisfying the selected premises in which the claimed consequence fails |
+| Counterproof | A derivation of opposition under the selected negation and evidence policy |
+| Envelope | An independently specified set of constraints on resources, epistemic permission or values |
+| Evidence | Identified source material, observation or checked derivation bearing on a claim |
+| Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
+| Henkin model | A typed model whose function domains satisfy the selected interpretation and definability requirements |
+| Information | The state of positive and negative support under a contract, qualified by coverage |
+| Investigation | A question and the authorized tree of attempts, evidence and decisions about further work |
+| Judgment | A scoped assertion about derivability, model satisfaction, a bound, a calculation or a validation finding |
+| Kernel | The independent Rust checks required to admit evidence as establishing a judgment |
+| Occurrence | A particular use of term content, including its role, position, source and resource identity |
+| Precision | A stated numerical error or representational bound. Distinguish it from confidence |
+| Precisification | One admissible way of making a vague interpretation precise |
+| Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
+| Residual | An obligation that remains to be discharged for a proposed answer |
+| Snapshot | An immutable selected generation of evidence and dependencies |
+| Standard model | A typed model with the full function spaces required by the selected standard semantics |
+| Standpoint | A named perspective with an admitted family of interpretations |
+| Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
+| Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim |
+
+[Architecture index](README.md)

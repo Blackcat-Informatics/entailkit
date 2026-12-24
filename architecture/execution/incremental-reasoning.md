@@ -1,0 +1,23 @@
+# Incremental reasoning and restart
+
+[Session contract](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/slices/grounding/logic/design/LOGIC-SESSION.md)
+
+## Identity
+
+Preserve the seven existing axes. Bind authorized data generation, rule program, source slice, full reasoning contract including budget, engine descriptor, tuple annotation algebra and certified incremental fragment. Add versioned references for source permissions, provider results, theory dependencies, active interpretation and the host operations actually used. Keep semantic evidence keys separate from the identities needed to resume a particular physical plan.
+
+## Updates
+
+Represent inserts and withdrawals as signed batches. Consolidate duplicates and update join terms with exact delta accounting. Retain sufficient dependencies to re-establish the least fixed point after deletion. A cycle of mutually supporting derived facts cannot survive withdrawal of its only base support. Start from the finite positive binary Datalog maintainer, extend to additional arities and aggregates with full recomputation comparisons.
+
+For negation, stable models and revision, invalidate dependent strata, extensions and affected evidence. Publish per-stage reuse. Incremental grounding followed by a solver rerun must say so. A selected incremental-only request rejects an unimplemented fragment. A separately authorized rebuild returns a labeled fresh result.
+
+A delta names its old generation, prior journal head and intended transition. Reject stale, duplicated or unauthorized operations before publication. Suppression and correction follow the [epistemic lifecycle](../contracts/epistemic-truth.md). Invalidate every cached derivative affected by loss of permission.
+
+## Checkpoints
+
+Separate a durable logical checkpoint from an in-flight search continuation. The first preserves base identity, ordered committed deltas and journal head. Reopen the authorized base, replay deltas with ordinary validation, and compare generation, head and checked result commitments. Keep the original GMEOW encoding readable. A search continuation also binds ordered frontier, tables, trails, proof prefix, remaining allowances, format, algorithm and spill references. Reject incompatible versions.
+
+Test every identity axis, corrupt bodies, a replayed non-applied delta, rebuild failure, a previous generation and an interruption between staging and commit. Compare a fresh run with resumed execution at each published barrier. Replaying an accepted change cannot apply it twice.
+
+[Architecture index](../README.md)

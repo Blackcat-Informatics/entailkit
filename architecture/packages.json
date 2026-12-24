@@ -1,0 +1,508 @@
+{
+  "schema": "entailkit.packages.v1",
+  "notation": "Local dependency lists use short IDs. Stage identifies first work, dependencies describe the settled graph.",
+  "packages": [
+    {
+      "id": "core",
+      "package": "entailkit-core",
+      "stage": "A",
+      "dependencies": [],
+      "goal": "Typed IDs, errors, provenance references and deterministic framing",
+      "exclude": "No solver state or host services",
+      "accept": "Reject an invalid handle generation"
+    },
+    {
+      "id": "terms",
+      "package": "entailkit-terms",
+      "stage": "A",
+      "dependencies": [
+        "core"
+      ],
+      "goal": "Interned sorted terms, scoped variables, substitution and sharing",
+      "exclude": "No graph parser or vocabulary policy",
+      "accept": "Alpha variants share content while shadowing stays distinct"
+    },
+    {
+      "id": "contract",
+      "package": "entailkit-contract",
+      "stage": "A",
+      "dependencies": [
+        "core"
+      ],
+      "goal": "Facet selections, envelopes, compatibility and capability registry",
+      "exclude": "No execution chosen by declarations",
+      "accept": "Reject incompatible negation and closure choices"
+    },
+    {
+      "id": "ir",
+      "package": "entailkit-ir",
+      "stage": "A",
+      "dependencies": [
+        "terms",
+        "contract"
+      ],
+      "goal": "Typed formula, expression, program and mapping graphs",
+      "exclude": "No physical planning",
+      "accept": "Round trip operand order and repeated references"
+    },
+    {
+      "id": "evidence",
+      "package": "entailkit-evidence",
+      "stage": "A",
+      "dependencies": [
+        "ir"
+      ],
+      "goal": "Obligations, proof occurrences, witnesses and results",
+      "exclude": "Cannot certify its own output",
+      "accept": "Two uses of one permit retain two ports"
+    },
+    {
+      "id": "kernel",
+      "package": "entailkit-kernel",
+      "stage": "A",
+      "dependencies": [
+        "evidence"
+      ],
+      "goal": "Independent small rule checkers and verified judgment constructors",
+      "exclude": "No search, ranking, models as services or I/O",
+      "accept": "Reject a valid-looking proof with a free eigenvariable"
+    },
+    {
+      "id": "session",
+      "package": "entailkit-session",
+      "stage": "A",
+      "dependencies": [
+        "evidence"
+      ],
+      "goal": "Immutable generations, governed work, cancellation and replay",
+      "exclude": "No global mutable cache",
+      "accept": "Reject a resumed request with different evidence"
+    },
+    {
+      "id": "relations",
+      "package": "entailkit-relations",
+      "stage": "B",
+      "dependencies": [
+        "session"
+      ],
+      "goal": "Dense columns, joins, annotations and signed deltas",
+      "exclude": "No inference semantics by default",
+      "accept": "Deletion in a recursive cycle agrees with rebuilding"
+    },
+    {
+      "id": "unify",
+      "package": "entailkit-unify",
+      "stage": "B",
+      "dependencies": [
+        "terms",
+        "contract"
+      ],
+      "goal": "Trails, scopes, typed matching and substitutions",
+      "exclude": "No hidden term generation",
+      "accept": "Rollback restores aliases and constraints"
+    },
+    {
+      "id": "sat",
+      "package": "entailkit-sat",
+      "stage": "B",
+      "dependencies": [
+        "session",
+        "kernel"
+      ],
+      "goal": "Incremental clauses, optimization, refutations and witnesses",
+      "exclude": "No unchecked solver verdict",
+      "accept": "Recheck an unsatisfiable assumption core"
+    },
+    {
+      "id": "constraints",
+      "package": "entailkit-constraints",
+      "stage": "B",
+      "dependencies": [
+        "unify",
+        "session"
+      ],
+      "goal": "Attributed variables, wake lists, arithmetic domains and propagation",
+      "exclude": "No automatic closure on unfinished stores",
+      "accept": "A delayed disequality survives answer projection"
+    },
+    {
+      "id": "theories",
+      "package": "entailkit-theories",
+      "stage": "B",
+      "dependencies": [
+        "sat",
+        "constraints"
+      ],
+      "goal": "Combined equality, arithmetic and finite structure procedures",
+      "exclude": "No unproved assumptions of theory independence",
+      "accept": "Mixed equality and bounds yield a checked conflict"
+    },
+    {
+      "id": "datalog",
+      "package": "entailkit-datalog",
+      "stage": "B",
+      "dependencies": [
+        "relations",
+        "constraints",
+        "kernel"
+      ],
+      "goal": "General Datalog, stratification, aggregates and maintenance",
+      "exclude": "No operational cut or silent truncation",
+      "accept": "A partial lower stratum cannot finalize negation"
+    },
+    {
+      "id": "chase",
+      "package": "entailkit-chase",
+      "stage": "B",
+      "dependencies": [
+        "datalog"
+      ],
+      "goal": "Existential triggers, witnesses and termination analysis",
+      "exclude": "No conclusion of divergence from a failed test",
+      "accept": "Replay a source-bound restricted chase"
+    },
+    {
+      "id": "resolution",
+      "package": "entailkit-resolution",
+      "stage": "B",
+      "dependencies": [
+        "datalog",
+        "unify"
+      ],
+      "goal": "Symbolic SLG tables, completion, delays and proof queries",
+      "exclude": "No ground-only projection of a symbolic answer",
+      "accept": "Shared unbound variables remain shared after freshening"
+    },
+    {
+      "id": "prolog",
+      "package": "entailkit-prolog",
+      "stage": "B",
+      "dependencies": [
+        "resolution"
+      ],
+      "goal": "Ordered control, reader, dynamic predicates, modules and DCGs",
+      "exclude": "No file access without host capabilities",
+      "accept": "Preserve duplicates across cut and exception boundaries"
+    },
+    {
+      "id": "rewrite",
+      "package": "entailkit-rewrite",
+      "stage": "D",
+      "dependencies": [
+        "session",
+        "kernel"
+      ],
+      "goal": "Typed congruence and checked cost extraction",
+      "exclude": "No unchecked equation crosses a context",
+      "accept": "Reject reordering an effectful expression"
+    },
+    {
+      "id": "higher-order",
+      "package": "entailkit-higher-order",
+      "stage": "G",
+      "dependencies": [
+        "resolution",
+        "theories",
+        "rewrite"
+      ],
+      "goal": "Typed proof search and model construction",
+      "exclude": "No automatic transfer of general countermodels to full semantics",
+      "accept": "Replay a fourth-order derivation and reject a capture"
+    },
+    {
+      "id": "truth",
+      "package": "entailkit-truth",
+      "stage": "D",
+      "dependencies": [
+        "session",
+        "kernel"
+      ],
+      "goal": "Truth matrices, precisifications, evidence orders and fuzzy operations",
+      "exclude": "No conversion from score to truth by default",
+      "accept": "Evaluate a shared ambiguous occurrence consistently"
+    },
+    {
+      "id": "modal",
+      "package": "entailkit-modal",
+      "stage": "D",
+      "dependencies": [
+        "truth",
+        "relations"
+      ],
+      "goal": "Typed frames, standpoint refinement and trace monitoring",
+      "exclude": "No inference across unrelated edge types",
+      "accept": "An unfinished trace cannot establish global safety"
+    },
+    {
+      "id": "nonmonotonic",
+      "package": "entailkit-nonmonotonic",
+      "stage": "D",
+      "dependencies": [
+        "truth",
+        "sat",
+        "resolution"
+      ],
+      "goal": "Stable models, belief revision, defaults and circumscription",
+      "exclude": "No global ranking of claims",
+      "accept": "Report tied incomparable repairs"
+    },
+    {
+      "id": "argumentation",
+      "package": "entailkit-argumentation",
+      "stage": "D",
+      "dependencies": [
+        "truth",
+        "relations"
+      ],
+      "goal": "Typed attacks, standards and extensions",
+      "exclude": "No automatic rejection on disagreement",
+      "accept": "An undercut attacks a warrant independently of its conclusion"
+    },
+    {
+      "id": "structural",
+      "package": "entailkit-structural",
+      "stage": "D",
+      "dependencies": [
+        "session",
+        "kernel"
+      ],
+      "goal": "Constructive proofs, focused search and resource-sensitive nets",
+      "exclude": "No implicit contraction",
+      "accept": "Reject a doubly consumed linear premise"
+    },
+    {
+      "id": "probability",
+      "package": "entailkit-probability",
+      "stage": "D",
+      "dependencies": [
+        "truth",
+        "theories"
+      ],
+      "goal": "Weighted counts, dependence, conditioning and Bayesian models",
+      "exclude": "No invented independence",
+      "accept": "Refuse an unauditable declared mass table"
+    },
+    {
+      "id": "inference",
+      "package": "entailkit-inference",
+      "stage": "D",
+      "dependencies": [
+        "argumentation",
+        "nonmonotonic",
+        "probability"
+      ],
+      "goal": "Explanations, generalizations, analogies, transduction and mechanism tests",
+      "exclude": "No hypothesis promoted by score",
+      "accept": "Check a conditional explanation against a contrary observation"
+    },
+    {
+      "id": "action",
+      "package": "entailkit-action",
+      "stage": "D",
+      "dependencies": [
+        "modal",
+        "structural",
+        "nonmonotonic"
+      ],
+      "goal": "Goals, transaction paths, scheduling, lifecycle and protocol analysis",
+      "exclude": "No implicit external commit",
+      "accept": "Two valid plans compete for one resource"
+    },
+    {
+      "id": "correspondence",
+      "package": "entailkit-correspondence",
+      "stage": "D",
+      "dependencies": [
+        "action",
+        "chase",
+        "rewrite"
+      ],
+      "goal": "Typed bidirectional mappings, witnesses, law checking and merge",
+      "exclude": "No conversion library dependency",
+      "accept": "An update succeeds while independent recovery fails"
+    },
+    {
+      "id": "language",
+      "package": "entailkit-language",
+      "stage": "E",
+      "dependencies": [
+        "modal",
+        "inference"
+      ],
+      "goal": "Compositional readings, discourse, scope and reference",
+      "exclude": "No unprovided lexical meaning",
+      "accept": "Retain both quantifier orders"
+    },
+    {
+      "id": "math",
+      "package": "entailkit-math",
+      "stage": "E",
+      "dependencies": [
+        "theories",
+        "rewrite"
+      ],
+      "goal": "Exact and enclosed evaluation over declared structures",
+      "exclude": "No implicit metric, dimension or rounding",
+      "accept": "Check a product in a nonorthogonal basis"
+    },
+    {
+      "id": "cognition",
+      "package": "entailkit-cognition",
+      "stage": "G",
+      "dependencies": [
+        "inference",
+        "modal"
+      ],
+      "goal": "Reasoning assessment, justification and necessary-condition arguments",
+      "exclude": "No global factivity from an attribution",
+      "accept": "A counterexample defeats a claimed necessity"
+    },
+    {
+      "id": "planner",
+      "package": "entailkit-planner",
+      "stage": "B",
+      "dependencies": [
+        "session"
+      ],
+      "goal": "Costing, fragment routing and legal action scheduling via descriptors",
+      "exclude": "No solver imports or semantic authority",
+      "accept": "A faster incompatible plan is ineligible"
+    },
+    {
+      "id": "investigation",
+      "package": "entailkit-investigation",
+      "stage": "D",
+      "dependencies": [
+        "planner",
+        "inference",
+        "kernel"
+      ],
+      "goal": "Branch control, gaps, alternatives and next actions",
+      "exclude": "No silent change of envelope",
+      "accept": "Return a certified lower bound and distinct candidates"
+    },
+    {
+      "id": "rdf",
+      "package": "entailkit-rdf",
+      "stage": "C",
+      "dependencies": [
+        "ir"
+      ],
+      "goal": "Loss-aware RDF 1.2 views and term bindings",
+      "exclude": "No compulsory serialization of native inputs",
+      "accept": "A reified claim remains unasserted"
+    },
+    {
+      "id": "entailment",
+      "package": "entailkit-entailment",
+      "stage": "C",
+      "dependencies": [
+        "rdf",
+        "chase",
+        "theories"
+      ],
+      "goal": "RDF, RDFS, D, OWL and RIF regimes",
+      "exclude": "No universal claim from profile coverage",
+      "accept": "Check a mixed role and qualified cardinality case"
+    },
+    {
+      "id": "sparql",
+      "package": "entailkit-sparql",
+      "stage": "C",
+      "dependencies": [
+        "entailment"
+      ],
+      "goal": "Entailment regimes, SPARQL-DL and SPARQL-RL",
+      "exclude": "No second general SPARQL evaluator",
+      "accept": "Preserve graph selection, multiplicity and imported rule identity"
+    },
+    {
+      "id": "shacl",
+      "package": "entailkit-shacl",
+      "stage": "C",
+      "dependencies": [
+        "sparql"
+      ],
+      "goal": "Constraint evaluation, rule execution and structured findings",
+      "exclude": "No conflation of validation with entailment",
+      "accept": "One empty rule adds no graph-sized copy"
+    },
+    {
+      "id": "shex",
+      "package": "entailkit-shex",
+      "stage": "C",
+      "dependencies": [
+        "rdf",
+        "session",
+        "kernel"
+      ],
+      "goal": "Schema preparation, neighborhood matching and evidence",
+      "exclude": "No hidden recursion through host stack",
+      "accept": "Resume nested shape matching with ordered reasons"
+    },
+    {
+      "id": "gmeow",
+      "package": "entailkit-gmeow",
+      "stage": "D",
+      "dependencies": [
+        "rdf",
+        "entailment",
+        "shacl",
+        "shex",
+        "correspondence",
+        "investigation"
+      ],
+      "goal": "Bind canonical declarations, authored contexts and receipts to native operations",
+      "exclude": "No ownership of product policy",
+      "accept": "Installed proof works without a source tree"
+    },
+    {
+      "id": "isotrip",
+      "package": "entailkit-isotrip",
+      "stage": "E",
+      "dependencies": [
+        "rdf",
+        "correspondence"
+      ],
+      "goal": "Adapt logical units, losses and source assets for interchange",
+      "exclude": "No local copy of file codecs",
+      "accept": "Reopen a unit with an independently verified complement"
+    },
+    {
+      "id": "distributed",
+      "package": "entailkit-distributed",
+      "stage": "H",
+      "dependencies": [
+        "session",
+        "kernel"
+      ],
+      "goal": "Work leases, immutable tasks, receipt validation and aggregation",
+      "exclude": "No network or process management in the library",
+      "accept": "Duplicate delivery neither spends twice nor completes missing work"
+    },
+    {
+      "id": "accelerate",
+      "package": "entailkit-accelerate",
+      "stage": "H",
+      "dependencies": [
+        "session",
+        "kernel"
+      ],
+      "goal": "Typed batch interfaces and CPU acceptance of accelerated work",
+      "exclude": "No driver dependency in portable libraries",
+      "accept": "Reject a corrupted accelerator result"
+    },
+    {
+      "id": "entailkit",
+      "package": "entailkit",
+      "stage": "A",
+      "dependencies": [
+        "investigation",
+        "kernel"
+      ],
+      "goal": "Public entry points, strategy registration and result views",
+      "exclude": "No divergent host semantics",
+      "accept": "One investigation has identical scoped evidence across hosts"
+    }
+  ]
+}

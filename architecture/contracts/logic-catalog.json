@@ -1,0 +1,521 @@
+{
+  "schema": "entailkit.logic-catalog.v1",
+  "purpose": "Planning index only. Runtime discovery must bind the implemented edition, checker, usable combinations, permission requirements and certified completeness condition separately.",
+  "pathBase": "architecture root",
+  "composition": "No intersection is executable by implication. Admit a combined contract only under its defined transfer and interaction rules.",
+  "profiles": [
+    {
+      "id": "classical.propositional",
+      "component": "sat",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Finite Boolean clauses and selected assumptions",
+      "verification": "Replay refutation or evaluate assignment",
+      "distinguishingCase": "Reject an assignment that omits a required variable"
+    },
+    {
+      "id": "classical.first-order",
+      "component": "theories",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Admitted sorts, signature, equality and quantifiers",
+      "verification": "Reconstruct resolution and superposition steps",
+      "distinguishingCase": "A scoped witness cannot escape its binder"
+    },
+    {
+      "id": "classical.finite-interpretation",
+      "component": "kernel",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Explicit finite domains and total functions",
+      "verification": "Check each selected sentence and failing assignment",
+      "distinguishingCase": "A model alone cannot establish universal entailment"
+    },
+    {
+      "id": "higher-order.program",
+      "component": "higher-order",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Hereditary Harrop goals with scoped hypotheses",
+      "verification": "Check substitution and discharged assumptions",
+      "distinguishingCase": "A goal cached in another scope cannot be reused blindly"
+    },
+    {
+      "id": "higher-order.pattern",
+      "component": "unify",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Typed Miller patterns modulo declared conversion",
+      "verification": "Reapply the solution to the original equations",
+      "distinguishingCase": "Return a non-pattern as residual"
+    },
+    {
+      "id": "fourth-order.standard",
+      "component": "higher-order",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Quantifiers through type rank three over full domains",
+      "verification": "Recheck proof or full model and premises",
+      "distinguishingCase": "Reject a partial function inventory as a standard countermodel"
+    },
+    {
+      "id": "fourth-order.henkin",
+      "component": "higher-order",
+      "document": "calculi/classical-and-higher-order.md",
+      "status": "planned",
+      "domain": "Quantifiers through type rank three over general models",
+      "verification": "Check interpretation, definability closure and judgment",
+      "distinguishingCase": "Reject a model missing a required lambda denotation"
+    },
+    {
+      "id": "datalog.positive",
+      "component": "datalog",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "planned",
+      "domain": "Finite admitted relations and positive function-free rules",
+      "verification": "Replay derivations and saturation",
+      "distinguishingCase": "Retain a certified prefix on interruption"
+    },
+    {
+      "id": "datalog.stratified",
+      "component": "datalog",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "planned",
+      "domain": "Closed lower strata and complete aggregate groups",
+      "verification": "Check stratification and negative dependencies",
+      "distinguishingCase": "An unfinished group cannot finalize a count"
+    },
+    {
+      "id": "chase.restricted",
+      "component": "chase",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "planned",
+      "domain": "Datalog-first schedule and explicit termination criterion or work bound",
+      "verification": "Check source writers, triggers, blocking and witnesses",
+      "distinguishingCase": "Reassess the union of separately certified programs"
+    },
+    {
+      "id": "resolution.slg",
+      "component": "resolution",
+      "document": "calculi/prolog-and-resolution.md",
+      "status": "planned",
+      "domain": "Indexed symbolic tabled calls and delayed goals",
+      "verification": "Recheck fresh answer substitutions and completion",
+      "distinguishingCase": "Keep aliasing and open tails across resume"
+    },
+    {
+      "id": "prolog.ordered",
+      "component": "prolog",
+      "document": "calculi/prolog-and-resolution.md",
+      "status": "planned",
+      "domain": "Named finite-term discipline and explicit procedural capabilities",
+      "verification": "Replay choice points, answer order and effect trace",
+      "distinguishingCase": "A cut cannot prune declarative answers"
+    },
+    {
+      "id": "constraints.reversible",
+      "component": "constraints",
+      "document": "calculi/prolog-and-resolution.md",
+      "status": "planned",
+      "domain": "Declared domains, modes, attributes and wake rules",
+      "verification": "Check consistency and projected residuals",
+      "distinguishingCase": "Undo a failed wake without leaking its binding"
+    },
+    {
+      "id": "valuation.super",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Nonempty family of classical precisifications",
+      "verification": "Check universal truth or falsity and family coverage",
+      "distinguishingCase": "A mixed family leaves P unsettled"
+    },
+    {
+      "id": "valuation.sub",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Same family with existential positive and negative conditions",
+      "verification": "Check each witness independently",
+      "distinguishingCase": "A mixed family witnesses both polarities"
+    },
+    {
+      "id": "valuation.plural.local",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Indexed interpretations and pointwise consequence",
+      "verification": "Check premise and conclusion at each shared assignment",
+      "distinguishingCase": "Keep correlated references consistent"
+    },
+    {
+      "id": "valuation.plural.global",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Indexed interpretations and family designation rule",
+      "verification": "Check aggregate consequence with a coverage argument",
+      "distinguishingCase": "A page of readings cannot certify all readings"
+    },
+    {
+      "id": "kleene.strong",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Three-valued truth tables with minimum and maximum",
+      "verification": "Check connective evaluation",
+      "distinguishingCase": "True OR unknown yields true"
+    },
+    {
+      "id": "kleene.weak",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Strict infectious three-valued operations",
+      "verification": "Check declared propagation table",
+      "distinguishingCase": "True OR unknown yields unknown"
+    },
+    {
+      "id": "paraconsistent.fde",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Independent positive and negative support",
+      "verification": "Check evidence for each polarity",
+      "distinguishingCase": "Contradictory P cannot establish unrelated Q"
+    },
+    {
+      "id": "paraconsistent.lp",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Gluts admitted, gaps excluded",
+      "verification": "Check valuations and designated set",
+      "distinguishingCase": "Reject a gap in a required total assignment"
+    },
+    {
+      "id": "fuzzy.lukasiewicz",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Declared finite chain or unit interval with truncated-sum residuation",
+      "verification": "Check exact operations or certified intervals",
+      "distinguishingCase": "Strong conjunction of 0.6 with itself gives 0.2"
+    },
+    {
+      "id": "fuzzy.godel",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Minimum conjunction and its residuum",
+      "verification": "Check degree and order",
+      "distinguishingCase": "Strong conjunction of 0.6 with itself gives 0.6"
+    },
+    {
+      "id": "fuzzy.product",
+      "component": "truth",
+      "document": "calculi/nonclassical.md",
+      "status": "planned",
+      "domain": "Product conjunction and its residuum",
+      "verification": "Check zero antecedent separately",
+      "distinguishingCase": "Strong conjunction of 0.6 with itself gives 0.36"
+    },
+    {
+      "id": "well-founded",
+      "component": "resolution",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Finite normal programs",
+      "verification": "Replay alternating fixed point",
+      "distinguishingCase": "Mutual defaults can be undefined"
+    },
+    {
+      "id": "stable-model",
+      "component": "nonmonotonic",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Selected finite grounding and skeptical or credulous query",
+      "verification": "Check reduct, minimality and model coverage",
+      "distinguishingCase": "Empty model family is explicit"
+    },
+    {
+      "id": "default",
+      "component": "nonmonotonic",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Named prerequisites, justifications and exceptions",
+      "verification": "Check selected extensions",
+      "distinguishingCase": "An exception can defeat an earlier default"
+    },
+    {
+      "id": "circumscription",
+      "component": "nonmonotonic",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Minimized, varying and fixed predicates",
+      "verification": "Exclude a strictly smaller admissible extension",
+      "distinguishingCase": "Differentiate subset and cardinality minima"
+    },
+    {
+      "id": "autoepistemic",
+      "component": "nonmonotonic",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Bounded modal assumptions and stable expansion semantics",
+      "verification": "Reconstruct induced closure and modal choices",
+      "distinguishingCase": "Return absent or multiple expansions explicitly"
+    },
+    {
+      "id": "revision.agm",
+      "component": "nonmonotonic",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Closed classical theory and explicit remainder selection",
+      "verification": "Check postulates for the declared operators",
+      "distinguishingCase": "An arbitrary priority repair lacks an AGM guarantee"
+    },
+    {
+      "id": "revision.base",
+      "component": "nonmonotonic",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Finite base, entrenchment, permitted repairs and update order",
+      "verification": "Check resulting base and minimality",
+      "distinguishingCase": "A tie cannot yield a unique repair"
+    },
+    {
+      "id": "argumentation",
+      "component": "argumentation",
+      "document": "calculi/nonmonotonic.md",
+      "status": "planned",
+      "domain": "Typed attacks and grounded, preferred or stable selection",
+      "verification": "Check admissibility and extension criterion",
+      "distinguishingCase": "An undercut targets the warrant"
+    },
+    {
+      "id": "modal.alethic",
+      "component": "modal",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Typed accessible worlds and frame laws",
+      "verification": "Check necessity or possibility witnesses",
+      "distinguishingCase": "No inference through generic reachability"
+    },
+    {
+      "id": "modal.epistemic",
+      "component": "modal",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Agent information sets and local standard",
+      "verification": "Check access, support and selected factivity",
+      "distinguishingCase": "An attribution cannot insert global truth"
+    },
+    {
+      "id": "modal.doxastic",
+      "component": "modal",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Belief alternatives and stated revision policy",
+      "verification": "Replay belief evaluation",
+      "distinguishingCase": "Acceptance need not entail belief"
+    },
+    {
+      "id": "modal.deontic",
+      "component": "modal",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Issuer, ideality, norms, exceptions and reparations",
+      "verification": "Check applicability and violations",
+      "distinguishingCase": "A missing ideal inventory cannot establish every duty"
+    },
+    {
+      "id": "modal.temporal",
+      "component": "modal",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Typed paths and stated finite or infinite trace semantics",
+      "verification": "Verify ordered trace or automaton evidence",
+      "distinguishingCase": "Strong next on an open prefix remains pending"
+    },
+    {
+      "id": "modal.probability",
+      "component": "probability",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Measures over accessible worlds, agent states or paths",
+      "verification": "Check event and modality nesting",
+      "distinguishingCase": "A probability of an obligation differs from a threshold in ideal worlds"
+    },
+    {
+      "id": "probability.bayesian",
+      "component": "probability",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Declared measure, dependencies and evidence",
+      "verification": "Recompute joint mass and posterior",
+      "distinguishingCase": "Refuse undefined conditioning"
+    },
+    {
+      "id": "probability.imprecise",
+      "component": "probability",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Declared admissible set of measures",
+      "verification": "Check enclosures and assumptions",
+      "distinguishingCase": "Do not discretize a threshold-crossing interval"
+    },
+    {
+      "id": "causal.intervention",
+      "component": "probability",
+      "document": "calculi/modal-and-probabilistic.md",
+      "status": "planned",
+      "domain": "Named structural model and allowed interventions",
+      "verification": "Recompute intervened consequences",
+      "distinguishingCase": "Do not substitute conditioning for intervention"
+    },
+    {
+      "id": "intuitionistic",
+      "component": "structural",
+      "document": "calculi/structural-and-linear.md",
+      "status": "planned",
+      "domain": "Constructive single-conclusion sequents",
+      "verification": "Check proof terms or persistent Kripke evaluation",
+      "distinguishingCase": "Excluded middle requires justification"
+    },
+    {
+      "id": "linear.multiplicative",
+      "component": "structural",
+      "document": "calculi/structural-and-linear.md",
+      "status": "planned",
+      "domain": "Unit-free cut-free nets without Mix",
+      "verification": "Check every switching and resource port",
+      "distinguishingCase": "Reject duplicate permit consumption"
+    },
+    {
+      "id": "linear.extended",
+      "component": "structural",
+      "document": "calculi/structural-and-linear.md",
+      "status": "planned",
+      "domain": "Additives, exponentials and checked boxes",
+      "verification": "Reconstruct legal duplication and choice",
+      "distinguishingCase": "A linear premise cannot be duplicated without permission"
+    },
+    {
+      "id": "substructural.affine",
+      "component": "structural",
+      "document": "calculi/structural-and-linear.md",
+      "status": "planned",
+      "domain": "Weakening without contraction for consumable inputs",
+      "verification": "Check token usage upper bounds",
+      "distinguishingCase": "One unused resource is allowed"
+    },
+    {
+      "id": "substructural.relevant",
+      "component": "structural",
+      "document": "calculi/structural-and-linear.md",
+      "status": "planned",
+      "domain": "Explicit relevance and contraction policy",
+      "verification": "Check required premise incidence",
+      "distinguishingCase": "An unused required premise invalidates the judgment"
+    },
+    {
+      "id": "substructural.ordered",
+      "component": "structural",
+      "document": "calculi/structural-and-linear.md",
+      "status": "planned",
+      "domain": "Declared exchange and association laws",
+      "verification": "Check ordered contexts",
+      "distinguishingCase": "Reject unauthorized reordering"
+    },
+    {
+      "id": "inference.deduction",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Admitted assumptions and named logic",
+      "verification": "Check the exact consequence",
+      "distinguishingCase": "A premise used outside scope fails"
+    },
+    {
+      "id": "inference.abduction",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Declared abducibles, costs and integrity conditions",
+      "verification": "Verify explanatory entailment and claimed minimality",
+      "distinguishingCase": "A cheaper forbidden premise is ineligible"
+    },
+    {
+      "id": "inference.induction",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Selected hypothesis class, study and sample",
+      "verification": "Check empirical warrant and validation scope",
+      "distinguishingCase": "Do not promote sample agreement to universal proof"
+    },
+    {
+      "id": "inference.mathematical-induction",
+      "component": "kernel",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Named well-founded order and induction schema",
+      "verification": "Check base and inductive steps",
+      "distinguishingCase": "A missing subcase leaves the proof open"
+    },
+    {
+      "id": "inference.analogy",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Declared relational alignment",
+      "verification": "Check preserved structure and caveats",
+      "distinguishingCase": "A disanalogy blocks automatic transfer"
+    },
+    {
+      "id": "inference.transduction.case",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Case relationship and target instance",
+      "verification": "Check the selected comparison warrant",
+      "distinguishingCase": "Report material distinguishing facts"
+    },
+    {
+      "id": "inference.transduction.statistical",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Explicit target batch and statistical model",
+      "verification": "Check the prediction context and uncertainty",
+      "distinguishingCase": "No claim outside the target batch"
+    },
+    {
+      "id": "inference.retroduction",
+      "component": "inference",
+      "document": "calculi/inference-modes.md",
+      "status": "planned",
+      "domain": "Admissible generative mechanisms",
+      "verification": "Check observable predictions and causal assumptions",
+      "distinguishingCase": "Keep indistinguishable mechanisms live"
+    },
+    {
+      "id": "transcendental.conditions",
+      "component": "cognition",
+      "document": "calculi/transcendental.md",
+      "status": "planned",
+      "domain": "Admitted experience and candidate necessary conditions",
+      "verification": "Check realizability and implication or countermodel exclusion",
+      "distinguishingCase": "Avoid vacuous necessity for an impossible experience"
+    },
+    {
+      "id": "transcendental.kant",
+      "component": "cognition",
+      "document": "calculi/transcendental.md",
+      "status": "planned",
+      "domain": "Selected account of intuition, categories, judgments and synthesis",
+      "verification": "Check a theory-relative enabling condition",
+      "distinguishingCase": "Do not extend cognitive necessity beyond the selected domain"
+    }
+  ]
+}

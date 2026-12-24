@@ -1,0 +1,34 @@
+# PurRDF extraction
+
+[Crate map](https://github.com/Blackcat-Informatics/purrdf/blob/main/AGENTS.md) · [Datalog](https://github.com/Blackcat-Informatics/purrdf/blob/main/crates/datalog/src/lib.rs) · [Entailment](https://github.com/Blackcat-Informatics/purrdf/blob/main/crates/entail/src/lib.rs) · [Conformance](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/CONFORMANCE.md)
+
+## Move by production responsibility
+
+| Current source | Target | Preserve or complete |
+|---|---|---|
+| `crates/datalog` | Terms, relations, Datalog, chase, unification, resolution, session and evidence | Reuse the columnar store, demand keys, checked proofs, maintenance and retained state. Complete general language execution and symbolic tables. |
+| `crates/entail` | Entailment and theory procedures | Move regime admission, rule tables, description logic services, finite interpretations, explanation and justification. |
+| `crates/shapes` | SHACL and regime-aware SPARQL | Move target selection, paths, components, expressions, validation plans, recursion, rule execution, inference and findings. Leave product schema generators with their publisher. |
+| `crates/shex` | ShEx | Move executable preparation, matching, shape maps, semantics and proof extraction. Keep independent grammar and exchange support reusable. |
+| `crates/validate` | Adapter over typed outcomes | Replace entailment, rule and shape execution calls. Keep general validation presentation, SARIF and unrelated services in PurRDF. |
+| `sparql-algebra` and `sparql-eval` | PurRDF services under EntailKit's SPARQL integration | Reuse parsing, multiset evaluation, expressions, prepared queries, dataset selection, service boundaries and governed cursors. |
+
+The donor already exposes `EvaluationSession`, `ChaseSession`, joint and restricted-joint termination evidence, an RDFS session and `ExplanationSession`. Reuse and verify their boundaries. Extend session coverage through the actual consuming path. Avoid duplicating the machinery described by older issue text.
+
+## Regimes and query behavior
+
+Separate identity materialization from simple entailment checking. Preserve RDF, RDFS, datatype entailment, OWL RL, OWL Direct and RIF Core as selected regimes. Record finite datatype restrictions. Implement OWL EL classification, RL materialization and DL services without asserting unrestricted OWL Full coverage. Keep clashes as witnessed inconsistencies under the selected semantics.
+
+Check direct hierarchy, domain, range, mixed class, role and instance queries, existential patterns, blank-node scope, graph selection, and certain answers. Distinguish historical SPARQL-DL operations from W3C Direct Semantics. Expose exact selection of `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11` for the GMEOW consumer. Check selection against full closure and demonstrate a rule outside the selection stays inactive.
+
+Pin [SPARQL-RL](https://www.w3.org/TR/2026/WD-sparql12-rl-20261222/) separately from [entailment regimes](https://www.w3.org/TR/2026/WD-sparql12-entailment-20261217/). Audit changes since the September baseline. Use the same checked, imported and stratified program for inference and goal queries. Apply never-derive declarations before scheduling. Keep generated term identity, aggregates, negative dependencies, rule origins and stops observable. Compile bounded parametric paths without expanding unbounded recursion. Require a grammar, installed consumer and corpus before advertising RDFQuery.
+
+## Validation
+
+Pin [SHACL Core](https://www.w3.org/TR/2026/WD-shacl12-core-20261217/), [inference rules](https://www.w3.org/TR/2026/WD-shacl12-inference-rules-20261218/) and [SPARQL features](https://www.w3.org/TR/2026/WD-shacl12-sparql-20261119/) separately. Keep the base graph borrowed and derive an indexed overlay. Preserve focus selection, closed-world cardinalities, recursion policy, rule order and report provenance. A validation failure cannot assert a negative fact.
+
+For [ShEx](https://shex.io/shex-semantics/), prepare compact triple expressions once per schema, imports, external declarations and lexical policy. Use bounded explicit continuations for recursive shape checks and neighborhood allocations. Keep invocation-local proof state, exact facets, ordered reasons and semantic-action effects. Test nested negation, repeated references, cancellation and changed resolver identity.
+
+Use the donor corpus with exact disposition counts. Carry every unresolved exclusion forward. Check the [governed memory regressions](../qualification/benchmarks.md) before removing the transferred implementations.
+
+[Architecture index](../README.md)
