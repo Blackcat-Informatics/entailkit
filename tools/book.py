@@ -31,7 +31,7 @@ PROJECT = (
     "CODE_OF_CONDUCT.md", "LICENSING.md", "PROVENANCE.md", "CHANGELOG.md",
 )
 # Documents that address a different reader and stay out of the site.
-OUTSIDE = ("AGENTS.md", ".github/", "crates/", "bindings/")
+OUTSIDE = ("AGENTS.md", ".github/", "crates/", "bindings/", "measurements/")
 STATIC = (".json", ".svg", ".png")
 LINK = re.compile(r'(\]\(|(?:src|href)=")([^)"\s]+)')
 BOOK = """[book]
