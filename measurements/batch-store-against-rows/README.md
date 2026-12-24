@@ -114,3 +114,32 @@ stored format is the same on every target. An id is a rank below
   than 64 bits or when the stored format differs by target.
 
 A logging regression inside a total win is reported.
+
+## Running it
+
+Run the commands from the repository root.
+
+```sh
+cargo run --release --manifest-path measurements/batch-store-against-rows/Cargo.toml -- check
+cargo run --release --manifest-path measurements/batch-store-against-rows/Cargo.toml -- arms
+cargo run --release --manifest-path measurements/batch-store-against-rows/Cargo.toml -- engine
+```
+
+- `check` runs every arm on graphs of 12 nodes at each arity. It
+  compares the facts with a search from each node, checks the derivation
+  of the question and requires that each corrupted derivation is
+  refused.
+- `arms` prints one line for each arm on each input: the facts, the
+  search steps, the logging steps and their sum, the certificate bytes,
+  the checking steps, the bytes and the rows of the stores, and the
+  median elapsed time in microseconds.
+- `engine` prints one line for the shipped evaluator on each input: the
+  steps of the attempt, the steps of checking the proof again, the steps
+  and the bytes of the proof, and the elapsed time in microseconds.
+
+`arms` and `engine` take an arity and then `bulk` or `deep` to run one
+input. The program reads no file and writes none, so it needs no scratch
+location. Cargo writes the build to the `target` directory of the
+package unless the host sets another. The `arms` mode needs about
+250 MiB of memory and a quarter of a minute. The `engine` mode needs
+less memory and about a minute and a half.

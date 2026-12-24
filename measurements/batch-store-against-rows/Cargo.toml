@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "batch-store-against-rows"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
+description = "Measures a batch column store against a row-at-a-time join"
+publish = false
+
+# The package is its own workspace, so no gate of the repository builds it.
+[workspace]
+
+[dependencies]
+entailkit = { path = "../../crates/entailkit" }
