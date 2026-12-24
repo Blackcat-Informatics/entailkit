@@ -5,6 +5,15 @@
 
 ## 0.1.1
 
+- The `entailkit` library admits a native typed theory of signed rules and
+  scoped claims. `Engine::prepare` returns an immutable prepared theory
+  with a snapshot identity, or diagnostics that give the kind, source
+  path, bound and cause of each fault reported. `Engine::admit` checks a request
+  against a prepared theory and the host grant. A recursive rule set is
+  an unsupported input, and no operation answers a question.
+- The `entailkit-core`, `entailkit-terms`, `entailkit-contract` and
+  `entailkit-ir` crates hold the layers of the library. A release
+  publishes them with the library at one version.
 - The `entailkit` command reports its version and its usage. GitHub
   releases carry it for Linux, macOS and WASI.
 - Each release has an SPDX bill of materials, and GitHub attestations of

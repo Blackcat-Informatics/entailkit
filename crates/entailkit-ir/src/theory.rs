@@ -1,0 +1,253 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The immutable result of admitting a draft.
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+
+use entailkit_core::{Arena, Digest, Generation, Handle, HandleError, SourceRef};
+use entailkit_terms::{SymbolId, TermId, TermStore, TypeId};
+
+use crate::draft::{Force, QueryRef, Sign};
+
+/// A named scope of a prepared theory.
+#[derive(Debug)]
+pub struct Scope {
+    pub(crate) name: Box<str>,
+    /// The content digest of the name.
+    pub(crate) digest: Digest,
+}
+
+/// The handle of a scope of a prepared theory.
+pub type ScopeId = Handle<Scope>;
+
+/// The handle of an occurrence.
+pub type OccurrenceId = Handle<Occurrence>;
+
+/// The position of an occurrence within its parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Port {
+    /// The occurrence is the whole atom of a declaration.
+    Root,
+    /// The occurrence is the head of an application.
+    Head,
+    /// The occurrence is the argument at this position of an application.
+    Argument(u32),
+    /// The occurrence is the body of a function.
+    Body,
+}
+
+/// The declaration an occurrence belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Site {
+    /// A body literal of a rule, by rule and literal position.
+    RuleBody {
+        /// The position of the rule.
+        rule: u32,
+        /// The position of the literal in the body.
+        literal: u32,
+    },
+    /// The head of the rule at this position.
+    RuleHead {
+        /// The position of the rule.
+        rule: u32,
+    },
+    /// The content of the claim at this position.
+    Claim(u32),
+    /// The goal of the query at this position.
+    Query(u32),
+}
+
+/// One use of a term.
+///
+/// Two uses of one term are two occurrences with one content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Occurrence {
+    /// The term used.
+    pub content: TermId,
+    /// The occurrence this one is a part of, or `None` for a whole atom.
+    pub parent: Option<OccurrenceId>,
+    /// The position within the parent.
+    pub port: Port,
+    /// The declaration the occurrence belongs to.
+    pub site: Site,
+}
+
+/// An atom of a prepared theory with its sign.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignedAtom {
+    /// Whether the literal supports or opposes the atom.
+    pub sign: Sign,
+    /// The atom. In a rule, bound variables name the rule's variables.
+    pub term: TermId,
+    /// The relation symbol at the head of the atom.
+    pub relation: SymbolId,
+    /// The occurrence of the whole atom.
+    pub occurrence: OccurrenceId,
+}
+
+/// A closed rule: for all values of its variables, the head holds when
+/// every body literal holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rule {
+    /// The types of the rule's variables, outermost first.
+    pub variables: Box<[TypeId]>,
+    /// The body literals in order.
+    pub body: Box<[SignedAtom]>,
+    /// The head literal.
+    pub head: SignedAtom,
+    /// The content identity of the rule. Rules that differ only in the
+    /// names of their variables have one identity.
+    pub identity: Digest,
+}
+
+/// A claim: a source asserts or quotes content in a scope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claim {
+    /// The content of the claim.
+    pub content: SignedAtom,
+    /// The scope the claim holds in.
+    pub scope: ScopeId,
+    /// Whether the source asserts the content. A quoted claim is recorded
+    /// and is not asserted.
+    pub force: Force,
+    /// The source of the claim.
+    pub source: SourceRef,
+    /// The identity of the claim: its content, scope, force and source.
+    pub identity: Digest,
+}
+
+/// A query: whether an atom is supported or opposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Query {
+    /// The atom asked about.
+    pub goal: TermId,
+    /// The relation symbol at the head of the atom.
+    pub relation: SymbolId,
+    /// The occurrence of the whole atom.
+    pub occurrence: OccurrenceId,
+}
+
+/// An admitted theory.
+///
+/// A prepared theory never changes. Its snapshot identity depends on its
+/// sorts, symbols, scopes, rules and claims and not on the order a draft
+/// declared them in.
+#[derive(Debug)]
+pub struct PreparedTheory {
+    pub(crate) terms: TermStore,
+    pub(crate) scopes: Arena<Scope>,
+    pub(crate) scope_names: BTreeMap<Box<str>, ScopeId>,
+    pub(crate) rules: Vec<Rule>,
+    pub(crate) claims: Vec<Claim>,
+    pub(crate) queries: Vec<Query>,
+    pub(crate) query_generation: Generation,
+    pub(crate) occurrences: Arena<Occurrence>,
+    pub(crate) snapshot: Digest,
+    pub(crate) contract: Digest,
+    pub(crate) source_units: u64,
+    pub(crate) expanded_occurrences: u64,
+}
+
+impl PreparedTheory {
+    /// The identity of the theory's content.
+    #[must_use]
+    pub const fn snapshot(&self) -> Digest {
+        self.snapshot
+    }
+
+    /// The identity of the contract the theory was admitted under.
+    #[must_use]
+    pub const fn contract(&self) -> Digest {
+        self.contract
+    }
+
+    /// The store that holds the theory's terms.
+    #[must_use]
+    pub const fn terms(&self) -> &TermStore {
+        &self.terms
+    }
+
+    /// The rules in the order they were declared.
+    #[must_use]
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
+    }
+
+    /// The claims in the order they were declared.
+    #[must_use]
+    pub fn claims(&self) -> &[Claim] {
+        &self.claims
+    }
+
+    /// The query a draft handle names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HandleError::ForeignGeneration`] for a handle of a draft
+    /// other than the one this theory was prepared from, and
+    /// [`HandleError::OutOfRange`] for a query declared after preparation.
+    pub fn query(&self, reference: QueryRef) -> Result<&Query, HandleError> {
+        if reference.generation() != self.query_generation {
+            return Err(HandleError::ForeignGeneration {
+                expected: self.query_generation,
+                found: reference.generation(),
+            });
+        }
+        usize::try_from(reference.index())
+            .ok()
+            .and_then(|position| self.queries.get(position))
+            .ok_or(HandleError::OutOfRange {
+                index: reference.index(),
+                length: u32::try_from(self.queries.len()).unwrap_or(u32::MAX),
+            })
+    }
+
+    /// The scope of a name, or `None` when the theory declares no such
+    /// scope.
+    #[must_use]
+    pub fn scope(&self, name: &str) -> Option<ScopeId> {
+        self.scope_names.get(name).copied()
+    }
+
+    /// The name of a scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`HandleError`] for a handle of another theory.
+    pub fn scope_name(&self, scope: ScopeId) -> Result<&str, HandleError> {
+        Ok(&self.scopes.get(scope)?.name)
+    }
+
+    /// One occurrence.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`HandleError`] for a handle of another theory.
+    pub fn occurrence(&self, occurrence: OccurrenceId) -> Result<&Occurrence, HandleError> {
+        self.occurrences.get(occurrence)
+    }
+
+    /// Every occurrence with its handle. A parent comes before its parts,
+    /// and the parts of one parent come in port order.
+    pub fn occurrences(&self) -> impl Iterator<Item = (OccurrenceId, &Occurrence)> {
+        self.occurrences.iter()
+    }
+
+    /// The size, in source units, of the draft the theory was admitted
+    /// from: its declarations, the entries of the lists they hold and the
+    /// bytes of its names and source references.
+    #[must_use]
+    pub const fn source_units(&self) -> u64 {
+        self.source_units
+    }
+
+    /// The number of term occurrences the rules, claims and queries expand
+    /// to.
+    #[must_use]
+    pub const fn expanded_occurrences(&self) -> u64 {
+        self.expanded_occurrences
+    }
+}

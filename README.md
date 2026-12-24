@@ -16,11 +16,16 @@ when no final proof is available. It returns checked consequences,
 competing interpretations, the gap between two states and the next
 permitted action, with the evidence needed to challenge each result.
 
-**EntailKit is in early development.** The repository contains the Cargo
-workspace, its gates and one library package, `entailkit`, which exports
-no items. No evaluation, parsing or query behavior exists. The
+**EntailKit is in early development.** The `entailkit` library admits a
+native typed theory of signed rules and scoped claims, and admits a
+request against it. It checks sorts, arities, variable binding, the order
+of each type in use and the semantic selection. It refuses a recursive rule set
+as unsupported, and it gives each admitted theory a snapshot identity
+that does not depend on the order of declaration. It answers no question:
+no evaluation, parsing or query behavior exists. The
 [architecture book](architecture/README.md) specifies the intended design.
-Its packages and interfaces are proposals.
+Its packages and interfaces are proposals, except the `core`, `terms`,
+`contract` and `ir` packages that the library is built from.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.
@@ -32,8 +37,9 @@ follow from them.
 
 - **Rust first.** The engine is a Rust library. Other hosts call the same
   Rust code.
-- **Few dependencies.** The `entailkit` package has no dependencies.
-  Describe the need and the alternatives when proposing one.
+- **Few dependencies.** The `entailkit` library depends on no package
+  outside this workspace. Describe the need and the alternatives when
+  proposing one.
 - **Every target.** Every library compiles for `wasm32-unknown-unknown`
   and returns the same results there as on a native host. Native 64-bit
   hosts set the design point for performance and capacity.
@@ -168,6 +174,9 @@ and review the removed rows.
 ## Packages
 
 The `entailkit` names on crates.io, npm and PyPI belong to this project.
+The `entailkit` crate is the library. It is published together with the
+`entailkit-core`, `entailkit-terms`, `entailkit-contract` and
+`entailkit-ir` crates it depends on, at one version.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! A question put to a prepared theory.
+
+use alloc::boxed::Box;
+use core::fmt;
+
+use entailkit_contract::{Contract, Envelopes, ResourceEnvelope, Selection};
+use entailkit_core::{Digest, HandleError};
+use entailkit_ir::{Query, QueryRef, ScopeId};
+
+/// A question with the scope, contract and envelopes it is asked under.
+#[derive(Debug, Clone)]
+pub struct Request {
+    /// The query asked. It is a query of the draft the theory was prepared
+    /// from.
+    pub question: QueryRef,
+    /// The scope the question is asked in.
+    pub scope: Box<str>,
+    /// The contract an answer must hold under.
+    pub contract: Selection,
+    /// The resource, epistemic and value envelopes of the attempt.
+    pub envelopes: Envelopes,
+}
+
+/// Why a request does not fit a prepared theory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequestError {
+    /// The question is not a query of the theory.
+    Question(HandleError),
+    /// A scope is named that the theory does not declare.
+    UnknownScope {
+        /// The name of the scope.
+        scope: Box<str>,
+    },
+    /// The scope of the question is not among those the epistemic envelope
+    /// lets the attempt read.
+    ScopeNotSelected {
+        /// The name of the scope.
+        scope: Box<str>,
+    },
+    /// The request selects a contract other than the one the theory was
+    /// prepared under.
+    ContractMismatch {
+        /// The identity of the contract the theory was prepared under.
+        prepared: Digest,
+        /// The identity of the contract the request selects.
+        requested: Digest,
+    },
+    /// The theory is larger than a ceiling of the resource envelope.
+    CeilingReached,
+}
+
+impl fmt::Display for RequestError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Question(error) => write!(formatter, "the question is not a query: {error}"),
+            Self::UnknownScope { scope } => {
+                write!(formatter, "the theory declares no scope `{scope}`")
+            }
+            Self::ScopeNotSelected { scope } => write!(
+                formatter,
+                "the epistemic envelope does not select scope `{scope}`"
+            ),
+            Self::ContractMismatch {
+                prepared,
+                requested,
+            } => write!(
+                formatter,
+                "contract {requested} is not the contract {prepared} of the theory"
+            ),
+            Self::CeilingReached => formatter.write_str("the theory exceeds a resource ceiling"),
+        }
+    }
+}
+
+impl core::error::Error for RequestError {}
+
+/// A request that passed admission.
+///
+/// An admitted request records what was checked: the question as the theory
+/// holds it, the scopes, the resolved contract and the resource ceilings.
+/// It is bound to the snapshot of the theory it was admitted against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdmittedRequest {
+    pub(crate) theory: Digest,
+    pub(crate) question: Query,
+    pub(crate) scope: ScopeId,
+    pub(crate) premises: Box<[ScopeId]>,
+    pub(crate) contract: Contract,
+    pub(crate) resource: ResourceEnvelope,
+}
+
+impl AdmittedRequest {
+    /// The snapshot identity of the theory the request was admitted
+    /// against.
+    #[must_use]
+    pub const fn theory(&self) -> Digest {
+        self.theory
+    }
+
+    /// The question as the theory holds it.
+    #[must_use]
+    pub const fn question(&self) -> &Query {
+        &self.question
+    }
+
+    /// The scope the question is asked in.
+    #[must_use]
+    pub const fn scope(&self) -> ScopeId {
+        self.scope
+    }
+
+    /// The scopes whose asserted claims an attempt may use as premises, in
+    /// name order.
+    #[must_use]
+    pub fn premises(&self) -> &[ScopeId] {
+        &self.premises
+    }
+
+    /// The contract an answer must hold under.
+    #[must_use]
+    pub const fn contract(&self) -> &Contract {
+        &self.contract
+    }
+
+    /// The ceilings on the work of the attempt.
+    #[must_use]
+    pub const fn resource(&self) -> ResourceEnvelope {
+        self.resource
+    }
+}

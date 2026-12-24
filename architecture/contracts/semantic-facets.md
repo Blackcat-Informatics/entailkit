@@ -23,7 +23,7 @@ An investigation names a versioned contract. Expand presets into selections. Ded
 
 Check syntax, signature, binders, source inventory, facet compatibility, implementation availability, caller permissions and budgets in that order. Return all independently identifiable incompatibilities with paths to the offending declarations. Check dynamic limits again at execution. A valid contract may request an unsupported combination.
 
-Keep primitive capability descriptors with `id`, `edition`, `requires`, `excludes`, `domain`, `operation`, `checker`, `completenessCondition`, `projection` and `hostNeeds`. Publish available, limited, experimental and planned status separately. A planned entry is never executable. Use a constraint table over facets to check supported intersections. No implication of support follows from two independent positive entries.
+Keep primitive capability descriptors with `id`, `edition`, `requires`, `excludes`, `domain`, `operation`, `checker`, `completenessCondition`, `projection` and `hostNeeds`. Publish available, limited, experimental and planned status separately, once for admission and once for evaluation: a selection can be admitted before any operation evaluates it. A planned entry is never executable. Use a constraint table over facets to check supported intersections. No implication of support follows from two independent positive entries.
 
 ## Distinguishing admission cases
 

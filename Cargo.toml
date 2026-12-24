@@ -6,6 +6,10 @@ resolver = "3"
 members = [
     "crates/entailkit",
     "crates/entailkit-cli",
+    "crates/entailkit-contract",
+    "crates/entailkit-core",
+    "crates/entailkit-ir",
+    "crates/entailkit-terms",
 ]
 
 [workspace.package]
@@ -15,6 +19,13 @@ rust-version = "1.98"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 repository = "https://github.com/Blackcat-Informatics/entailkit"
 publish = ["crates-io"]
+
+# Internal packages. Each states the release version once, here.
+[workspace.dependencies]
+entailkit-contract = { path = "crates/entailkit-contract", version = "0.1.1" }
+entailkit-core = { path = "crates/entailkit-core", version = "0.1.1" }
+entailkit-ir = { path = "crates/entailkit-ir", version = "0.1.1" }
+entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.1" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

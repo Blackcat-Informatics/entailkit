@@ -8,7 +8,7 @@ manual dispatch. It ships one version to four destinations.
 
 | Destination | Source | Contents |
 | --- | --- | --- |
-| crates.io | `crates/entailkit` | The Rust library |
+| crates.io | The library packages under `crates/` | The `entailkit` library and each package it depends on |
 | npm | `bindings/js` | A module that exports `version` |
 | PyPI | `bindings/python` | A module that exports `__version__` |
 | GitHub release | `crates/entailkit-cli` | The `entailkit` command for each target, with every package, the bill of materials and `SHA256SUMS` |
@@ -16,6 +16,11 @@ manual dispatch. It ships one version to four destinations.
 The npm and Python packages register the names. They have no engine
 behavior and no WebAssembly or native binding. The command reports its
 version and its usage.
+
+The crates are the workspace packages that inherit the registry.
+`python3 -B tools/release.py --libraries` lists them. The `entailkit`
+library depends on the others, so one release publishes them together at
+one version.
 
 ## Command targets
 
@@ -52,8 +57,9 @@ exact values.
   publisher for `entailkit` before the first release. For an existing
   project, use its Publishing settings.
 - On [crates.io](https://crates.io/docs/trusted-publishing), open the
-  crate's Settings. The crate must exist before configuration, so its
-  first version needs a separate authorized upload.
+  Settings of each crate. A crate must exist before configuration, so the
+  first version of each needs a separate authorized upload of the file
+  the release attests.
 - On [npm](https://docs.npmjs.com/trusted-publishers/), open the package's
   Settings. The package must exist before configuration, so its first
   version needs a separate authorized upload.
@@ -63,16 +69,19 @@ credentials out of GitHub secrets.
 
 ## Rehearse
 
-Set the same three-part version in the root workspace, `bindings/js/package.json`,
+Set the same three-part version in the root workspace, each internal
+entry of its dependency table, `bindings/js/package.json`,
 `bindings/js/index.js`, `bindings/python/pyproject.toml` and the Python
 module. `make policy` runs `python3 -B tools/release.py`, which fails
-when they differ. Dispatch the rehearsal on the merged commit.
+when they differ, when a crate does not inherit the version, or when the
+library depends on a package the registry would not receive. Dispatch the
+rehearsal on the merged commit.
 
 ```sh
 gh workflow run release.yml --ref main -f publish=false
 ```
 
-The rehearsal verifies the crate with `cargo publish --dry-run`, builds
+The rehearsal verifies the crates with `cargo publish --dry-run`, builds
 the npm archive and the Python distributions, installs both and compares
 their versions, and rehearses both uploads. It builds the command for
 every target and runs it where the runner can. It then attests and
@@ -83,13 +92,16 @@ verifies every file. A rehearsal never tests live publisher credentials.
 The workflow describes the source tree in an SPDX 2.3 document,
 `entailkit.spdx.json`. It records two GitHub attestations for every
 release file: build provenance, and the bill of materials. The files are
-the crate archive, the npm archive, the Python distributions, the command
+the crate archives, the npm archive, the Python distributions, the command
 archives and the bill of materials. `SHA256SUMS` lists their digests.
 A rehearsal records attestations too, for the commit it ran on.
 
-The crates.io job packages the crate again and publishes only when its
-digest is in `SHA256SUMS`. npm adds its own provenance statement and PyPI
-its own attestations.
+The crates.io job packages the crates again and publishes only when
+every digest is in `SHA256SUMS`. It uploads the crates the registry lacks
+at this version, each after the crates it depends on. A crate the
+registry already holds at this version must be the attested file, or the
+job stops. npm adds its own provenance statement and PyPI its own
+attestations.
 
 Verify a downloaded file with the GitHub CLI.
 

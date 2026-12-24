@@ -5,7 +5,40 @@ version = 4
 [[package]]
 name = "entailkit"
 version = "0.1.1"
+dependencies = [
+ "entailkit-contract",
+ "entailkit-core",
+ "entailkit-ir",
+ "entailkit-terms",
+]
 
 [[package]]
 name = "entailkit-cli"
 version = "0.1.1"
+
+[[package]]
+name = "entailkit-contract"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+]
+
+[[package]]
+name = "entailkit-core"
+version = "0.1.1"
+
+[[package]]
+name = "entailkit-ir"
+version = "0.1.1"
+dependencies = [
+ "entailkit-contract",
+ "entailkit-core",
+ "entailkit-terms",
+]
+
+[[package]]
+name = "entailkit-terms"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+]

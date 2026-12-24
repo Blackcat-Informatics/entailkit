@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "entailkit-ir"
+description = "Typed theory representation with an occurrence table for the EntailKit logic engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["logic", "reasoning", "entailment"]
+categories = ["algorithms", "no-std"]
+
+[dependencies]
+entailkit-contract = { workspace = true }
+entailkit-core = { workspace = true }
+entailkit-terms = { workspace = true }
+
+[lints]
+workspace = true
