@@ -11,11 +11,16 @@
 
 EntailKit is a Rust logic engine. Its goal is fourth-order entailment
 that subsumes Datalog and Prolog, using current evaluation and
-optimization techniques.
+optimization techniques. The design makes a bounded investigation useful
+when no final proof is available. It returns checked consequences,
+competing interpretations, the gap between two states and the next
+permitted action, with the evidence needed to challenge each result.
 
 **EntailKit is in early development.** The repository contains the Cargo
 workspace, its gates and one library package, `entailkit`, which exports
-no items. No evaluation, parsing or query behavior exists.
+no items. No evaluation, parsing or query behavior exists. The
+[architecture book](architecture/README.md) specifies the intended design.
+Its packages and interfaces are proposals.
 
 ## Design constraints
 
@@ -25,6 +30,80 @@ no items. No evaluation, parsing or query behavior exists.
   Describe the need and the alternatives when proposing one.
 - **WebAssembly.** Every library compiles for `wasm32-unknown-unknown`.
 - **No unsafe code.** The workspace lint table forbids it.
+- **Checked results.** Proof checking is independent of search. A
+  separate checker confirms a decisive result on the CPU.
+- **Explicit capabilities.** A library opens no file, fetches no
+  dependency and starts no process unless the host grants the capability.
+
+## Architecture
+
+The [architecture book](architecture/README.md) describes the intended
+engine. Start with these documents.
+
+| Question | Start here |
+| --- | --- |
+| What does a complete investigation do? | [Architecture](architecture/architecture.md) |
+| Which packages are planned, and which may depend on which? | [Dependency graph](architecture/dependency-graph.md) and [packages.json](architecture/packages.json) |
+| What does a caller ask for and receive? | [Investigation API](architecture/contracts/investigation-api.md) and [results and alternatives](architecture/contracts/results-and-alternatives.md) |
+| What bounds an investigation? | [Resource, epistemic and value envelopes](architecture/contracts/envelopes.md) |
+| How is a result trusted? | [Proof and evidence](architecture/contracts/proof-and-evidence.md) |
+| Which logics are planned? | [Logic catalog](architecture/contracts/logic-catalog.json) and the calculi listed in the [index](architecture/README.md#calculi) |
+| What does the Rust interface look like? | [Rust library contract](architecture/interfaces/rust.md) |
+| In what order is it built? | [Delivery sequence](architecture/migration/delivery-sequence.md) |
+| How is it tested and certified? | [Routine verification](architecture/qualification/internal-testing.md) and [acceptance scenarios](architecture/qualification/acceptance-scenarios.md) |
+
+### An investigation
+
+An investigation admits a fixed snapshot of sources with a query, an
+interpretation and a permission set. It elaborates RDF 1.2 or native
+typed input into one shared term graph and keeps every occurrence and its
+provenance. It checks the requested semantics against three independent
+envelopes for resources, admissible evidence and values, and then plans
+and executes under shared accounting. Decisive results are checked again
+by a separate kernel. The answer is compact, and the caller can retrieve
+witnesses, alternatives and next actions progressively.
+
+### Planned packages
+
+The [dependency graph](architecture/dependency-graph.md) proposes
+42 packages under `crates/` and the allowed direction of each dependency.
+They fall into these groups.
+
+| Group | Packages |
+| --- | --- |
+| Foundation | `core`, `terms`, `contract`, `ir`, `evidence`, `kernel`, `session` |
+| Solving | `relations`, `unify`, `sat`, `constraints`, `theories`, `rewrite` |
+| Rules and proof search | `datalog`, `chase`, `resolution`, `prolog`, `higher-order` |
+| Nonclassical reasoning | `truth`, `modal`, `nonmonotonic`, `argumentation`, `structural`, `probability`, `inference` |
+| Domains | `action`, `correspondence`, `language`, `math`, `cognition` |
+| Investigation | `planner`, `investigation` and the public `entailkit` library |
+| RDF | `rdf`, `entailment`, `sparql`, `shacl`, `shex` |
+| Integration and scale | `gmeow`, `isotrip`, `distributed`, `accelerate` |
+
+Each short name takes the `entailkit-` prefix except the public
+`entailkit` library.
+
+### Ownership
+
+EntailKit takes over the Datalog, entailment, rule and validation
+evaluators of PurRDF and the reasoning runtime of GMEOW. The
+[architecture](architecture/architecture.md#ownership) states what each
+project owns.
+
+| Project | Owns |
+| --- | --- |
+| EntailKit | Logical compilation, calculi, inference, validation evaluation, proof checking, correspondence and investigation |
+| PurRDF | RDF services, term and datatype primitives, storage, and general SPARQL parsing and evaluation |
+| Isotrip | I/O, codecs, physical formats, conversion and interchange |
+| GMEOW | Vocabulary, authored theories, product policy and packaging |
+
+### Limits
+
+Fourth-order logic under standard semantics has no complete effective
+proof procedure. EntailKit supports standard and Henkin semantics
+separately and publishes its search limits. A failed search does not
+decide a negation. The [design limits](architecture/architecture.md#design-limits)
+list the others.
 
 ## Build and run the gates
 
@@ -78,6 +157,10 @@ and review the removed rows.
 | Entailment | The relation between a set of statements and each statement that follows from it |
 | Fourth-order logic | A logic that quantifies over individuals and over relations up to three levels above them. Each order adds quantification over relations of the order below |
 | Prolog | A logic programming language of facts and rules over terms with function symbols, answered by resolution with backtracking |
+
+The [architecture glossary](architecture/glossary.md) defines the terms
+of the design, such as envelope, judgment, kernel, occurrence and
+snapshot.
 
 ## Contribute
 

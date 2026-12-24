@@ -2,7 +2,7 @@
 
 **Design goal** — Make an explicitly bounded investigation useful even when no final proof is available. Provide checked consequences, competing interpretations, the least known gap between states and the most valuable permitted next action. Preserve the evidence a person or another machine would need to challenge the result.
 
-This package specifies the intended architecture. The existing EntailKit library has no engine implementation at the inspected revision. Use this book to plan and qualify the extraction. The package lives in the main checkout's ignored `.stage/architecture/` directory. Keep the issue inventory local.
+This package specifies the intended architecture. The existing EntailKit library has no engine implementation at the inspected revision. Use this book to plan and qualify the extraction. The package lives in the repository's `architecture/` directory.
 
 ## Start here
 
