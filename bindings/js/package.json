@@ -1,0 +1,19 @@
+{
+  "name": "entailkit",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
+  "description": "Name registration for the EntailKit logic engine; no engine behavior",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Blackcat-Informatics/entailkit.git",
+    "directory": "bindings/js"
+  },
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "files": [
+    "index.js"
+  ],
+  "exports": {
+    ".": "./index.js"
+  }
+}
