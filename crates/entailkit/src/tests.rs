@@ -10,10 +10,10 @@ use alloc::vec::Vec;
 
 use crate::{
     Bound, Cause, ClosureKey, ContractError, Descriptor, Digest, Engine, Envelopes,
-    EpistemicEnvelope, Force, Fragment, HandleError, HostGrant, Incompatibility, Kind, Literal,
-    MAX_ORDER, Negation, Port, PreparedTheory, QueryRef, Rejection, Request, RequestError,
-    ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft,
-    TheoryError, TypeRef, ValueEnvelope, VariableRef,
+    EpistemicEnvelope, Force, HandleError, HostGrant, Incompatibility, Kind, Literal, MAX_ORDER,
+    Negation, Port, PreparedTheory, QueryRef, Rejection, Request, RequestError, ResourceEnvelope,
+    ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft, TheoryError, TypeRef,
+    ValueEnvelope, VariableRef,
 };
 
 mod answers;
@@ -498,14 +498,12 @@ fn a_request_broader_than_the_host_grant_is_refused() {
     assert_eq!(rejection.diagnostics()[0].bound(), Some(bound));
 }
 
-/// INVARIANT: recursion is a dependency of a signed relation on itself.
-/// Asymmetry reads `lt` on both sides with opposite signs and is admitted.
-/// Transitivity is refused, and so is a cycle through two relations that a
-/// check for a relation in its own rule body would miss. A rule that
-/// derives support from opposition is admitted alone and closes a cycle
-/// with asymmetry, which a check of positive literals alone would miss.
+/// INVARIANT: a rule set that reads its own conclusions is admitted. That
+/// holds for a rule that reads the relation of its head, for a cycle
+/// through two relations, and for a cycle that asymmetry closes through
+/// the two signs of one relation.
 #[test]
-fn a_recursive_rule_set_is_refused_and_names_the_fragment() {
+fn a_recursive_rule_set_is_admitted() {
     let Ordered { mut order, .. } = ordered();
     let (low, low_term) = order.variable("u");
     let (middle, middle_term) = order.variable("v");
@@ -518,14 +516,7 @@ fn a_recursive_rule_set_is_refused_and_names_the_fragment() {
         .draft
         .rule(&[low, middle, high], &body, Literal::positive(outer))
         .unwrap();
-    let recursion = Fragment::Recursion {
-        relation: "lt".into(),
-    };
-    let cause = Cause::Theory(TheoryError::OutsideFragment(recursion));
-    assert_eq!(
-        order.refused(),
-        [fault(Kind::Unsupported, "rules[1]", cause)]
-    );
+    assert!(order.prepare().is_ok());
 
     let mut cycle = Order::new();
     let (left, left_term) = cycle.variable("u");
@@ -538,30 +529,10 @@ fn a_recursive_rule_set_is_refused_and_names_the_fragment() {
     let gt = cycle.draft.constant(symbol).unwrap();
     let above = cycle.draft.apply(gt, &[right_term, left_term]).unwrap();
     let variables = [left, right];
-    cycle
-        .draft
-        .rule(
-            &variables,
-            &[Literal::positive(below)],
-            Literal::positive(above),
-        )
-        .unwrap();
-    cycle
-        .draft
-        .rule(
-            &variables,
-            &[Literal::positive(above)],
-            Literal::positive(below),
-        )
-        .unwrap();
-    assert!(matches!(
-        cycle.refused().as_slice(),
-        [(
-            Kind::Unsupported,
-            _,
-            Cause::Theory(TheoryError::OutsideFragment(Fragment::Recursion { .. }))
-        )]
-    ));
+    let (below, above) = (Literal::positive(below), Literal::positive(above));
+    cycle.draft.rule(&variables, &[below], above).unwrap();
+    cycle.draft.rule(&variables, &[above], below).unwrap();
+    assert!(cycle.prepare().is_ok());
 
     let mut signed = Order::new();
     let (left, left_term) = signed.variable("u");
@@ -573,16 +544,8 @@ fn a_recursive_rule_set_is_refused_and_names_the_fragment() {
         .draft
         .rule(&[left, right], &body, Literal::positive(forward))
         .unwrap();
-    assert!(signed.prepare().is_ok());
     signed.asymmetry("x", "y");
-    assert!(matches!(
-        signed.refused().as_slice(),
-        [(
-            Kind::Unsupported,
-            _,
-            Cause::Theory(TheoryError::OutsideFragment(Fragment::Recursion { relation }))
-        )] if &**relation == "lt"
-    ));
+    assert!(signed.prepare().is_ok());
 }
 
 /// One declaration of the theory the snapshot test states.
@@ -1017,7 +980,10 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
         let chosen = operations.filter(|each| each.status.is_implemented() == implemented);
         chosen.map(|operation| operation.id).collect()
     };
-    assert_eq!(ids(true), ["prepare", "admit", "investigate", "verify"]);
+    assert_eq!(
+        ids(true),
+        ["prepare", "admit", "investigate", "resume", "verify"]
+    );
     assert_eq!(ids(false), [] as [&str; 0]);
     let listed = |negation: Negation| capabilities.alternatives.contains(&negation.descriptor());
     assert!(

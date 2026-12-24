@@ -17,8 +17,14 @@
 //! on a [`Cancellation`]. Every piece of [`Evidence`] in a report was
 //! accepted by the independent checker, and [`Engine::verify`] checks a
 //! piece of evidence again and returns a [`Judgment`] or the [`Mismatch`]
-//! of the first obligation that fails. Both cover signed rules without
-//! recursion whose atoms apply a relation to constants and rule variables.
+//! of the first obligation that fails. Both cover signed rules, recursive
+//! rule sets included, whose atoms apply a relation to constants and rule
+//! variables.
+//!
+//! The report of an attempt that ran to its end or stopped holds a
+//! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
+//! it under a higher ceiling, and maintains a completed one when the
+//! request selects other scopes.
 //!
 //! A report names each piece of its evidence by a content identity, in its
 //! [`Identities`]. The search reads a theory in the order of its content,
@@ -38,7 +44,6 @@
 extern crate alloc;
 
 mod engine;
-mod evaluate;
 mod rejection;
 mod report;
 mod request;
@@ -47,7 +52,7 @@ mod tests;
 
 pub use engine::Engine;
 pub use rejection::{Cause, Rejection};
-pub use report::{Attempt, Identities, Input, Report, Unverified};
+pub use report::{Attempt, Continuation, Identities, Input, Report, Unverified};
 pub use request::{AdmittedRequest, Request, RequestError};
 
 pub use entailkit_contract::{

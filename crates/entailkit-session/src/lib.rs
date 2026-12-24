@@ -59,9 +59,17 @@ impl Ledger {
     /// Opens an account with a step ceiling and the flag that stops it.
     #[must_use]
     pub fn new(ceiling: u64, cancellation: &Cancellation) -> Self {
+        Self::carrying(ceiling, Work::default(), cancellation)
+    }
+
+    /// Opens an account that continues another. The work carried from the
+    /// earlier account counts toward the ceiling, so the ceiling bounds
+    /// the carried work and the new work together.
+    #[must_use]
+    pub fn carrying(ceiling: u64, carried: Work, cancellation: &Cancellation) -> Self {
         Self {
             ceiling,
-            consumed: 0,
+            consumed: carried.steps,
             cancellation: cancellation.clone(),
         }
     }
@@ -114,6 +122,24 @@ mod tests {
         };
         assert_eq!(ledger.reserve(1), Err(Stop::BudgetExhausted(bound)));
         assert_eq!(ledger.work(), Work { steps: 3 });
+    }
+
+    /// BOUNDARY: carried work counts toward the ceiling. An account that
+    /// carries four steps under a ceiling of five grants one step more and
+    /// refuses the next, and reports the carried work in its total. A
+    /// ledger that started from zero would grant both.
+    #[test]
+    fn carried_work_counts_toward_the_ceiling() {
+        let carried = Work { steps: 4 };
+        let mut ledger = Ledger::carrying(5, carried, &Cancellation::new());
+        assert_eq!(ledger.reserve(1), Ok(()));
+        let bound = Bound {
+            name: "steps",
+            limit: 5,
+            observed: 6,
+        };
+        assert_eq!(ledger.reserve(1), Err(Stop::BudgetExhausted(bound)));
+        assert_eq!(ledger.work(), Work { steps: 5 });
     }
 
     /// INVARIANT: every reservation after the flag is set is refused,

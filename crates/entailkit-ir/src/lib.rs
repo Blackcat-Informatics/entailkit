@@ -23,7 +23,6 @@ extern crate alloc;
 mod compile;
 mod draft;
 mod error;
-mod recursion;
 mod theory;
 
 pub use compile::compile;

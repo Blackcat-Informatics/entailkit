@@ -1,0 +1,444 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The part of a theory that one question depends on, read for evaluation.
+//!
+//! Rules and claims are read in the order of their identities, and the
+//! signed relations are numbered in the order a walk from the question
+//! finds them. Every list of a [`Program`] therefore follows the content
+//! of the theory and not the order in which it was declared.
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::vec;
+use alloc::vec::Vec;
+
+use entailkit_core::Digest;
+use entailkit_evidence::{Meter, Mismatch, Unsupported};
+use entailkit_ir::{
+    Claim, Force, OccurrenceId, Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom,
+};
+use entailkit_relations::{Batch, Key, Slot, Weight, key};
+use entailkit_terms::{SymbolId, TermId};
+
+use crate::Halt;
+
+/// A relation read with one sign. Support and opposition of one relation
+/// are derived apart.
+pub(crate) type Node = (Sign, SymbolId);
+
+/// The rules by the signed relation of their head, each under its identity
+/// and its position.
+type Heads<'a> = BTreeMap<Node, BTreeMap<(Digest, u32), &'a Rule>>;
+
+/// The asserted claims by signed relation, each under its identity and its
+/// position.
+type Stated<'a> = BTreeMap<Node, BTreeMap<(Digest, u32), &'a Claim>>;
+
+/// A relation whose rules are being walked: its number, the relations
+/// those rules read and how many of them the walk has taken.
+type Frame = (usize, Vec<Node>, usize);
+
+/// An asserted claim read as a row: its position in the theory, the weight
+/// of its scope, and the key and the terms of the row.
+pub(crate) type Stating = (u32, Weight, Key, Box<[TermId]>);
+
+/// A literal of a rule body, read for evaluation.
+pub(crate) struct Subgoal {
+    /// The number of the signed relation the literal reads.
+    pub(crate) source: usize,
+    /// The pattern of the arguments.
+    pub(crate) pattern: Vec<Slot>,
+    /// Whether the relation is of the stratum of the rule.
+    pub(crate) inside: bool,
+}
+
+/// A rule read for evaluation.
+pub(crate) struct Plan {
+    /// The position of the rule in the theory.
+    pub(crate) rule: u32,
+    /// The number of the signed relation of the head.
+    pub(crate) head: usize,
+    /// The number of variables.
+    pub(crate) width: usize,
+    /// The body literals in order.
+    pub(crate) body: Vec<Subgoal>,
+    /// The positions of the body literals that read a relation of the
+    /// stratum of the rule, ascending.
+    pub(crate) deltas: Vec<usize>,
+    /// The pattern of the head.
+    pub(crate) pattern: Vec<Slot>,
+    /// The occurrence of the head.
+    pub(crate) atom: OccurrenceId,
+}
+
+/// Signed relations that depend on each other, with the rules that
+/// conclude them.
+pub(crate) struct Stratum {
+    /// The numbers of the relations, ascending.
+    pub(crate) nodes: Vec<usize>,
+    /// The rules, by relation and then by identity.
+    pub(crate) plans: Vec<Plan>,
+    /// Whether a rule of the stratum reads a relation of the stratum.
+    pub(crate) recursive: bool,
+}
+
+/// The signed relations a question depends on and the rules and claims
+/// about them.
+pub(crate) struct Program<'a> {
+    /// The signed relations, in the order the walk found them.
+    pub(crate) nodes: Vec<Node>,
+    /// The relations the rules of each relation read.
+    pub(crate) reads: Vec<Vec<usize>>,
+    /// The strata. A stratum comes after every stratum its rules read.
+    pub(crate) strata: Vec<Stratum>,
+    /// The stratum of each relation.
+    pub(crate) home: Vec<usize>,
+    /// The asserted claims about each relation, each with its position.
+    pub(crate) claims: Vec<Vec<(u32, &'a Claim)>>,
+    /// The relation of the question with the positive and with the
+    /// negative sign.
+    pub(crate) sides: [usize; 2],
+    /// The key of the arguments of the question.
+    pub(crate) goal: Key,
+}
+
+/// The walk that numbers the signed relations and groups those that depend
+/// on each other.
+#[derive(Default)]
+struct Graph {
+    nodes: Vec<Node>,
+    index: BTreeMap<Node, usize>,
+    reads: Vec<Vec<usize>>,
+    /// The lowest number a relation reaches through relations still open.
+    low: Vec<usize>,
+    /// Whether a relation is not yet in a group.
+    open: Vec<bool>,
+    stack: Vec<usize>,
+    /// The groups. A group comes after every group it reads.
+    parts: Vec<Vec<usize>>,
+}
+
+impl Graph {
+    /// Numbers a relation and opens it.
+    fn enter(&mut self, node: Node, reads: Vec<Node>) -> Frame {
+        let number = self.nodes.len();
+        self.nodes.push(node);
+        self.index.insert(node, number);
+        self.reads.push(Vec::new());
+        self.low.push(number);
+        self.open.push(true);
+        self.stack.push(number);
+        (number, reads, 0)
+    }
+
+    /// Records that the rules of one relation read another.
+    fn link(&mut self, node: usize, target: usize) {
+        if let Some(reads) = self.reads.get_mut(node) {
+            reads.push(target);
+        }
+        if self.open.get(target) == Some(&true) {
+            self.lower(node, target);
+        }
+    }
+
+    /// Records that a relation reaches a number.
+    fn lower(&mut self, node: usize, bound: usize) {
+        if let Some(low) = self.low.get_mut(node) {
+            *low = (*low).min(bound);
+        }
+    }
+
+    /// Ends the walk of a relation. A relation that reaches no lower
+    /// number closes a group: itself and every relation opened after it
+    /// that is still open.
+    fn close(&mut self, node: usize) {
+        if self.low.get(node) != Some(&node) {
+            return;
+        }
+        let mut part = Vec::new();
+        while let Some(member) = self.stack.pop() {
+            if let Some(flag) = self.open.get_mut(member) {
+                *flag = false;
+            }
+            part.push(member);
+            if member == node {
+                break;
+            }
+        }
+        part.sort_unstable();
+        self.parts.push(part);
+    }
+}
+
+/// The theory an evaluation reads and the meter it charges.
+pub(crate) struct Reader<'a> {
+    pub(crate) theory: &'a PreparedTheory,
+    pub(crate) meter: &'a mut dyn Meter,
+}
+
+impl<'a> Reader<'a> {
+    /// Reads the part of the theory a question depends on.
+    pub(crate) fn program(&mut self, question: &Query) -> Result<Program<'a>, Halt> {
+        let asked = SignedAtom {
+            sign: Sign::Positive,
+            term: question.goal,
+            relation: question.relation,
+            occurrence: question.occurrence,
+        };
+        let goal = self.ground(&asked)?;
+        let goal = self.key(&goal)?;
+        let heads = self.heads()?;
+        let stated = self.stated()?;
+        let mut graph = Graph::default();
+        let positive = self.explore(&mut graph, &heads, (Sign::Positive, question.relation))?;
+        let negative = self.explore(&mut graph, &heads, (Sign::Negative, question.relation))?;
+        let mut home = vec![0; graph.nodes.len()];
+        for (place, part) in graph.parts.iter().enumerate() {
+            for &node in part {
+                if let Some(slot) = home.get_mut(node) {
+                    *slot = place;
+                }
+            }
+        }
+        let mut strata = Vec::with_capacity(graph.parts.len());
+        for part in &graph.parts {
+            strata.push(self.stratum(&graph, &heads, part, &home)?);
+        }
+        let about = |node: &Node| {
+            let listed = stated.get(node).into_iter().flatten();
+            listed.map(|(&(_, place), &claim)| (place, claim)).collect()
+        };
+        Ok(Program {
+            claims: graph.nodes.iter().map(about).collect(),
+            nodes: graph.nodes,
+            reads: graph.reads,
+            strata,
+            home,
+            sides: [positive, negative],
+            goal,
+        })
+    }
+
+    /// The key of a row.
+    pub(crate) fn key(&self, row: &[TermId]) -> Result<Key, Halt> {
+        Ok(key(self.theory.terms(), row)?)
+    }
+
+    /// The arguments of an atom that has no variable.
+    pub(crate) fn ground(&mut self, atom: &SignedAtom) -> Result<Box<[TermId]>, Halt> {
+        let slots = self.operands(atom, &mut [])?;
+        let constant = |slot: &Slot| match *slot {
+            Slot::Constant(term) => Some(term),
+            Slot::Variable(_) => None,
+        };
+        Ok(slots.iter().filter_map(constant).collect())
+    }
+
+    /// Reads the asserted claims about one relation whose scope has a
+    /// weight, in the order of their identities.
+    pub(crate) fn stating(
+        &mut self,
+        program: &Program<'_>,
+        node: usize,
+        weight: &dyn Fn(ScopeId) -> Weight,
+    ) -> Result<Vec<Stating>, Halt> {
+        let mut read = Vec::new();
+        for &(position, claim) in program.claims.get(node).into_iter().flatten() {
+            self.meter.reserve(1)?;
+            let weight = weight(claim.scope);
+            if weight != 0 {
+                let row = self.ground(&claim.content)?;
+                self.meter.reserve(row.len() as u64)?;
+                read.push((position, weight, self.key(&row)?, row));
+            }
+        }
+        Ok(read)
+    }
+
+    /// The asserted claims about one relation as a batch: each row with
+    /// the weights of the scopes that state it.
+    pub(crate) fn weigh(
+        &mut self,
+        program: &Program<'_>,
+        node: usize,
+        weight: &dyn Fn(ScopeId) -> Weight,
+    ) -> Result<Batch, Halt> {
+        let mut batch = Batch::new();
+        for (_, weight, key, row) in self.stating(program, node, weight)? {
+            batch.add(key, row, weight);
+        }
+        Ok(batch)
+    }
+
+    /// The arguments of an atom of a rule. Marks in `bound` each variable
+    /// of the rule that the atom reads.
+    fn operands(&mut self, atom: &SignedAtom, bound: &mut [bool]) -> Result<Vec<Slot>, Halt> {
+        let arguments = self.theory.arguments(atom.term)?;
+        self.meter.reserve(arguments.len() as u64)?;
+        let width = u32::try_from(bound.len()).unwrap_or(u32::MAX);
+        let read = |(position, &argument): (u32, &TermId)| {
+            let operand = self.theory.operand(argument, width)?;
+            match operand {
+                Some(Operand::Constant(term)) => Ok(Slot::Constant(term)),
+                Some(Operand::Variable(variable)) => {
+                    let place = usize::try_from(variable).ok();
+                    if let Some(flag) = place.and_then(|at| bound.get_mut(at)) {
+                        *flag = true;
+                    }
+                    Ok(Slot::Variable(variable))
+                }
+                None => {
+                    let atom = atom.occurrence;
+                    Err(Halt::Unsupported(Unsupported::Operand { atom, position }))
+                }
+            }
+        };
+        (0_u32..).zip(arguments).map(read).collect()
+    }
+
+    /// Lists the rules by the signed relation of their head.
+    fn heads(&mut self) -> Result<Heads<'a>, Halt> {
+        let theory = self.theory;
+        let mut heads = Heads::new();
+        for (position, rule) in (0_u32..).zip(theory.rules()) {
+            self.meter.reserve(1)?;
+            let node = (rule.head.sign, rule.head.relation);
+            let place = (rule.identity, position);
+            heads.entry(node).or_default().insert(place, rule);
+        }
+        Ok(heads)
+    }
+
+    /// Lists the asserted claims by signed relation.
+    fn stated(&mut self) -> Result<Stated<'a>, Halt> {
+        let theory = self.theory;
+        let mut stated = Stated::new();
+        for (position, claim) in (0_u32..).zip(theory.claims()) {
+            self.meter.reserve(1)?;
+            if claim.force == Force::Asserted {
+                let node = (claim.content.sign, claim.content.relation);
+                let place = (claim.identity, position);
+                stated.entry(node).or_default().insert(place, claim);
+            }
+        }
+        Ok(stated)
+    }
+
+    /// Numbers a signed relation and every relation it depends on, and
+    /// groups those that depend on each other. Returns the number of the
+    /// relation.
+    fn explore(&mut self, graph: &mut Graph, heads: &Heads<'a>, root: Node) -> Result<usize, Halt> {
+        if let Some(&known) = graph.index.get(&root) {
+            return Ok(known);
+        }
+        let reads = self.reads(heads, root)?;
+        let first = graph.enter(root, reads);
+        let number = first.0;
+        let mut frames = vec![first];
+        while let Some((node, pending, taken)) = frames.last_mut() {
+            let node = *node;
+            let target = pending.get(*taken).copied();
+            *taken += 1;
+            let target = target.map(|target| (target, graph.index.get(&target).copied()));
+            match target {
+                Some((_, Some(seen))) => graph.link(node, seen),
+                Some((target, None)) => {
+                    let reads = self.reads(heads, target)?;
+                    let frame = graph.enter(target, reads);
+                    graph.link(node, frame.0);
+                    frames.push(frame);
+                }
+                None => {
+                    frames.pop();
+                    let low = graph.low.get(node).copied().unwrap_or(node);
+                    if let Some((parent, _, _)) = frames.last() {
+                        graph.lower(*parent, low);
+                    }
+                    graph.close(node);
+                }
+            }
+        }
+        Ok(number)
+    }
+
+    /// The signed relations the rules of one signed relation read, by rule
+    /// identity and then in body order.
+    fn reads(&mut self, heads: &Heads<'a>, node: Node) -> Result<Vec<Node>, Halt> {
+        self.meter.reserve(1)?;
+        let mut reads = Vec::new();
+        for (_, rule) in heads.get(&node).into_iter().flatten() {
+            self.meter
+                .reserve(1_u64.saturating_add(rule.body.len() as u64))?;
+            let literals = rule.body.iter();
+            reads.extend(literals.map(|literal| (literal.sign, literal.relation)));
+        }
+        Ok(reads)
+    }
+
+    /// Reads the rules that conclude the relations of one group.
+    fn stratum(
+        &mut self,
+        graph: &Graph,
+        heads: &Heads<'a>,
+        part: &[usize],
+        home: &[usize],
+    ) -> Result<Stratum, Halt> {
+        let mut plans = Vec::new();
+        for &head in part {
+            let rules = graph.nodes.get(head).and_then(|node| heads.get(node));
+            for (&(_, rule), &law) in rules.into_iter().flatten() {
+                plans.push(self.plan(rule, law, head, graph, home)?);
+            }
+        }
+        Ok(Stratum {
+            nodes: part.into(),
+            recursive: plans.iter().any(|plan| !plan.deltas.is_empty()),
+            plans,
+        })
+    }
+
+    /// Reads a rule and checks that its body binds every variable.
+    fn plan(
+        &mut self,
+        rule: u32,
+        law: &Rule,
+        head: usize,
+        graph: &Graph,
+        home: &[usize],
+    ) -> Result<Plan, Halt> {
+        let width = law.variables.len();
+        self.meter
+            .reserve((width as u64).saturating_add(law.body.len() as u64))?;
+        let mut bound = vec![false; width];
+        let mut body = Vec::with_capacity(law.body.len());
+        let mut deltas = Vec::new();
+        for (place, literal) in law.body.iter().enumerate() {
+            let pattern = self.operands(literal, &mut bound)?;
+            let source = graph.index.get(&(literal.sign, literal.relation));
+            let source = *source.ok_or(Halt::Failed(Mismatch::Foreign))?;
+            let inside = home.get(source) == home.get(head);
+            if inside {
+                deltas.push(place);
+            }
+            body.push(Subgoal {
+                source,
+                pattern,
+                inside,
+            });
+        }
+        if let Some(free) = bound.iter().position(|flag| !flag) {
+            let variable = u32::try_from(free).unwrap_or(u32::MAX);
+            return Err(Unsupported::Variable { rule, variable }.into());
+        }
+        Ok(Plan {
+            rule,
+            head,
+            width,
+            body,
+            deltas,
+            pattern: self.operands(&law.head, &mut bound)?,
+            atom: law.head.occurrence,
+        })
+    }
+}

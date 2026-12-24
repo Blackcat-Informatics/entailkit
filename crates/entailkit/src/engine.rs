@@ -3,30 +3,31 @@
 
 //! The public entry points.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
 use entailkit_core::{Bound, Diagnostic, Kind, SourcePath};
+use entailkit_datalog::{Halt, Materialization, evaluate};
 use entailkit_evidence::{
-    Body, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
+    Body, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation, Work,
 };
 use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, compile};
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
 use entailkit_session::{Cancellation, Ledger};
 
-use crate::evaluate::{Halt, evaluate};
 use crate::rejection::{Cause, Rejection};
-use crate::report::{Attempt, Identities, Input, Report, Unverified};
+use crate::report::{Attempt, Continuation, Identities, Input, Report, Unverified};
 use crate::request::{AdmittedRequest, Request, RequestError};
 
 /// The operations of an engine with the status of each.
 ///
 /// An operation is listed as available only when it can be called and its
-/// result does not rest on an unchecked search. `investigate` and `verify`
-/// are limited to the fragment named by [`FRAGMENT`].
-const OPERATIONS: [Operation; 4] = [
+/// result does not rest on an unchecked search. `investigate`, `resume`
+/// and `verify` are limited to the fragment named by [`FRAGMENT`].
+const OPERATIONS: [Operation; 5] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -40,16 +41,21 @@ const OPERATIONS: [Operation; 4] = [
         status: Status::Limited,
     },
     Operation {
+        id: "resume",
+        status: Status::Limited,
+    },
+    Operation {
         id: "verify",
         status: Status::Limited,
     },
 ];
 
-/// The fragment that `investigate` decides and `verify` checks.
-const FRAGMENT: &str = "signed rules without recursion over constants and rule variables";
+/// The fragment that `investigate` and `resume` decide and `verify`
+/// checks.
+const FRAGMENT: &str = "signed rules over constants and rule variables";
 
 /// The procedure that searches for evidence.
-const STRATEGY: &str = "bottom-up derivation in dependency order";
+const STRATEGY: &str = "bottom-up derivation to a fixpoint by stratum";
 
 /// The name and version of this engine.
 const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"));
@@ -104,8 +110,7 @@ impl Engine {
     /// for an admissible selection, those of the draft. One fault of a
     /// draft can hide another: a draft above the source ceiling is not
     /// read, an application reports the first of its arguments at fault,
-    /// recursion is checked only in a draft with no other fault, and
-    /// nothing is reported after the step ceiling is passed.
+    /// and nothing is reported after the step ceiling is passed.
     pub fn prepare(
         &self,
         draft: &TheoryDraft,
@@ -176,14 +181,15 @@ impl Engine {
     /// checker: a search that finds nothing decides nothing.
     ///
     /// The attempt covers atoms whose arguments are constants or rule
-    /// variables, in rules whose body binds every variable. A question
-    /// that depends on anything else is reported as unsupported and is not
-    /// evaluated.
+    /// variables, in rules whose body binds every variable. A rule set can
+    /// read its own conclusions: the search derives its least model. A
+    /// question that depends on anything else is reported as unsupported
+    /// and is not evaluated.
     ///
     /// The attempt stops at the first reservation after `cancellation` is
     /// set, and at the first reservation that would pass the step ceiling.
-    /// A stopped attempt reports the work it consumed, no evidence, and an
-    /// undetermined answer.
+    /// A stopped attempt reports the work it consumed, no evidence, an
+    /// undetermined answer and a continuation.
     #[must_use]
     pub fn investigate(
         &self,
@@ -191,32 +197,68 @@ impl Engine {
         request: &Request,
         cancellation: &Cancellation,
     ) -> Report {
+        match self.admit(theory, request) {
+            Ok(admitted) => attempt(theory, &admitted, None, cancellation),
+            Err(rejection) => Report::invalid(rejection, None),
+        }
+    }
+
+    /// Continues an attempt from the continuation of an earlier report.
+    ///
+    /// The request is admitted first. It asks the question of the
+    /// continuation, and `theory` is the prepared theory whose attempt
+    /// returned the continuation. The attempt starts from the facts the
+    /// continuation holds and from the work it records, so the step
+    /// ceiling of the request bounds the work of every attempt in the
+    /// chain together, and the report states the total and the part it
+    /// carried. A stopped attempt is resumed under a request with a higher
+    /// ceiling.
+    ///
+    /// A resumed attempt ends with the facts an uninterrupted attempt ends
+    /// with and reports the same evidence. Every attempt first lists every
+    /// rule and every claim of the theory and reads the rules the question
+    /// depends on, and it charges that reading. Work the earlier attempt
+    /// spent after the last whole step it applied is spent again, and the
+    /// attempt that reports evidence builds and checks it in full. A chain
+    /// of attempts therefore consumes more than one uninterrupted attempt,
+    /// and it advances only when the ceiling exceeds the work the
+    /// continuation records by at least that reading and the next whole
+    /// step.
+    ///
+    /// A request that selects other scopes than the request the
+    /// continuation came from maintains the facts: the asserted claims of
+    /// a scope that left are withdrawn, those of a scope that joined are
+    /// added, and every fact that rested only on a withdrawn claim is
+    /// removed, a cycle of facts that rested on each other included. The
+    /// attempt then answers the question from the new selection.
+    ///
+    /// A continuation belongs to the prepared theory whose attempt
+    /// returned it, because its facts name the terms of that preparation.
+    /// A request that is not admitted, a continuation of another question
+    /// and a continuation of another prepared theory give an invalid
+    /// report that returns the continuation unchanged. A second
+    /// preparation of the same theory has the same snapshot and is
+    /// another prepared theory.
+    #[must_use]
+    pub fn resume(
+        &self,
+        theory: &PreparedTheory,
+        request: &Request,
+        continuation: Continuation,
+        cancellation: &Cancellation,
+    ) -> Report {
         let admitted = match self.admit(theory, request) {
             Ok(admitted) => admitted,
-            Err(rejection) => return Report::invalid(rejection),
+            Err(rejection) => return Report::invalid(rejection, Some(continuation)),
         };
-        let inputs = Inputs {
-            theory,
-            question: admitted.question,
-            premises: &admitted.premises,
-        };
-        let mut ledger = Ledger::new(admitted.resource.steps, cancellation);
         let question = theory.terms().digest(admitted.question.goal).ok();
-        let found = match question {
-            Some(_) => evaluate(theory, &admitted.question, &admitted.premises, &mut ledger)
-                .and_then(|proposals| settle(&inputs, proposals, &mut ledger)),
-            None => Err(Halt::Failed(Mismatch::Foreign)),
-        };
-        let attempt = question.map(|question| Attempt {
-            snapshot: theory.snapshot(),
-            contract: admitted.contract.identity(),
-            question,
-            budget: admitted.resource,
-            work: ledger.work(),
-            strategy: STRATEGY,
-            engine: ENGINE,
-        });
-        report(found, attempt)
+        let preparation = admitted.question.goal.generation();
+        if continuation.preparation != preparation || Some(continuation.question) != question {
+            let path = SourcePath::root().field("continuation");
+            let fault = invalid(path, RequestError::Continuation);
+            return Report::invalid(Rejection::new(vec![fault]), Some(continuation));
+        }
+        attempt(theory, &admitted, Some(continuation), cancellation)
     }
 
     /// Checks one piece of evidence about the question of a request.
@@ -249,9 +291,59 @@ impl Engine {
     }
 }
 
+/// Runs one attempt on an admitted request, from a continuation or from
+/// nothing. The report holds a continuation when the attempt ran to its
+/// end and when it stopped.
+fn attempt(
+    theory: &PreparedTheory,
+    admitted: &AdmittedRequest,
+    continuation: Option<Continuation>,
+    cancellation: &Cancellation,
+) -> Report {
+    let inputs = Inputs {
+        theory,
+        question: admitted.question,
+        premises: &admitted.premises,
+    };
+    let (carried, mut state) = match continuation {
+        Some(continuation) => (continuation.work, continuation.state),
+        None => (Work::default(), Materialization::default()),
+    };
+    let mut ledger = Ledger::carrying(admitted.resource.steps, carried, cancellation);
+    let question = theory.terms().digest(admitted.question.goal).ok();
+    let (goal, premises) = (&admitted.question, &admitted.premises);
+    let found = match question {
+        Some(_) => evaluate(theory, goal, premises, &mut state, &mut ledger)
+            .and_then(|proposals| settle(&inputs, proposals, &mut ledger)),
+        None => Err(Halt::Failed(Mismatch::Foreign)),
+    };
+    let work = ledger.work();
+    let attempt = question.map(|question| Attempt {
+        snapshot: theory.snapshot(),
+        contract: admitted.contract.identity(),
+        question,
+        budget: admitted.resource,
+        work,
+        carried,
+        strategy: STRATEGY,
+        engine: ENGINE,
+    });
+    let kept = matches!(found, Ok(_) | Err(Halt::Stopped(_)));
+    let continuation = question.filter(|_| kept).map(|question| Continuation {
+        preparation: admitted.question.goal.generation(),
+        snapshot: theory.snapshot(),
+        question,
+        work,
+        state,
+    });
+    let mut report = report(found, attempt);
+    report.continuation = continuation;
+    report
+}
+
 /// The report of an attempt that ended with checked evidence or with a
-/// halt. An attempt whose checked evidence leaves a sign of the question
-/// undecided is incomplete.
+/// halt, without a continuation. An attempt whose checked evidence leaves
+/// a sign of the question undecided is incomplete.
 pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<Attempt>) -> Report {
     let (evaluation, completeness, preservation, settled) = match found {
         Ok(settled) if settled.information == Information::Undetermined => (
@@ -296,6 +388,7 @@ pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<Attempt>) -> 
         counterproof: settled.counterproof,
         countermodel: settled.countermodel,
         identities: settled.identities,
+        continuation: None,
     }
 }
 

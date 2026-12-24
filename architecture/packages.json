@@ -90,6 +90,8 @@
       "package": "entailkit-relations",
       "stage": "B",
       "dependencies": [
+        "core",
+        "terms",
         "session"
       ],
       "goal": "Dense columns, joins, annotations and signed deltas",
@@ -160,6 +162,10 @@
       "package": "entailkit-datalog",
       "stage": "B",
       "dependencies": [
+        "core",
+        "terms",
+        "ir",
+        "evidence",
         "relations",
         "constraints",
         "kernel"
@@ -523,6 +529,7 @@
         "evidence",
         "kernel",
         "session",
+        "datalog",
         "investigation"
       ],
       "goal": "Public entry points, strategy registration and result views",

@@ -17,8 +17,8 @@ The ceilings bound the size of the draft, the steps of admission and the
 term occurrences recorded, and each is checked before the work it bounds.
 The size of a draft counts its declarations, the entries of the lists they
 hold and the bytes of its names. A diagnostic takes steps, and nothing is
-lowered or reported after the step ceiling is passed. A recursive rule set
-is an unsupported input. The crate plans no execution.
+lowered or reported after the step ceiling is passed. A rule set can read
+its own conclusions. The crate plans no execution.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

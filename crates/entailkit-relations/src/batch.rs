@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Additions and withdrawals of rows as signed weights.
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::collections::btree_map::Entry;
+use alloc::vec::Vec;
+use core::fmt;
+
+use entailkit_core::Digest;
+use entailkit_terms::TermId;
+
+use crate::relation::{Key, Relation};
+
+/// How often a batch adds a row, or, below zero, withdraws it.
+pub type Weight = i64;
+
+/// Changes to the rows of one relation, each with a signed weight.
+///
+/// The weights of one row add up, and a row whose weights add up to zero
+/// leaves the batch. An addition and a withdrawal of one row therefore
+/// cancel before the batch reaches a relation.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Batch {
+    changes: BTreeMap<Key, (Box<[TermId]>, Weight)>,
+}
+
+impl Batch {
+    /// A batch that changes nothing.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a weight to a row.
+    pub fn add(&mut self, key: Key, row: Box<[TermId]>, weight: Weight) {
+        match self.changes.entry(key) {
+            Entry::Vacant(slot) if weight != 0 => {
+                slot.insert((row, weight));
+            }
+            Entry::Vacant(_) => {}
+            Entry::Occupied(mut slot) => {
+                let sum = slot.get().1.saturating_add(weight);
+                if sum == 0 {
+                    slot.remove();
+                } else {
+                    slot.get_mut().1 = sum;
+                }
+            }
+        }
+    }
+
+    /// The number of rows the batch changes.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.changes.len()
+    }
+
+    /// Whether the batch changes no row.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.changes.is_empty()
+    }
+
+    /// The changed rows in the order of their keys, each with its weight.
+    /// No weight is zero.
+    pub fn changes(&self) -> impl Iterator<Item = (&[Digest], &[TermId], Weight)> {
+        let changes = self.changes.iter();
+        changes.map(|(key, (row, weight))| (&**key, &**row, *weight))
+    }
+}
+
+/// The rows whose support a batch created or ended, each list in the order
+/// of the keys.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Change {
+    /// The rows the relation did not hold and holds now.
+    pub appeared: Vec<Key>,
+    /// The rows the relation held and no longer holds.
+    pub vanished: Vec<Key>,
+}
+
+/// A batch withdraws a row more often than the relation holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Underflow {
+    /// The row.
+    pub row: Box<[TermId]>,
+    /// How often the relation holds the row.
+    pub held: u64,
+    /// The weight the batch gives the row.
+    pub weight: Weight,
+}
+
+impl fmt::Display for Underflow {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "a batch gives weight {} to a row that is held {} times",
+            self.weight, self.held
+        )
+    }
+}
+
+impl core::error::Error for Underflow {}
+
+impl Relation<u64> {
+    /// Moves the support counts of the relation by a batch.
+    ///
+    /// The annotation of a row is its support: how often it is held. A row
+    /// whose support reaches zero leaves the relation, and a row the
+    /// relation did not hold enters it with the weight of the batch.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Underflow`] for the first row, in key order, that the
+    /// batch withdraws more often than the relation holds it. The relation
+    /// is then unchanged.
+    pub fn apply(&mut self, batch: &Batch) -> Result<Change, Underflow> {
+        for (key, row, weight) in batch.changes() {
+            let held = self.get(key).map_or(0, |(_, support)| *support);
+            if weight < 0 && weight.unsigned_abs() > held {
+                let row = row.into();
+                return Err(Underflow { row, held, weight });
+            }
+        }
+        let mut change = Change::default();
+        for (key, row, weight) in batch.changes() {
+            let held = self.remove(key).map_or(0, |(_, support)| support);
+            let support = held.saturating_add_signed(weight);
+            if support > 0 {
+                self.insert(key.into(), row.into(), support);
+            }
+            if held == 0 && support > 0 {
+                change.appeared.push(key.into());
+            } else if held > 0 && support == 0 {
+                change.vanished.push(key.into());
+            }
+        }
+        Ok(change)
+    }
+}
