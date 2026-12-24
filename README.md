@@ -19,7 +19,7 @@ permitted action, with the evidence needed to challenge each result.
 **EntailKit is in early development.** The `entailkit` library admits a
 native typed theory of signed rules and scoped claims, and admits a
 request against it. It checks sorts, arities, variable binding, the order
-of every type and the semantic selection. It refuses a recursive rule set
+of each type in use and the semantic selection. It refuses a recursive rule set
 as unsupported, and it gives each admitted theory a snapshot identity
 that does not depend on the order of declaration. It answers no question:
 no evaluation, parsing or query behavior exists. The

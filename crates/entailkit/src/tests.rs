@@ -18,7 +18,7 @@ use crate::{
 
 /// The ceilings the test host grants.
 const GRANTED: ResourceEnvelope = ResourceEnvelope {
-    source_units: 64,
+    source_units: 256,
     expanded_occurrences: 256,
     steps: 1024,
 };
@@ -490,8 +490,8 @@ fn a_request_broader_than_the_host_grant_is_refused() {
     assert_eq!(faults(&rejection), expected);
     let bound = Bound {
         name: "source_units",
-        limit: 64,
-        observed: 65,
+        limit: GRANTED.source_units,
+        observed: GRANTED.source_units + 1,
     };
     assert_eq!(rejection.diagnostics()[0].bound(), Some(bound));
 }
@@ -695,35 +695,163 @@ fn a_theory_above_a_granted_ceiling_is_refused() {
     }
 }
 
-/// INVARIANT: every declaration of a draft is a source unit, whether or not
-/// a rule, a claim or a query uses it. A count of rules, claims and queries
-/// would admit this draft at a ceiling of zero.
+/// INVARIANT: the source size of a draft is its declarations, the entries
+/// of the lists they hold and the bytes of its names and source references.
+/// The ordered theory declares one sort, four types, three symbols, two
+/// variables, nine terms, one scope, one rule, one claim and one query. Its
+/// four comparisons hold two operands each and its rule lists two variables
+/// and one body literal. A count of declarations alone would leave the
+/// length of a variable list and of a name outside every ceiling.
 #[test]
-fn a_draft_of_scopes_and_variables_is_counted_against_the_source_ceiling() {
+fn the_source_size_counts_declarations_list_entries_and_name_bytes() {
+    let Ordered { order, .. } = ordered();
+    let declarations = 1 + 4 + 3 + 2 + 9 + 1 + 1 + 1 + 1;
+    let entries = 4 * 2 + 2 + 1;
+    let names = ["item", "lt", "a", "b", "x", "y", "survey", "survey-1"];
+    let bytes: usize = names.iter().map(|name| name.len()).sum();
+    let size = declarations + entries + bytes as u64;
+    assert_eq!(order.prepare().unwrap().source_units(), size);
+}
+
+/// A rule with no body that lists this many variables it does not use. Its
+/// head applies a relation of this many places to one item.
+fn listing(places: usize, listed: usize) -> TheoryDraft {
     let mut draft = TheoryDraft::new();
     let sort = draft.sort("item").unwrap();
     let item = draft.base(sort).unwrap();
-    for name in ["north", "south", "east"] {
-        draft.variable(name, item).unwrap();
-        draft.scope(name).unwrap();
+    let mut relation = draft.prop().unwrap();
+    for _ in 0..places {
+        relation = draft.arrow(item, relation).unwrap();
     }
-    let declared = ResourceEnvelope {
-        source_units: 8,
-        ..GRANTED
-    };
-    assert!(prepare_within(&draft, declared).is_ok());
+    let symbol = draft.symbol("related", relation).unwrap();
+    let related = draft.constant(symbol).unwrap();
+    let symbol = draft.symbol("a", item).unwrap();
+    let a = draft.constant(symbol).unwrap();
+    let head = draft.apply(related, &alloc::vec![a; places]).unwrap();
+    let mut variables = Vec::new();
+    for place in 0..listed {
+        let name = alloc::format!("v{place}");
+        variables.push(draft.variable(&name, item).unwrap());
+    }
+    draft
+        .rule(&variables, &[], Literal::positive(head))
+        .unwrap();
+    draft
+}
 
-    let tight = ResourceEnvelope {
-        source_units: 7,
-        ..GRANTED
+/// INVARIANT: a literal takes one step for each variable its rule lists,
+/// and an application one step for each argument, once when it is built and
+/// once when its atom is closed. A flat charge for a variable list or for
+/// an application would admit a long one at the ceiling of a short one.
+#[test]
+fn a_rule_is_charged_for_its_variables_and_an_application_for_its_arguments() {
+    let steps = |places, listed| least_steps(&listing(places, listed), GRANTED);
+    let small = steps(2, 2);
+    assert_eq!(steps(2, 34), small + 32);
+    assert_eq!(steps(10, 2), small + 2 * 8);
+}
+
+/// The faults of a rule that lists one variable of this name forty times,
+/// under this step ceiling.
+fn repeated(name: &str, steps: u64) -> Vec<Fault> {
+    let mut order = Order::new();
+    let (variable, term) = order.variable(name);
+    let head = order.less(term, term);
+    order
+        .draft
+        .rule(&[variable; 40], &[], Literal::positive(head))
+        .unwrap();
+    let within = ResourceEnvelope { steps, ..GRANTED };
+    faults(&prepare_within(&order.draft, within).unwrap_err())
+}
+
+/// INVARIANT: a diagnostic takes one step and one more for each byte of a
+/// name it carries. A roomy ceiling reports every repeat of a listed
+/// variable. A tight one reports the repeats it admits and then the
+/// ceiling, and admits fewer for a longer name. A pass that reported for
+/// free would return every repeat at any ceiling.
+#[test]
+fn a_diagnostic_is_charged_against_the_step_ceiling() {
+    let repeat = Cause::Theory(TheoryError::RepeatedVariable { name: "x".into() });
+    let at = |position: u32| alloc::format!("rules[0].variables[{position}]");
+    let every: Vec<Fault> = (1..40)
+        .map(|position| fault(Kind::InvalidInput, &at(position), repeat.clone()))
+        .collect();
+    assert_eq!(repeated("x", GRANTED.steps), every);
+
+    let tight = repeated("x", 16);
+    let cause = Cause::Theory(TheoryError::CeilingReached);
+    assert_eq!(
+        tight.last(),
+        Some(&fault(Kind::LimitExceeded, "input", cause))
+    );
+    assert!((2..=16).contains(&tight.len()));
+    assert!(repeated("a-longer-name", 16).len() < tight.len());
+}
+
+/// The least step ceiling at which a faulty draft is refused for its faults
+/// and not for the ceiling.
+fn least_reporting(draft: &TheoryDraft) -> u64 {
+    let reports = |steps: &u64| {
+        let within = ResourceEnvelope {
+            steps: *steps,
+            ..GRANTED
+        };
+        let rejection = prepare_within(draft, within).unwrap_err();
+        let mut found = rejection.diagnostics().iter();
+        found.all(|fault| fault.kind() != Kind::LimitExceeded)
     };
-    let rejection = prepare_within(&draft, tight).unwrap_err();
-    let bound = Bound {
-        name: "source_units",
-        limit: 7,
-        observed: 8,
-    };
-    assert_eq!(rejection.diagnostics()[0].bound(), Some(bound));
+    (0..=GRANTED.steps).find(reports).unwrap()
+}
+
+/// Two faulty claims: a relation of this many places applied to nothing,
+/// and a property of an ill-sorted application under this many functions.
+fn faulty(places: usize, depth: usize) -> TheoryDraft {
+    let mut draft = TheoryDraft::new();
+    let sort = draft.sort("item").unwrap();
+    let item = draft.base(sort).unwrap();
+    let prop = draft.prop().unwrap();
+    let mut relation = prop;
+    for _ in 0..places {
+        relation = draft.arrow(item, relation).unwrap();
+    }
+    let symbol = draft.symbol("related", relation).unwrap();
+    let related = draft.constant(symbol).unwrap();
+
+    let function = draft.arrow(item, item).unwrap();
+    let symbol = draft.symbol("next", function).unwrap();
+    let next = draft.constant(symbol).unwrap();
+    let mut nested = draft.apply(next, &[next]).unwrap();
+    for _ in 0..depth {
+        nested = draft.apply(next, &[nested]).unwrap();
+    }
+    let property = draft.arrow(item, prop).unwrap();
+    let symbol = draft.symbol("holds", property).unwrap();
+    let holds = draft.constant(symbol).unwrap();
+    let held = draft.apply(holds, &[nested]).unwrap();
+
+    let survey = draft.scope("survey").unwrap();
+    for content in [related, held] {
+        let source = SourceRef::new("survey-1");
+        draft
+            .claim(Literal::positive(content), survey, Force::Asserted, source)
+            .unwrap();
+    }
+    draft
+}
+
+/// INVARIANT: a fault is charged for the walk that finds it: one step for
+/// each place of a relation whose arity is reported, and one for each part
+/// between a claim and the faulty term it names. A function around the
+/// faulty term takes two steps when it is built, so each level takes three.
+/// A walk that took no step would report a deep fault at the ceiling of a
+/// shallow one.
+#[test]
+fn a_fault_is_charged_for_the_walk_that_finds_it() {
+    let steps = |places, depth| least_reporting(&faulty(places, depth));
+    let small = steps(2, 2);
+    assert_eq!(steps(10, 2), small + 8);
+    assert_eq!(steps(2, 10), small + 3 * 8);
 }
 
 /// The claim that a relation of this many places holds of everything,
@@ -764,22 +892,18 @@ fn nested(places: u32) -> TheoryDraft {
 
 /// INVARIANT: a binder is charged for the body it rebuilds, so the steps of
 /// nested binders grow with the square of their depth. The deep draft has
-/// fewer than four times the declarations of the shallow one and is refused
+/// less than four times the source size of the shallow one and is refused
 /// at four times its steps. A charge of one step for each declaration or
 /// each binder would admit it.
 #[test]
 fn nested_binders_are_charged_for_the_bodies_they_rebuild() {
-    let roomy = ResourceEnvelope {
-        source_units: 128,
-        ..GRANTED
-    };
     let (shallow, deep) = (nested(4), nested(16));
-    let units = |draft: &TheoryDraft| prepare_within(draft, roomy).unwrap().source_units();
+    let units = |draft: &TheoryDraft| prepare_within(draft, GRANTED).unwrap().source_units();
     assert!(units(&deep) < 4 * units(&shallow));
 
     let fourfold = ResourceEnvelope {
-        steps: 4 * least_steps(&shallow, roomy),
-        ..roomy
+        steps: 4 * least_steps(&shallow, GRANTED),
+        ..GRANTED
     };
     let rejection = prepare_within(&deep, fourfold).unwrap_err();
     let cause = Cause::Theory(TheoryError::CeilingReached);
@@ -792,8 +916,9 @@ fn nested_binders_are_charged_for_the_bodies_they_rebuild() {
 }
 
 /// INVARIANT: only a term that a rule, a claim or a query reaches is checked
-/// and charged. An ill-sorted term that nothing reaches is a source unit,
-/// takes no step and is not content of the theory.
+/// and charged. An ill-sorted application that nothing reaches is counted in
+/// the source size with its one argument, takes no step and is not content
+/// of the theory.
 #[test]
 fn a_term_that_nothing_reaches_is_counted_and_is_not_charged() {
     let Ordered { mut order, .. } = ordered();
@@ -802,7 +927,7 @@ fn a_term_that_nothing_reaches_is_counted_and_is_not_charged() {
     order.draft.apply(order.lt, &[order.lt]).unwrap();
 
     let after = order.prepare().unwrap();
-    assert_eq!(after.source_units(), before.source_units() + 1);
+    assert_eq!(after.source_units(), before.source_units() + 2);
     assert_eq!(after.snapshot(), before.snapshot());
     assert_eq!(least_steps(&order.draft, GRANTED), steps);
 }

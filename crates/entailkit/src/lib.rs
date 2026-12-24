@@ -9,7 +9,7 @@
 //! returns an immutable [`PreparedTheory`] with a snapshot identity.
 //! [`Engine::admit`] checks a [`Request`] against a prepared theory and the
 //! grant. Each returns a [`Rejection`] that names the kind, source path,
-//! relevant bound and cause of every fault.
+//! relevant bound and cause of each fault it reports.
 //!
 //! No operation answers a question. [`Engine::discover`] lists the
 //! operations and semantic alternatives with the status of each.

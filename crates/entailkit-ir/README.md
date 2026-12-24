@@ -13,9 +13,12 @@ draft records sorts, symbols, signed rules, scoped claims and queries.
 Compiling a draft under a contract and resource ceilings returns an
 immutable prepared theory with an occurrence table and a snapshot identity,
 or the diagnostics of its faults, each with the path of the part at fault.
-The ceilings bound the entries of the draft, the steps of admission and the
-term occurrences recorded, and each is checked before the work it bounds. A
-recursive rule set is an unsupported input. The crate plans no execution.
+The ceilings bound the size of the draft, the steps of admission and the
+term occurrences recorded, and each is checked before the work it bounds.
+The size of a draft counts its declarations, the entries of the lists they
+hold and the bytes of its names. A diagnostic takes steps, and nothing is
+lowered or reported after the step ceiling is passed. A recursive rule set
+is an unsupported input. The crate plans no execution.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

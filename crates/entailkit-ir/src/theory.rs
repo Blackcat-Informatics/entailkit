@@ -16,6 +16,8 @@ use crate::draft::{Force, QueryRef, Sign};
 #[derive(Debug)]
 pub struct Scope {
     pub(crate) name: Box<str>,
+    /// The content digest of the name.
+    pub(crate) digest: Digest,
 }
 
 /// The handle of a scope of a prepared theory.
@@ -234,7 +236,9 @@ impl PreparedTheory {
         self.occurrences.iter()
     }
 
-    /// The number of entries of the draft the theory was admitted from.
+    /// The size, in source units, of the draft the theory was admitted
+    /// from: its declarations, the entries of the lists they hold and the
+    /// bytes of its names and source references.
     #[must_use]
     pub const fn source_units(&self) -> u64 {
         self.source_units

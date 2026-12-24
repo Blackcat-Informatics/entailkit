@@ -83,9 +83,12 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Returns a [`Rejection`] with one diagnostic for each fault of the
-    /// selection, or, for an admissible selection, one for each fault of
-    /// the draft.
+    /// Returns a [`Rejection`] with the diagnostics of the selection, or,
+    /// for an admissible selection, those of the draft. One fault of a
+    /// draft can hide another: a draft above the source ceiling is not
+    /// read, an application reports the first of its arguments at fault,
+    /// recursion is checked only in a draft with no other fault, and
+    /// nothing is reported after the step ceiling is passed.
     pub fn prepare(
         &self,
         draft: &TheoryDraft,

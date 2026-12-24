@@ -7,8 +7,8 @@
 
 - The `entailkit` library admits a native typed theory of signed rules and
   scoped claims. `Engine::prepare` returns an immutable prepared theory
-  with a snapshot identity, or one diagnostic for each fault with its
-  kind, source path, bound and cause. `Engine::admit` checks a request
+  with a snapshot identity, or diagnostics that give the kind, source
+  path, bound and cause of each fault reported. `Engine::admit` checks a request
   against a prepared theory and the host grant. A recursive rule set is
   an unsupported input, and no operation answers a question.
 - The `entailkit-core`, `entailkit-terms`, `entailkit-contract` and

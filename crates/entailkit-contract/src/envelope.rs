@@ -14,8 +14,10 @@ use crate::error::ContractError;
 /// Deterministic ceilings on the work of one operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResourceEnvelope {
-    /// The most entries a source may hold. Every sort, type, symbol,
-    /// variable, term, scope, rule, claim and query is one entry.
+    /// The greatest size of a source. A source unit is one declaration (a
+    /// sort, type, symbol, variable, term, scope, rule, claim or query),
+    /// one entry of a list that a declaration holds, or one byte of a name
+    /// or a source reference.
     pub source_units: u64,
     /// The most term occurrences the rules, claims and queries of a source
     /// may expand to.

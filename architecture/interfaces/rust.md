@@ -16,7 +16,7 @@ Engine::resume(&self, theory: &PreparedTheory, token: Continuation) -> Result<Se
 Engine::verify(&self, inputs: AdmittedInputs, proof: EvidenceRef) -> Result<Judgment, Diagnostic>
 ```
 
-`prepare` checks a native typed draft against a contract selection within the host's grant. `admit` binds a request to one prepared theory and refuses a request broader than the grant. Each returns a `Rejection` that carries every diagnostic of its input. `discover` reports for each alternative whether a selection that names it is admitted and whether an operation evaluates it.
+`prepare` checks a native typed draft against a contract selection within the host's grant. `admit` binds a request to one prepared theory and refuses a request broader than the grant. Each returns a `Rejection` that carries the diagnostics of its input. One fault of a draft can hide another: a draft above the source ceiling is not read, and nothing is reported after the step ceiling is passed. `discover` reports for each alternative whether a selection that names it is admitted and whether an operation evaluates it.
 
 The signatures from `investigate` on are for design review. Resolve concrete lifetimes by borrowing source views only for synchronous preparation or tying prepared views to an explicit lifetime. Suspended or distributed work requires retained immutable inputs or a revalidated store reference. Clone cheap snapshot handles. Share immutable compiled plans. Advance a session with one writer.
 

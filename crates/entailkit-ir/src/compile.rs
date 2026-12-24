@@ -7,11 +7,15 @@
 //! declarations of its own arena. Each arena is lowered in order with a memo
 //! and nothing recurses over the depth of a term or a type.
 //!
-//! Admission is bounded before it works. The entries of the draft are
-//! counted first. Only the terms that a rule, a claim or a query reaches are
-//! lowered, and each store operation reserves its steps before it runs. The
-//! occurrences of an atom are counted from the size the store already holds
-//! before any is recorded.
+//! Admission is bounded before it works. The size of the draft is counted
+//! first, in declarations, list entries and name bytes, so every pass over
+//! the draft is bounded by the source ceiling. Only the terms that a rule, a
+//! claim or a query reaches are lowered. Each store operation, each walk
+//! along a chain of faulty parts or along a type, and each diagnostic
+//! reserves its steps first, and a diagnostic copies a name the store holds
+//! only after its steps are reserved. Nothing more is lowered or reported
+//! once the step ceiling is passed. The occurrences of an atom are counted
+//! from the size the store already holds before any is recorded.
 
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -76,48 +80,46 @@ enum Fault {
 
 /// Checks a draft and returns the theory it states.
 ///
-/// Admission counts every entry of the draft against
-/// `ceilings.source_units` before it reads one. It lowers the signature and
-/// the terms that a rule, a claim or a query reaches, and closes each rule
-/// over its variables. Each of those operations reserves its steps against
-/// `ceilings.steps` first: a symbol or a variable takes one step, an
-/// application one more for each argument of the resulting term, a binder
-/// one more for each node of its body, and a literal one more for each
-/// variable of its rule and each node of its atom. The term occurrences of
-/// the rules, claims and queries are counted against
-/// `ceilings.expanded_occurrences` before any is recorded.
+/// Admission counts the size of the draft against `ceilings.source_units`
+/// before it reads a declaration. A source unit is one declaration, one
+/// entry of a list that a declaration holds (an argument of an application,
+/// a variable or a body literal of a rule) or one byte of a name or a source
+/// reference.
+///
+/// It then lowers the signature and the terms that a rule, a claim or a
+/// query reaches, and closes each rule over its variables. Each of those
+/// operations reserves its steps against `ceilings.steps` first: a symbol
+/// or a variable takes one step, an application one more for each argument
+/// of the resulting term, a binder one more for each node of its body, and
+/// a literal one more for each variable of its rule and each node of its
+/// atom. A diagnostic takes one step, one more for each byte of a name it
+/// carries, one for each part between a declaration and the faulty term it
+/// names, and one for each place of a relation whose arity it reports. Once
+/// the step ceiling is passed nothing more is lowered or reported, and the
+/// ceiling is the last diagnostic. The term occurrences of the rules, claims
+/// and queries are counted against `ceilings.expanded_occurrences` before
+/// any is recorded.
 ///
 /// A type that no symbol or variable uses and a term that no rule, claim or
-/// query reaches are counted as entries, are not checked and are not part
-/// of the theory.
+/// query reaches are counted as declarations, are not checked and are not
+/// part of the theory.
 ///
 /// # Errors
 ///
-/// Returns one diagnostic for each faulty part of a declaration, with its
-/// path: a handle of another draft, an ill-sorted argument, a wrong arity,
+/// Returns the diagnostics of the draft, each with the path of the part at
+/// fault: a handle of another draft, an ill-sorted argument, a wrong arity,
 /// a free or repeated variable, a type above the highest order, a symbol
 /// declared with two types, a literal the contract does not admit, a
-/// recursive rule set, or a ceiling that was reached. An application
-/// reports the first of its arguments at fault.
+/// recursive rule set, or a ceiling that was reached. One fault can hide
+/// another: a draft above the source ceiling is not read, an application
+/// reports the first of its arguments at fault, and recursion is checked
+/// only in a draft with no other fault.
 pub fn compile(
     draft: &TheoryDraft,
     contract: &Contract,
     ceilings: &ResourceEnvelope,
 ) -> Result<PreparedTheory, Vec<Diagnostic<TheoryError>>> {
-    let counts = [
-        draft.sorts.len(),
-        draft.types.len(),
-        draft.symbols.len(),
-        draft.variables.len(),
-        draft.terms.len(),
-        draft.scopes.len(),
-        draft.rules.len(),
-        draft.claims.len(),
-        draft.queries.len(),
-    ];
-    let source_units = counts
-        .into_iter()
-        .fold(0_u64, |total, count| total.saturating_add(count as u64));
+    let source_units = source_units(draft);
     if source_units > ceilings.source_units {
         return Err(alloc::vec![ceiling(
             "source_units",
@@ -160,7 +162,7 @@ pub fn compile(
         return Err(compiler.diagnostics);
     }
     let snapshot = compiler
-        .snapshot(&scope_names, &rules, &claims)
+        .snapshot(&scopes, &rules, &claims)
         .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error)])?;
     Ok(PreparedTheory {
         terms: compiler.store,
@@ -200,6 +202,63 @@ fn ceiling(name: &'static str, limit: u64, observed: u64) -> Diagnostic<TheoryEr
         limit,
         observed,
     })
+}
+
+/// The size of a draft in source units: one for each declaration, one for
+/// each entry of a list that a declaration holds and one for each byte of a
+/// name or a source reference.
+///
+/// The draft holds each of these in memory, so the count reads no more than
+/// the caller already built and allocates nothing.
+fn source_units(draft: &TheoryDraft) -> u64 {
+    let declared = [
+        draft.sorts.len(),
+        draft.types.len(),
+        draft.symbols.len(),
+        draft.variables.len(),
+        draft.terms.len(),
+        draft.scopes.len(),
+        draft.rules.len(),
+        draft.claims.len(),
+        draft.queries.len(),
+    ];
+    let sorts = draft.sorts.iter().map(|(_, sort)| sort.name.len());
+    let symbols = draft.symbols.iter().map(|(_, symbol)| symbol.name.len());
+    let variables = draft.variables.iter();
+    let variables = variables.map(|(_, variable)| variable.name.len());
+    let scopes = draft.scopes.iter().map(|(_, scope)| scope.name.len());
+    let terms = draft.terms.iter().map(|(_, term)| match term {
+        TermDecl::Apply { arguments, .. } => arguments.len(),
+        TermDecl::Symbol(_) | TermDecl::Variable(_) | TermDecl::Lambda { .. } => 0,
+    });
+    let rules = draft.rules.iter();
+    let rules = rules.map(|(_, rule)| rule.variables.len().saturating_add(rule.body.len()));
+    let claims = draft.claims.iter();
+    let claims = claims.map(|(_, claim)| claim.source.as_str().len());
+    let held = sorts
+        .chain(symbols)
+        .chain(variables)
+        .chain(scopes)
+        .chain(terms)
+        .chain(rules)
+        .chain(claims);
+    declared
+        .into_iter()
+        .chain(held)
+        .fold(0_u64, |total, units| total.saturating_add(units as u64))
+}
+
+/// The steps a diagnostic takes: one, and one more for each byte of a name
+/// it carries.
+fn weight(error: &TheoryError) -> u64 {
+    let name = match error {
+        TheoryError::ConflictingSymbol { name }
+        | TheoryError::FreeVariable { name }
+        | TheoryError::RepeatedVariable { name } => name.len(),
+        TheoryError::OutsideFragment(Fragment::Recursion { relation }) => relation.len(),
+        _ => 0,
+    };
+    (name as u64).saturating_add(1)
 }
 
 /// The memo entry at a draft index.
@@ -345,18 +404,41 @@ struct Compiler<'draft> {
 }
 
 impl Compiler<'_> {
+    /// Records a diagnostic when the step ceiling admits it.
     fn report(&mut self, path: SourcePath, error: TheoryError) {
-        self.diagnostics.push(diagnostic(path, error));
+        if self.reserve(weight(&error)).is_ok() {
+            self.diagnostics.push(diagnostic(path, error));
+        }
+    }
+
+    /// Records a diagnostic that carries a name the store holds. The steps
+    /// of the diagnostic are reserved before the name is copied.
+    fn report_named(
+        &mut self,
+        path: SourcePath,
+        name: impl Fn(&TermStore) -> Result<&str, TermError>,
+        error: fn(Box<str>) -> TheoryError,
+    ) {
+        let bytes = name(&self.store).map_or(0, str::len) as u64;
+        if self.reserve(bytes.saturating_add(1)).is_ok() {
+            let name = name(&self.store).unwrap_or_default().into();
+            self.diagnostics.push(diagnostic(path, error(name)));
+        }
+    }
+
+    /// Whether the step ceiling is passed.
+    const fn spent(&self) -> bool {
+        self.steps > self.ceilings.steps
     }
 
     /// Reserves steps for work about to be done. Once the ceiling is passed
     /// nothing more is reserved, and the caller does none of that work.
     fn reserve(&mut self, cost: u64) -> Result<(), Fault> {
-        if self.steps > self.ceilings.steps {
+        if self.spent() {
             return Err(Fault::Reported);
         }
         self.steps = self.steps.saturating_add(cost);
-        if self.steps > self.ceilings.steps {
+        if self.spent() {
             return Err(Fault::Reported);
         }
         Ok(())
@@ -527,6 +609,7 @@ impl Compiler<'_> {
             match slot(&self.terms, index).cloned().flatten() {
                 Some(Ok(term)) => return Some(term),
                 Some(Err(Fault::Part(step, part))) => {
+                    self.reserve(1).ok()?;
                     path = step.extend(path);
                     index = part;
                 }
@@ -556,18 +639,19 @@ impl Compiler<'_> {
         let nodes = self.store.expanded_size(open).unwrap_or(u64::MAX);
         let cost = nodes.saturating_add(telescope.len() as u64);
         self.reserve(cost.saturating_add(1)).ok()?;
-        let closed = self.close_atom(open, telescope).and_then(|atom| {
+        let closed = self.close_atom(open, telescope, &path).and_then(|atom| {
             if literal.sign == Sign::Negative && !self.explicit_negation {
-                return Err(TheoryError::NegationNotSelected);
+                return Err(Fault::Here(Step::Whole, TheoryError::NegationNotSelected));
             }
             Ok(atom)
         });
         let (term, relation) = match closed {
             Ok(atom) => atom,
-            Err(error) => {
+            Err(Fault::Here(_, error)) => {
                 self.report(path, error);
                 return None;
             }
+            Err(Fault::Part(..) | Fault::Reported) => return None,
         };
         let added = self.store.expanded_size(term).unwrap_or(u64::MAX);
         self.expanded = self.expanded.saturating_add(added);
@@ -594,50 +678,59 @@ impl Compiler<'_> {
         self.expanded > self.ceilings.expanded_occurrences || self.expanded == u64::MAX
     }
 
-    /// Closes an atom over a telescope and returns it with its relation.
+    /// Closes an atom over a telescope and returns it with its relation. A
+    /// variable the telescope leaves free is reported at the atom's path.
     fn close_atom(
         &mut self,
         open: TermId,
         telescope: &[VariableId],
-    ) -> Result<(TermId, SymbolId), TheoryError> {
-        let term = self.store.close(open, telescope)?;
-        if let Some(variable) = self.store.free_variable(term)? {
-            let name = self.store.variable_name(variable)?.into();
-            return Err(TheoryError::FreeVariable { name });
+        path: &SourcePath,
+    ) -> Result<(TermId, SymbolId), Fault> {
+        let here = |error: TheoryError| Fault::Here(Step::Whole, error);
+        let stored = |error: TermError| Fault::Here(Step::Whole, error.into());
+        let term = self.store.close(open, telescope).map_err(stored)?;
+        if let Some(variable) = self.store.free_variable(term).map_err(stored)? {
+            self.report_named(
+                path.clone(),
+                |store| store.variable_name(variable),
+                |name| TheoryError::FreeVariable { name },
+            );
+            return Err(Fault::Reported);
         }
-        let (head, given) = match self.store.term(term)? {
+        let (head, given) = match self.store.term(term).map_err(stored)? {
             Term::App { head, arguments } => {
                 (*head, u32::try_from(arguments.len()).unwrap_or(u32::MAX))
             }
             _ => (term, 0),
         };
-        let ty = self.store.type_of(term)?;
+        let ty = self.store.type_of(term).map_err(stored)?;
         if ty != self.prop {
-            return Err(self.shortfall(ty, given));
+            return Err(here(self.shortfall(ty, given)?));
         }
-        match self.store.term(head)? {
+        match self.store.term(head).map_err(stored)? {
             Term::Const(relation) => Ok((term, *relation)),
-            _ => Err(TheoryError::OutsideFragment(Fragment::VariableHead)),
+            _ => Err(here(TheoryError::OutsideFragment(Fragment::VariableHead))),
         }
     }
 
     /// Why a term of this type, with this many arguments given, is not an
-    /// atom.
-    fn shortfall(&self, ty: TypeId, given: u32) -> TheoryError {
+    /// atom. Each place the walk passes takes one step.
+    fn shortfall(&mut self, ty: TypeId, given: u32) -> Result<TheoryError, Fault> {
         let mut remaining = 0_u32;
         let mut ty = ty;
         while let Ok(Type::Arrow { result, .. }) = self.store.ty(ty) {
+            self.reserve(1)?;
             remaining = remaining.saturating_add(1);
             ty = result;
         }
-        if ty == self.prop {
+        Ok(if ty == self.prop {
             TheoryError::WrongArity {
                 accepted: given.saturating_add(remaining),
                 given,
             }
         } else {
             TheoryError::NotProposition
-        }
+        })
     }
 
     /// Lowers the draft's scopes. Declarations with one name are one scope.
@@ -649,8 +742,11 @@ impl Compiler<'_> {
         for (position, (_, scope)) in (0_u32..).zip(draft.scopes.iter()) {
             let known = names.get(&scope.name).copied();
             let id = known.or_else(|| {
+                let mut key = KeyWriter::new(Domain::Scope, VERSION);
+                key.text(&scope.name);
                 match scopes.push(Scope {
                     name: scope.name.clone(),
+                    digest: key.finish().digest(),
                 }) {
                     Ok(id) => {
                         names.insert(scope.name.clone(), id);
@@ -676,6 +772,9 @@ impl Compiler<'_> {
         let draft = self.draft;
         let mut rules = Vec::new();
         for (position, (_, rule)) in (0_u32..).zip(draft.rules.iter()) {
+            if self.spent() {
+                break;
+            }
             let path = SourcePath::root().field("rules").index(position);
             let Some(telescope) = self.telescope(&rule.variables, &path) else {
                 continue;
@@ -710,21 +809,25 @@ impl Compiler<'_> {
         path: &SourcePath,
     ) -> Option<Vec<VariableId>> {
         let mut telescope = Vec::with_capacity(variables.len());
+        let mut listed = BTreeSet::new();
         let mut complete = true;
         for (position, reference) in (0_u32..).zip(variables) {
-            let at = path.clone().field("variables").index(position);
+            if self.spent() {
+                return None;
+            }
             match self.variable(*reference, Step::Whole) {
-                Ok(variable) if telescope.contains(&variable) => {
-                    let name = self
-                        .store
-                        .variable_name(variable)
-                        .unwrap_or_default()
-                        .into();
-                    self.report(at, TheoryError::RepeatedVariable { name });
+                Ok(variable) if listed.insert(variable) => telescope.push(variable),
+                Ok(variable) => {
+                    let at = path.clone().field("variables").index(position);
+                    self.report_named(
+                        at,
+                        |store| store.variable_name(variable),
+                        |name| TheoryError::RepeatedVariable { name },
+                    );
                     complete = false;
                 }
-                Ok(variable) => telescope.push(variable),
                 Err(Fault::Here(_, error)) => {
+                    let at = path.clone().field("variables").index(position);
                     self.report(at, error);
                     complete = false;
                 }
@@ -766,6 +869,9 @@ impl Compiler<'_> {
         let draft = self.draft;
         let mut claims = Vec::new();
         for (position, (_, claim)) in (0_u32..).zip(draft.claims.iter()) {
+            if self.spent() {
+                break;
+            }
             let path = SourcePath::root().field("claims").index(position);
             let at = path.clone().field("content");
             let content = self.atom(claim.content, &[], at, Site::Claim(position));
@@ -786,7 +892,7 @@ impl Compiler<'_> {
                     let mut key = KeyWriter::new(Domain::Claim, VERSION);
                     key.uint(u64::from(content.sign == Sign::Negative));
                     key.digest(&self.store.digest(content.term)?);
-                    key.text(&scope.name);
+                    key.digest(&scope.digest);
                     key.uint(u64::from(claim.force == Force::Quoted));
                     key.text(claim.source.as_str());
                     Ok(key.finish().digest())
@@ -809,6 +915,9 @@ impl Compiler<'_> {
         let draft = self.draft;
         let mut queries = Vec::new();
         for (position, (_, query)) in (0_u32..).zip(draft.queries.iter()) {
+            if self.spent() {
+                break;
+            }
             let path = SourcePath::root()
                 .field("queries")
                 .index(position)
@@ -825,11 +934,24 @@ impl Compiler<'_> {
         queries
     }
 
-    /// Checks that concern the theory as a whole: the step and occurrence
-    /// ceilings and recursion.
+    /// Checks that concern the theory as a whole: recursion, in a draft
+    /// with no other fault, and then the step and occurrence ceilings.
     fn check_whole(&mut self, rules: &[Rule]) {
+        if self.diagnostics.is_empty() && !self.spent() && !self.over_occurrences() {
+            for (rule, relation) in recursive_rules(rules) {
+                if self.spent() {
+                    break;
+                }
+                let path = SourcePath::root().field("rules").index(rule);
+                self.report_named(
+                    path,
+                    |store| store.symbol_name(relation),
+                    |relation| TheoryError::OutsideFragment(Fragment::Recursion { relation }),
+                );
+            }
+        }
         let ceilings = self.ceilings;
-        if self.steps > ceilings.steps {
+        if self.spent() {
             self.diagnostics
                 .push(ceiling("steps", ceilings.steps, self.steps));
         }
@@ -838,24 +960,13 @@ impl Compiler<'_> {
             self.diagnostics
                 .push(ceiling("expanded_occurrences", limit, self.expanded));
         }
-        if !self.diagnostics.is_empty() {
-            return;
-        }
-        for (rule, relation) in recursive_rules(rules) {
-            let relation = self.store.symbol_name(relation).unwrap_or_default().into();
-            let path = SourcePath::root().field("rules").index(rule);
-            self.report(
-                path,
-                TheoryError::OutsideFragment(Fragment::Recursion { relation }),
-            );
-        }
     }
 
     /// The identity of the theory's content: its sorts, symbols, scopes,
     /// rules and claims, each as a sorted set.
     fn snapshot(
         &self,
-        scopes: &BTreeMap<Box<str>, ScopeId>,
+        scopes: &Arena<Scope>,
         rules: &[Rule],
         claims: &[Claim],
     ) -> Result<Digest, TheoryError> {
@@ -867,18 +978,15 @@ impl Compiler<'_> {
         for symbol in self.symbols.iter().flatten() {
             symbols.insert(self.store.symbol_digest(*symbol)?);
         }
+        let scopes: BTreeSet<Digest> = scopes.iter().map(|(_, scope)| scope.digest).collect();
         let rules: BTreeSet<Digest> = rules.iter().map(|rule| rule.identity).collect();
         let claims: BTreeSet<Digest> = claims.iter().map(|claim| claim.identity).collect();
         let mut key = KeyWriter::new(Domain::Theory, VERSION);
-        for section in [&sorts, &symbols, &rules, &claims] {
+        for section in [&sorts, &symbols, &scopes, &rules, &claims] {
             key.uint(section.len() as u64);
             for digest in section {
                 key.digest(digest);
             }
-        }
-        key.uint(scopes.len() as u64);
-        for name in scopes.keys() {
-            key.text(name);
         }
         Ok(key.finish().digest())
     }
@@ -947,7 +1055,7 @@ mod tests {
 
         let contract = Selection::signed_rules().resolve().unwrap();
         let ceilings = ResourceEnvelope {
-            source_units: 32,
+            source_units: 64,
             expanded_occurrences: 16,
             steps: 64,
         };

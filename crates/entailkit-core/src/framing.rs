@@ -30,6 +30,8 @@ pub enum Domain {
     Theory,
     /// A resolved contract.
     Contract,
+    /// A named scope.
+    Scope,
 }
 
 impl Domain {
@@ -45,6 +47,7 @@ impl Domain {
             Self::Claim => 6,
             Self::Theory => 7,
             Self::Contract => 8,
+            Self::Scope => 9,
         }
     }
 }
