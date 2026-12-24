@@ -8,10 +8,12 @@ members = [
     "crates/entailkit-cli",
     "crates/entailkit-contract",
     "crates/entailkit-core",
+    "crates/entailkit-datalog",
     "crates/entailkit-evidence",
     "crates/entailkit-ir",
     "crates/entailkit-kernel",
     "crates/entailkit-rdf",
+    "crates/entailkit-relations",
     "crates/entailkit-session",
     "crates/entailkit-terms",
 ]
@@ -29,9 +31,11 @@ publish = ["crates-io"]
 entailkit = { path = "crates/entailkit", version = "0.1.1" }
 entailkit-contract = { path = "crates/entailkit-contract", version = "0.1.1" }
 entailkit-core = { path = "crates/entailkit-core", version = "0.1.1" }
+entailkit-datalog = { path = "crates/entailkit-datalog", version = "0.1.1" }
 entailkit-evidence = { path = "crates/entailkit-evidence", version = "0.1.1" }
 entailkit-ir = { path = "crates/entailkit-ir", version = "0.1.1" }
 entailkit-kernel = { path = "crates/entailkit-kernel", version = "0.1.1" }
+entailkit-relations = { path = "crates/entailkit-relations", version = "0.1.1" }
 entailkit-session = { path = "crates/entailkit-session", version = "0.1.1" }
 entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.1" }
 

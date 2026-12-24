@@ -16,6 +16,7 @@
 | Complement | Additional information required to reconstruct a source from a projected view under a specified recovery policy |
 | Consequence | The relation between premises and conclusion defined by a selected logic |
 | Context | The typed coordinates at which a claim is interpreted |
+| Continuation | What a later attempt continues from: the facts an attempt derived for one question of one prepared theory and the work consumed so far. It belongs to that prepared theory, has no stored form and proves nothing |
 | Contract | Versioned semantic selections and effective evaluation requirements that define the question and admissible claims |
 | Countermodel | An admitted interpretation satisfying the selected premises in which the claimed consequence fails |
 | Counterproof | A derivation of opposition under the selected negation and evidence policy |

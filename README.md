@@ -19,17 +19,22 @@ permitted action, with the evidence needed to challenge each result.
 **EntailKit is in early development.** The `entailkit` library admits a
 native typed theory of signed rules and scoped claims, and admits a
 request against it. It checks sorts, arities, variable binding, the order
-of each type in use and the semantic selection. It refuses a recursive rule set
-as unsupported, and it gives each admitted theory a snapshot identity
-that does not depend on the order of declaration.
+of each type in use and the semantic selection. A rule set can read its
+own conclusions. Each admitted theory has a snapshot identity that does
+not depend on the order of declaration.
 
 The library answers a question about one atom over constants.
 `Engine::investigate` reports whether the scopes that a request reads
 support the atom, oppose it, do both or do neither. The report carries a
 proof, a counterproof or a countermodel that an independent checker has
-accepted. An attempt that reaches its step ceiling or is cancelled
-reports the stop and decides nothing. `Engine::verify` checks evidence
-that a caller presents. A question that depends on an atom with an
+accepted. Rules are evaluated to their least model over relations of any
+number of operands. An attempt that reaches its step ceiling or is
+cancelled reports the stop and decides nothing. `Engine::resume`
+continues it from the continuation its report carries and ends as an
+attempt that was never interrupted. A resumed request that selects other
+scopes withdraws the claims of the scopes that left, and every fact that
+rested only on them goes. `Engine::verify` checks evidence that a caller
+presents. A question that depends on an atom with an
 applied operand, or on a rule whose body does not bind every variable of
 the rule, is reported as unsupported. A report carries the content
 identity of each piece of evidence it holds, and an answer does not depend
@@ -198,9 +203,9 @@ and review the removed rows.
 The `entailkit` names on crates.io, npm and PyPI belong to this project.
 The `entailkit` crate is the library. It is published together with the
 `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
-`entailkit-ir`, `entailkit-evidence`, `entailkit-kernel` and
-`entailkit-session` crates it depends on and with the `entailkit-rdf`
-crate, at one version.
+`entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
+`entailkit-session`, `entailkit-relations` and `entailkit-datalog` crates
+it depends on and with the `entailkit-rdf` crate, at one version.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

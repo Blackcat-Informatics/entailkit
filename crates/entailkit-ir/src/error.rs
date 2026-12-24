@@ -12,11 +12,6 @@ use entailkit_terms::TermError;
 /// A part of the theory language that no registered evaluator covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fragment {
-    /// A relation that depends on itself through one or more rules.
-    Recursion {
-        /// The name of the relation.
-        relation: Box<str>,
-    },
     /// A literal whose head is not a declared relation symbol.
     VariableHead,
 }
@@ -126,10 +121,6 @@ impl fmt::Display for TheoryError {
             Self::NegationNotSelected => {
                 formatter.write_str("the contract does not select explicit negation")
             }
-            Self::OutsideFragment(Fragment::Recursion { relation }) => write!(
-                formatter,
-                "relation `{relation}` is recursive, outside the non-recursive fragment"
-            ),
             Self::OutsideFragment(Fragment::VariableHead) => formatter.write_str(
                 "literal head is not a relation symbol, outside the first-order fragment",
             ),

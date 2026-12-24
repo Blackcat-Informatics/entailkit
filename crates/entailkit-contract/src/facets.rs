@@ -153,7 +153,7 @@ alternatives! {
     /// The admitted constructors.
     Syntax for Syntax {
         /// Closed rules with a body of signed atoms and one signed atom as
-        /// head, over typed terms. Admission refuses a recursive rule set.
+        /// head, over typed terms. A rule set can be recursive.
         /// Evaluation reads atoms whose operands are constants and rule
         /// variables, and rules whose body binds every variable of the rule.
         SignedRules = "signed-rules" admitted Limited, evaluated Limited,

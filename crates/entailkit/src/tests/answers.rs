@@ -23,11 +23,13 @@ use crate::{
     Unsupported, Unverified, ValueEnvelope, VariableRef,
 };
 
+mod recursion;
+
 /// The ceilings of the host that runs the generated theories.
 const WIDE: ResourceEnvelope = ResourceEnvelope {
     source_units: 4096,
     expanded_occurrences: 4096,
-    steps: 4096,
+    steps: 1 << 20,
 };
 
 fn engine() -> Engine {
@@ -110,6 +112,8 @@ struct World {
     /// The relations `same` and `top` over one item.
     same: TermRef,
     top: TermRef,
+    /// The relation `between` over three items.
+    between: TermRef,
 }
 
 impl World {
@@ -126,6 +130,11 @@ impl World {
         };
         let (gt, chain) = (relation("gt", binary), relation("chain", binary));
         let (same, top) = (relation("same", unary), relation("top", unary));
+        let ternary = order.draft.arrow(order.item, binary).unwrap();
+        let between = {
+            let symbol = order.draft.symbol("between", ternary).unwrap();
+            order.draft.constant(symbol).unwrap()
+        };
         let audit = order.draft.scope("audit").unwrap();
         Self {
             order,
@@ -135,6 +144,7 @@ impl World {
             chain,
             same,
             top,
+            between,
         }
     }
 
@@ -929,15 +939,19 @@ fn an_attempt_stops_below_the_ceiling_its_work_needs_and_decides_nothing() {
 
 /// INVARIANT: an attempt reserves steps for each part before it reads it,
 /// in evaluation and in every check, so its work is the sum over those
-/// parts and none is free. Over the chained theory, evaluation takes 87
-/// steps to read the question, two rules, one scope and three claims, to
-/// order the relations and to derive two `lt` facts and one `chain` fact.
-/// The proof of three steps takes 13 more to build and 21 to check. The
-/// empty table of the opposite takes 1 to build and 11 to check: 2 of
-/// those read the operand types of its relation. The three tables that
-/// answer the converse take 12 to build and 62 to check: 6 read the operand
-/// types of the three relations, and 5 read the two body literals and the
-/// three variables of the chaining rule.
+/// parts and none is free. Over the chained theory, evaluation takes 98
+/// steps: 25 to read the question, two rules, three claims and one scope,
+/// to order the relations and to read the chaining rule, 13 to state two
+/// `lt` facts, 59 to derive one `chain` fact from them, and 1 for the
+/// opposite relation, which no rule concludes and no claim states. Of the
+/// 59, 6 open the one run of the chaining rule: 1 for the rule, 3 for its
+/// variables and 2 for its body literals. The
+/// proof of three steps takes 23 more to build and 21 to check. The empty
+/// table of the opposite takes 2 to build and 11 to check: 2 of those read
+/// the operand types of its relation. The three tables that answer the
+/// converse take 16 to build and 62 to check: 6 read the operand types of
+/// the three relations, and 5 read the two body literals and the three
+/// variables of the chaining rule.
 #[test]
 fn an_attempt_charges_every_part_it_reads_in_evaluation_and_in_checking() {
     let case = chained();
@@ -953,13 +967,13 @@ fn an_attempt_charges_every_part_it_reads_in_evaluation_and_in_checking() {
     let (proof, model) = (forward.proof.unwrap(), forward.countermodel.unwrap());
     assert_eq!(least(&case.request, &proof), Some(21));
     assert_eq!(least(&case.request, &model), Some(11));
-    assert_eq!(forward.attempt.unwrap().work.steps, 87 + 13 + 21 + 1 + 11);
+    assert_eq!(forward.attempt.unwrap().work.steps, 98 + 23 + 21 + 2 + 11);
 
     let reverse = investigate(theory, &case.reverse);
     assert_eq!(reverse.information, Information::Neither);
     let model = reverse.countermodel.unwrap();
     assert_eq!(least(&case.reverse, &model), Some(62));
-    assert_eq!(reverse.attempt.unwrap().work.steps, 87 + 12 + 62);
+    assert_eq!(reverse.attempt.unwrap().work.steps, 98 + 16 + 62);
 }
 
 /// INVARIANT: a cancelled attempt takes no step after the cancellation and
@@ -1193,6 +1207,7 @@ enum Relation {
     Chain,
     Same,
     Top,
+    Between,
 }
 
 /// A literal: its sign, its relation and its operands. An operand numbers a
@@ -1212,8 +1227,24 @@ struct Law {
 /// A claim: its content, whether the audit makes it, and its force.
 type Statement = (Shape, bool, Force);
 
-/// The number of items of a generated theory.
-const ITEMS: usize = 2;
+/// The items of a generated theory and the relations asked about, each
+/// with the number of its operands.
+struct Frame {
+    items: usize,
+    relations: &'static [(Relation, u32)],
+}
+
+/// Two items and the relations the laws conclude.
+const PAIR: Frame = Frame {
+    items: 2,
+    relations: &[
+        (Relation::Lt, 2),
+        (Relation::Gt, 2),
+        (Relation::Chain, 2),
+        (Relation::Same, 1),
+        (Relation::Top, 1),
+    ],
+};
 
 const LAWS: [Law; 6] = [
     // gt(Y, X) when lt(X, Y)
@@ -1288,16 +1319,15 @@ const STATED: [Statement; 5] = [
     ),
 ];
 
-/// Every atom of every relation over the items, in a fixed order.
-fn questions() -> Vec<(Relation, Vec<usize>)> {
-    let pairs = || (0..ITEMS * ITEMS).map(|code| vec![code / ITEMS, code % ITEMS]);
-    let singles = || (0..ITEMS).map(|item| vec![item]);
+/// Every atom of every relation of a frame over its items, by relation
+/// and then with the first operand slowest.
+fn questions(frame: &Frame) -> Vec<(Relation, Vec<usize>)> {
     let mut questions = Vec::new();
-    for relation in [Relation::Lt, Relation::Gt, Relation::Chain] {
-        questions.extend(pairs().map(|items| (relation, items)));
-    }
-    for relation in [Relation::Same, Relation::Top] {
-        questions.extend(singles().map(|items| (relation, items)));
+    for &(relation, arity) in frame.relations {
+        for code in 0..frame.items.pow(arity) {
+            let item = |place: u32| code / frame.items.pow(arity - 1 - place) % frame.items;
+            questions.push((relation, (0..arity).map(item).collect()));
+        }
     }
     questions
 }
@@ -1312,7 +1342,12 @@ fn chosen<T>(pool: &[T], mask: usize) -> Vec<&T> {
 /// The literals that follow from the asserted statements of these scopes,
 /// by trying every assignment of items to the variables of every law until
 /// nothing new follows.
-fn consequences(laws: &[&Law], stated: &[&Statement], scopes: &[&str]) -> BTreeSet<Fact> {
+fn consequences(
+    laws: &[&Law],
+    stated: &[&Statement],
+    scopes: &[&str],
+    items: usize,
+) -> BTreeSet<Fact> {
     let selected = |audit: bool| scopes.contains(if audit { &"audit" } else { &"survey" });
     let mut known = BTreeSet::new();
     for ((sign, relation, items), audit, force) in stated {
@@ -1324,10 +1359,10 @@ fn consequences(laws: &[&Law], stated: &[&Statement], scopes: &[&str]) -> BTreeS
         let before = known.len();
         for law in laws {
             let width = u32::try_from(law.variables).unwrap();
-            for code in 0..ITEMS.pow(width) {
+            for code in 0..items.pow(width) {
                 let instance = |(sign, relation, operands): &Shape| {
                     let value =
-                        |place: &usize| code / ITEMS.pow(u32::try_from(*place).unwrap()) % ITEMS;
+                        |place: &usize| code / items.pow(u32::try_from(*place).unwrap()) % items;
                     (*sign, *relation, operands.iter().map(value).collect())
                 };
                 if law
@@ -1360,6 +1395,7 @@ impl World {
             Relation::Chain => self.chain,
             Relation::Same => self.same,
             Relation::Top => self.top,
+            Relation::Between => self.between,
         };
         let operands: Vec<TermRef> = operands.iter().map(|&operand| terms[operand]).collect();
         let atom = self.atom(relation, &operands);
@@ -1370,11 +1406,16 @@ impl World {
     }
 }
 
-/// The theory of these laws and statements, with one query for each of the
-/// `questions`.
-fn generated(laws: &[&Law], stated: &[&Statement]) -> (PreparedTheory, Vec<QueryRef>) {
+/// The theory of these laws and statements over the items of a frame, with
+/// one query for each of its `questions`.
+fn generated(
+    laws: &[&Law],
+    stated: &[&Statement],
+    frame: &Frame,
+) -> (PreparedTheory, Vec<QueryRef>) {
     let mut world = World::new();
-    let items = ["a", "b"].map(|name| world.order.individual(name));
+    let names = ["a", "b", "c", "d"].iter().take(frame.items);
+    let items: Vec<TermRef> = names.map(|name| world.order.individual(name)).collect();
     for (place, law) in laws.iter().enumerate() {
         let mut variables = Vec::new();
         let mut terms = Vec::new();
@@ -1399,11 +1440,48 @@ fn generated(laws: &[&Law], stated: &[&Statement]) -> (PreparedTheory, Vec<Query
         world.state(literal, scope, *force);
     }
     let mut queries = Vec::new();
-    for (relation, operands) in questions() {
+    for (relation, operands) in questions(frame) {
         let Literal { atom, .. } = world.literal(Sign::Positive, relation, &operands, &items);
         queries.push(world.query(atom));
     }
     (world.prepare(), queries)
+}
+
+/// The scope selections the generated theories are asked under.
+const SELECTIONS: [&[&str]; 3] = [&["survey"], &["audit"], &["survey", "audit"]];
+
+/// Asks every question of a frame under one selection and checks each
+/// answer, and the evidence it carries, against the consequences the
+/// reference found. Returns the reports in the order of the questions.
+fn answered(
+    theory: &PreparedTheory,
+    queries: &[QueryRef],
+    known: &BTreeSet<Fact>,
+    frame: &Frame,
+    scopes: &[&str],
+) -> Vec<Report> {
+    let mut reports = Vec::new();
+    for (query, (relation, items)) in queries.iter().zip(questions(frame)) {
+        let holds = |sign| known.contains(&(sign, relation, items.clone()));
+        let (supported, opposed) = (holds(Sign::Positive), holds(Sign::Negative));
+        let expected = match (supported, opposed) {
+            (true, true) => Information::Both,
+            (true, false) => Information::Supported,
+            (false, true) => Information::Opposed,
+            (false, false) => Information::Neither,
+        };
+        let report = investigate(theory, &asked(*query, scopes, WIDE.steps));
+        assert_eq!(report.evaluation, Evaluation::Completed);
+        assert_eq!(
+            report.information, expected,
+            "{relation:?}{items:?} in {scopes:?}"
+        );
+        assert_eq!(report.proof.is_some(), supported);
+        assert_eq!(report.counterproof.is_some(), opposed);
+        assert_eq!(report.countermodel.is_some(), !(supported && opposed));
+        reports.push(report);
+    }
+    reports
 }
 
 /// INVARIANT: on every question of every scope selection over theories of
@@ -1420,32 +1498,14 @@ fn the_engine_agrees_with_a_reference_that_tries_every_assignment() {
     let by_stated = (0..1 << STATED.len()).map(|mask| (all_laws.clone(), chosen(&STATED, mask)));
     let (mut by_scope, mut by_order) = (false, false);
     for (laws, stated) in by_laws.chain(by_stated) {
-        let (theory, queries) = generated(&laws, &stated);
+        let (theory, queries) = generated(&laws, &stated, &PAIR);
         let mut answers = Vec::new();
-        for scopes in [&["survey"][..], &["audit"], &["survey", "audit"]] {
-            let known = consequences(&laws, &stated, scopes);
-            for (query, (relation, items)) in queries.iter().zip(questions()) {
-                let holds = |sign| known.contains(&(sign, relation, items.clone()));
-                let (supported, opposed) = (holds(Sign::Positive), holds(Sign::Negative));
-                let expected = match (supported, opposed) {
-                    (true, true) => Information::Both,
-                    (true, false) => Information::Supported,
-                    (false, true) => Information::Opposed,
-                    (false, false) => Information::Neither,
-                };
-                let report = investigate(&theory, &asked(*query, scopes, WIDE.steps));
-                assert_eq!(report.evaluation, Evaluation::Completed);
-                assert_eq!(
-                    report.information, expected,
-                    "{relation:?}{items:?} in {scopes:?}"
-                );
-                assert_eq!(report.proof.is_some(), supported);
-                assert_eq!(report.counterproof.is_some(), opposed);
-                assert_eq!(report.countermodel.is_some(), !(supported && opposed));
-                answers.push(expected);
-            }
+        for scopes in SELECTIONS {
+            let known = consequences(&laws, &stated, scopes, PAIR.items);
+            let reports = answered(&theory, &queries, &known, &PAIR, scopes);
+            answers.extend(reports.iter().map(|report| report.information));
         }
-        let asked = questions().len();
+        let asked = queries.len();
         by_scope |= answers[..asked] != answers[2 * asked..];
         by_order |= answers[1] != answers[2];
     }

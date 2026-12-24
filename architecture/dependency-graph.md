@@ -11,13 +11,13 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `evidence` | core, terms, ir | Obligations, proof occurrences, witnesses and results | Cannot certify its own output |
 | `kernel` | core, terms, ir, evidence | Independent small rule checkers and verified judgment constructors | No search, ranking, models as services or I/O |
 | `session` | core, evidence | Immutable generations, governed work, cancellation and replay | No global mutable cache |
-| `relations` | session | Dense columns, joins, annotations and signed deltas | No inference semantics by default |
+| `relations` | core, terms, session | Dense columns, joins, annotations and signed deltas | No inference semantics by default |
 | `primitives` | core | Audited native forms of column primitives behind safe entry points | Never linked by the kernel or imported by a reasoning library. No allocation, capability or search |
 | `unify` | terms, contract | Trails, scopes, typed matching and substitutions | No hidden term generation |
 | `sat` | session, kernel | Incremental clauses, optimization, refutations and witnesses | No unchecked solver verdict |
 | `constraints` | unify, session | Attributed variables, wake lists, arithmetic domains and propagation | No automatic closure on unfinished stores |
 | `theories` | sat, constraints | Combined equality, arithmetic and finite structure procedures | No unproved assumptions of theory independence |
-| `datalog` | relations, constraints, kernel | General Datalog, stratification, aggregates and maintenance | No operational cut or silent truncation |
+| `datalog` | core, terms, ir, evidence, relations, constraints, kernel | General Datalog, stratification, aggregates and maintenance | No operational cut or silent truncation |
 | `chase` | datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
 | `resolution` | datalog, unify | Symbolic SLG tables, completion, delays and proof queries | No ground-only projection of a symbolic answer |
 | `prolog` | resolution | Ordered control, reader, dynamic predicates, modules and DCGs | No file access without host capabilities |
@@ -46,7 +46,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `isotrip` | rdf, correspondence | Adapt logical units, losses and source assets for interchange | No local copy of file codecs |
 | `distributed` | session, kernel | Work leases, immutable tasks, receipt validation and aggregation | No network or process management in the library |
 | `accelerate` | session, kernel | Typed batch interfaces and CPU acceptance of accelerated work | No driver dependency in portable libraries |
-| `entailkit` | core, terms, contract, ir, evidence, kernel, session, investigation | Public entry points, strategy registration and result views | No divergent host semantics |
+| `entailkit` | core, terms, contract, ir, evidence, kernel, session, datalog, investigation | Public entry points, strategy registration and result views | No divergent host semantics |
 
 ## Composition
 

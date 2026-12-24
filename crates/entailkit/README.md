@@ -14,7 +14,7 @@ native typed theory of signed rules and scoped claims under a semantic
 selection and returns an immutable prepared theory with a snapshot identity.
 `Engine::admit` checks a request against a prepared theory and the grant.
 Each failure is a list of diagnostics with a kind, a source path, a bound
-and a typed cause. A recursive rule set is an unsupported input.
+and a typed cause. A rule set can read its own conclusions.
 
 `Engine::investigate` evaluates the question of a request over the claims
 that the selected scopes assert. Its report says whether they support the
@@ -22,10 +22,30 @@ atom, oppose it, do both or do neither. A supported atom has a proof and an
 opposed atom has a counterproof. An atom that does not follow has a
 countermodel: a finite interpretation in which every premise and every rule
 holds and the atom does not. The `entailkit-kernel` checker accepts each
-before it is reported. An attempt that reaches its step ceiling or is
+before it is reported. The `entailkit-datalog` evaluator derives the
+least model of the rules that the question depends on, over relations of
+any number of operands. An attempt that reaches its step ceiling or is
 cancelled reports the stop and the work it consumed, and decides nothing.
 `Engine::verify` checks evidence that a caller presents and returns a
 judgment, or the first obligation that the evidence fails.
+
+The report of an attempt that ran to its end or stopped carries a
+continuation: the facts the attempt derived and the work consumed so far.
+`Engine::resume` takes it with a request for the same question and with
+the prepared theory whose attempt returned it. A resumed attempt ends with
+the facts, the answer and the evidence of an attempt that was never
+interrupted, and the work of the attempts it continues counts toward its
+step ceiling. Each attempt lists every rule and every claim of the theory
+again, reads the rules its question depends on and charges that reading.
+A chain of attempts advances only when the ceiling exceeds the work so far
+by at least that reading and the next whole step. A resumed request that
+selects other scopes withdraws the claims of the scopes that left and adds
+those of the scopes that joined. Every fact that rested only on a
+withdrawn claim is removed, and the answer is that of a fresh attempt
+under the new selection. A continuation presented with another question or
+with another prepared theory is invalid input, and the report returns it
+unchanged. A second preparation of the same theory is another prepared
+theory.
 
 A report carries the content identity of each piece of evidence it holds.
 An answer follows the content of a theory and not the order of its

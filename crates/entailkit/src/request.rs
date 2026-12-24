@@ -29,6 +29,9 @@ pub struct Request {
 pub enum RequestError {
     /// The question is not a query of the theory.
     Question(HandleError),
+    /// The continuation was returned for another prepared theory or
+    /// another question.
+    Continuation,
     /// A scope is named that the theory does not declare.
     UnknownScope {
         /// The name of the scope.
@@ -71,6 +74,9 @@ impl fmt::Display for RequestError {
                 "contract {requested} is not the contract {prepared} of the theory"
             ),
             Self::CeilingReached => formatter.write_str("the theory exceeds a resource ceiling"),
+            Self::Continuation => {
+                formatter.write_str("the continuation is of another prepared theory or question")
+            }
         }
     }
 }

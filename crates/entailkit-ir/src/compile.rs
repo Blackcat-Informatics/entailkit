@@ -33,7 +33,6 @@ use crate::draft::{
     Force, Literal, Sign, TermDecl, TermRef, TheoryDraft, TypeDecl, TypeRef, VariableRef,
 };
 use crate::error::{Fragment, TheoryError};
-use crate::recursion::recursive_rules;
 use crate::theory::{
     Claim, Occurrence, OccurrenceId, Port, PreparedTheory, Query, Rule, Scope, ScopeId, SignedAtom,
     Site,
@@ -109,11 +108,10 @@ enum Fault {
 /// Returns the diagnostics of the draft, each with the path of the part at
 /// fault: a handle of another draft, an ill-sorted argument, a wrong arity,
 /// a free or repeated variable, a type above the highest order, a symbol
-/// declared with two types, a literal the contract does not admit, a
-/// recursive rule set, or a ceiling that was reached. One fault can hide
-/// another: a draft above the source ceiling is not read, an application
-/// reports the first of its arguments at fault, and recursion is checked
-/// only in a draft with no other fault.
+/// declared with two types, a literal the contract does not admit, or a
+/// ceiling that was reached. One fault can hide another: a draft above the
+/// source ceiling is not read, and an application reports the first of its
+/// arguments at fault.
 pub fn compile(
     draft: &TheoryDraft,
     contract: &Contract,
@@ -157,7 +155,7 @@ pub fn compile(
     let rules = compiler.lower_rules();
     let claims = compiler.lower_claims(&scopes, &scope_ids);
     let queries = compiler.lower_queries();
-    compiler.check_whole(&rules);
+    compiler.check_whole();
     if !compiler.diagnostics.is_empty() {
         return Err(compiler.diagnostics);
     }
@@ -255,7 +253,6 @@ fn weight(error: &TheoryError) -> u64 {
         TheoryError::ConflictingSymbol { name }
         | TheoryError::FreeVariable { name }
         | TheoryError::RepeatedVariable { name } => name.len(),
-        TheoryError::OutsideFragment(Fragment::Recursion { relation }) => relation.len(),
         _ => 0,
     };
     (name as u64).saturating_add(1)
@@ -934,22 +931,9 @@ impl Compiler<'_> {
         queries
     }
 
-    /// Checks that concern the theory as a whole: recursion, in a draft
-    /// with no other fault, and then the step and occurrence ceilings.
-    fn check_whole(&mut self, rules: &[Rule]) {
-        if self.diagnostics.is_empty() && !self.spent() && !self.over_occurrences() {
-            for (rule, relation) in recursive_rules(rules) {
-                if self.spent() {
-                    break;
-                }
-                let path = SourcePath::root().field("rules").index(rule);
-                self.report_named(
-                    path,
-                    |store| store.symbol_name(relation),
-                    |relation| TheoryError::OutsideFragment(Fragment::Recursion { relation }),
-                );
-            }
-        }
+    /// Checks that concern the theory as a whole: the step and occurrence
+    /// ceilings.
+    fn check_whole(&mut self) {
         let ceilings = self.ceilings;
         if self.spent() {
             self.diagnostics

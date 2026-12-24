@@ -17,6 +17,7 @@ categories = ["algorithms", "science", "wasm"]
 [dependencies]
 entailkit-contract = { workspace = true }
 entailkit-core = { workspace = true }
+entailkit-datalog = { workspace = true }
 entailkit-evidence = { workspace = true }
 entailkit-ir = { workspace = true }
 entailkit-kernel = { workspace = true }
