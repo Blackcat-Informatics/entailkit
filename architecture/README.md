@@ -6,7 +6,7 @@ This package specifies the intended architecture. The existing EntailKit library
 
 ## Start here
 
-1. Read the [architecture](architecture.md), [glossary](glossary.md) and [dependency graph](dependency-graph.md). The graph names 42 proposed packages and their boundaries.
+1. Read the [architecture](architecture.md), [glossary](glossary.md) and [dependency graph](dependency-graph.md). The graph names 43 proposed packages and their boundaries.
 2. Follow an [investigation](contracts/investigation-api.md) from [epistemic truth](contracts/epistemic-truth.md) through [resource, epistemic and value envelopes](contracts/envelopes.md) to [results and alternatives](contracts/results-and-alternatives.md).
 3. Review the [extraction crosswalk](extraction/capability-traceability.md) and [grounding coverage](extraction/grounding.md). Find the original obligations and the distinguishing cases that must survive migration.
 4. Use the [delivery sequence](migration/delivery-sequence.md) and [acceptance scenarios](qualification/acceptance-scenarios.md) to select a complete first implementation unit.
@@ -18,6 +18,7 @@ This package specifies the intended architecture. The existing EntailKit library
 - Use RDF 1.2 as the reference inspectable representation. Accept typed native input without requiring graph construction. Preserve equivalent judgments through registered bindings.
 - Move Datalog, entailment, rule and validation evaluation into EntailKit. Keep general query execution and RDF services in PurRDF. Isotrip supplies I/O and consumes the independent correspondence libraries. GMEOW supplies vocabulary, theory and policy.
 - Keep production reasoning in portable Rust. Verify decisive distributed and accelerated results on CPU. External reasoning tools run only for independent release verification.
+- Design each procedure's certificate before its search. Judge every strategy by search, logging, certificate bytes and checking together. Native 64-bit hosts set the design point, and every target returns the same results.
 - Use one common investigation API for humans and agents with explicit authorization and distinct receipts for alternate envelopes.
 - Adopt one coordinated breaking cutover with verified data compatibility, existing host capabilities and a tested rollback path.
 
@@ -25,6 +26,7 @@ This package specifies the intended architecture. The existing EntailKit library
 
 - [packages.json](packages.json) records package IDs, target names, dependencies, goals, exclusions, first deliveries and acceptance examples.
 - [logic-catalog.json](contracts/logic-catalog.json) indexes 57 proposed logic profiles and inference operations. Each entry identifies a scope, verification obligation, distinguishing case, component and contract. All entries are marked planned.
+- [sources.json](research/sources.json) records every surveyed source with its verification status, the implementations and benchmark suites worth studying, and the leads not yet followed.
 - [issue-inventory.json](extraction/issue-inventory.json) records source revisions and all 456 open donor issues in the reviewed selection. Resolve an issue's route to a document and package before choosing implementation work. A route includes an acceptance goal and conveys no completion status.
 
 ## Extraction and governance
@@ -74,7 +76,9 @@ This package specifies the intended architecture. The existing EntailKit library
 
 ## Execution
 
+- [Optimization strategy](execution/optimization-strategy.md)
 - [Accelerator contracts](execution/acceleration.md)
+- [Audited primitives](execution/audited-primitives.md)
 - [Distributed Rust workers](execution/distributed.md)
 - [Incremental reasoning and restart](execution/incremental-reasoning.md)
 - [Semantics-preserving planning](execution/optimization.md)

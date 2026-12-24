@@ -90,6 +90,17 @@
       "accept": "Deletion in a recursive cycle agrees with rebuilding"
     },
     {
+      "id": "primitives",
+      "package": "entailkit-primitives",
+      "stage": "B",
+      "dependencies": [
+        "core"
+      ],
+      "goal": "Audited native forms of column primitives behind safe entry points",
+      "exclude": "Never linked by the kernel or imported by a reasoning library. No allocation, capability or search",
+      "accept": "Every native form returns its safe definition's bytes at every length and alignment"
+    },
+    {
       "id": "unify",
       "package": "entailkit-unify",
       "stage": "B",

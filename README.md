@@ -34,8 +34,11 @@ follow from them.
   Rust code.
 - **Few dependencies.** The `entailkit` package has no dependencies.
   Describe the need and the alternatives when proposing one.
-- **WebAssembly.** Every library compiles for `wasm32-unknown-unknown`.
-- **No unsafe code.** The workspace lint table forbids it.
+- **Every target.** Every library compiles for `wasm32-unknown-unknown`
+  and returns the same results there as on a native host. Native 64-bit
+  hosts set the design point for performance and capacity.
+- **Confined unsafe code.** Only an audited primitive package may contain
+  unsafe code. None exists yet, so the workspace lint table forbids it.
 - **Checked results.** Proof checking is independent of search. A
   separate checker confirms a decisive result on the CPU.
 - **Explicit capabilities.** A library opens no file, fetches no
@@ -55,6 +58,7 @@ engine. Start with these documents.
 | How is a result trusted? | [Proof and evidence](architecture/contracts/proof-and-evidence.md) |
 | Which logics are planned? | [Logic catalog](architecture/contracts/logic-catalog.json) and the calculi listed in the [index](architecture/README.md#calculi) |
 | What does the Rust interface look like? | [Rust library contract](architecture/interfaces/rust.md) |
+| How is it made fast? | [Optimization strategy](architecture/execution/optimization-strategy.md) and [audited primitives](architecture/execution/audited-primitives.md) |
 | In what order is it built? | [Delivery sequence](architecture/migration/delivery-sequence.md) |
 | How is it tested and certified? | [Routine verification](architecture/qualification/internal-testing.md) and [acceptance scenarios](architecture/qualification/acceptance-scenarios.md) |
 
@@ -72,13 +76,13 @@ witnesses, alternatives and next actions progressively.
 ### Planned packages
 
 The [dependency graph](architecture/dependency-graph.md) proposes
-42 packages under `crates/` and the allowed direction of each dependency.
+43 packages under `crates/` and the allowed direction of each dependency.
 They fall into these groups.
 
 | Group | Packages |
 | --- | --- |
 | Foundation | `core`, `terms`, `contract`, `ir`, `evidence`, `kernel`, `session` |
-| Solving | `relations`, `unify`, `sat`, `constraints`, `theories`, `rewrite` |
+| Solving | `relations`, `primitives`, `unify`, `sat`, `constraints`, `theories`, `rewrite` |
 | Rules and proof search | `datalog`, `chase`, `resolution`, `prolog`, `higher-order` |
 | Nonclassical reasoning | `truth`, `modal`, `nonmonotonic`, `argumentation`, `structural`, `probability`, `inference` |
 | Domains | `action`, `correspondence`, `language`, `math`, `cognition` |

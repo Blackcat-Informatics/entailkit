@@ -31,7 +31,7 @@ Generic operators belong to the engine. A jurisdiction's definitions, an algebra
 - RDF 1.2 is the reference inspectable representation. Direct native construction must preserve the same semantics without a graph round trip. Keep unpublished representations explicitly experimental.
 - Computation, admissible evidence and values are independent bounds. Cost optimization cannot remove a hard constraint. A proposal from a person, an AI or another worker enters the same checking pipeline.
 - Production evaluation is portable Rust. Release verification can consult independent tools. No shipping strategy invokes a reference solver.
-- Optimize verified work per resource through [measured experiments](research/experimental-admission.md). No speedup, completeness or conformance follows from selecting an algorithm.
+- Optimize verified work per resource through [measured experiments](research/experimental-admission.md). The [optimization strategy](execution/optimization-strategy.md) governs. No speedup, completeness or conformance follows from selecting an algorithm.
 
 ## First end-to-end case
 

@@ -7,6 +7,7 @@
 | Alternative | A candidate account with its own premises, conditions and evidence grade |
 | Assumption | A premise admitted for a particular judgment, including closure and equality choices |
 | Attempt | One authorized execution of a question under a fixed effective contract |
+| Audited primitive | A pure function over slices whose native form may contain unsafe code. It lives in an audited package, a host grants it, and it returns the bytes of its safe definition |
 | Canon | The selected authored source theory with a disposition for each contributing occurrence |
 | Certificate | A portable object from which a checker can reconstruct a stated judgment |
 | Certified fragment | An explicitly recognized subset with a justified decision or coverage guarantee |
@@ -18,6 +19,7 @@
 | Contract | Versioned semantic selections and effective evaluation requirements that define the question and admissible claims |
 | Countermodel | An admitted interpretation satisfying the selected premises in which the claimed consequence fails |
 | Counterproof | A derivation of opposition under the selected negation and evidence policy |
+| Design point | The class of host for which performance and capacity are designed: the native 64-bit host. Every other target returns the same results within its own envelope |
 | Envelope | An independently specified set of constraints on resources, epistemic permission or values |
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
@@ -31,6 +33,7 @@
 | Precisification | One admissible way of making a vague interpretation precise |
 | Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
 | Residual | An obligation that remains to be discharged for a proposed answer |
+| Safe definition | The implementation of a primitive in safe Rust. It decides the result, runs on every target and is the oracle for each native form |
 | Snapshot | An immutable selected generation of evidence and dependencies |
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |

@@ -1,6 +1,6 @@
 # Incremental reasoning and restart
 
-[Session contract](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/slices/grounding/logic/design/LOGIC-SESSION.md)
+[Session contract](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/slices/grounding/logic/design/LOGIC-SESSION.md) · [Optimization strategy](optimization-strategy.md)
 
 ## Identity
 
@@ -8,7 +8,9 @@ Preserve the seven existing axes. Bind authorized data generation, rule program,
 
 ## Updates
 
-Represent inserts and withdrawals as signed batches. Consolidate duplicates and update join terms with exact delta accounting. Retain sufficient dependencies to re-establish the least fixed point after deletion. A cycle of mutually supporting derived facts cannot survive withdrawal of its only base support. Start from the finite positive binary Datalog maintainer, extend to additional arities and aggregates with full recomputation comparisons.
+Represent inserts and withdrawals as batches with signed integer weights. Weights cancel when batches merge. Consolidate duplicates and update join terms with exact delta accounting. Declare each input append-only or mutable. Build retraction indexes only for mutable inputs, and reject a withdrawal from an append-only input. Retain sufficient dependencies to re-establish the least fixed point after deletion. A cycle of mutually supporting derived facts cannot survive withdrawal of its only base support. Start from the finite positive binary Datalog maintainer, extend to additional arities and aggregates with full recomputation comparisons.
+
+Stop a recursive computation when its internal state stops changing. An empty output delta does not establish convergence. Maintain with the signed weight and recompute a semiring or lattice annotation on rederivation, because such an algebra need not have additive inverses. Run compaction under the same governor as evaluation, and account the inputs of an in-flight merge as retained until the merge commits.
 
 For negation, stable models and revision, invalidate dependent strata, extensions and affected evidence. Publish per-stage reuse. Incremental grounding followed by a solver rerun must say so. A selected incremental-only request rejects an unimplemented fragment. A separately authorized rebuild returns a labeled fresh result.
 
