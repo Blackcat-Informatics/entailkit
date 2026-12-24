@@ -1,6 +1,6 @@
 {
   "name": "entailkit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT OR Apache-2.0 OR MulanPSL-2.0",
   "description": "Name registration for the EntailKit logic engine; no engine behavior",
   "repository": {

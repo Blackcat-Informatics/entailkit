@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Check that the crate, npm and Python packages form one release."""
+"""Check that the crate, command, npm and Python packages form one release."""
 
 import argparse
 import json
@@ -33,6 +33,9 @@ def release(root=Path(".")):
     crate = manifest(f"crates/{NAME}/Cargo.toml")["package"]
     require(crate["name"] == NAME and crate["version"] == crate["publish"] == {"workspace": True},
             "The crate must inherit the release version and registry")
+    command = manifest(f"crates/{NAME}-cli/Cargo.toml")["package"]
+    require(command["version"] == {"workspace": True} and command["publish"] is False,
+            "The command must inherit the release version and stay off the registry")
     python = manifest("bindings/python/pyproject.toml")["project"]
     require((python["name"], python["version"]) == (NAME, version), "Check the PyPI identity")
     module = (root / f"bindings/python/src/{NAME}/__init__.py").read_text(encoding="utf-8")
