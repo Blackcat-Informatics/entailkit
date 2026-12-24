@@ -128,14 +128,15 @@ git config core.hooksPath .githooks
 | Command | What it does |
 | --- | --- |
 | `make build` | Builds the release libraries |
-| `make precommit` | Checks staged prose, workspace policy, formatting, dependency sources and Census with production Clippy |
+| `make precommit` | Checks staged prose, workspace policy, release identity, formatting, dependency sources and Census with production Clippy |
 | `make check` | Adds all-target Clippy and the WebAssembly compile check |
 | `make test` | Runs the release tests with warnings as errors |
 | `make portable` | Runs the checks that need no staged files or local prose tools |
 
 The hook runs `make precommit`. Its document check needs the `prose-check`
 and `text-check` commands. Hosted CI runs `make portable test` in the
-[`check` job](.github/workflows/rust.yml).
+[`check` job](.github/workflows/rust.yml). The job caches the two
+pinned checks and compiles them only when their versions change.
 
 The [workspace policy](tools/check.py) requires every package to inherit
 the workspace lint table and every Rust source file to stay under
@@ -150,6 +151,13 @@ its package. The [debt record](census-debt.ttl) lists accepted duplicate
 function bodies and forwarding wrappers. It is empty. New duplicates fail
 the check. After removing recorded duplicates, run `make census-shrink`
 and review the removed rows.
+
+## Packages
+
+The `entailkit` names on crates.io, npm and PyPI belong to this project.
+The npm and Python packages in `bindings/` register the names and have no
+engine behavior. The [release guide](docs/releases.md) says how the
+packages are rehearsed and published.
 
 ## Glossary
 

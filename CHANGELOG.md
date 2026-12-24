@@ -3,7 +3,7 @@
 
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 - The Cargo workspace contains the `entailkit` library package with no
   engine behavior. It compiles for the native target and for
@@ -13,4 +13,6 @@
 - The [brand guide](docs/BRAND.md) describes the logo and the sharing card.
 - The [architecture book](architecture/README.md) specifies the intended
   design, and the README summarizes it.
+- The `entailkit` crate, npm package and Python package register the
+  names. The [release guide](docs/releases.md) describes the workflow.
 - The [project goals](GOALS.md) state what every decision serves.
