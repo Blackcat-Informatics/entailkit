@@ -8,7 +8,7 @@ type: software
 authors:
   - name: "Blackcat Informatics® Inc."
     website: "https://blackcatinformatics.ca/"
-version: "0.1.0"
+version: "0.1.1"
 repository-code: "https://github.com/Blackcat-Informatics/entailkit"
 abstract: >-
   EntailKit is a Rust logic engine in early development. Its goal is

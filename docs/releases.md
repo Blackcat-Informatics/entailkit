@@ -94,7 +94,7 @@ its own attestations.
 Verify a downloaded file with the GitHub CLI.
 
 ```sh
-gh attestation verify entailkit-0.1.0-x86_64-unknown-linux-musl.tar.gz \
+gh attestation verify entailkit-0.1.1-x86_64-unknown-linux-musl.tar.gz \
   --repo Blackcat-Informatics/entailkit \
   --signer-workflow Blackcat-Informatics/entailkit/.github/workflows/release.yml
 ```
@@ -110,7 +110,7 @@ Dispatch **Release** on that tag with `publish` enabled. Pushing a tag
 alone has no effect.
 
 ```sh
-gh workflow run release.yml --ref v0.1.0 -f publish=true -f target=pypi
+gh workflow run release.yml --ref v0.1.1 -f publish=true -f target=pypi
 ```
 
 Select `all`, `rust`, `npm`, `pypi` or `github` as the target. Each publication job

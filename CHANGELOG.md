@@ -3,7 +3,7 @@
 
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - The `entailkit` command reports its version and its usage. GitHub
   releases carry it for Linux, macOS and WASI.
