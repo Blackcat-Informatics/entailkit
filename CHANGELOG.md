@@ -3,6 +3,13 @@
 
 # Changelog
 
+## Unreleased
+
+- The `entailkit` command reports its version and its usage. GitHub
+  releases carry it for Linux, macOS and WASI.
+- Each release has an SPDX bill of materials, and GitHub attestations of
+  build provenance and of the bill of materials for every file.
+
 ## 0.1.0
 
 - The Cargo workspace contains the `entailkit` library package with no

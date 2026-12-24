@@ -5,6 +5,7 @@
 resolver = "3"
 members = [
     "crates/entailkit",
+    "crates/entailkit-cli",
 ]
 
 [workspace.package]
