@@ -2,6 +2,7 @@
 /.worktrees/
 
 /target/
+/site/
 
 /tools/__pycache__/
 /bindings/python/dist/

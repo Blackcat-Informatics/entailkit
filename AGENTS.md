@@ -59,7 +59,8 @@ contract and calculus documents for the component being changed.
   the simplest incorrect implementation, and reject a corrupted
   certificate.
 - **Documents** – When a design decision changes, rewrite the owning
-  architecture document. Keep delivery state and tracker references out
+  architecture document. List a new document in `tools/book.py` so the
+  documentation site includes it. Keep delivery state and tracker references out
   of capability documents.
 
 ## Build and Run Checks

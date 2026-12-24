@@ -3,6 +3,11 @@
 
 # Changelog
 
+## Unreleased
+
+- The documentation and the architecture book are published at
+  <https://blackcat-informatics.github.io/entailkit/>.
+
 ## 0.1.0
 
 - The Cargo workspace contains the `entailkit` library package with no
