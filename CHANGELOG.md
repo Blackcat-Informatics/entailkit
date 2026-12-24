@@ -10,3 +10,4 @@
   `wasm32-unknown-unknown`.
 - The [build and gate targets](README.md#build-and-run-the-gates) check
   formatting, lints, dependency sources, duplicate code and tests.
+- The [brand guide](docs/BRAND.md) describes the logo and the sharing card.
