@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-.PHONY: build precommit check test clippy clippy-all wasm policy portable documents census census-shrink
+.PHONY: build precommit check test clippy clippy-all wasm policy portable documents census census-shrink book
 
 build:
 	cargo build --locked --release --workspace
@@ -17,6 +17,7 @@ policy:
 	python3 -B -m unittest discover -s tools
 	python3 -B tools/check.py workspace
 	python3 -B tools/release.py
+	python3 -B tools/book.py
 	cargo fmt --all --check
 	cargo deny --locked check bans sources
 
@@ -42,3 +43,8 @@ check: precommit portable
 test: export RUSTFLAGS = -D warnings
 test:
 	cargo test --locked --workspace --release
+
+# The policy gate assembles the site source; mdBook renders it into site/book.
+book:
+	python3 -B tools/book.py
+	mdbook build site

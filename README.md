@@ -22,6 +22,9 @@ no items. No evaluation, parsing or query behavior exists. The
 [architecture book](architecture/README.md) specifies the intended design.
 Its packages and interfaces are proposals.
 
+Read the documentation and the whole architecture book at
+<https://blackcat-informatics.github.io/entailkit/>.
+
 ## Design constraints
 
 The [project goals](GOALS.md) govern every decision. These constraints
@@ -132,11 +135,17 @@ git config core.hooksPath .githooks
 | `make check` | Adds all-target Clippy and the WebAssembly compile check |
 | `make test` | Runs the release tests with warnings as errors |
 | `make portable` | Runs the checks that need no staged files or local prose tools |
+| `make book` | Builds the documentation site into `site/book` with mdBook 0.5.3 |
 
 The hook runs `make precommit`. Its document check needs the `prose-check`
 and `text-check` commands. Hosted CI runs `make portable test` in the
 [`check` job](.github/workflows/rust.yml). The job caches the two
 pinned checks and compiles them only when their versions change.
+
+The [site builder](tools/book.py) assembles the site from the tracked
+documents. It fails on a document it does not list and on a link that
+resolves to nothing. The [Docs workflow](.github/workflows/docs.yml)
+deploys the site from `main`.
 
 The [workspace policy](tools/check.py) requires every package to inherit
 the workspace lint table and every Rust source file to stay under

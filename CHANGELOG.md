@@ -9,6 +9,8 @@
   releases carry it for Linux, macOS and WASI.
 - Each release has an SPDX bill of materials, and GitHub attestations of
   build provenance and of the bill of materials for every file.
+- The documentation and the architecture book are published at
+  <https://blackcat-informatics.github.io/entailkit/>.
 
 ## 0.1.0
 
