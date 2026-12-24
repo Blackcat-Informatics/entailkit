@@ -8,6 +8,8 @@
 //! field is public and nothing here checks one: a checker reconstructs the
 //! judgment from the admitted inputs and names the first obligation that
 //! fails as a [`Mismatch`].
+//! [`Evidence::identity`] identifies what a piece of evidence states by the
+//! content of the theory, with no handle and no position.
 //!
 //! An operation reserves its steps on a [`Meter`] before it takes them and
 //! stops with a [`Stop`]. [`Information`], [`Evaluation`], [`Completeness`]
@@ -18,6 +20,7 @@
 
 extern crate alloc;
 
+mod identity;
 mod mismatch;
 mod proof;
 mod result;

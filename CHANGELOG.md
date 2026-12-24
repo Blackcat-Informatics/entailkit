@@ -19,10 +19,21 @@
   work it consumed, and decides nothing.
 - `Engine::verify` checks evidence that a caller presents. It returns a
   judgment, or the first obligation that the evidence fails.
+- A report carries the content identity of each piece of evidence it
+  holds. An answer follows the content of a theory and not the order of
+  its declarations.
+- The `entailkit-rdf` crate reads a borrowed RDF 1.2 graph into a native
+  typed theory under a binding that the caller supplies. A theory read
+  from a graph and the same theory stated natively have one snapshot
+  identity and answer alike. A reified triple term stays unasserted unless
+  its reifier carries a scope annotation, and a predicate with no binding
+  or with two bindings is rejected with the position of its triple. The
+  library does not depend on this crate.
 - The `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
   `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel` and
   `entailkit-session` crates hold the layers of the library. A release
-  publishes them with the library at one version.
+  publishes them and the `entailkit-rdf` crate with the library at one
+  version.
 - The `entailkit` command reports its version and its usage. GitHub
   releases carry it for Linux, macOS and WASI.
 - Each release has an SPDX bill of materials, and GitHub attestations of

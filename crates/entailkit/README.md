@@ -27,6 +27,14 @@ cancelled reports the stop and the work it consumed, and decides nothing.
 `Engine::verify` checks evidence that a caller presents and returns a
 judgment, or the first obligation that the evidence fails.
 
+A report carries the content identity of each piece of evidence it holds.
+An answer follows the content of a theory and not the order of its
+declarations. The same declarations stated in two orders give a completed
+attempt the same answer, the same work and the same evidence identities.
+An attempt that stops decides nothing in either order, and the work it
+reports can differ. A position or a handle in a report is one of its own
+theory.
+
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.
 

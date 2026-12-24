@@ -12,6 +12,17 @@ Provide a complete, inspectable RDF view of admitted reasoning inputs and output
 - Use typed argument slots, binder references and occurrence lists. Preserve repeated edges, reading dependencies and ordered premise ports through explicit occurrence resources.
 - Carry exact native numbers, array layout, shape, device-independent element type, frames, units, uncertainty and provenance. Large bodies may be referenced as verified assets with a declared decoding profile.
 
+## Reading a graph
+
+Read a graph through a binding that the caller supplies. The binding names the relation each predicate states, the predicate that links a reifier to its triple term, the predicate that annotates a reifier with a scope, the scope each annotation names, the scope of the graph and the source its claims cite. Hold no built-in vocabulary. Borrow the terms of the caller.
+
+- A triple of the graph whose predicate states a relation is a claim asserted in the scope of the graph.
+- A triple term asserts nothing by being a term. A reifier with no scope annotation leaves its triple term quoted in the scope of the graph, and a quoted claim is never a premise.
+- A reifier annotated with scopes asserts its triple term in those scopes and in no other. The order of the annotation and the reifying triple does not matter.
+- A predicate with no binding and a predicate with more than one binding are each rejected with a diagnostic that names the triple. An operand that the reading does not cover, a reifying triple with no triple term, an annotation that names no bound scope and an annotation of a subject that reifies nothing are rejected the same way. Never drop a triple in silence.
+
+The reading produces the typed theory a native caller states. The order of the triples does not change that theory.
+
 ## Profile evolution
 
 Give each experimental concept an explicit local edition and a reversible mapping to the native IR. Use published identifiers only under their actual definitions. Admit a new RDF specification through a versioned binding, distinguishing examples, backward read tests, loss classification and identity migration. Keep stable semantic IDs where the meanings coincide. Never require the execution engine to wait for an external vocabulary release.

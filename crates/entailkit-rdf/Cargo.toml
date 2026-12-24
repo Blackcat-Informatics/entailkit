@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "entailkit-rdf"
+description = "Borrowed RDF 1.2 views and their reading into typed theories for the EntailKit logic engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["logic", "reasoning", "entailment", "rdf"]
+categories = ["algorithms", "no-std"]
+
+[dependencies]
+entailkit-core = { workspace = true }
+entailkit-ir = { workspace = true }
+
+[dev-dependencies]
+entailkit = { workspace = true }
+
+[lints]
+workspace = true

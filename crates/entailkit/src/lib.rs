@@ -20,6 +20,12 @@
 //! of the first obligation that fails. Both cover signed rules without
 //! recursion whose atoms apply a relation to constants and rule variables.
 //!
+//! A report names each piece of its evidence by a content identity, in its
+//! [`Identities`]. The search reads a theory in the order of its content,
+//! so the same declarations stated in two orders give a completed attempt
+//! the same evidence under the same identities. An attempt that stops
+//! decides nothing in either order, and the work it reports can differ.
+//!
 //! [`Engine::discover`] lists the operations and semantic alternatives
 //! with the status of each.
 //!
@@ -41,7 +47,7 @@ mod tests;
 
 pub use engine::Engine;
 pub use rejection::{Cause, Rejection};
-pub use report::{Attempt, Input, Report, Unverified};
+pub use report::{Attempt, Identities, Input, Report, Unverified};
 pub use request::{AdmittedRequest, Request, RequestError};
 
 pub use entailkit_contract::{
