@@ -53,7 +53,8 @@ git config core.hooksPath .githooks
 
 The hook runs `make precommit`. Its document check needs the `prose-check`
 and `text-check` commands. Hosted CI runs `make portable test` in the
-[`check` job](.github/workflows/rust.yml).
+[`check` job](.github/workflows/rust.yml). The job caches the two
+pinned checks and compiles them only when their versions change.
 
 The [workspace policy](tools/check.py) requires every package to inherit
 the workspace lint table and every Rust source file to stay under
