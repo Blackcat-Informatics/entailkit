@@ -10,7 +10,8 @@ Read the [project goals](GOALS.md) before planning any change. They bind
 every decision in this repository. `.goals` is a symbolic link to that
 document.
 
-Rust packages live in `crates/`. The `entailkit` package is the library.
+Rust packages live in `crates/`. The `entailkit` package is the library
+and `entailkit-cli` builds the `entailkit` command.
 Repository checks live in `tools/` with their tests. The root holds the
 workspace manifest, the lint table, the toolchain file and the Census
 records. The intended design lives in `architecture/`, and the artwork

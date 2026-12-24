@@ -13,6 +13,8 @@ FILES = {
     "Cargo.toml": '[workspace.package]\nversion = "1.2.3"\npublish = ["crates-io"]\n',
     "crates/entailkit/Cargo.toml":
         '[package]\nname = "entailkit"\nversion.workspace = true\npublish.workspace = true\n',
+    "crates/entailkit-cli/Cargo.toml":
+        '[package]\nname = "entailkit-cli"\nversion.workspace = true\npublish = false\n',
     "bindings/python/pyproject.toml": '[project]\nname = "entailkit"\nversion = "1.2.3"\n',
     "bindings/python/src/entailkit/__init__.py": '__version__ = "1.2.3"\n',
     "bindings/js/package.json":
@@ -52,6 +54,12 @@ class ReleaseIdentity(unittest.TestCase):
                     release.release(self.root)
                 finally:
                     self.write(name, FILES[name])
+
+    def test_the_command_must_follow_the_workspace_version(self):
+        name = "crates/entailkit-cli/Cargo.toml"
+        self.write(name, FILES[name].replace("version.workspace = true", 'version = "1.2.3"'))
+        with self.assertRaisesRegex(SystemExit, "command must inherit"):
+            release.release(self.root)
 
     def test_publication_needs_the_release_tag(self):
         env = {

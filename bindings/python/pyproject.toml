@@ -7,7 +7,7 @@ build-backend = "uv_build"
 
 [project]
 name = "entailkit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Name registration for the EntailKit logic engine; no engine behavior"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -165,8 +165,11 @@ and review the removed rows.
 
 The `entailkit` names on crates.io, npm and PyPI belong to this project.
 The npm and Python packages in `bindings/` register the names and have no
-engine behavior. The [release guide](docs/releases.md) says how the
-packages are rehearsed and published.
+engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
+its version and its usage. GitHub releases carry it for Linux, macOS and
+WASI with a bill of materials and attestations. The
+[release guide](docs/releases.md) says how a release is rehearsed,
+published and verified.
 
 ## Glossary
 
