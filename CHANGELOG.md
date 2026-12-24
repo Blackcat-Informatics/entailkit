@@ -15,3 +15,4 @@
   design, and the README summarizes it.
 - The `entailkit` crate, npm package and Python package register the
   names. The [release guide](docs/releases.md) describes the workflow.
+- The [project goals](GOALS.md) state what every decision serves.

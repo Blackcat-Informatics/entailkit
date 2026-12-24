@@ -6,6 +6,10 @@ EntailKit is a Rust logic engine whose goal is fourth-order entailment
 that subsumes Datalog and Prolog. The [README](README.md) states the
 current state and defines the project's terms.
 
+Read the [project goals](GOALS.md) before planning any change. They bind
+every decision in this repository. `.goals` is a symbolic link to that
+document.
+
 Rust packages live in `crates/`. The `entailkit` package is the library.
 Repository checks live in `tools/` with their tests. The root holds the
 workspace manifest, the lint table, the toolchain file and the Census
