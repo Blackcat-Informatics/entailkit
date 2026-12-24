@@ -1,0 +1,29 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# EntailKit typed theory representation
+
+This crate is one layer of [EntailKit](https://github.com/Blackcat-Informatics/entailkit#readme),
+a Rust logic engine in early development. Most programs use the
+[`entailkit`](https://crates.io/crates/entailkit) library, which exports
+this crate's items.
+
+It provides the native source of a theory and the check that admits it. A
+draft records sorts, symbols, signed rules, scoped claims and queries.
+Compiling a draft under a contract and resource ceilings returns an
+immutable prepared theory with an occurrence table and a snapshot identity,
+or the diagnostics of its faults, each with the path of the part at fault.
+The ceilings bound the entries of the draft, the steps of admission and the
+term occurrences recorded, and each is checked before the work it bounds. A
+recursive rule set is an unsupported input. The crate plans no execution.
+
+The crate is `no_std`, depends on no package outside the EntailKit
+workspace and compiles for `wasm32-unknown-unknown`.
+
+Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
+intended design.
+
+## License
+
+Code uses `MIT OR Apache-2.0 OR MulanPSL-2.0`. This document uses
+`CC-BY-4.0`. See the [licensing guide](https://github.com/Blackcat-Informatics/entailkit/blob/main/LICENSING.md).

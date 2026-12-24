@@ -2,11 +2,12 @@
 
 The `entailkit` facade provides typed construction and discovery. Compose native evaluators through registered, versioned implementations. Direct Rust users can link only the needed layers. Expose a common request and evidence type across these compositions.
 
-## Proposed interface
+## Interface
 
 ```rust
 Engine::discover(&self) -> Capabilities
-Engine::prepare(&self, source: SourceView, selection: Selection) -> Result<PreparedTheory, Diagnostic>
+Engine::prepare(&self, draft: &TheoryDraft, selection: &Selection) -> Result<PreparedTheory, Rejection>
+Engine::admit(&self, theory: &PreparedTheory, request: &Request) -> Result<AdmittedRequest, Rejection>
 PreparedTheory::investigate(&self, request: Investigation) -> Result<Session, Diagnostic>
 Session::advance(&mut self, grant: WorkGrant) -> Result<Progress, Diagnostic>
 Session::branch(&self, change: AuthorizedChange) -> Result<Session, Diagnostic>
@@ -15,7 +16,9 @@ Engine::resume(&self, theory: &PreparedTheory, token: Continuation) -> Result<Se
 Engine::verify(&self, inputs: AdmittedInputs, proof: EvidenceRef) -> Result<Judgment, Diagnostic>
 ```
 
-These are signatures for design review. Resolve concrete lifetimes by borrowing source views only for synchronous preparation or tying prepared views to an explicit lifetime. Suspended or distributed work requires retained immutable inputs or a revalidated store reference. Clone cheap snapshot handles. Share immutable compiled plans. Advance a session with one writer.
+`prepare` checks a native typed draft against a contract selection within the host's grant. `admit` binds a request to one prepared theory and refuses a request broader than the grant. Each returns a `Rejection` that carries every diagnostic of its input. `discover` reports for each alternative whether a selection that names it is admitted and whether an operation evaluates it.
+
+The signatures from `investigate` on are for design review. Resolve concrete lifetimes by borrowing source views only for synchronous preparation or tying prepared views to an explicit lifetime. Suspended or distributed work requires retained immutable inputs or a revalidated store reference. Clone cheap snapshot handles. Share immutable compiled plans. Advance a session with one writer.
 
 Use `Progress` variants for a page, an evidence event, suspension, completion and cancellation. An unsupported contract is a typed non-evaluation. Keep transport, integrity and engine faults separate from ordinary unresolved answers. Every diagnostic identifies its kind, source path, relevant bound and cause. No host parses text to infer semantics.
 

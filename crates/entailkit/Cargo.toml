@@ -14,5 +14,11 @@ readme = "README.md"
 keywords = ["logic", "datalog", "prolog", "reasoning", "entailment"]
 categories = ["algorithms", "science", "wasm"]
 
+[dependencies]
+entailkit-contract = { workspace = true }
+entailkit-core = { workspace = true }
+entailkit-ir = { workspace = true }
+entailkit-terms = { workspace = true }
+
 [lints]
 workspace = true

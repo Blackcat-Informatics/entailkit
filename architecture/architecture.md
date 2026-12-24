@@ -2,7 +2,7 @@
 
 **Design target.** Evaluate what follows, what is possible, what would change the outcome and which further investigation is warranted. Return each judgment within a named theory, context, interpretation and budget. Scale useful information with resources. An incomplete answer can be useful without being decisive.
 
-The existing [workspace](https://github.com/Blackcat-Informatics/entailkit/tree/227ae7f2dae48afd873c2e65a66fc9cbf3517c9c) contains an empty library, build policy and verification tooling. The packages and interfaces in this book are proposals. Bring them into service through the [delivery sequence](migration/delivery-sequence.md). Register all planned semantic distinctions at the outset, and expose an operation as executable only after a real caller and checker qualify it.
+The existing [workspace](https://github.com/Blackcat-Informatics/entailkit/tree/main/crates) contains the `core`, `terms`, `contract` and `ir` packages, a library that admits a native typed theory and a request, build policy and verification tooling. The other packages and interfaces in this book are proposals. Bring them into service through the [delivery sequence](migration/delivery-sequence.md). Register all planned semantic distinctions at the outset, and expose an operation as executable only after a real caller and checker qualify it.
 
 ## A complete investigation
 

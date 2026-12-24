@@ -38,6 +38,7 @@
       "package": "entailkit-ir",
       "stage": "A",
       "dependencies": [
+        "core",
         "terms",
         "contract"
       ],
@@ -508,6 +509,10 @@
       "package": "entailkit",
       "stage": "A",
       "dependencies": [
+        "core",
+        "terms",
+        "contract",
+        "ir",
         "investigation",
         "kernel"
       ],
