@@ -8,7 +8,7 @@ use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use entailkit_core::{Arena, Digest, Generation, Handle, HandleError, SourceRef};
-use entailkit_terms::{SymbolId, TermId, TermStore, TypeId};
+use entailkit_terms::{SymbolId, Term, TermError, TermId, TermStore, TypeId};
 
 use crate::draft::{Force, QueryRef, Sign};
 
@@ -73,6 +73,16 @@ pub struct Occurrence {
     pub port: Port,
     /// The declaration the occurrence belongs to.
     pub site: Site,
+}
+
+/// What stands at one argument position of an atom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Operand {
+    /// A constant: the term that is a declared symbol.
+    Constant(TermId),
+    /// A variable of the rule the atom belongs to, by its position in the
+    /// variable list of the rule.
+    Variable(u32),
 }
 
 /// An atom of a prepared theory with its sign.
@@ -234,6 +244,40 @@ impl PreparedTheory {
     /// and the parts of one parent come in port order.
     pub fn occurrences(&self) -> impl Iterator<Item = (OccurrenceId, &Occurrence)> {
         self.occurrences.iter()
+    }
+
+    /// The arguments of an atom in order. A term that is not an application
+    /// has none.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TermError::Handle`] for a handle of another theory.
+    pub fn arguments(&self, atom: TermId) -> Result<&[TermId], TermError> {
+        Ok(match self.terms.term(atom)? {
+            Term::App { arguments, .. } => arguments,
+            _ => &[],
+        })
+    }
+
+    /// Reads one argument of an atom that belongs to a declaration with
+    /// `variables` variables: a rule has those of its variable list, and a
+    /// claim or a query has none.
+    ///
+    /// Returns `None` for an argument that is neither a constant nor one of
+    /// those variables: an application, a function or a variable that no
+    /// rule binds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TermError::Handle`] for a handle of another theory.
+    pub fn operand(&self, argument: TermId, variables: u32) -> Result<Option<Operand>, TermError> {
+        Ok(match self.terms.term(argument)? {
+            Term::Const(_) => Some(Operand::Constant(argument)),
+            Term::Bound { index, .. } if *index < variables => {
+                Some(Operand::Variable(variables - 1 - index))
+            }
+            _ => None,
+        })
     }
 
     /// The size, in source units, of the draft the theory was admitted

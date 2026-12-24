@@ -51,6 +51,8 @@
       "package": "entailkit-evidence",
       "stage": "A",
       "dependencies": [
+        "core",
+        "terms",
         "ir"
       ],
       "goal": "Obligations, proof occurrences, witnesses and results",
@@ -62,6 +64,9 @@
       "package": "entailkit-kernel",
       "stage": "A",
       "dependencies": [
+        "core",
+        "terms",
+        "ir",
         "evidence"
       ],
       "goal": "Independent small rule checkers and verified judgment constructors",
@@ -73,6 +78,7 @@
       "package": "entailkit-session",
       "stage": "A",
       "dependencies": [
+        "core",
         "evidence"
       ],
       "goal": "Immutable generations, governed work, cancellation and replay",
@@ -513,8 +519,10 @@
         "terms",
         "contract",
         "ir",
-        "investigation",
-        "kernel"
+        "evidence",
+        "kernel",
+        "session",
+        "investigation"
       ],
       "goal": "Public entry points, strategy registration and result views",
       "exclude": "No divergent host semantics",

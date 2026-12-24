@@ -227,6 +227,15 @@ impl TermStore {
         Ok(&self.symbols.get(symbol)?.name)
     }
 
+    /// The type of a symbol.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TermError::Handle`] for a handle of another store.
+    pub fn symbol_type(&self, symbol: SymbolId) -> Result<TypeId, TermError> {
+        Ok(self.symbols.get(symbol)?.ty)
+    }
+
     /// The content digest of a symbol: its name and type.
     ///
     /// # Errors

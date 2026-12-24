@@ -10,9 +10,18 @@
   with a snapshot identity, or diagnostics that give the kind, source
   path, bound and cause of each fault reported. `Engine::admit` checks a request
   against a prepared theory and the host grant. A recursive rule set is
-  an unsupported input, and no operation answers a question.
-- The `entailkit-core`, `entailkit-terms`, `entailkit-contract` and
-  `entailkit-ir` crates hold the layers of the library. A release
+  an unsupported input.
+- `Engine::investigate` answers a question about one atom over constants.
+  Its report says whether the scopes that the request reads support the
+  atom, oppose it, do both or do neither. It carries a proof, a
+  counterproof or a countermodel that the checker has accepted. An attempt
+  that reaches its step ceiling or is cancelled reports the stop and the
+  work it consumed, and decides nothing.
+- `Engine::verify` checks evidence that a caller presents. It returns a
+  judgment, or the first obligation that the evidence fails.
+- The `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
+  `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel` and
+  `entailkit-session` crates hold the layers of the library. A release
   publishes them with the library at one version.
 - The `entailkit` command reports its version and its usage. GitHub
   releases carry it for Linux, macOS and WASI.

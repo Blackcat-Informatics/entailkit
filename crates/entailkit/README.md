@@ -6,7 +6,8 @@
 EntailKit is a Rust logic engine in early development. Its goal is
 fourth-order entailment that subsumes Datalog and Prolog.
 
-**This crate admits a theory and a request. It answers no question.**
+**This crate admits a theory and a request, and answers a question about
+one atom over constants.**
 
 An engine is bound to the grant its host sets. `Engine::prepare` checks a
 native typed theory of signed rules and scoped claims under a semantic
@@ -14,9 +15,20 @@ selection and returns an immutable prepared theory with a snapshot identity.
 `Engine::admit` checks a request against a prepared theory and the grant.
 Each failure is a list of diagnostics with a kind, a source path, a bound
 and a typed cause. A recursive rule set is an unsupported input.
+
+`Engine::investigate` evaluates the question of a request over the claims
+that the selected scopes assert. Its report says whether they support the
+atom, oppose it, do both or do neither. A supported atom has a proof and an
+opposed atom has a counterproof. An atom that does not follow has a
+countermodel: a finite interpretation in which every premise and every rule
+holds and the atom does not. The `entailkit-kernel` checker accepts each
+before it is reported. An attempt that reaches its step ceiling or is
+cancelled reports the stop and the work it consumed, and decides nothing.
+`Engine::verify` checks evidence that a caller presents and returns a
+judgment, or the first obligation that the evidence fails.
+
 `Engine::discover` lists every operation with its status and every semantic
-alternative with its admission status and its evaluation status. No
-alternative is evaluated.
+alternative with its admission status and its evaluation status.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

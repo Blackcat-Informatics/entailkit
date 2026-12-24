@@ -8,17 +8,21 @@ The `entailkit` facade provides typed construction and discovery. Compose native
 Engine::discover(&self) -> Capabilities
 Engine::prepare(&self, draft: &TheoryDraft, selection: &Selection) -> Result<PreparedTheory, Rejection>
 Engine::admit(&self, theory: &PreparedTheory, request: &Request) -> Result<AdmittedRequest, Rejection>
-PreparedTheory::investigate(&self, request: Investigation) -> Result<Session, Diagnostic>
+Engine::investigate(&self, theory: &PreparedTheory, request: &Request, cancellation: &Cancellation) -> Report
+Engine::verify(&self, theory: &PreparedTheory, request: &Request, evidence: &Evidence) -> Result<Judgment, Unverified>
+Engine::resume(&self, theory: &PreparedTheory, token: Continuation) -> Result<Session, Diagnostic>
 Session::advance(&mut self, grant: WorkGrant) -> Result<Progress, Diagnostic>
 Session::branch(&self, change: AuthorizedChange) -> Result<Session, Diagnostic>
 Session::checkpoint(&self) -> Result<Checkpoint, Diagnostic>
-Engine::resume(&self, theory: &PreparedTheory, token: Continuation) -> Result<Session, Diagnostic>
-Engine::verify(&self, inputs: AdmittedInputs, proof: EvidenceRef) -> Result<Judgment, Diagnostic>
 ```
 
 `prepare` checks a native typed draft against a contract selection within the host's grant. `admit` binds a request to one prepared theory and refuses a request broader than the grant. Each returns a `Rejection` that carries the diagnostics of its input. One fault of a draft can hide another: a draft above the source ceiling is not read, and nothing is reported after the step ceiling is passed. `discover` reports for each alternative whether a selection that names it is admitted and whether an operation evaluates it.
 
-The signatures from `investigate` on are for design review. Resolve concrete lifetimes by borrowing source views only for synchronous preparation or tying prepared views to an explicit lifetime. Suspended or distributed work requires retained immutable inputs or a revalidated store reference. Clone cheap snapshot handles. Share immutable compiled plans. Advance a session with one writer.
+`investigate` admits the request and runs one attempt on its question within the step ceiling of the request. It returns a `Report` in every case and never an error: the report states the input, evaluation, completeness, preservation and information axes apart. A proof, a counterproof or a countermodel appears in a report only after the kernel has accepted it. An attempt that reaches its ceiling or reads a cancelled token stops at that step, reports the work it consumed and carries no evidence. A report of an attempt carries the identities of the snapshot, the contract and the question, the budget, the work, the strategy and the engine.
+
+`verify` admits the request, then checks the presented evidence against the prepared theory, the question and the selected scopes. It calls no evaluator. It returns a `Judgment` only from the kernel, or an `Unverified` value that holds the diagnostics of the request, the first obligation the evidence fails, or the stop of the check. A check spends steps from the same ceiling as an attempt.
+
+The signatures from `resume` on are for design review. Resolve concrete lifetimes by borrowing source views only for synchronous preparation or tying prepared views to an explicit lifetime. Suspended or distributed work requires retained immutable inputs or a revalidated store reference. Clone cheap snapshot handles. Share immutable compiled plans. Advance a session with one writer.
 
 Use `Progress` variants for a page, an evidence event, suspension, completion and cancellation. An unsupported contract is a typed non-evaluation. Keep transport, integrity and engine faults separate from ordinary unresolved answers. Every diagnostic identifies its kind, source path, relevant bound and cause. No host parses text to infer semantics.
 

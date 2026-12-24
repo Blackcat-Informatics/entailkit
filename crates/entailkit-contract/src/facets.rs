@@ -153,8 +153,10 @@ alternatives! {
     /// The admitted constructors.
     Syntax for Syntax {
         /// Closed rules with a body of signed atoms and one signed atom as
-        /// head, over typed terms. Rule sets are non-recursive.
-        SignedRules = "signed-rules" admitted Limited, evaluated Planned,
+        /// head, over typed terms. Admission refuses a recursive rule set.
+        /// Evaluation reads atoms whose operands are constants and rule
+        /// variables, and rules whose body binds every variable of the rule.
+        SignedRules = "signed-rules" admitted Limited, evaluated Limited,
         /// Typed formulas with connectives and quantifiers.
         Formulas = "formulas" admitted Planned, evaluated Planned,
     }
@@ -164,7 +166,7 @@ alternatives! {
     /// The class of models.
     Models for Models {
         /// The least model of the rules over the selected claims.
-        Least = "least" admitted Available, evaluated Planned,
+        Least = "least" admitted Available, evaluated Available,
         /// All classical models.
         Classical = "classical" admitted Planned, evaluated Planned,
         /// The well-founded model.
@@ -184,7 +186,7 @@ alternatives! {
     /// How consequence quantifies over models.
     Consequence for Consequence {
         /// A consequence holds in every selected model.
-        Skeptical = "skeptical" admitted Available, evaluated Planned,
+        Skeptical = "skeptical" admitted Available, evaluated Available,
         /// A consequence holds in some selected model.
         Credulous = "credulous" admitted Planned, evaluated Planned,
     }
@@ -195,7 +197,7 @@ alternatives! {
     Truth for Truth {
         /// Support and opposition are established separately, so a
         /// proposition is supported, opposed, both or neither.
-        FourValued = "four-valued" admitted Available, evaluated Planned,
+        FourValued = "four-valued" admitted Available, evaluated Available,
         /// Every proposition is true or false.
         TwoValued = "two-valued" admitted Planned, evaluated Planned,
         /// A proposition is true, false or undefined.
@@ -207,7 +209,7 @@ alternatives! {
     /// A negation operator.
     Negation for Negation {
         /// Opposition that a claim or a rule head states.
-        Explicit = "explicit" admitted Available, evaluated Planned,
+        Explicit = "explicit" admitted Available, evaluated Available,
         /// Absence of support, read as opposition under a closure
         /// assumption.
         Failure = "failure" admitted Planned, evaluated Planned,
@@ -220,7 +222,7 @@ alternatives! {
     /// What makes two terms equal.
     Equality for Equality {
         /// Two terms are equal exactly when they are the same term.
-        Structural = "structural" admitted Available, evaluated Planned,
+        Structural = "structural" admitted Available, evaluated Available,
         /// Equality is a congruence the theory may extend.
         Congruence = "congruence" admitted Planned, evaluated Planned,
         /// Equality is identity in the selected models.
@@ -233,7 +235,7 @@ alternatives! {
     Context for Context {
         /// Each claim holds in a named scope, and a request selects the
         /// scopes it reads.
-        Scopes = "scopes" admitted Available, evaluated Planned,
+        Scopes = "scopes" admitted Available, evaluated Available,
         /// Worlds with typed access relations.
         Modal = "modal" admitted Planned, evaluated Planned,
         /// Times and histories.
@@ -245,7 +247,7 @@ alternatives! {
     /// How the theory changes during an investigation.
     Evolution for Evolution {
         /// The theory does not change.
-        Static = "static" admitted Available, evaluated Planned,
+        Static = "static" admitted Available, evaluated Available,
         /// Claims are added and withdrawn.
         Incremental = "incremental" admitted Planned, evaluated Planned,
         /// A branch assumes further claims.
@@ -261,7 +263,7 @@ alternatives! {
     /// Degrees attached to claims.
     Grading for Grading {
         /// Claims carry no degree.
-        Ungraded = "ungraded" admitted Available, evaluated Planned,
+        Ungraded = "ungraded" admitted Available, evaluated Available,
         /// Probabilities under a dependence model.
         Probabilistic = "probabilistic" admitted Planned, evaluated Planned,
         /// Degrees in a fuzzy algebra.
@@ -275,7 +277,7 @@ alternatives! {
     /// How conflicting information is revised.
     Change for Change {
         /// Nothing is revised and conflict is reported.
-        Monotone = "monotone" admitted Available, evaluated Planned,
+        Monotone = "monotone" admitted Available, evaluated Available,
         /// Belief revision with entrenchment.
         Revision = "revision" admitted Planned, evaluated Planned,
         /// Defeasible rules with defeat.
@@ -289,7 +291,7 @@ alternatives! {
     /// The structural rules of consequence.
     Structure for Structure {
         /// Premises may be reordered, ignored and reused.
-        Unrestricted = "unrestricted" admitted Available, evaluated Planned,
+        Unrestricted = "unrestricted" admitted Available, evaluated Available,
         /// Each premise is used exactly once.
         Linear = "linear" admitted Planned, evaluated Planned,
         /// Premises keep their order.
@@ -302,7 +304,7 @@ alternatives! {
     Assurance for Assurance {
         /// A decisive result carries evidence that an independent check
         /// accepts.
-        Checked = "checked" admitted Available, evaluated Planned,
+        Checked = "checked" admitted Available, evaluated Available,
         /// A result may be labelled provisional and carry no checked
         /// evidence.
         Provisional = "provisional" admitted Planned, evaluated Planned,

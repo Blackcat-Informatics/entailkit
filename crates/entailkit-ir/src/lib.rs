@@ -33,5 +33,6 @@ pub use draft::{
 };
 pub use error::{Fragment, TheoryError};
 pub use theory::{
-    Claim, Occurrence, OccurrenceId, Port, PreparedTheory, Query, Rule, ScopeId, SignedAtom, Site,
+    Claim, Occurrence, OccurrenceId, Operand, Port, PreparedTheory, Query, Rule, ScopeId,
+    SignedAtom, Site,
 };

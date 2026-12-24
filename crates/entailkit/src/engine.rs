@@ -9,15 +9,23 @@ use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
 use entailkit_core::{Bound, Diagnostic, Kind, SourcePath};
-use entailkit_ir::{PreparedTheory, ScopeId, TheoryDraft, compile};
+use entailkit_evidence::{
+    Body, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
+};
+use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, compile};
+use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
+use entailkit_session::{Cancellation, Ledger};
 
+use crate::evaluate::{Halt, evaluate};
 use crate::rejection::{Cause, Rejection};
+use crate::report::{Attempt, Input, Report, Unverified};
 use crate::request::{AdmittedRequest, Request, RequestError};
 
 /// The operations of an engine with the status of each.
 ///
 /// An operation is listed as available only when it can be called and its
-/// result does not rest on an unchecked search.
+/// result does not rest on an unchecked search. `investigate` and `verify`
+/// are limited to the fragment named by [`FRAGMENT`].
 const OPERATIONS: [Operation; 4] = [
     Operation {
         id: "prepare",
@@ -29,13 +37,22 @@ const OPERATIONS: [Operation; 4] = [
     },
     Operation {
         id: "investigate",
-        status: Status::Planned,
+        status: Status::Limited,
     },
     Operation {
         id: "verify",
-        status: Status::Planned,
+        status: Status::Limited,
     },
 ];
+
+/// The fragment that `investigate` decides and `verify` checks.
+const FRAGMENT: &str = "signed rules without recursion over constants and rule variables";
+
+/// The procedure that searches for evidence.
+const STRATEGY: &str = "bottom-up derivation in dependency order";
+
+/// The name and version of this engine.
+const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"));
 
 /// The faults of one admission.
 type Faults = Vec<Diagnostic<Cause>>;
@@ -148,6 +165,197 @@ impl Engine {
             _ => Err(Rejection::new(faults)),
         }
     }
+
+    /// Answers the question of a request from the asserted claims of the
+    /// scopes its epistemic envelope selects.
+    ///
+    /// The request is admitted first. The attempt then searches for
+    /// evidence and checks every piece of it, and both charge the step
+    /// ceiling of the request. The report holds only evidence the checker
+    /// accepted, and its `information` is read from the judgments of the
+    /// checker: a search that finds nothing decides nothing.
+    ///
+    /// The attempt covers atoms whose arguments are constants or rule
+    /// variables, in rules whose body binds every variable. A question
+    /// that depends on anything else is reported as unsupported and is not
+    /// evaluated.
+    ///
+    /// The attempt stops at the first reservation after `cancellation` is
+    /// set, and at the first reservation that would pass the step ceiling.
+    /// A stopped attempt reports the work it consumed, no evidence, and an
+    /// undetermined answer.
+    #[must_use]
+    pub fn investigate(
+        &self,
+        theory: &PreparedTheory,
+        request: &Request,
+        cancellation: &Cancellation,
+    ) -> Report {
+        let admitted = match self.admit(theory, request) {
+            Ok(admitted) => admitted,
+            Err(rejection) => return Report::invalid(rejection),
+        };
+        let inputs = Inputs {
+            theory,
+            question: admitted.question,
+            premises: &admitted.premises,
+        };
+        let mut ledger = Ledger::new(admitted.resource.steps, cancellation);
+        let question = theory.terms().digest(admitted.question.goal).ok();
+        let found = match question {
+            Some(_) => evaluate(theory, &admitted.question, &admitted.premises, &mut ledger)
+                .and_then(|proposals| settle(&inputs, proposals, &mut ledger)),
+            None => Err(Halt::Failed(Mismatch::Foreign)),
+        };
+        let attempt = question.map(|question| Attempt {
+            snapshot: theory.snapshot(),
+            contract: admitted.contract.identity(),
+            question,
+            budget: admitted.resource,
+            work: ledger.work(),
+            strategy: STRATEGY,
+            engine: ENGINE,
+        });
+        report(found, attempt)
+    }
+
+    /// Checks one piece of evidence about the question of a request.
+    ///
+    /// The request is admitted first. The check reconstructs what the
+    /// evidence establishes from the theory, the question and the selected
+    /// scopes. It runs no search and trusts nothing the evidence states.
+    /// Its steps are charged to the step ceiling of the request.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unverified::Input`] for a request that is not admitted,
+    /// [`Unverified::Mismatch`] with the first obligation the evidence
+    /// fails, and [`Unverified::Stopped`] when the check passes the step
+    /// ceiling.
+    pub fn verify(
+        &self,
+        theory: &PreparedTheory,
+        request: &Request,
+        evidence: &Evidence,
+    ) -> Result<Judgment, Unverified> {
+        let admitted = self.admit(theory, request).map_err(Unverified::Input)?;
+        let inputs = Inputs {
+            theory,
+            question: admitted.question,
+            premises: &admitted.premises,
+        };
+        let mut ledger = Ledger::new(admitted.resource.steps, &Cancellation::new());
+        Ok(check(&inputs, evidence, &mut ledger)?)
+    }
+}
+
+/// The report of an attempt that ended with checked evidence or with a
+/// halt. An attempt whose checked evidence leaves a sign of the question
+/// undecided is incomplete.
+pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<Attempt>) -> Report {
+    let (evaluation, completeness, preservation, settled) = match found {
+        Ok(settled) if settled.information == Information::Undetermined => (
+            Evaluation::Completed,
+            Completeness::Incomplete,
+            Preservation::Exact,
+            settled,
+        ),
+        Ok(settled) => (
+            Evaluation::Completed,
+            Completeness::Complete { fragment: FRAGMENT },
+            Preservation::Exact,
+            settled,
+        ),
+        Err(Halt::Stopped(stop)) => (
+            Evaluation::Stopped(stop),
+            Completeness::Incomplete,
+            Preservation::Exact,
+            Settled::new(Information::Undetermined),
+        ),
+        Err(Halt::Unsupported(part)) => (
+            Evaluation::Unsupported(part),
+            Completeness::Unknown,
+            Preservation::Inapplicable,
+            Settled::new(Information::NotEvaluated),
+        ),
+        Err(Halt::Failed(mismatch)) => (
+            Evaluation::Failed(mismatch),
+            Completeness::Unknown,
+            Preservation::Exact,
+            Settled::new(Information::Undetermined),
+        ),
+    };
+    Report {
+        input: Input::Valid,
+        evaluation,
+        completeness,
+        preservation,
+        information: settled.information,
+        attempt,
+        proof: settled.proof,
+        counterproof: settled.counterproof,
+        countermodel: settled.countermodel,
+    }
+}
+
+/// The checked evidence of an attempt and what it establishes.
+#[derive(Debug)]
+pub(crate) struct Settled {
+    information: Information,
+    proof: Option<Evidence>,
+    counterproof: Option<Evidence>,
+    countermodel: Option<Evidence>,
+}
+
+impl Settled {
+    /// An answer with no evidence.
+    const fn new(information: Information) -> Self {
+        Self {
+            information,
+            proof: None,
+            counterproof: None,
+            countermodel: None,
+        }
+    }
+}
+
+/// Checks every proposal and reads the answer from the judgments.
+///
+/// A proposal the checker refuses ends the attempt as a fault of the
+/// engine, and no proposal is reported.
+pub(crate) fn settle(
+    inputs: &Inputs<'_>,
+    proposals: Vec<Body>,
+    meter: &mut dyn Meter,
+) -> Result<Settled, Halt> {
+    let mut settled = Settled::new(Information::Undetermined);
+    let (mut supported, mut opposed) = (None, None);
+    for body in proposals {
+        let evidence = Evidence {
+            snapshot: inputs.theory.snapshot(),
+            body,
+        };
+        let judgment = check(inputs, &evidence, meter).map_err(|refusal| match refusal {
+            Refusal::Stopped(stop) => Halt::Stopped(stop),
+            Refusal::Mismatch(mismatch) => Halt::Failed(mismatch),
+        })?;
+        supported = supported.or(judgment.supported());
+        opposed = opposed.or(judgment.opposed());
+        let slot = match judgment.finding() {
+            Finding::Holds(Sign::Positive) => &mut settled.proof,
+            Finding::Holds(Sign::Negative) => &mut settled.counterproof,
+            Finding::Fails { .. } => &mut settled.countermodel,
+        };
+        *slot = Some(evidence);
+    }
+    settled.information = match (supported, opposed) {
+        (Some(true), Some(true)) => Information::Both,
+        (Some(true), Some(false)) => Information::Supported,
+        (Some(false), Some(true)) => Information::Opposed,
+        (Some(false), Some(false)) => Information::Neither,
+        _ => Information::Undetermined,
+    };
+    Ok(settled)
 }
 
 /// The diagnostic of a request that is not well formed.
