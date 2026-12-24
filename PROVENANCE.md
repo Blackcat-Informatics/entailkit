@@ -3,7 +3,18 @@
 
 # Provenance
 
-All material in this repository is first-party and follows the
+## Brand artwork
+
+The [logo and sharing card](docs/BRAND.md) adapt the cat and layout from the
+[isotrip logo](https://github.com/Blackcat-Informatics/isotrip/blob/ed3504c5fec53d6925d798449a763dfb4c53cb76/docs/isotrip-logo.svg)
+and [sharing card](https://github.com/Blackcat-Informatics/isotrip/blob/ed3504c5fec53d6925d798449a763dfb4c53cb76/docs/social-preview.svg).
+The SVGs and rendered PNG retain the source terms, © 2026 Blackcat Informatics® Inc.,
+`MIT OR Apache-2.0 OR MulanPSL-2.0`. See the [licensing guide](LICENSING.md#code)
+for the license texts.
+
+## Other material
+
+All other material in this repository is first-party and follows the
 [licensing guide](LICENSING.md). The license texts are unmodified copies
 from their publishers.
 

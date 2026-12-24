@@ -1,7 +1,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# EntailKit
+<p align="center">
+  <a href="./docs/social-preview.png">
+    <img src="./docs/entailkit-logo.svg" alt="EntailKit sharing card — a black cat holds an arrow from a card of premises to a card with a check mark" width="128" height="128">
+  </a>
+</p>
+
+<h1 align="center">EntailKit</h1>
 
 EntailKit is a Rust logic engine. Its goal is fourth-order entailment
 that subsumes Datalog and Prolog, using current evaluation and
