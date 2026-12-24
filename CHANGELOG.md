@@ -13,3 +13,4 @@
 - The [brand guide](docs/BRAND.md) describes the logo and the sharing card.
 - The [architecture book](architecture/README.md) specifies the intended
   design, and the README summarizes it.
+- The [project goals](GOALS.md) state what every decision serves.

@@ -24,6 +24,9 @@ Its packages and interfaces are proposals.
 
 ## Design constraints
 
+The [project goals](GOALS.md) govern every decision. These constraints
+follow from them.
+
 - **Rust first.** The engine is a Rust library. Other hosts call the same
   Rust code.
 - **Few dependencies.** The `entailkit` package has no dependencies.
