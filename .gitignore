@@ -1,0 +1,6 @@
+/.stage/
+/.worktrees/
+
+/target/
+
+/tools/__pycache__/

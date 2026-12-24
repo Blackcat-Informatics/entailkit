@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: CC-BY-4.0
+cff-version: 1.2.0
+message: >-
+  Cite EntailKit using this record. Identify the commit or release used.
+title: "EntailKit"
+type: software
+authors:
+  - name: "Blackcat Informatics® Inc."
+    website: "https://blackcatinformatics.ca/"
+version: "0.1.0"
+repository-code: "https://github.com/Blackcat-Informatics/entailkit"
+abstract: >-
+  EntailKit is a Rust logic engine in early development. Its goal is
+  fourth-order entailment that subsumes Datalog and Prolog, with few
+  dependencies and WebAssembly support.
+license:
+  - MIT
+  - Apache-2.0
+  - MulanPSL-2.0
+keywords:
+  - logic programming
+  - Datalog
+  - Prolog
+  - higher-order logic
+  - entailment
+  - WebAssembly
