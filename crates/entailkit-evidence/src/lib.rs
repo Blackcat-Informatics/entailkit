@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Evidence, failed obligations and the vocabulary of results.
+//!
+//! [`Evidence`] is a proposal. A [`Derivation`] proposes that a literal
+//! follows, and an [`Interpretation`] proposes that one does not. Every
+//! field is public and nothing here checks one: a checker reconstructs the
+//! judgment from the admitted inputs and names the first obligation that
+//! fails as a [`Mismatch`].
+//!
+//! An operation reserves its steps on a [`Meter`] before it takes them and
+//! stops with a [`Stop`]. [`Information`], [`Evaluation`], [`Completeness`]
+//! and [`Preservation`] are the values of four independent fields of a
+//! result.
+
+#![no_std]
+
+extern crate alloc;
+
+mod mismatch;
+mod proof;
+mod result;
+mod work;
+
+pub use mismatch::Mismatch;
+pub use proof::{Body, Derivation, Evidence, Interpretation, Step, Table};
+pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};
+pub use work::{Meter, Stop, Work};

@@ -9,12 +9,14 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use crate::{
-    Bound, Cause, ClosureKey, ContractError, Digest, Engine, Envelopes, EpistemicEnvelope, Force,
-    Fragment, HandleError, HostGrant, Incompatibility, Kind, Literal, MAX_ORDER, Negation, Port,
-    PreparedTheory, QueryRef, Rejection, Request, RequestError, ResourceEnvelope, ScopeGrant,
-    ScopeRef, Selection, SourceRef, TermRef, TheoryDraft, TheoryError, TypeRef, ValueEnvelope,
-    VariableRef,
+    Bound, Cause, ClosureKey, ContractError, Descriptor, Digest, Engine, Envelopes,
+    EpistemicEnvelope, Force, Fragment, HandleError, HostGrant, Incompatibility, Kind, Literal,
+    MAX_ORDER, Negation, Port, PreparedTheory, QueryRef, Rejection, Request, RequestError,
+    ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft,
+    TheoryError, TypeRef, ValueEnvelope, VariableRef,
 };
+
+mod answers;
 
 /// The ceilings the test host grants.
 const GRANTED: ResourceEnvelope = ResourceEnvelope {
@@ -1004,18 +1006,19 @@ fn admission_checks_a_request_against_the_theory() {
 }
 
 /// INVARIANT: discovery advertises as implemented only what can be called,
-/// and agrees with what preparation admits. No operation answers a
-/// question, so no alternative reports an evaluation.
+/// and agrees with what preparation admits and what an attempt evaluates.
+/// The alternatives it reports as evaluated are exactly those of the one
+/// selection the engine answers, and the syntax among them is limited.
 #[test]
-fn discovery_advertises_no_operation_that_answers_a_question() {
+fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
     let capabilities = engine().discover();
     let ids = |implemented: bool| -> Vec<&str> {
         let operations = capabilities.operations.iter();
         let chosen = operations.filter(|each| each.status.is_implemented() == implemented);
         chosen.map(|operation| operation.id).collect()
     };
-    assert_eq!(ids(true), ["prepare", "admit"]);
-    assert_eq!(ids(false), ["investigate", "verify"]);
+    assert_eq!(ids(true), ["prepare", "admit", "investigate", "verify"]);
+    assert_eq!(ids(false), [] as [&str; 0]);
     let listed = |negation: Negation| capabilities.alternatives.contains(&negation.descriptor());
     assert!(
         listed(Negation::Explicit) && Negation::Explicit.descriptor().admission.is_implemented()
@@ -1023,9 +1026,28 @@ fn discovery_advertises_no_operation_that_answers_a_question() {
     assert!(
         listed(Negation::Failure) && !Negation::Failure.descriptor().admission.is_implemented()
     );
-    let evaluated = capabilities
-        .alternatives
-        .iter()
-        .filter(|each| each.evaluation.is_implemented());
-    assert_eq!(evaluated.count(), 0);
+
+    let chosen = Selection::signed_rules();
+    let mut answered = alloc::vec![
+        chosen.syntax.descriptor(),
+        chosen.models.descriptor(),
+        chosen.consequence.descriptor(),
+        chosen.truth.descriptor(),
+    ];
+    answered.extend(chosen.negation.iter().map(|each| each.descriptor()));
+    answered.extend([
+        chosen.equality.descriptor(),
+        chosen.context.descriptor(),
+        chosen.evolution.descriptor(),
+        chosen.grading.descriptor(),
+        chosen.change.descriptor(),
+        chosen.structure.descriptor(),
+        chosen.assurance.descriptor(),
+    ]);
+    let alternatives = capabilities.alternatives.iter().copied();
+    let evaluated: Vec<Descriptor> = alternatives
+        .filter(|each| each.evaluation.is_implemented())
+        .collect();
+    assert_eq!(evaluated, answered);
+    assert_eq!(chosen.syntax.descriptor().evaluation, Status::Limited);
 }

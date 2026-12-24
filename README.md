@@ -21,11 +21,23 @@ native typed theory of signed rules and scoped claims, and admits a
 request against it. It checks sorts, arities, variable binding, the order
 of each type in use and the semantic selection. It refuses a recursive rule set
 as unsupported, and it gives each admitted theory a snapshot identity
-that does not depend on the order of declaration. It answers no question:
-no evaluation, parsing or query behavior exists. The
-[architecture book](architecture/README.md) specifies the intended design.
-Its packages and interfaces are proposals, except the `core`, `terms`,
-`contract` and `ir` packages that the library is built from.
+that does not depend on the order of declaration.
+
+The library answers a question about one atom over constants.
+`Engine::investigate` reports whether the scopes that a request reads
+support the atom, oppose it, do both or do neither. The report carries a
+proof, a counterproof or a countermodel that an independent checker has
+accepted. An attempt that reaches its step ceiling or is cancelled
+reports the stop and decides nothing. `Engine::verify` checks evidence
+that a caller presents. A question that depends on an atom with an
+applied operand, or on a rule whose body does not bind every variable of
+the rule, is reported as unsupported. No parser and no query language
+exist.
+
+The [architecture book](architecture/README.md) specifies the intended
+design. Its packages and interfaces are proposals, except the `core`,
+`terms`, `contract`, `ir`, `evidence`, `kernel` and `session` packages
+that the library is built from.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.
@@ -175,8 +187,9 @@ and review the removed rows.
 
 The `entailkit` names on crates.io, npm and PyPI belong to this project.
 The `entailkit` crate is the library. It is published together with the
-`entailkit-core`, `entailkit-terms`, `entailkit-contract` and
-`entailkit-ir` crates it depends on, at one version.
+`entailkit-core`, `entailkit-terms`, `entailkit-contract`,
+`entailkit-ir`, `entailkit-evidence`, `entailkit-kernel` and
+`entailkit-session` crates it depends on, at one version.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

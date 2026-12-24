@@ -8,7 +8,10 @@ version = "0.1.1"
 dependencies = [
  "entailkit-contract",
  "entailkit-core",
+ "entailkit-evidence",
  "entailkit-ir",
+ "entailkit-kernel",
+ "entailkit-session",
  "entailkit-terms",
 ]
 
@@ -28,12 +31,39 @@ name = "entailkit-core"
 version = "0.1.1"
 
 [[package]]
+name = "entailkit-evidence"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+ "entailkit-ir",
+ "entailkit-terms",
+]
+
+[[package]]
 name = "entailkit-ir"
 version = "0.1.1"
 dependencies = [
  "entailkit-contract",
  "entailkit-core",
  "entailkit-terms",
+]
+
+[[package]]
+name = "entailkit-kernel"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+ "entailkit-evidence",
+ "entailkit-ir",
+ "entailkit-terms",
+]
+
+[[package]]
+name = "entailkit-session"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+ "entailkit-evidence",
 ]
 
 [[package]]

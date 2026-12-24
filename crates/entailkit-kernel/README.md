@@ -1,0 +1,38 @@
+<!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# EntailKit evidence checker
+
+This crate is one layer of [EntailKit](https://github.com/Blackcat-Informatics/entailkit#readme),
+a Rust logic engine in early development. Most programs use the
+[`entailkit`](https://crates.io/crates/entailkit) library, which exports
+this crate's items.
+
+It provides the independent check of evidence. The check reads a
+prepared theory, a question, the scopes a request selects and one piece of
+evidence. It returns a judgment, or the first obligation the evidence
+fails. A judgment has no other constructor.
+
+A derivation is checked in one pass over its steps: each conclusion is
+reconstructed from the theory, a premise is an earlier step, and nothing is
+looked up or searched. An interpretation is checked in one pass over the
+tables, the claims and the rules: every row gives each operand of its
+relation a constant of the type of that operand, every selected asserted
+claim of a tabled relation is a row, and a rule with a tabled head has a
+head row for every way its body holds. The check covers atoms whose
+arguments are constants or rule variables. It reserves every step on the
+meter of its caller before it takes it.
+
+The crate links no evaluator, planner or host service, and it calls
+nothing that produced the evidence it checks.
+
+The crate is `no_std`, depends on no package outside the EntailKit
+workspace and compiles for `wasm32-unknown-unknown`.
+
+Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
+intended design.
+
+## License
+
+Code uses `MIT OR Apache-2.0 OR MulanPSL-2.0`. This document uses
+`CC-BY-4.0`. See the [licensing guide](https://github.com/Blackcat-Informatics/entailkit/blob/main/LICENSING.md).

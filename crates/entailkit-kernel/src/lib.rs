@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The independent checker of evidence.
+//!
+//! [`check`] reads a prepared theory, a question, the scopes a request
+//! selects and one piece of [`Evidence`]. It reconstructs what the evidence
+//! establishes and returns a [`Judgment`], or the [`Refusal`] that names
+//! the first obligation that fails. A judgment has no other constructor.
+//!
+//! The checker searches for nothing. It checks a derivation in one pass
+//! over its steps, and an interpretation in one pass over its tables and
+//! over the claims and the rules of the theory. It covers atoms whose
+//! arguments are constants or rule variables, reserves every step on the
+//! caller's [`Meter`] before it takes it, and reaches no host service.
+
+#![no_std]
+
+extern crate alloc;
+
+mod derivation;
+mod interpretation;
+mod judgment;
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
+use core::fmt;
+
+use entailkit_evidence::{Body, Evidence, Meter, Mismatch, Stop, Unsupported};
+use entailkit_ir::{Operand, PreparedTheory, Query, ScopeId, Sign, SignedAtom};
+use entailkit_terms::{SymbolId, Term, TermError, TermId};
+
+pub use judgment::{Finding, Judgment};
+
+/// The admitted inputs a check reads.
+#[derive(Debug, Clone, Copy)]
+pub struct Inputs<'a> {
+    /// The theory.
+    pub theory: &'a PreparedTheory,
+    /// The question, as the theory holds it.
+    pub question: Query,
+    /// The scopes whose asserted claims are premises.
+    pub premises: &'a [ScopeId],
+}
+
+/// Why a check returned no judgment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The evidence fails an obligation.
+    Mismatch(Mismatch),
+    /// The check stopped before it finished. The evidence is neither
+    /// accepted nor refuted.
+    Stopped(Stop),
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Mismatch(mismatch) => mismatch.fmt(formatter),
+            Self::Stopped(stop) => stop.fmt(formatter),
+        }
+    }
+}
+
+impl core::error::Error for Refusal {}
+
+impl From<Mismatch> for Refusal {
+    fn from(mismatch: Mismatch) -> Self {
+        Self::Mismatch(mismatch)
+    }
+}
+
+impl From<Stop> for Refusal {
+    fn from(stop: Stop) -> Self {
+        Self::Stopped(stop)
+    }
+}
+
+impl From<TermError> for Refusal {
+    /// A theory reads its own terms and symbols without error, so an error
+    /// is a term or a symbol that another instance issued.
+    fn from(_error: TermError) -> Self {
+        Self::Mismatch(Mismatch::Foreign)
+    }
+}
+
+/// Checks one piece of evidence against the admitted inputs.
+///
+/// # Errors
+///
+/// Returns [`Refusal::Mismatch`] with the first obligation the evidence
+/// fails, and [`Refusal::Stopped`] when the meter refuses a reservation.
+pub fn check(
+    inputs: &Inputs<'_>,
+    evidence: &Evidence,
+    meter: &mut dyn Meter,
+) -> Result<Judgment, Refusal> {
+    let expected = inputs.theory.snapshot();
+    if evidence.snapshot != expected {
+        return Err(Mismatch::Snapshot {
+            expected,
+            found: evidence.snapshot,
+        }
+        .into());
+    }
+    meter.reserve(inputs.premises.len() as u64)?;
+    let mut reader = Reader {
+        theory: inputs.theory,
+        scopes: inputs.premises.iter().copied().collect(),
+        meter,
+    };
+    let finding = match &evidence.body {
+        Body::Derivation(derivation) => {
+            derivation::check(&mut reader, &inputs.question, derivation)?
+        }
+        Body::Interpretation(interpretation) => {
+            interpretation::check(&mut reader, &inputs.question, interpretation)?
+        }
+    };
+    Ok(Judgment::new(inputs, finding))
+}
+
+/// A length or a position as a diagnostic states it.
+fn count(length: usize) -> u32 {
+    u32::try_from(length).unwrap_or(u32::MAX)
+}
+
+/// A ground literal the checker reconstructed.
+#[derive(Debug, PartialEq, Eq)]
+struct Ground {
+    sign: Sign,
+    relation: SymbolId,
+    arguments: Box<[TermId]>,
+}
+
+/// The theory, the selected scopes and the meter of one check.
+struct Reader<'a> {
+    theory: &'a PreparedTheory,
+    scopes: BTreeSet<ScopeId>,
+    meter: &'a mut dyn Meter,
+}
+
+impl Reader<'_> {
+    /// Reads the arguments of an atom that belongs to a declaration with
+    /// `width` variables.
+    fn pattern(&mut self, atom: &SignedAtom, width: u32) -> Result<Vec<Operand>, Refusal> {
+        let arguments = self.theory.arguments(atom.term)?;
+        self.meter.reserve(arguments.len() as u64)?;
+        let mut operands = Vec::with_capacity(arguments.len());
+        for (position, &argument) in (0_u32..).zip(arguments) {
+            let Some(operand) = self.theory.operand(argument, width)? else {
+                let atom = atom.occurrence;
+                return Err(Mismatch::Unsupported(Unsupported::Operand { atom, position }).into());
+            };
+            operands.push(operand);
+        }
+        Ok(operands)
+    }
+
+    /// Reconstructs an atom of the theory under a substitution that gives
+    /// one term for each variable of its declaration.
+    fn instance(&mut self, atom: &SignedAtom, substitution: &[TermId]) -> Result<Ground, Refusal> {
+        let operands = self.pattern(atom, count(substitution.len()))?;
+        let mut arguments = Vec::with_capacity(operands.len());
+        for (position, operand) in (0_u32..).zip(operands) {
+            let value = match operand {
+                Operand::Constant(term) => Some(term),
+                Operand::Variable(variable) => usize::try_from(variable)
+                    .ok()
+                    .and_then(|at| substitution.get(at))
+                    .copied(),
+            };
+            let Some(value) = value else {
+                let atom = atom.occurrence;
+                return Err(Mismatch::Unsupported(Unsupported::Operand { atom, position }).into());
+            };
+            arguments.push(value);
+        }
+        Ok(Ground {
+            sign: atom.sign,
+            relation: atom.relation,
+            arguments: arguments.into(),
+        })
+    }
+
+    /// The arguments of the question, which must be an atom of the relation
+    /// it names. A judgment is then about the atom the question holds.
+    fn goal(&mut self, question: &Query) -> Result<Box<[TermId]>, Refusal> {
+        let terms = self.theory.terms();
+        let head = match terms.term(question.goal)? {
+            Term::App { head, .. } => terms.term(*head)?,
+            atom => atom,
+        };
+        if *head != Term::Const(question.relation) {
+            return Err(Mismatch::Question.into());
+        }
+        let atom = SignedAtom {
+            sign: Sign::Positive,
+            term: question.goal,
+            relation: question.relation,
+            occurrence: question.occurrence,
+        };
+        Ok(self.instance(&atom, &[])?.arguments)
+    }
+}
