@@ -118,8 +118,18 @@ meaning of a result or removes a check.
 
 ### Maximal portability
 
-Code that compiles to WebAssembly is the core value. Every library
-compiles for `wasm32-unknown-unknown`, forbids unsafe code and takes
-files, clocks, entropy and transport only as capabilities the host
-grants. The same engine and the same results are available natively, in
-the browser and behind every host surface.
+The same engine and the same results are available on every target:
+natively, in the browser and behind every host surface. Native 64-bit
+hosts set the design point for performance and capacity, and no target's
+limits bound another. Every library compiles for
+`wasm32-unknown-unknown` and takes files, clocks, entropy and transport
+only as capabilities the host grants.
+
+Unsafe code is confined to audited primitive packages. Every other
+package forbids it. An audited primitive has a safe definition of the
+same function, which decides the result, is the WebAssembly path and is
+the oracle the primitive is tested against. A host grants audited
+primitives as it grants any capability, and proof checking never links
+one. The
+[audited primitive contract](architecture/execution/audited-primitives.md)
+governs.

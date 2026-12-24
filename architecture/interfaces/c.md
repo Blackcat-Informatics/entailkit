@@ -1,6 +1,6 @@
 # C interface
 
-Publish a versioned C header and native library over a narrow safe Rust interface. Keep generated boundary machinery isolated in host packaging and audit it separately. Require the portable Rust crates to retain their workspace unsafe-code prohibition. Do not expose Rust layouts, references, exceptions or allocator ownership to C.
+Publish a versioned C header and native library over a narrow safe Rust interface. Keep generated boundary machinery isolated in host packaging and audit it separately. Require every portable Rust crate outside the [audited primitive](../execution/audited-primitives.md) packages to forbid unsafe code. Do not expose Rust layouts, references, exceptions or allocator ownership to C.
 
 ## Ownership
 

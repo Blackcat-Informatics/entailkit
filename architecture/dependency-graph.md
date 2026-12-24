@@ -12,6 +12,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `kernel` | evidence | Independent small rule checkers and verified judgment constructors | No search, ranking, models as services or I/O |
 | `session` | evidence | Immutable generations, governed work, cancellation and replay | No global mutable cache |
 | `relations` | session | Dense columns, joins, annotations and signed deltas | No inference semantics by default |
+| `primitives` | core | Audited native forms of column primitives behind safe entry points | Never linked by the kernel or imported by a reasoning library. No allocation, capability or search |
 | `unify` | terms, contract | Trails, scopes, typed matching and substitutions | No hidden term generation |
 | `sat` | session, kernel | Incremental clauses, optimization, refutations and witnesses | No unchecked solver verdict |
 | `constraints` | unify, session | Attributed variables, wake lists, arithmetic domains and propagation | No automatic closure on unfinished stores |
@@ -51,7 +52,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 
 The public library begins with admission and checking. Register engines through versioned descriptor implementations at the composition root. Put request and response types in the lowest layer that needs them. A planner consumes the declared cost and semantic profiles. Only the composition root connects it to a concrete evaluator. A generic check cannot call the solver that produced its input.
 
-At initial delivery keep the kernel a single package with private rule modules. Separate the arithmetic and structural checking modules only if a measured review or deployment boundary requires it. Never split a package merely to reserve its name. All production libraries inherit workspace lints, forbid unsafe code, compile on `wasm32-unknown-unknown`, and avoid direct OS access. Declare third-party versions once. Keep semantic capabilities explicit at runtime.
+At initial delivery keep the kernel a single package with private rule modules. Separate the arithmetic and structural checking modules only if a measured review or deployment boundary requires it. Never split a package merely to reserve its name. All production libraries inherit workspace lints, compile on `wasm32-unknown-unknown` and avoid direct OS access. Every library except `primitives` forbids unsafe code. No reasoning library depends on `primitives`. The composition root passes a primitive set to the engine as a capability, and the dependency closure of `kernel` never contains it. The [audited primitive contract](execution/audited-primitives.md) governs. Declare third-party versions once. Keep semantic capabilities explicit at runtime.
 
 ## External edges
 

@@ -35,6 +35,11 @@ contract and calculus documents for the component being changed.
 - **No placeholders** – Do not create an empty package or a placeholder
   solver. Add a package with its first real caller, following the
   [delivery sequence](architecture/migration/delivery-sequence.md).
+- **Performance** – Read the
+  [optimization strategy](architecture/execution/optimization-strategy.md)
+  before performance work. Design a procedure's certificate before its
+  search, and judge a change by search, logging, certificate bytes and
+  checking together.
 - **Checking** – Keep proof checking independent of search. A check never
   calls the solver that produced its input. A decisive result is checked
   on the CPU from the admitted inputs.
@@ -82,10 +87,15 @@ While developing, run the narrowest test that proves the change, such as
   the pull request explains the need and the alternatives. State each
   version once in `[workspace.dependencies]`.
 - Every library compiles for `wasm32-unknown-unknown`. Keep operating
-  system access out of library code.
-- The workspace forbids unsafe code. Every package inherits the workspace
-  lint table. Suppress a lint with `#[expect(lint, reason = "...")]` on
-  the smallest item.
+  system access out of library code. Native 64-bit hosts set the design
+  point for performance and capacity.
+- Unsafe code is confined to audited primitive packages under the
+  [audited primitive contract](architecture/execution/audited-primitives.md).
+  No such package exists yet, so the workspace forbids unsafe code. Every
+  package inherits the workspace lint table. Suppress a lint with
+  `#[expect(lint, reason = "...")]` on the smallest item.
+- Use stable Rust and add no `#![feature]` attribute. Where a later
+  language feature would replace code, keep that code in one module.
 - Keep items private unless another package needs them. Return typed
   errors. Do not print from library code.
 - Test behaviors, boundaries and failure paths. Do not mirror the

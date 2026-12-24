@@ -40,6 +40,72 @@ Use these sources to identify semantics, candidate algorithms and comparison lim
 | [LegalRuleML](https://docs.oasis-open.org/legalruleml/legalruleml-core-spec/v1.0/os/legalruleml-core-spec-v1.0-os.html) and [ELI](https://eur-lex.europa.eu/eli-register/about.html) | Exchange authority, norm, jurisdiction and source identity without assuming legal equivalence. |
 | [Clifford algebra foundations](https://leanprover-community.github.io/mathlib4_docs/Mathlib/LinearAlgebra/CliffordAlgebra/Basic.html) and [symplectic integration](https://doi.org/10.1007/3-540-30666-8_6) | Verify defining algebraic relations and distinguish geometric preservation from numerical accuracy. |
 
+## Optimization strategy
+
+These sources motivate the [optimization strategy](../execution/optimization-strategy.md). A source marked read was read in its own text. A source marked lead is known from an abstract, a snippet or a secondary report. The [source register](sources.json) holds every surveyed source, the passages read and the leads not yet followed.
+
+| Source | Design use | Status |
+|---|---|---|
+| [Verifying Datalog Reasoning with Lean](https://doi.org/10.4230/LIPIcs.ITP.2025.36) | Ordered derivation graphs checked in one pass, and a model check for completeness | Read |
+| [Faster LRAT Checking Than Solving with CaDiCaL](https://doi.org/10.4230/LIPIcs.SAT.2023.21) and [Certifying Incremental SAT Solving](https://kfazekas.github.io/papers/FazekasPollittFleuryBiere-LPAR24.pdf) | Hinted steps so the checker never searches, and proof streams for incremental sessions | Read |
+| [CaDiCaL 3.0](https://kfazekas.github.io/papers/PollittFleuryFazekasFroleyksSchidlerSchreiberBiere-SAT26.pdf) | Checked definitions for extension variables, and a deterministic work unit | Read |
+| [A Natively Parallel Proof Framework for Clause-Sharing SAT Solving](https://doi.org/10.4230/LIPIcs.SAT.2026.17) | One proof stream per worker, and proof volume as a budget | Read |
+| [Certified Branch-and-Bound MaxSAT Solving](https://arxiv.org/abs/2511.10273) and [Practically feasible proof logging for pseudo-Boolean optimization](https://drops.dagstuhl.de/storage/00lipics/lipics-vol340-cp2025/html/LIPIcs.CP.2025.21/LIPIcs.CP.2025.21.html) | Checking cost as the dominant risk of a certificate family | Read |
+| [Debugging Large-scale Datalog](https://doi.org/10.1145/3379446) | A rule number and a proof height per fact | Lead |
+| [Nemo](https://proceedings.kr.org/2024/70/kr2024-0070-ivliev-et-al.pdf) | Interpretation over sorted compressed columns, natively and in WebAssembly | Read |
+| [LpBound](https://arxiv.org/abs/2502.05912) | Guaranteed cardinality bounds from norms of degree sequences | Read |
+| [Instance-Optimal Acyclic Join Processing Without Regret](https://arxiv.org/abs/2411.04042), [TreeTracker Join](https://arxiv.org/abs/2403.01631) and [Robust Join Processing with Diamond Hardened Joins](https://doi.org/10.14778/3681954.3681995) | Semijoin-first plans, backjumping with no-goods, and a join split into lookup and expansion | Read |
+| [A Unified Architecture for Efficient Binary and Worst-Case Optimal Join Processing](https://arxiv.org/abs/2505.19918) | One engine for binary and worst-case optimal joins in hash-based and sort-based forms | Read |
+| [Columnar Worst-Case Optimal Joins](https://github.com/frankmcsherry/blog/blob/master/posts/2025-11-21.md) | The cost of a worst-case optimal join against a tuned binary plan | Read |
+| [Bring Your Own Data Structures to Datalog](https://doi.org/10.1145/3622840) and [Datalog with First-Class Facts](https://doi.org/10.14778/3712221.3712232) | Relations specialized by their laws, and facts with identities | Read |
+| [On the Convergence Rate of Linear Datalog° over Stable Semirings](https://arxiv.org/abs/2311.17664) | Round budgets for recursive strata | Read |
+| [Adaptive Recursive Query Optimization](https://arxiv.org/abs/2312.04282), [The Ring](https://doi.org/10.1145/3644824) and [Optimizing Recursive Queries with Program Synthesis](https://arxiv.org/abs/2202.10390) | Re-planning between rounds, one cyclic index for several sort orders, and checked rewriting of recursion | Lead |
+| [Fixing the Fixpoint](https://arxiv.org/abs/2610.00530) | Sound convergence detection for incremental recursion | Read |
+| [FlowLog](https://arxiv.org/abs/2511.00865) | Parallel scaling of a columnar engine, and inputs declared append-only or mutable | Read |
+| [HoCHC](https://arxiv.org/abs/1902.10396) | Agreement of standard and Henkin satisfiability on higher-order Horn clauses, and their first-order translation | Read |
+| [The Expressive Power of Higher-Order Datalog](https://arxiv.org/abs/1907.09820) and [From Time to Space](https://arxiv.org/abs/2606.02394) | The complexity tower by order, and table-free evaluation of linear programs | Read |
+| [Higher-Order Model Checking Step by Step](https://arxiv.org/abs/2105.01861) and [Defunctionalization of Higher-Order Constrained Horn Clauses](https://arxiv.org/abs/1810.03598) | Order reduction and defunctionalization as compilation | Read |
+| [A Type-Based HFL Model Checking Algorithm](https://arxiv.org/abs/1908.10416) | Backward saturation of small type environments | Read |
+| [The Power of Negation in Higher-Order Datalog](https://arxiv.org/abs/2507.20251) and [The Stable Model Semantics for Higher-Order Logic Programming](https://arxiv.org/abs/2408.10563) | Three-valued bounds for negation | Lead |
+| [Alloy*](https://groups.csail.mit.edu/sdg/pubs/2015/icse15-alloystar.pdf) and [The QBF Gallery 2026](https://arxiv.org/abs/2611.18169) | Counterexample-guided search over relation quantifiers, and the rate of wrong answers among solvers | Read |
+| [10^(10^6) Worlds and Beyond](https://arxiv.org/abs/cs/0606075) | Packed readings as a product of independent components | Read |
+| [Relational E-Matching](https://arxiv.org/abs/2108.02290) | E-graphs as relations and matching as a join | Lead |
+| [Slotted E-Graphs](https://steuwer.info/files/publications/2025/PLDI-Slotted-E-Graphs.pdf) | Binders as named slots | Read |
+| [Small Proofs from Congruence Closure](https://arxiv.org/abs/2209.03398) and [A Multi-Stage Proof Logging Framework to Certify the Correctness of CP Solvers](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.CP.2024.11) | A reason per union, greedy explanations and scaffold logging | Read |
+| [Incremental Equality Saturation](https://rupanshusoi.github.io/pdfs/egraphs-25.pdf) | Version-scoped saturation and its incompleteness | Read |
+| [More Efficient Datalog Queries: Subsumptive Tabling Beats Magic Sets](http://logicprogramming.stanford.edu/readings/tekle.pdf) | Tables as completed relations with subsumptive retrieval | Lead |
+| [Techniques for First-Order Term Indexing](https://www21.in.tum.de/students/past/techniques_first_order_term_indexing/assets/first_order_term_indexing.pdf) | An index chosen by query kind | Read |
+| [Automated hybrid grounding](https://arxiv.org/abs/2507.17493) | A grounding method chosen per rule from a size estimate | Read |
+| [Certified knowledge compilation](https://arxiv.org/abs/2501.12906) | The cost of a checked model count | Read |
+| [Sundance](https://arxiv.org/abs/2611.05668) | Theory modules that only add clauses and explain conflicts | Read |
+| [A Higher-Order Vampire](https://easychair.org/publications/preprint/Vg63/open), [Extending a High-Performance Prover to Higher-Order Logic](https://matryoshka-project.github.io/pubs/lambdae.pdf) and [Superposition with Delayed Unification](https://arxiv.org/abs/2403.04775) | Bounded unification with deferred constraints, a first-order fast path and strategy schedules | Read |
+| [Regularization in Spider-Style Strategy Discovery and Schedule Construction](https://arxiv.org/abs/2403.12869) | Greedy schedule construction | Read |
+| [Verified Vampire Proofs in the λΠ-calculus Modulo](https://arxiv.org/abs/2503.15541) and [Lean on Vampire Proofs](https://arxiv.org/abs/2603.26342) | Explicit proof steps against reconstruction by tactics | Read |
+| [Evaluating SIMD Compiler-Intrinsics for Database Systems](https://ceur-ws.org/Vol-3462/ADMS5.pdf) | The gain of explicit vector code over autovectorized code, by machine and end to end | Read |
+| [Rust Reference, code generation attributes](https://doc.rust-lang.org/reference/attributes/codegen.html) | The unsafe surface of run-time CPU dispatch | Read |
+| [Verifying the Rust Standard Library](https://arxiv.org/abs/2606.17374) | What model checking and differential testing establish for unsafe vector code | Read |
+| [Saving Private Hash Join](https://www.vldb.org/pvldb/vol18/p2748-kuiper.pdf) | Spill as immutable partitions with graceful degradation | Read |
+| [Wasm 3.0 Completed](https://webassembly.org/news/2025-09-17-wasm-3.0/) | The feature set of the WebAssembly target | Read |
+
+## Implementations to study
+
+Study these for technique. None is a dependency, and code under a copyleft licence is read and never copied.
+
+| Implementation | Language and terms | Study for |
+|---|---|---|
+| [Nemo](https://github.com/knowsys/nemo) | Rust, Apache-2.0 or MIT | Columnar tables, trie iterators and a WebAssembly build |
+| [FlowLog](https://github.com/flowlog-rs/flowlog) | Rust, Apache-2.0 or MIT | Declared input kinds, planning without statistics and parallel scaling |
+| [CertifyingDatalog](https://github.com/knowsys/CertifyingDatalog) | Lean 4, Apache-2.0 or MIT | Ordered proof graphs and their checker |
+| [Carcara](https://github.com/ufmg-smite/carcara) | Rust, Apache-2.0 | A proof checker in Rust with a WebAssembly build |
+| [egglog](https://github.com/egraphs-good/egglog) | Rust, MIT | Relational e-matching, rebuilding and merge functions |
+| [Pumpkin](https://github.com/ConSol-Lab/Pumpkin) | Rust, Apache-2.0 or MIT | Scaffold proof logging in a learning solver |
+| [crabsat](https://github.com/0xtaruhi/crabsat) and [xsat](https://github.com/orkait/xsat) | Rust, MIT and Apache-2.0 | The standard clause-learning layout in Rust |
+| [Kissat](https://github.com/arminbiere/kissat) | C, MIT | Inprocessing and scheduling by work units |
+| [CoAR](https://github.com/hiroshi-unno/coar) | OCaml, Apache-2.0 | Fixpoint-logic solving and higher-order satisfiability |
+| [Mata](https://github.com/VeriFIT/mata) | C++, MIT | Automata operations for decidable fast paths |
+| [Vampire](https://github.com/vprover/vampire) and [Zipperposition](https://github.com/sneeuwballen/zipperposition) | C++ and OCaml, BSD | Higher-order superposition, schedules and proof output |
+| [HorSat2](https://github.com/hopv/horsat2) and [Kontroli](https://github.com/01mf02/kontroli-rs) | OCaml and Rust, GPL-3.0 | Type saturation and a small proof kernel. Read only |
+
 Record the edition, section and reproducible fixture with each future conformance claim. Some references supply bibliographic or abstract-level leads. These references do not constitute replicated benchmarks or a claim of literature completeness.
 
 [Architecture index](../README.md)
