@@ -9,7 +9,53 @@ current state and defines the project's terms.
 Rust packages live in `crates/`. The `entailkit` package is the library.
 Repository checks live in `tools/` with their tests. The root holds the
 workspace manifest, the lint table, the toolchain file and the Census
-records.
+records. The intended design lives in `architecture/`, and the artwork
+and its guide live in `docs/`.
+
+## Architecture
+
+Read the [architecture book](architecture/README.md) before planning
+engine work. Its packages and interfaces are proposals. Read the
+[architecture](architecture/architecture.md), the
+[glossary](architecture/glossary.md) and the
+[dependency graph](architecture/dependency-graph.md) first, and then the
+contract and calculus documents for the component being changed.
+
+- **Packages** – Take a new package's name, goal, exclusion and internal
+  dependencies from the dependency graph and
+  [packages.json](architecture/packages.json). Prefix short names with
+  `entailkit-`. Change the graph in the same pull request as any
+  dependency it does not allow.
+- **No placeholders** – Do not create an empty package or a placeholder
+  solver. Add a package with its first real caller, following the
+  [delivery sequence](architecture/migration/delivery-sequence.md).
+- **Checking** – Keep proof checking independent of search. A check never
+  calls the solver that produced its input. A decisive result is checked
+  on the CPU from the admitted inputs.
+- **Honest results** – A failed search does not decide a negation. Label
+  partial, provisional and heuristic results. Advertise a capability as
+  executable only after a real caller and a checker qualify it.
+- **Capabilities** – A library opens no path, fetches no dependency,
+  starts no process and performs no live action by ambient permission.
+  The host grants source, clock, spill, entropy, transport and
+  transaction capabilities explicitly.
+- **Representation** – RDF 1.2 is the reference inspectable
+  representation. Native typed input has the same semantics without a
+  graph round trip. The native layers never link the PurRDF umbrella,
+  GMEOW products or Isotrip conversion.
+- **Ownership** – Keep general SPARQL evaluation and RDF services in
+  PurRDF, file codecs in Isotrip, and vocabulary and product policy in
+  GMEOW. The [ownership table](architecture/architecture.md#ownership)
+  governs.
+- **Tests** – Follow
+  [routine verification](architecture/qualification/internal-testing.md).
+  Keep routine tests hermetic, bounded and independent of external
+  solvers. For a decision procedure, include a counterexample that defeats
+  the simplest incorrect implementation, and reject a corrupted
+  certificate.
+- **Documents** – When a design decision changes, rewrite the owning
+  architecture document. Keep delivery state and tracker references out
+  of capability documents.
 
 ## Build and Run Checks
 
