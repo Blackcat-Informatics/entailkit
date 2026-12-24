@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  DENY_VERSION: 0.20.2
+  CENSUS_VERSION: 0.10.1
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -20,9 +24,22 @@ jobs:
           persist-credentials: false
       - name: Select the repository toolchain
         run: rustup show active-toolchain
-      - name: Install dependency checks
+      - name: Restore the gate tools
+        id: tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-raf-census
+          key: gate-tools-${{ runner.os }}-${{ runner.arch }}-deny-${{ env.DENY_VERSION }}-census-${{ env.CENSUS_VERSION }}
+      - name: Build the gate tools
+        if: steps.tools.outputs.cache-hit != 'true'
         run: |
-          cargo install cargo-deny --locked --version '=0.20.2'
-          cargo install cargo-raf-census --locked --version '=0.10.1'
+          cargo install cargo-deny --locked --version "=$DENY_VERSION"
+          cargo install cargo-raf-census --locked --version "=$CENSUS_VERSION"
+      - name: Report the gate tool versions
+        run: |
+          cargo deny --version
+          cargo raf-census --version
       - name: Check production, tests and WebAssembly
         run: make portable test
