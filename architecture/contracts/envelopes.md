@@ -17,13 +17,15 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Charge | Pays for | Made by |
 |---|---|---|
 | Admission | Checking what an attempt asks for: one step for the question, for each selected scope, for each negation operator and for each closure assumption | The investigation, once for itself and once for each attempt |
-| Reading | Listing and reading rules, claims, constants and selected scopes | Evaluation |
-| Maintenance | Moving held facts to another selection of scopes | Evaluation |
-| Search | Deriving facts | Evaluation |
+| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes | Evaluation |
+| Maintenance | Moving held facts to another selection of scopes, with the sorted runs it rebuilds | Evaluation |
+| Search | Deriving facts, with the sorted runs that index them | Evaluation |
 | Evidence | Building derivations and interpretations | Evaluation |
 | Checking | Checking evidence | The kernel |
 | Output | One step for a delivered report, and one for each entry of the evidence it delivers | The investigation |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
+
+Indexing has no charge of its own. The lists of rules and claims are part of reading, and the sorted runs of a relation are part of the search or the maintenance that builds them.
 
 `Engine::investigate`, `Engine::resume` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.
 
@@ -33,7 +35,19 @@ A step is a unit of computing effort. It is neither the price of an observation 
 
 **Extensions.** A lease states new steps, and the work carried from earlier attempts comes on top. The ceiling on a chain of attempts is therefore never above the aggregate ceiling. Two branches from one continuation carry the same earlier work, and the aggregate counts it once.
 
-**Replay.** The replayed steps of an attempt are those that repeat work already charged: the reading of an attempt that continues from facts, and the steps the earlier attempt spent after the last step it applied. They are part of the charges above and not a charge of their own. Over a chain of extensions under one selection whose first attempt read the theory whole, they are exactly what the chain spends beyond one uninterrupted attempt, besides the admission and the end of each attempt. Work repeated under another selection is not recognized as replay. An attempt that continues another, applies no step to the facts and delivers no new evidence is recorded as having done no new useful work. A step that only shows that a stratum adds no fact is useful, because no later attempt repeats it.
+**Receipts and the aggregate.** Each attempt that ran has a receipt. The aggregate also holds charges that no receipt states: the admission of the investigation, the checks of presented evidence, what an attempt that was not admitted paid, the admission of a released branch and the stop of the first refused lease. The receipts and these charges sum to the aggregate.
+
+**Replay.** The replayed steps of an attempt are those that reach a point the investigation had already paid to reach under the same selection of scopes, whichever attempt paid: the one it continues, another branch or an earlier first attempt. They are part of the charges above and not a charge of their own.
+
+- The reading of an attempt that continues from facts is replay in full, also where the attempt before it stopped inside its reading. The reading of an attempt that starts from nothing is replay as far as an earlier attempt from nothing under the selection read.
+- Every other step is replay as far as an earlier attempt from the same facts under the selection went.
+- Once an attempt has built evidence under a selection, the facts of the selection are complete, and all reading, maintenance and search under it are replay.
+
+Over the attempts of one selection that start from nothing or continue each other, and whose first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
+
+Two repetitions are not recognized. Work repeated under another selection is not replay, except the reading of an attempt that continues from facts. Attempts that reach one selection by different routes, from nothing or from the facts of another selection, are not compared before the facts of the selection are complete, and evidence built again on another route is not replay.
+
+**Idle attempts.** An attempt did new useful work when it delivered evidence that the investigation had not delivered under the selection. It also did when it moved the facts or their place in the search beyond where an earlier attempt on its route had moved them, while the facts of the selection were not complete. Any other attempt is idle, a first attempt included. A step that only shows that a stratum adds no fact is useful once. An attempt that reaches a selection by a route of its own is not idle for that reason alone while the facts are incomplete, even where another route holds the same facts.
 
 **What a stop leaves.** Each piece of evidence is paid for right after its check. Evidence checked and paid for before a stop is delivered with its judgment and its contract, and the side it does not settle stays open. Evidence that was not checked in time is not delivered. The report of a stopped attempt is undetermined.
 

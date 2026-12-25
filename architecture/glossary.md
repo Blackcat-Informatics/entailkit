@@ -37,7 +37,7 @@
 | Precisification | One admissible way of making a vague interpretation precise |
 | Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
 | Receipt | The immutable record of one attempt of an investigation: the steps reserved and spent, what was replayed, whether it did new useful work and what it established |
-| Replay | Work of an attempt that repeats steps an earlier attempt was already charged for |
+| Replay | Work of an attempt that reaches a point its investigation had already paid to reach under the same selection of scopes, whichever attempt paid. The [step account](contracts/envelopes.md#implemented-step-account) states which repetitions are not recognized |
 | Residual | An obligation that remains to be discharged for a proposed answer |
 | Retroduction | Comparing possible generating mechanisms by the observations or interventions that could distinguish them |
 | Safe definition | The implementation of a primitive in safe Rust. It decides the result, runs on every target and is the oracle for each native form |

@@ -21,18 +21,50 @@ use crate::rejection::{Cause, Rejection};
 use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
 use crate::request::{AdmittedRequest, Request, RequestError};
 
-/// Where in an investigation a continuation comes from, and what its
-/// attempts spent beyond the facts it holds.
+/// Where in an investigation a continuation comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Origin {
     investigation: Generation,
     /// The position of the receipt of the attempt.
     attempt: usize,
-    /// The steps that an attempt from this state under the scopes of
-    /// `toward` takes again: the reading when the state holds nothing, and
-    /// otherwise the steps outside reading after the last applied one.
-    reach: u64,
+    /// Where the facts of the continuation stand, or `None` when it holds
+    /// nothing.
+    place: Option<Place>,
+}
+
+/// A point of a route: the state after so many of its steps outside
+/// reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Place {
+    route: usize,
+    at: u64,
+}
+
+/// The steps from one state under one selection of scopes.
+///
+/// Evaluation is deterministic, so every attempt that starts from `from`
+/// under `toward`, or from a place on the route under `toward`, takes the
+/// same steps outside reading. How far the route is paid for is then one
+/// number, whichever attempts paid.
+#[derive(Debug)]
+struct Route {
+    /// The place the route leaves, or `None` when it starts from nothing.
+    from: Option<Place>,
     toward: Box<[ScopeId]>,
+    /// The most reading an attempt from nothing paid for.
+    reading: u64,
+    /// The steps outside reading that are paid for.
+    reach: u64,
+    /// The furthest place at which a step was applied to the facts.
+    applied: Option<u64>,
+}
+
+/// What one attempt repeated and added.
+struct Progress {
+    replayed: u64,
+    useful: bool,
+    /// Where the facts it leaves stand.
+    place: Option<Place>,
 }
 
 /// One question, the budget its attempts share and the receipt of each.
@@ -64,6 +96,7 @@ pub struct Investigation<'a> {
     id: Generation,
     budget: Budget,
     receipts: Vec<Receipt>,
+    routes: Vec<Route>,
 }
 
 /// An admitted attempt that holds its lease and has not run.
@@ -137,6 +170,9 @@ impl core::error::Error for Refused {}
 ///
 /// A receipt never changes. A later attempt that stops leaves the answer
 /// of an earlier one as it was, under the scopes of that receipt.
+///
+/// Only an attempt that ran has a receipt. The receipts of an investigation
+/// therefore sum to less than its [`Statement`] when other charges exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Receipt {
     /// The position of the receipt of the attempt this one continued, or
@@ -150,15 +186,31 @@ pub struct Receipt {
     /// The steps the attempt spent, by charge. The rest of `reserved` went
     /// back to the budget.
     pub spent: Spend,
-    /// The part of `spent` that repeats work an earlier attempt was already
-    /// charged for: the reading of an attempt that continues from facts,
-    /// and the steps taken again because the attempt it continues spent
-    /// them after its last applied step. Work repeated under another
-    /// selection of scopes is not counted.
+    /// The part of `spent` that reaches a point the investigation had
+    /// already paid to reach under the same selection of scopes, whichever
+    /// attempt paid.
+    ///
+    /// The reading of an attempt that continues from facts counts in full,
+    /// also where the attempt before it stopped inside its reading.
+    /// The reading of an attempt that starts from nothing counts as far as
+    /// an earlier attempt from nothing under the selection read. The other
+    /// steps count as far as an earlier attempt from the same facts under
+    /// the selection went. Once an attempt has built evidence under the
+    /// selection, its facts are complete, and all reading, maintenance and
+    /// search under it count.
+    ///
+    /// Two repetitions are not recognized. The first is work repeated under
+    /// another selection, but for the reading of an attempt that continues
+    /// from facts. The second is work on another route to the selection:
+    /// before its facts are complete, an attempt from nothing and one that
+    /// moved facts from another selection are not compared, and evidence
+    /// that is built again on another route does not count.
     pub replayed: u64,
-    /// Whether the attempt did new useful work: it moved the facts or their
-    /// place in the search forward, or it delivered evidence that no
-    /// attempt it continues had delivered.
+    /// Whether the attempt did new useful work. It delivered evidence that
+    /// the investigation had not delivered under the selection, or it moved
+    /// the facts or their place in the search beyond where an earlier
+    /// attempt on its route had moved them, while the facts of the
+    /// selection were not complete.
     pub useful: bool,
     /// How the attempt ended.
     pub evaluation: Evaluation,
@@ -195,14 +247,21 @@ pub enum Measure {
 }
 
 /// The aggregate account of an investigation.
+///
+/// The steps spent are the sum of the receipts and of the charges that no
+/// receipt holds: the admission of the investigation, the checks of
+/// [`Investigation::verify`], what each attempt that was not admitted
+/// paid, the admission of each released branch and the stop of the first
+/// refused lease. An attempt that was not admitted pays its end, and its
+/// admission unless that is what stopped it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Statement {
     /// The steps spent, reserved and remaining.
     pub balance: Balance,
     /// The sum of the replayed steps of every attempt.
     pub replayed: u64,
-    /// The number of attempts that continued another and did no new useful
-    /// work.
+    /// The number of attempts that did no new useful work, first attempts
+    /// included.
     pub idle: usize,
     /// The greatest memory in use at one time.
     pub peak_memory: Measure,
@@ -239,6 +298,7 @@ impl<'a> Investigation<'a> {
             id: Generation::fresh(),
             budget,
             receipts: Vec::new(),
+            routes: Vec::new(),
         })
     }
 
@@ -322,7 +382,6 @@ impl<'a> Investigation<'a> {
             Some(held) => (held.work, held.state, held.origin),
             None => (Work::default(), Materialization::default(), None),
         };
-        let empty = state.is_empty();
         let ran = run(self.theory, &admitted, state, Delivery::Priced, &mut lease);
         lease.end(matches!(ran.halt, Some(Halt::Stopped(_))));
 
@@ -340,10 +399,13 @@ impl<'a> Investigation<'a> {
         };
         let parent = origin.as_ref().map(|origin| origin.attempt);
         let ledger = lease.ledger();
-        let new = |identity: &Digest| !self.delivered(parent, identity);
-        let useful = ledger.advanced() || evidence.iter().any(new);
-        let replayed = replayed(origin.as_ref(), empty, &admitted.premises, ledger);
-        let next = self.origin(origin, ran.state.is_empty(), &admitted.premises, ledger);
+        let place = origin.and_then(|origin| origin.place);
+        let progress = self.progress(place, &admitted.premises, &selection, &evidence, ledger);
+        let next = Origin {
+            investigation: self.id,
+            attempt: self.receipts.len(),
+            place: progress.place,
+        };
 
         let spent = lease.spend();
         let (mut report, surviving) = conclude(self.theory, &admitted, carried, ran, spent);
@@ -355,8 +417,8 @@ impl<'a> Investigation<'a> {
             selection,
             reserved: lease.steps(),
             spent,
-            replayed,
-            useful,
+            replayed: progress.replayed,
+            useful: progress.useful,
             evaluation: report.evaluation,
             information: report.information,
             evidence,
@@ -410,7 +472,7 @@ impl<'a> Investigation<'a> {
     #[must_use]
     pub fn statement(&self) -> Statement {
         let receipts = self.receipts.iter();
-        let idle = |receipt: &&Receipt| receipt.parent.is_some() && !receipt.useful;
+        let idle = |receipt: &&Receipt| !receipt.useful;
         Statement {
             balance: self.budget.balance(),
             replayed: receipts
@@ -523,67 +585,82 @@ impl<'a> Investigation<'a> {
         Some(invalid(SourcePath::root().field("continuation"), error))
     }
 
-    /// Whether the attempt at a position or one it continues delivered a
-    /// piece of evidence.
-    fn delivered(&self, mut attempt: Option<usize>, identity: &Digest) -> bool {
-        while let Some(receipt) = attempt.and_then(|at| self.receipts.get(at)) {
-            if receipt.evidence.contains(identity) {
-                return true;
-            }
-            attempt = receipt.parent;
+    /// The route of an attempt from a place under a selection, and where on
+    /// it the attempt starts. An attempt under the selection of its facts
+    /// stays on their route.
+    fn route(&mut self, place: Option<Place>, toward: &[ScopeId]) -> (usize, u64) {
+        if let Some(Place { route, at }) = place
+            && let Some(held) = self.routes.get(route)
+            && *held.toward == *toward
+        {
+            return (route, at);
         }
-        false
-    }
-
-    /// The origin of the continuation of the attempt that runs. A later
-    /// attempt repeats the furthest that any attempt got from the state,
-    /// so an attempt that applied nothing leaves the reach it was given
-    /// unless it got further.
-    fn origin(
-        &self,
-        parent: Option<Origin>,
-        empty: bool,
-        toward: &[ScopeId],
-        ledger: &Ledger,
-    ) -> Origin {
-        let own = if empty {
-            ledger.spend().reading
-        } else {
-            ledger.unapplied()
-        };
-        let attempt = self.receipts.len();
-        match parent {
-            Some(parent)
-                if !ledger.advanced()
-                    && (own == 0 || (*parent.toward == *toward && own < parent.reach)) =>
-            {
-                Origin { attempt, ..parent }
-            }
-            _ => Origin {
-                investigation: self.id,
-                attempt,
-                reach: own,
+        let mut routes = self.routes.iter();
+        let known = routes.position(|route| route.from == place && *route.toward == *toward);
+        let number = known.unwrap_or(self.routes.len());
+        if known.is_none() {
+            self.routes.push(Route {
+                from: place,
                 toward: toward.into(),
-            },
+                reading: 0,
+                reach: 0,
+                applied: None,
+            });
         }
+        (number, 0)
     }
-}
 
-/// The steps of an attempt that repeat work already charged.
-fn replayed(parent: Option<&Origin>, empty: bool, toward: &[ScopeId], ledger: &Ledger) -> u64 {
-    let Some(parent) = parent else {
-        return 0;
-    };
-    let reading = ledger.spend().reading;
-    if empty {
-        return reading.min(parent.reach);
+    /// Compares an attempt from a place with what the investigation paid
+    /// for before it, and records how far the attempt went.
+    fn progress(
+        &mut self,
+        place: Option<Place>,
+        toward: &[ScopeId],
+        selection: &EpistemicEnvelope,
+        evidence: &[Digest],
+        ledger: &Ledger,
+    ) -> Progress {
+        let (number, start) = self.route(place, toward);
+        let earlier = self.receipts.iter();
+        let earlier = earlier.filter(|receipt| receipt.selection == *selection);
+        let complete = earlier.clone().any(|receipt| receipt.spent.evidence > 0);
+        let new = |identity: &Digest| {
+            let mut earlier = earlier.clone();
+            !earlier.any(|receipt| receipt.evidence.contains(identity))
+        };
+        let delivers = evidence.iter().any(new);
+        let (spend, derived) = (ledger.spend(), ledger.derived());
+        let applied = ledger.applied_at().map(|at| start.saturating_add(at));
+        let mut progress = Progress {
+            replayed: 0,
+            useful: delivers,
+            place: applied.map(|at| Place { route: number, at }).or(place),
+        };
+        let Some(route) = self.routes.get_mut(number) else {
+            return progress;
+        };
+        progress.useful |= applied > route.applied && !complete;
+        // Both are lengths of a prefix of the steps outside reading, in
+        // which maintenance and search come first.
+        let paid = route.reach.saturating_sub(start);
+        let known = if complete {
+            spend.maintenance.saturating_add(spend.search)
+        } else {
+            0
+        };
+        let read = if place.is_some() || complete {
+            spend.reading
+        } else {
+            spend.reading.min(route.reading)
+        };
+        progress.replayed = read.saturating_add(derived.min(paid.max(known)));
+        if place.is_none() {
+            route.reading = route.reading.max(spend.reading);
+        }
+        route.reach = route.reach.max(start.saturating_add(derived));
+        route.applied = route.applied.max(applied);
+        progress
     }
-    let again = if *parent.toward == *toward {
-        ledger.derived().min(parent.reach)
-    } else {
-        0
-    };
-    reading.saturating_add(again)
 }
 
 /// The steps that checking a request under a selection of scopes takes.

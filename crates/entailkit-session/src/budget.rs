@@ -16,6 +16,19 @@ use crate::{Cancellation, Ledger};
 /// of its attempt.
 pub const STOP: u64 = 1;
 
+/// Replaces a value with what `next` makes of it, as one exchange. Returns
+/// the value that `next` refused.
+fn exchange(cell: &AtomicU64, next: impl Fn(u64) -> Option<u64>) -> Result<(), u64> {
+    let mut held = cell.load(Ordering::Acquire);
+    while let Some(new) = next(held) {
+        match cell.compare_exchange_weak(held, new, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return Ok(()),
+            Err(current) => held = current,
+        }
+    }
+    Err(held)
+}
+
 /// The account a budget and its leases share.
 #[derive(Debug)]
 struct Pool {
@@ -75,13 +88,13 @@ impl Budget {
     /// Returns [`Stop::BudgetExhausted`] for a ceiling that does not cover
     /// both.
     pub fn open(ceiling: u64, admission: u64) -> Result<Self, Stop> {
-        let observed = admission.saturating_add(STOP);
-        if observed > ceiling {
-            return Err(exhausted(ceiling, observed));
-        }
+        let taken = admission.checked_add(STOP).filter(|&sum| sum <= ceiling);
+        let Some(taken) = taken else {
+            return Err(exhausted(ceiling, admission.saturating_add(STOP)));
+        };
         let pool = Pool {
             ceiling,
-            committed: AtomicU64::new(observed),
+            committed: AtomicU64::new(taken),
             held: AtomicU64::new(STOP),
             spent: Default::default(),
             refused: AtomicU64::new(0),
@@ -103,7 +116,9 @@ impl Budget {
     /// Returns [`Stop::BudgetExhausted`] when fewer steps remain, or when
     /// `steps` is below the [`STOP`] steps every lease holds back. The
     /// first refusal spends the steps the budget held back for it. A later
-    /// refusal states the same fact and spends nothing.
+    /// refusal states the same fact and spends nothing. A sum that no
+    /// `u64` holds is refused at any ceiling, and the bound then states
+    /// `u64::MAX` as the total asked for.
     pub fn grant(
         &self,
         steps: u64,
@@ -115,23 +130,16 @@ impl Budget {
             self.refuse();
             return Err(exhausted(steps, STOP));
         }
-        let mut committed = pool.committed.load(Ordering::Acquire);
-        loop {
-            let observed = committed.saturating_add(steps);
-            if observed > pool.ceiling {
-                self.refuse();
-                return Err(exhausted(pool.ceiling, observed));
-            }
-            match pool.committed.compare_exchange_weak(
-                committed,
-                observed,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => break,
-                Err(current) => committed = current,
-            }
+        let within = |committed: u64| {
+            let sum = committed.checked_add(steps);
+            sum.filter(|&sum| sum <= pool.ceiling)
+        };
+        if let Err(committed) = exchange(&pool.committed, within) {
+            self.refuse();
+            return Err(exhausted(pool.ceiling, committed.saturating_add(steps)));
         }
+        // A sum that saturates lowers the ceiling of the attempt and never
+        // raises it above its lease.
         let ceiling = carried.steps.saturating_add(steps - STOP);
         Ok(Lease {
             pool: Arc::clone(pool),
@@ -253,12 +261,18 @@ impl Drop for Lease {
         let spend = self.spend();
         self.pool.record(&spend);
         let unspent = self.steps.saturating_sub(spend.total());
-        self.pool.committed.fetch_sub(unspent, Ordering::AcqRel);
+        let returned = exchange(&self.pool.committed, |held| held.checked_sub(unspent));
+        debug_assert!(returned.is_ok(), "the budget holds each step of a lease");
     }
 }
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use std::sync::Barrier;
+    use std::thread;
+
     use super::{Budget, Lease, exhausted};
     use crate::Cancellation;
     use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
@@ -298,6 +312,62 @@ mod tests {
         assert_eq!((balance.remaining, balance.reserved), (0, 14));
         assert_eq!((balance.spent.stop, balance.refused), (1, 2));
         assert_eq!(balance.spent.total() + balance.reserved, 100);
+    }
+
+    /// BOUNDARY: at the greatest ceiling a sum that does not fit is refused.
+    /// One lease takes every step left, and neither a second one nor a
+    /// reservation past the first is granted. Sums that stop at the greatest
+    /// value would grant both, and settling would wrap the account.
+    #[test]
+    fn a_sum_that_does_not_fit_is_refused_at_the_greatest_ceiling() {
+        let budget = Budget::open(u64::MAX, 4).unwrap();
+        let every = u64::MAX - 5;
+        assert_eq!(
+            lease(&budget, u64::MAX).unwrap_err(),
+            exhausted(u64::MAX, u64::MAX)
+        );
+        let mut first = lease(&budget, every).unwrap();
+        assert!(lease(&budget, 1 << 16).is_err());
+        first.attribute(Charge::Search);
+        first.reserve(7).unwrap();
+        assert!(first.reserve(u64::MAX).is_err());
+        assert_eq!(first.spend().total(), 7);
+        drop(first);
+        let balance = budget.balance();
+        assert_eq!((balance.spent.total(), balance.reserved), (12, 0));
+        assert_eq!(balance.remaining, u64::MAX - 12);
+        assert!(Budget::open(u64::MAX, u64::MAX).is_err());
+
+        let carried = Work { steps: u64::MAX };
+        let mut last = budget.grant(9, carried, &Cancellation::new()).unwrap();
+        assert!(last.reserve(1).is_err());
+    }
+
+    /// INVARIANT: three threads that take leases of one step until each is
+    /// refused receive together every step but the reserve, and none twice.
+    /// A grant that read the account and then stored it would lose the
+    /// grants of the other threads and hand their steps out again.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn threads_that_compete_never_receive_a_step_twice() {
+        let ceiling = 20_001;
+        let budget = Budget::open(ceiling, 0).unwrap();
+        let start = Barrier::new(3);
+        let take = || {
+            start.wait();
+            let mut granted = 0;
+            while let Ok(mut lease) = lease(&budget, 1) {
+                lease.end(false);
+                granted += 1;
+            }
+            granted
+        };
+        let granted: u64 = thread::scope(|scope| {
+            let takers = [0; 3].map(|_| scope.spawn(take));
+            takers.map(|taker| taker.join().unwrap()).iter().sum()
+        });
+        assert_eq!(granted, ceiling - 1);
+        assert_eq!(budget.balance().spent.total(), ceiling);
     }
 
     /// INVARIANT: a lease grants every step but the one that states its

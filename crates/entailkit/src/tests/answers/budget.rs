@@ -12,9 +12,10 @@ use super::super::{fault, faults};
 use super::recursion::{BACK, FACTS, FAR, LINE, RULES, line, place};
 use super::{Relation, WIDE, asked, capped, chosen, engine, generated, investigate};
 use crate::{
-    Cancellation, Cause, ConstraintKind, Continuation, ContractError, Denial, Engine,
-    EpistemicEnvelope, Evaluation, HardConstraint, Information, Investigation, Kind, Measure,
-    Outcome, PreparedTheory, Refused, Report, Request, RequestError, Side, Spend, Stop, Unverified,
+    Body, Cancellation, Cause, ConstraintKind, Continuation, ContractError, Denial, Engine,
+    EpistemicEnvelope, Evaluation, Evidence, HardConstraint, Information, Investigation, Kind,
+    Measure, Outcome, PreparedTheory, Refused, Report, Request, RequestError, Side, Spend, Step,
+    Stop, Unverified,
 };
 
 /// The line `a < b < c < d` in the survey, which the audit closes into a
@@ -57,15 +58,48 @@ fn attempt(
     };
     let outcome = investigation.run(branch.unwrap()).unwrap();
     assert!(outcome.receipt.spent.total() <= steps);
-    conserved(investigation);
     outcome
 }
 
-/// Checks that every step of the ceiling is in one place.
-fn conserved(investigation: &Investigation<'_>) {
+/// Checks that the steps gone from the budget are those of the receipts and
+/// the `beside` steps that no receipt holds, and that no step is lost: the
+/// admission of the investigation, the step held back for a refusal, open
+/// leases, refused attempts and checks.
+fn conserved(investigation: &Investigation<'_>, beside: u64) {
     let balance = investigation.statement().balance;
-    let placed = balance.spent.total() + balance.reserved + balance.remaining;
-    assert_eq!(placed, balance.ceiling);
+    let receipts = investigation.receipts().iter();
+    let ran: u64 = receipts.map(|receipt| receipt.spent.total()).sum();
+    assert_eq!(balance.ceiling - balance.remaining, ran + beside);
+}
+
+/// The entries of the evidence a report delivers: a step or a row and each
+/// term and premise it names, and each table.
+fn delivered<'a>(evidence: impl IntoIterator<Item = &'a Evidence>) -> u64 {
+    let mut entries = 0;
+    for piece in evidence {
+        match &piece.body {
+            Body::Derivation(derivation) => {
+                for step in &derivation.steps {
+                    entries += 1;
+                    if let Step::Rule {
+                        substitution,
+                        premises,
+                        ..
+                    } = step
+                    {
+                        entries += substitution.len() + premises.len();
+                    }
+                }
+            }
+            Body::Interpretation(model) => {
+                for table in &model.tables {
+                    entries += 1 + table.rows.len();
+                    entries += table.rows.iter().map(|row| row.len()).sum::<usize>();
+                }
+            }
+        }
+    }
+    entries as u64
 }
 
 /// The answer and the evidence of a report, without its account.
@@ -125,7 +159,7 @@ fn two_branches_compete_for_the_last_lease_and_neither_decides_by_exhaustion() {
     let balance = tight.statement().balance;
     assert_eq!((balance.remaining, balance.refused), (0, 2));
     assert_eq!(balance.spent.stop, 1);
-    conserved(&tight);
+    conserved(&tight, opening + 1 + 15);
 
     let stopped = tight.run(winner).unwrap();
     assert!(matches!(stopped.report.evaluation, Evaluation::Stopped(_)));
@@ -134,7 +168,7 @@ fn two_branches_compete_for_the_last_lease_and_neither_decides_by_exhaustion() {
     assert_eq!(sides, (Side::Open, Side::Open));
     assert_eq!(tight.receipts()[1].parent, Some(0));
     assert_eq!(tight.receipts()[0], whole.receipt);
-    conserved(&tight);
+    conserved(&tight, opening + 1);
 
     let given = roomy.begin(&both, 100, &never).unwrap();
     let before = roomy.statement().balance.remaining;
@@ -143,6 +177,7 @@ fn two_branches_compete_for_the_last_lease_and_neither_decides_by_exhaustion() {
     let admission = 1 + 2 + 1;
     let after = roomy.statement().balance.remaining;
     assert_eq!(after, before + 100 - admission);
+    conserved(&roomy, opening + 1 + admission);
 }
 
 /// INVARIANT: a chain of small extensions ends with the answer and the
@@ -167,6 +202,9 @@ fn small_extensions_end_as_an_uninterrupted_attempt_and_state_their_replay() {
     assert_eq!(ours.work, theirs.work);
     assert_eq!(theirs.spend.work(), theirs.work);
     assert_eq!(single.statement().replayed, 0);
+    let pieces = [&whole.report.proof, &whole.report.counterproof];
+    let entries = delivered(pieces.into_iter().flatten());
+    assert_eq!(whole.receipt.spent.output, 1 + entries);
 
     let mut chain = open(&engine, &theory, &request);
     let opening = chain.statement().balance.spent.total();
@@ -174,11 +212,14 @@ fn small_extensions_end_as_an_uninterrupted_attempt_and_state_their_replay() {
     let mut without_search = whole.receipt.spent;
     without_search.search = 0;
     let lease = without_search.total();
+    // A shorter lease between two of these repeats steps and gets less far.
+    let leases = [lease, lease - 40, lease + 70];
     let mut last = attempt(&mut chain, None, &names, lease);
     while last.report.evaluation != Evaluation::Completed {
         assert_eq!(last.report.information, Information::Undetermined);
         assert!(chain.receipts().len() < 64, "the chain does not advance");
-        last = attempt(&mut chain, last.report.continuation, &names, lease);
+        let next = leases[chain.receipts().len() % leases.len()];
+        last = attempt(&mut chain, last.report.continuation, &names, next);
     }
     assert!(chain.receipts().len() > 3);
     assert_eq!(answer(&last.report), answer(&whole.report));
@@ -227,6 +268,59 @@ fn an_extension_that_adds_nothing_is_charged_and_recorded_as_idle() {
     let moved = attempt(&mut investigation, held, &both, 1 << 16);
     assert!(moved.receipt.useful && moved.receipt.spent.maintenance > 0);
     assert_eq!(investigation.statement().idle, 2);
+}
+
+/// INVARIANT: work is replayed when any earlier attempt paid for it, and
+/// not only the attempt a later one continues. A second first attempt under
+/// one selection repeats the first in full. Of two branches from one
+/// continuation, one that goes no further repeats the other in full, and
+/// one that goes further repeats exactly what the longest took, though a
+/// shorter one ran between them. A first attempt that passes one cut short
+/// in its reading repeats the part that was read. A return to
+/// a selection that is already answered repeats all of its reading,
+/// maintenance and search. None that adds nothing is useful. An account
+/// that compared an attempt with its parent alone would call each of them
+/// new work.
+#[test]
+fn work_that_a_sibling_or_an_earlier_first_attempt_paid_for_is_replayed() {
+    let (theory, request) = signed();
+    let engine = engine();
+    let (survey, both) = (["survey"], ["survey", "audit"]);
+    let body = |spent: Spend| spent.total() - spent.admission - 1;
+    let mut twice = open(&engine, &theory, &request);
+    let first = attempt(&mut twice, None, &survey, 1 << 16);
+    let second = attempt(&mut twice, None, &survey, 1 << 16).receipt;
+    assert_eq!(second.replayed, body(first.receipt.spent));
+    assert!(first.receipt.useful && !second.useful);
+    assert_eq!(second.parent, None);
+
+    let held = first.report.continuation;
+    let short = attempt(&mut twice, held.clone(), &both, 400).receipt;
+    assert!(short.useful && short.replayed == short.spent.reading);
+    let shorter = attempt(&mut twice, held.clone(), &both, 300).receipt;
+    assert_eq!(shorter.replayed, body(shorter.spent));
+    let again = attempt(&mut twice, held.clone(), &both, 400).receipt;
+    assert_eq!((again.useful, again.replayed), (false, body(again.spent)));
+    let further = attempt(&mut twice, held, &both, 1 << 16);
+    assert_eq!(further.report.information, Information::Both);
+    assert!(further.receipt.useful);
+    assert_eq!(further.receipt.replayed, body(short.spent));
+
+    let back = attempt(&mut twice, further.report.continuation, &survey, 1 << 16);
+    let spent = back.receipt.spent;
+    let known = spent.reading + spent.maintenance + spent.search;
+    assert_eq!((back.receipt.useful, back.receipt.replayed), (false, known));
+    assert_eq!(twice.statement().idle, 4);
+    let anew = attempt(&mut twice, None, &both, 1 << 16).receipt;
+    let known = anew.spent.reading + anew.spent.search;
+    assert_eq!(anew.replayed, known);
+
+    let mut partial = open(&engine, &theory, &request);
+    let cut = attempt(&mut partial, None, &both, 40).receipt;
+    assert_eq!(cut.spent.reading, body(cut.spent));
+    let past = attempt(&mut partial, None, &both, 400).receipt;
+    assert!(past.useful && past.spent.search > 0);
+    assert_eq!(past.replayed, cut.spent.reading);
 }
 
 /// INVARIANT: steps buy no permission and no trust. With ample steps left,
@@ -298,6 +392,7 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
             RequestError::Unaccounted,
         ),
     ];
+    let mut aside = 3 + 1;
     for (continuation, selection, kind, path, error) in cases {
         let before = home.statement().balance.spent;
         let denied = home
@@ -314,7 +409,8 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
             ..before
         };
         assert_eq!(home.statement().balance.spent, charged);
-        conserved(&home);
+        aside += 2 + selection.scopes.len() as u64 + 1;
+        conserved(&home, aside);
     }
     assert_eq!(home.receipts().len(), 1);
 }
@@ -367,6 +463,9 @@ fn only_checked_evidence_survives_a_stop_and_the_other_obligation_stays_open() {
     let whole = attempt(&mut investigation, None, &["survey"], 1 << 14);
     assert_eq!(whole.report.information, Information::Supported);
     assert_eq!(whole.surviving, []);
+    let pieces = [&whole.report.proof, &whole.report.countermodel];
+    let entries = delivered(pieces.into_iter().flatten());
+    assert_eq!(whole.receipt.spent.output, 1 + entries);
     let sides = (whole.obligations.support, whole.obligations.opposition);
     assert_eq!(sides, (Side::Holds, Side::Fails));
 
@@ -385,6 +484,8 @@ fn only_checked_evidence_survives_a_stop_and_the_other_obligation_stays_open() {
             continue;
         };
         survived += 1;
+        let paid = delivered([&checked.evidence]);
+        assert_eq!(stopped.receipt.spent.output, paid);
         assert_eq!(sides, (Side::Holds, Side::Open));
         assert_eq!(Some(checked.identity), whole.report.identities.proof);
         assert_eq!(checked.contract, theory.contract());
@@ -423,7 +524,8 @@ fn a_cancelled_attempt_is_charged_its_stop_and_decides_nothing() {
         .unwrap_err();
     assert_eq!(denied.denial, Denial::Stopped(Stop::Cancelled));
     assert_eq!(investigation.statement().balance.spent.stop, 2);
-    conserved(&investigation);
+    // The refused branch paid for its stop and not for its admission.
+    conserved(&investigation, 4 + 1 + 1);
 }
 
 /// INVARIANT: signed rules run through one investigation with repeated
@@ -502,5 +604,5 @@ fn a_check_and_a_branch_are_charged_to_the_investigation_that_leased_them() {
     let returned = other.run(branch).unwrap_err();
     assert_eq!(returned.lease(), 100);
     assert_eq!(other.receipts(), []);
-    conserved(&other);
+    conserved(&other, 4 + 1);
 }

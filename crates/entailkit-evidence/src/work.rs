@@ -24,9 +24,10 @@ pub enum Charge {
     /// Listing and reading rules, claims, constants and selected scopes,
     /// and giving the rules the ids of their constants.
     Reading,
-    /// Moving held facts to another selection of scopes.
+    /// Moving held facts to another selection of scopes, with the sorted
+    /// runs the move rebuilds.
     Maintenance,
-    /// Deriving facts.
+    /// Deriving facts, with the sorted runs that index them.
     Search,
     /// Building evidence from the facts.
     Evidence,

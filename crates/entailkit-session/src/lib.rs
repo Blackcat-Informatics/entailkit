@@ -116,18 +116,11 @@ impl Ledger {
         self.spend
     }
 
-    /// Whether an operation applied a step to the state it keeps.
+    /// The [`Ledger::derived`] steps when an operation last applied a step
+    /// to the state it keeps, or `None` when none was applied.
     #[must_use]
-    pub const fn advanced(&self) -> bool {
-        self.applied.is_some()
-    }
-
-    /// The steps outside admission and reading that were taken after the
-    /// last applied step. An operation that continues from the same state
-    /// takes them again.
-    #[must_use]
-    pub fn unapplied(&self) -> u64 {
-        self.derived().saturating_sub(self.applied.unwrap_or(0))
+    pub const fn applied_at(&self) -> Option<u64> {
+        self.applied
     }
 
     /// The steps outside admission and reading.
@@ -143,14 +136,14 @@ impl Meter for Ledger {
         if self.cancellation.is_cancelled() {
             return Err(Stop::Cancelled);
         }
-        let observed = self.consumed.saturating_add(steps);
-        if observed > self.ceiling {
+        let sum = self.consumed.checked_add(steps);
+        let Some(observed) = sum.filter(|&sum| sum <= self.ceiling) else {
             return Err(Stop::BudgetExhausted(Bound {
                 name: "steps",
                 limit: self.ceiling,
-                observed,
+                observed: self.consumed.saturating_add(steps),
             }));
-        }
+        };
         self.consumed = observed;
         self.spend.add(self.charge, steps);
         Ok(())
