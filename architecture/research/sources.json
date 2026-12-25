@@ -5556,7 +5556,7 @@
           "status": "primary-fetched",
           "status_detail": "Datalog abduction and view-update reductions",
           "claim": "The paper relates query causes to Datalog abduction and view updates under stated database assumptions.",
-          "notes": "The results are for monotone queries, and the view updates are deletions. Causes of a missing answer are left as future work. Proposition 20 states that denial constraints leave causes unchanged."
+          "notes": "The results are for monotone queries, and the view updates are deletions. The abductive treatment of a missing answer is left as future work. Proposition 20 states that denial constraints leave causes unchanged."
         },
         {
           "number": 15,
@@ -5623,7 +5623,7 @@
           "see": [
             "solving-and-counting:11"
           ],
-          "notes": "The median ratio of 12.5 and the 111 of 123 problems were measured with the prototype checker. A separate generator turns the D4 graph into the checked proof. Section 2 reports that the checking of D4's own certificate can accept a wrong compilation."
+          "notes": "The median ratio of 12.5 and the 111 of 123 problems were measured with the prototype checker. A separate generator turns the D4 graph into the checked proof. Section 2 reports that the checking of D4's own certificate can accept a wrong compilation. The verified checker is timed separately from the whole toolchain."
         },
         {
           "number": 21,
@@ -6106,7 +6106,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Repository root and README",
-          "claim": "The repository states no licence and its README marks it as no longer maintained."
+          "claim": "The repository states no licence and its README marks it as no longer maintained.",
+          "notes": "The repository has no release."
         },
         {
           "number": 11,
@@ -6171,7 +6172,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Repository root and README",
-          "claim": "The repository states no licence."
+          "claim": "The repository states no licence.",
+          "notes": "The repository has no release."
         },
         {
           "number": 17,
@@ -6192,7 +6194,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Track descriptions of the 2025 edition",
-          "claim": "The tracks cover abstract and assumption-based argumentation frameworks."
+          "claim": "The tracks cover abstract and assumption-based argumentation frameworks.",
+          "notes": "The latest concluded edition is that of 2025."
         },
         {
           "number": 19,
@@ -6282,9 +6285,9 @@
             "https://github.com/Blackcat-Informatics/purrdf"
           ],
           "status": "primary-fetched",
-          "status_detail": "Licence and release page",
-          "claim": "The library is under Apache-2.0.",
-          "notes": "The latest release is rust-v5.1.3."
+          "status_detail": "Licensing guide, release page, README and entailment chapter",
+          "claim": "The library is offered under MIT, Apache-2.0 or MulanPSL-2.0.",
+          "notes": "The latest release is rust-v5.1.3. The README lists triple terms. The entailment chapter states that every answer arrives with the certificate of its run."
         },
         {
           "number": 28,
@@ -6293,8 +6296,9 @@
             "https://github.com/rebryant/cpog"
           ],
           "status": "primary-fetched",
-          "status_detail": "Licence file",
-          "claim": "The repository is under the MIT licence and has no release."
+          "status_detail": "Licence file and release page",
+          "claim": "The repository is under the MIT licence.",
+          "notes": "The latest release is 1.2.0."
         }
       ]
     }

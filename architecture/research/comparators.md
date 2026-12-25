@@ -28,7 +28,7 @@ survey `comparators-and-data`.
 
 | System | Terms | Release | Fragment that matters here | Evidence it emits |
 |---|---|---|---|---|
-| [PurRDF](https://github.com/Blackcat-Informatics/purrdf) | Apache-2.0 | rust-v5.1.3 | The entailment regimes this engine takes over, with RDF 1.2 triple terms | Stated by regime in its conformance record |
+| [PurRDF](https://github.com/Blackcat-Informatics/purrdf) | MIT, Apache-2.0 or MulanPSL-2.0 | rust-v5.1.3 | The entailment regimes this engine takes over, with RDF 1.2 triple terms | A run certificate with each entailment answer, and a warrant that its own verifier decides again. Its conformance record states test agreement by regime |
 | [RDFox](https://www.oxfordsemantic.tech/rdfox) | Commercial. The [evaluation agreement](https://www.oxfordsemantic.tech/rdfox-evaluation-license) forbids disclosing any benchmark result, named or anonymous, without approval sought 30 days ahead | 7.7a | Datalog with negation and aggregation, equality, incremental materialization and a partial translation of OWL 2 into rules | Proof trees. No independent checker found |
 | [Nemo](https://github.com/knowsys/nemo) | Apache-2.0 or MIT | 0.10.1 | Datalog with stratified negation and existential rules. Entailment regimes are written as rules | Derivation traces. A [Lean checker](https://github.com/knowsys/CertifyingDatalog) exists and its fit to these traces is unconfirmed |
 | [Soufflé](https://souffle-lang.github.io/) | UPL-1.0 | 2.5 | Stratified Datalog evaluated in batch | Proof trees. No checker |
@@ -42,14 +42,15 @@ survey `comparators-and-data`.
 | [ProbLog](https://github.com/ML-KULeuven/problog) | Apache-2.0 | 2.3.0 | Programs with a two-valued well-founded model | None |
 | [Ganak](https://github.com/meelgroup/ganak) | MIT | 2.11.0 | Counting over clauses, weighted and projected. The default mode is probabilistic, so pin the exact mode | No proof of the count |
 | [D4](https://github.com/crillab/d4) | LGPL-3.0 | No release | Counting and compilation over clauses | A decision graph, with an optional clausal proof. The [certified compilation paper](https://arxiv.org/abs/2501.12906) reports that the checking of that certificate can accept a wrong compilation |
-| [Certified compilation toolchain](https://github.com/rebryant/cpog) | MIT | No release | A separate generator turns the D4 graph into a proof of equivalence | A proof that a formally verified checker accepts. The published timings use a prototype checker |
+| [Certified compilation toolchain](https://github.com/rebryant/cpog) | MIT | 1.2.0 | A separate generator turns the D4 graph into a proof of equivalence | A proof that a formally verified checker accepts. The published times for the whole toolchain use a prototype checker, and the verified checker is timed separately |
 | [Popper](https://github.com/logic-and-learning-lab/Popper) | MIT | 5.0.1 | Logic programs learned from positive and negative examples | None. A hypothesis can be tested again on the examples. The release documents a mode for noisy examples |
 | [ILASP](https://www.ilasp.com/) | Proprietary. Free for research and education only | 4.4.1 | Answer-set programs learned from examples | None |
 | [Maude linear logic prover](https://github.com/carlosolarte/Linear-Logic-Prover-in-Maude) | No licence | No release | Focused propositional intuitionistic and classical linear logic | Proof terms. No checker |
 
-No page read for these systems documents RDF 1.2 triple terms, a
-four-valued or paraconsistent consequence relation, or a fourth-order
-fragment. That is a limit of the pages read and proves no absence.
+Apart from PurRDF, no page read for these systems documents RDF 1.2
+triple terms. No page read for any of them documents a four-valued or
+paraconsistent consequence relation, or a fourth-order fragment. That is
+a limit of the pages read and proves no absence.
 
 ## Problem sets and data
 
@@ -108,9 +109,11 @@ fragment. That is a limit of the pages read and proves no absence.
    logic, and the Maude prover returns no proof net.
 10. **Agent memory.** The three sets score reference answers. None scores
     a judgment about disagreement.
-11. **Unnamed opponents.** The experiments name no system for tabled
-    resolution and no published detector for the public messages. Each
-    is a missing comparison until a system is named and its terms,
-    release and evidence are recorded here.
+11. **Unnamed opponents.** The experiments and catalogue tests name no
+    system for tabled resolution, no published detector for the public
+    messages, no separate constraint solver, no separate tools for the
+    combined task, no solver for the live guidance arm and no
+    argumentation solver. Each is a missing comparison until a system is
+    named and its terms, release and evidence are recorded here.
 
 [Experiments across logics](experiments.md) · [Admitting experimental techniques](experimental-admission.md)
