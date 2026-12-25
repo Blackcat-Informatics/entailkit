@@ -5411,7 +5411,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "LogiKEy architecture diagram and shallow semantic embedding example",
-          "claim": "The framework embeds object logics in Isabelle/HOL and combines proof automation with model finding."
+          "claim": "The framework embeds object logics in Isabelle/HOL and combines proof automation with model finding.",
+          "notes": "Proof transfer rests on a faithfulness theorem for each embedding. The model finders explore finite models only."
         },
         {
           "number": 2,
@@ -5421,7 +5422,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Contexts, bridge rules and managed knowledge bases",
-          "claim": "Bridge rules mediate information between heterogeneous contexts."
+          "claim": "Bridge rules mediate information between heterogeneous contexts.",
+          "notes": "Each context carries its own formalism. Negation in a bridge rule body is default negation."
         },
         {
           "number": 3,
@@ -5431,7 +5433,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Rule operator and Lemma 1",
-          "claim": "The specified operator is monotone and continuous in the knowledge order for the given rule language."
+          "claim": "The specified operator is monotone and continuous in the knowledge order for the given rule language.",
+          "notes": "The operator belongs to one fixed database. Rule instances whose head occurs in the stored facts are excluded, which gives stored facts priority over rules. A body valued both gives the head both. Monotonicity is proved and the continuity proof is deferred to an earlier paper. Example 2 shows that a disjunctive body and two rules with one head can differ."
         },
         {
           "number": 4,
@@ -5441,7 +5444,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Environment labels, consistency, minimality and nogoods",
-          "claim": "Labels retain minimal consistent supporting environments. Supersets of a nogood are inconsistent."
+          "claim": "Labels retain minimal consistent supporting environments. Supersets of a nogood are inconsistent.",
+          "notes": "Justifications are propositional Horn clauses. Termination uses the finite number of assumptions."
         },
         {
           "number": 5,
@@ -5488,7 +5492,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Section 2 on interpretations",
-          "claim": "Standpoints range over nonempty sets of precisifications with local description logic interpretations."
+          "claim": "Standpoints range over nonempty sets of precisifications with local description logic interpretations.",
+          "notes": "Section 4 shows that empty standpoints, rigid roles and nominals each make reasoning intractable."
         },
         {
           "number": 9,
@@ -5498,7 +5503,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Positive and negative clauses for box and diamond",
-          "claim": "A box requires positive support at all successors. Its negative clause requires negative support at some successor."
+          "claim": "A box requires positive support at all successors. Its negative clause requires negative support at some successor.",
+          "notes": "Theorem 4.6 gives decidability and the paper proves weak completeness. Compactness fails."
         },
         {
           "number": 10,
@@ -5508,16 +5514,17 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Introduction and fixed-point account",
-          "claim": "The paper considers a supervaluational truth construction over intuitionistic logic."
+          "claim": "The paper considers a supervaluational truth construction over intuitionistic logic.",
+          "notes": "The construction is a truth predicate over arithmetic. The paper states two properties it could not establish."
         },
         {
           "number": 11,
-          "citation": "Vagueness, truth and logic",
+          "citation": "Kit Fine, Vagueness, truth and logic, Synthese 30, 1975",
           "urls": [
             "https://doi.org/10.1007/BF00485047"
           ],
           "status": "unverified",
-          "status_detail": "Original text unavailable in this survey. Follow up for the historical definition of supervaluation."
+          "status_detail": "Original text unavailable in this survey. The publisher's page refused the request and no open copy is recorded. Follow up for the historical definition of supervaluation."
         },
         {
           "number": 12,
@@ -5527,7 +5534,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Definition 5 and translations",
-          "claim": "Two extensions of Belnap–Dunn logic support explanatory entailment with nontriviality, properness and minimality conditions."
+          "claim": "Two extensions of Belnap–Dunn logic support explanatory entailment with nontriviality, properness and minimality conditions.",
+          "notes": "The theory and the observation stay in plain Belnap–Dunn logic and solutions are terms. Theorem 17 preserves only theory-minimal proper solutions for one of the two operators. The paper does not model sources or agents."
         },
         {
           "number": 13,
@@ -5547,7 +5555,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Datalog abduction and view-update reductions",
-          "claim": "The paper relates query causes to Datalog abduction and view updates under stated database assumptions."
+          "claim": "The paper relates query causes to Datalog abduction and view updates under stated database assumptions.",
+          "notes": "The results are for monotone queries, and the view updates are deletions. Causes of a missing answer are left as future work."
         },
         {
           "number": 15,
@@ -5557,7 +5566,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Restricted abduction problems under repair semantics",
-          "claim": "The chosen repair semantics and hypothesis signature constrain which additions explain a query."
+          "claim": "Repair semantics and signature restrictions determine which hypotheses entail a missing concept assertion over an inconsistent knowledge base.",
+          "notes": "The scope is DL-Lite and EL with bottom under brave and AR semantics. Conjunctive queries as observations are left as future work."
         },
         {
           "number": 16,
@@ -5567,7 +5577,7 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Repairs and examples of consistent answers",
-          "claim": "The examples distinguish inconsistent stored facts from answers preserved by repairs."
+          "claim": "One example separates plain answers, consistent answers found without repairs and answers over minimal repairs of an inconsistent database."
         },
         {
           "number": 17,
@@ -5587,21 +5597,23 @@
           ],
           "status": "primary-fetched",
           "status_detail": "View update operations and relational lens laws",
-          "claim": "The update semantics uses a view and a source under relational constraints."
+          "claim": "The update semantics uses a view and a source under relational constraints.",
+          "notes": "The typing rules require functional dependencies in tree form."
         },
         {
           "number": 19,
-          "citation": "Optimized Measurements for Sequential Diagnosis",
+          "citation": "A Generally Applicable, Highly Scalable Measurement Computation and Optimization Approach to Sequential Model-Based Diagnosis",
           "urls": [
             "https://arxiv.org/abs/1711.05508"
           ],
           "status": "primary-fetched",
           "status_detail": "Leading diagnoses and query computation phases",
-          "claim": "The method optimizes measurements relative to leading diagnoses."
+          "claim": "The method optimizes measurements relative to leading diagnoses.",
+          "notes": "The paper's running head is Optimized Measurements for Sequential Diagnosis. A query must exclude at least one leading diagnosis and need not separate every pair."
         },
         {
           "number": 20,
-          "citation": "Certified knowledge compilation",
+          "citation": "Certified Knowledge Compilation with Application to Formally Verified Model Counting",
           "urls": [
             "https://arxiv.org/abs/2501.12906"
           ],
@@ -5610,7 +5622,8 @@
           "claim": "The certificate checks well-formedness and equivalence of a compiled propositional representation to the input.",
           "see": [
             "solving-and-counting:11"
-          ]
+          ],
+          "notes": "The median ratio of 12.5 and the 111 of 123 problems were measured with the prototype checker."
         },
         {
           "number": 21,
@@ -5620,7 +5633,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Epistemic entrenchment and replacement in an LFI",
-          "claim": "The paper develops entrenchment in a logic of formal inconsistency with replacement."
+          "claim": "The paper develops entrenchment in a logic of formal inconsistency with replacement.",
+          "notes": "The logic has the excluded middle as an axiom, so it admits gluts and no gaps."
         },
         {
           "number": 22,
@@ -5660,7 +5674,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Hypothesis rejection and constraint generation",
-          "claim": "Popper prunes programs using constraints derived from failures."
+          "claim": "Popper prunes programs using constraints derived from failures.",
+          "notes": "The paper states that Popper cannot handle noise."
         },
         {
           "number": 26,
@@ -5690,7 +5705,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "README, syntax, intuitionistic and classical problems",
-          "claim": "The benchmark describes classical and intuitionistic linear problems and identifies a Maude prover used for reported statuses."
+          "claim": "The benchmark describes classical and intuitionistic linear problems and identifies a Maude prover used for reported statuses.",
+          "notes": "The repository's licence is GPL-3.0."
         },
         {
           "number": 29,
@@ -5728,7 +5744,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Lie action and Grapevine examples",
-          "claim": "The guide describes a forward lying action. It supplies no benchmark for inferring private intent."
+          "claim": "The guide describes a forward lying action. It supplies no benchmark for inferring private intent.",
+          "notes": "The guide states that the project has no precise semantics for lies or inconsistent beliefs yet."
         },
         {
           "number": 3,
@@ -5787,7 +5804,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Symbolic formulation and self-refinement",
-          "claim": "Solver error feedback can trigger revision of a symbolic formulation."
+          "claim": "Solver error feedback can trigger revision of a symbolic formulation.",
+          "notes": "When an encoding cannot be executed the system answers by chain-of-thought instead of the solver."
         },
         {
           "number": 9,
@@ -5797,7 +5815,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Declarative prompting and solver execution",
-          "claim": "A model describes constraints and a symbolic solver handles the encoded problem."
+          "claim": "A model describes constraints and a symbolic solver handles the encoded problem.",
+          "notes": "The system reports an unsatisfiable or ambiguous encoding and abstains on both."
         },
         {
           "number": 10,
@@ -5837,7 +5856,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Definition of stable model probability",
-          "claim": "A specified rule allocates neural choice mass across compatible stable models."
+          "claim": "A specified rule allocates neural choice mass across compatible stable models.",
+          "notes": "The probability of an interpretation is divided by the number of stable models that agree with it on the neural atoms."
         },
         {
           "number": 14,
@@ -5867,7 +5887,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Introduction on inconsistency resolution",
-          "claim": "The described implementation relaxes and fixes inconsistent bounds to complete uncertainty."
+          "claim": "The described implementation relaxes and fixes inconsistent bounds to complete uncertainty.",
+          "notes": "The introduction states that the implementation relaxes and fixes the bounds of an inconsistent atom to complete uncertainty."
         },
         {
           "number": 17,
@@ -5937,7 +5958,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Section 4.1 on conversational question answering",
-          "claim": "The task asks questions over extended dialogue histories."
+          "claim": "The task asks questions over extended dialogue histories.",
+          "notes": "The data licence is CC BY-NC 4.0."
         },
         {
           "number": 24,
@@ -5970,7 +5992,7 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Scope of the CC0 dedication for structured data",
-          "claim": "The structured data dedication does not extend to every text or linked work."
+          "claim": "The structured data dedication does not extend to text in other namespaces."
         }
       ]
     }

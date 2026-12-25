@@ -53,7 +53,9 @@ reduction and its validity obligations visible.
   ordered Prolog effects. Exercise the last remaining support in a cycle.
 - **Induction.** Can failure constraints from [Popper](https://arxiv.org/abs/2005.02259)
   and [ILASP](https://arxiv.org/abs/2005.00904) tasks help search a
-  declared symbolic rule grammar over disputed examples? Compare each
+  declared symbolic rule grammar over disputed examples? Popper assumes
+  examples without noise, so a disputed example lies outside its domain.
+  Compare each
   system on its own supported tasks and exhaustive enumeration on tiny
   grammars. Withhold selected histories. Check covered, missed, disputed
   and unseen examples separately. Remove the shared counterexamples.
@@ -65,7 +67,8 @@ reduction and its validity obligations visible.
   and the [multiplicative net checker](../calculi/structural-and-linear.md)
   on their common fragment. Use tiny switchings, resource-sensitive
   variants of evidence disclosure and the [LLTP problems](https://github.com/meta-logic/lltp)
-  admitted by each discipline. Use the Maude linear logic prover on
+  admitted by each discipline. The library is under GPL-3.0, so read its
+  problems in certification and copy none into this repository. Use the Maude linear logic prover on
   matching inputs. Remove proof sharing. Include contractions and permutations
   that change validity. Tolerating contradictions alone supplies no
   justification for unrestricted self-reference or comprehension.

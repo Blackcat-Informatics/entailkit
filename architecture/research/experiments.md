@@ -55,7 +55,8 @@ and disjoint contexts. Measure when materializing labels repays its cost.
 
 Can explicit opposition reuse positive recursive evaluation across
 readings? Compare signed semi-naive evaluation with per-reading rebuilds,
-[monotone four-valued evaluation](https://arxiv.org/abs/2108.02587)
+[four-valued evaluation](https://arxiv.org/abs/2108.02587), which is
+monotone for a fixed database and gives stored facts priority over rules,
 and a faithful two-predicate encoding. Score time to the same checked
 answers for both signs and the [universal queries](../calculi/nonclassical.md).
 Include equal names in disjoint contexts, one local glut, one gap,
@@ -84,7 +85,8 @@ intent.
 Use the [factored account of modality](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/slices/grounding/logic/design/LOGIC-FOUNDATION.md).
 Test a lie with a contrary held position, paltering by selective true
 statements, omission of material evidence and truth-indifference
-(*On Bullshit*, [theory reference](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/docs/deception.md)).
+as the [theory reference](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/docs/deception.md)
+defines it. The essay *On Bullshit* is a lead.
 Truth-directedness is independent of the truth value. Test dependence of a
 message on the held view by varying that view in a specified causal model.
 An invariant message alone cannot identify a motive. Include honest error,
@@ -112,7 +114,9 @@ Use two kinds of evidence.
 
 Compare [dynamic lying](https://arxiv.org/abs/1108.2115) and the
 [EFP Lie action](https://github.com/FrancescoFabiano/EFP/blob/master/guides/ReadMe_doxastic.txt)
-on forward predictions. Compare [source dependence](https://arxiv.org/abs/1503.00310)
+on forward predictions. The EFP guide states that its lies have no
+precise semantics yet, so use it as a simulator and never as a reference.
+Compare [source dependence](https://arxiv.org/abs/1503.00310)
 with independent-source counting, structured attack evaluation with
 direct rule consequence, and a fixed published detector with label
 prediction. Giving a planner the hidden cause tests forward prediction.
@@ -160,7 +164,8 @@ explanations separately from one over the entire admissible family.
    Check source membership by forward application. Distinguish sufficient,
    subset-minimal and cheapest explanations. Compare a separate clingo
    encoding, the [paraconsistent translation](https://arxiv.org/abs/2408.07287)
-   and a relational inverse query. Vary branching, coupling and conflict
+   and a relational inverse query. For one of its two operators that
+   translation preserves only theory-minimal proper solutions. Vary branching, coupling and conflict
    density. Measure cost to the same verified families. Disable shared
    nodes across tasks. Detect a missing tied explanation and a spurious
    combination of incompatible readings.
@@ -273,6 +278,9 @@ bytes, replay and invalidated proofs. Reject any leak across branches.
 Use [LongMemEval](https://arxiv.org/abs/2410.10813),
 [LoCoMo](https://arxiv.org/abs/2402.17753) and
 [ConflictBank](https://arxiv.org/abs/2408.12076) where terms permit.
+LongMemEval is under the MIT licence. LoCoMo is under CC BY-NC 4.0,
+which forbids commercial use. ConflictBank's paper and repository state
+different terms, so it stays out until its terms are settled.
 Keep their reference-answer tasks separate from new judgments about
 disagreement. Compare retrieval alone, a fixed summary and answers with
 explicit source dependencies. Preserve judgments about retrieval success
@@ -295,8 +303,9 @@ Start by replaying identical recorded proposals to isolate the checker.
 Then allow feedback to change the next proposal. Compare [voting over
 translations](https://arxiv.org/abs/2310.15164), [solver feedback](https://arxiv.org/abs/2305.12295)
 and quantified answers over the same sample. Vary one lost negation,
-quantifier, time or speaker. Score [translation fidelity](https://aclanthology.org/2025.acl-long.286/)
-separately from proof validity. Let the model dispute a premise or request
+quantifier, time or speaker. Score [entailment preservation](https://aclanthology.org/2025.acl-long.286/)
+separately from proof validity. That measure accepts any formalization
+that completes the proof, so check the varied element against a reference. Let the model dispute a premise or request
 a discriminating observation. Freeze weights and record dependencies.
 Repeated samples provide neither independent corroboration nor semantic
 coverage. A disagreement says nothing by itself about truth-directedness.
