@@ -16,7 +16,7 @@ ARCHITECTURE = "architecture"
 ARCHITECTURE_FIRST = ("architecture.md", "glossary.md", "dependency-graph.md")
 RESEARCH_ORDER = (
     "research-programme.md", "foundations.md", "experiments.md", "logic-families.md",
-    "experimental-admission.md", "engineering-comparisons.md", "algorithm-comparisons.md",
+    "experimental-admission.md", "comparators.md", "engineering-comparisons.md", "algorithm-comparisons.md",
     "bibliography.md",
 )
 ARCHITECTURE_PARTS = (

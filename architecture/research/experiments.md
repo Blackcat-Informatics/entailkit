@@ -5,7 +5,9 @@ for every study, including the applicable comparison arms and truth
 policies, budget curves and tests for unsound shortcuts. External comparisons run
 only in certification. The [source register](sources.json) records reading
 limits. A named opponent is a candidate until its edition, fragment and
-standing are checked.
+standing are checked. The [comparator record](comparators.md) states the
+terms, release and evidence of each, and the comparisons that cannot be
+matched as written.
 
 ## Common design
 
@@ -39,9 +41,9 @@ Use the [PurRDF conformance inventory](https://github.com/Blackcat-Informatics/p
 by regime. Keep admission, decided refutation and incomplete evaluation
 separate. Add subclass chains, diamonds, high fanout, equality classes,
 quoted triples, explicitly selected graphs and the [scale workloads](../qualification/benchmarks.md)
-at one and ten million triples. Compare PurRDF, [RDFox](https://www.cs.ox.ac.uk/isg/tools/RDFox/2015/ISWC/FullPaper/paper.pdf)
-and [Nemo](https://proceedings.kr.org/2024/70/kr2024-0070-ivliev-et-al.pdf)
-with their applicable optimizations enabled. Record any missing RDF 1.2
+at one and ten million triples. Compare PurRDF and [Nemo](https://proceedings.kr.org/2024/70/kr2024-0070-ivliev-et-al.pdf)
+with their applicable optimizations enabled. [RDFox](https://www.cs.ox.ac.uk/isg/tools/RDFox/2015/ISWC/FullPaper/paper.pdf)
+is a [missing comparison](comparators.md#comparisons-that-cannot-be-matched-as-written). Record any missing RDF 1.2
 or proof capability separately.
 
 For ordinary RDF and RDFS propose an equivalence band of ±3% for paired

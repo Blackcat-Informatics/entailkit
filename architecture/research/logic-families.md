@@ -53,8 +53,8 @@ reduction and its validity obligations visible.
   ordered Prolog effects. Exercise the last remaining support in a cycle.
 - **Induction.** Can failure constraints from [Popper](https://arxiv.org/abs/2005.02259)
   and [ILASP](https://arxiv.org/abs/2005.00904) tasks help search a
-  declared symbolic rule grammar over disputed examples? Popper assumes
-  examples without noise, so a disputed example lies outside its domain.
+  declared symbolic rule grammar over disputed examples? Neither
+  system has a class for a disputed example, so [state its encoding](comparators.md).
   Compare each
   system on its own supported tasks and exhaustive enumeration on tiny
   grammars. Withhold selected histories. Check covered, missed, disputed
@@ -74,7 +74,7 @@ reduction and its validity obligations visible.
   justification for unrestricted self-reference or comprehension.
 - **Revision and argumentation.** Can shared conflict and support graphs
   reduce the cost of reevaluating extensions? Compare clingo, qualifying
-  [ICCMA](https://iccma2023.github.io/) solvers and explicit selection
+  [ICCMA](https://argumentationcompetition.org/) solvers and explicit selection
   on finite defaults, amendments and linked reports. Vary attacks on
   premises, warrants and conclusions. Remove the attack-to-revision
   bridge. Test the [three refused combinations](foundations.md#three-refused-combinations)

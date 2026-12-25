@@ -5675,7 +5675,7 @@
           "status": "primary-fetched",
           "status_detail": "Hypothesis rejection and constraint generation",
           "claim": "Popper prunes programs using constraints derived from failures.",
-          "notes": "The paper states that Popper cannot handle noise."
+          "notes": "The paper states that the system described cannot handle noise."
         },
         {
           "number": 26,
@@ -5993,6 +5993,224 @@
           "status": "primary-fetched",
           "status_detail": "Scope of the CC0 dedication for structured data",
           "claim": "The structured data dedication does not extend to text in other namespaces."
+        }
+      ]
+    },
+    {
+      "id": "comparators-and-data",
+      "title": "Terms, releases and evidence of comparators and data",
+      "accessed": "2026-12-25",
+      "register_note": "Project pages and licence files only. Nothing was built or run.",
+      "sources": [
+        {
+          "number": 1,
+          "citation": "RDFox evaluation licence",
+          "urls": [
+            "https://www.oxfordsemantic.tech/rdfox-evaluation-license"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Sections 1.4 and 2.2 to 2.4",
+          "claim": "Disclosing benchmarking information, named or anonymous, needs approval sought at least thirty days before publication."
+        },
+        {
+          "number": 2,
+          "citation": "Nemo repository",
+          "urls": [
+            "https://github.com/knowsys/nemo"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence files, release page and README",
+          "claim": "The engine is under Apache-2.0 or MIT and evaluates Datalog with stratified negation and existential rules."
+        },
+        {
+          "number": 3,
+          "citation": "Soufflé project page",
+          "urls": [
+            "https://souffle-lang.github.io/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and release notes",
+          "claim": "The system is under UPL-1.0 and explains a fact by a proof tree."
+        },
+        {
+          "number": 4,
+          "citation": "Leo-III repository",
+          "urls": [
+            "https://github.com/leoprover/Leo-III"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and release page",
+          "claim": "The prover is under BSD-3-Clause and writes refutations in the TPTP format."
+        },
+        {
+          "number": 5,
+          "citation": "Zipperposition repository",
+          "urls": [
+            "https://github.com/sneeuwballen/zipperposition"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and release page",
+          "claim": "The prover is under BSD-2-Clause and its latest release is 2.1."
+        },
+        {
+          "number": 6,
+          "citation": "Vampire repository",
+          "urls": [
+            "https://github.com/vprover/vampire"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence file and release notes",
+          "claim": "The prover is under a modified BSD-3-Clause licence and offers proof-checking outputs."
+        },
+        {
+          "number": 7,
+          "citation": "Isabelle distribution",
+          "urls": [
+            "https://isabelle.in.tum.de/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Copyright file",
+          "claim": "The main code is under a BSD-style licence."
+        },
+        {
+          "number": 8,
+          "citation": "LogiKEy repository",
+          "urls": [
+            "https://github.com/cbenzmueller/LogiKEy"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Repository root and README",
+          "claim": "The repository states no licence and has no release."
+        },
+        {
+          "number": 9,
+          "citation": "clingo project page",
+          "urls": [
+            "https://potassco.org/clingo/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and release page",
+          "claim": "The solver is under the MIT licence."
+        },
+        {
+          "number": 10,
+          "citation": "EFP repository",
+          "urls": [
+            "https://github.com/FrancescoFabiano/EFP"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Repository root and README",
+          "claim": "The repository states no licence and its README marks it as no longer maintained."
+        },
+        {
+          "number": 11,
+          "citation": "ProbLog repository",
+          "urls": [
+            "https://github.com/ML-KULeuven/problog"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and release page",
+          "claim": "The system is under Apache-2.0."
+        },
+        {
+          "number": 12,
+          "citation": "Ganak repository",
+          "urls": [
+            "https://github.com/meelgroup/ganak"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence, release page and README",
+          "claim": "The counter is under the MIT licence and its default mode is probabilistic."
+        },
+        {
+          "number": 13,
+          "citation": "D4 repository",
+          "urls": [
+            "https://github.com/crillab/d4"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and README",
+          "claim": "The compiler is under LGPL-3.0 and has no release."
+        },
+        {
+          "number": 14,
+          "citation": "Popper repository",
+          "urls": [
+            "https://github.com/logic-and-learning-lab/Popper"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence, release page and README",
+          "claim": "The system is under the MIT licence."
+        },
+        {
+          "number": 15,
+          "citation": "ILASP terms",
+          "urls": [
+            "https://www.ilasp.com/terms"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Terms page",
+          "claim": "The software is free for research and education, and any other use needs a licence."
+        },
+        {
+          "number": 16,
+          "citation": "Linear logic prover in Maude",
+          "urls": [
+            "https://github.com/carlosolarte/Linear-Logic-Prover-in-Maude"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Repository root and README",
+          "claim": "The repository states no licence."
+        },
+        {
+          "number": 17,
+          "citation": "TPTP problem library",
+          "urls": [
+            "https://tptp.tptp.org/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "ReadMe terms",
+          "claim": "Verbatim redistribution is permitted with attribution, and distributing a modified part needs permission."
+        },
+        {
+          "number": 18,
+          "citation": "International Competition on Computational Models of Argumentation",
+          "urls": [
+            "https://argumentationcompetition.org/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Track descriptions of the 2025 edition",
+          "claim": "The tracks cover abstract and assumption-based argumentation frameworks."
+        },
+        {
+          "number": 19,
+          "citation": "LongMemEval repository",
+          "urls": [
+            "https://github.com/xiaowu0162/LongMemEval"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence file",
+          "claim": "The repository is under the MIT licence."
+        },
+        {
+          "number": 20,
+          "citation": "LoCoMo repository",
+          "urls": [
+            "https://github.com/snap-research/locomo"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence file",
+          "claim": "The licence is CC BY-NC 4.0."
+        },
+        {
+          "number": 21,
+          "citation": "ConflictBank repository",
+          "urls": [
+            "https://github.com/zhaochen0110/conflictbank"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "README and repository root",
+          "claim": "The README names CC BY-SA 4.0 and the repository has no licence file."
         }
       ]
     }
