@@ -1,15 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Tests of the rows, the pattern step and the signed batches.
+//! Tests of the runs, the step of a join, the rows of terms and the signed
+//! batches.
 
 use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::convert::Infallible;
 
 use entailkit_terms::{Term, TermId, TermStore};
 
-use crate::{Batch, Change, Relation, Slot, Underflow, bind, key};
+use crate::{
+    Batch, Change, Records, Relation, Run, Seek, Slot, Solutions, Tiers, Underflow, key, lines,
+    merged,
+};
 
 /// A store with one constant for each name, in the order of the names.
 fn constants(names: &[&str]) -> (TermStore, Vec<TermId>) {
@@ -82,36 +88,9 @@ fn a_relation_holds_a_row_once() {
     assert!(relation.insert(place.clone(), row.into(), 1_u8));
     assert!(!relation.insert(place.clone(), row.into(), 2_u8));
     assert_eq!(relation.get(&place), Some((&row[..], &1_u8)));
-    for mark in relation.annotations_mut() {
-        *mark = 7;
-    }
-    assert_eq!(relation.remove(&place), Some((row.into(), 7_u8)));
+    assert_eq!(relation.remove(&place), Some((row.into(), 1_u8)));
     assert_eq!(relation.get(&place), None);
     assert!(relation.insert(place, row.into(), 3_u8));
-}
-
-/// A pattern reads a row when its constants are the terms of the row and
-/// each variable has one value. It gives a variable the value it finds.
-#[test]
-fn a_pattern_reads_a_row_and_binds_its_variables() {
-    let (_, t) = constants(&["a", "b"]);
-    let (a, b) = (t[0], t[1]);
-    let mut binding = vec![None; 2];
-    let pattern = [Slot::Constant(a), Slot::Variable(0), Slot::Variable(1)];
-    assert!(bind(&pattern, &[a, b, a], &mut binding));
-    assert_eq!(binding, [Some(b), Some(a)]);
-    // A bound variable reads only its value.
-    assert!(bind(&[Slot::Variable(0)], &[b], &mut binding));
-    assert!(!bind(&[Slot::Variable(0)], &[a], &mut binding));
-    // One variable at two positions reads one term at both.
-    let twice = [Slot::Variable(0), Slot::Variable(0)];
-    assert!(bind(&twice, &[a, a], &mut [None]));
-    assert!(!bind(&twice, &[a, b], &mut [None]));
-    // Another constant, another length and a variable beyond the binding
-    // read nothing.
-    assert!(!bind(&[Slot::Constant(a)], &[b], &mut []));
-    assert!(!bind(&[Slot::Constant(a)], &[a, a], &mut []));
-    assert!(!bind(&[Slot::Variable(1)], &[a], &mut [None]));
 }
 
 /// The weights of one row add up in a batch, and a row whose weights add
@@ -132,6 +111,11 @@ fn the_weights_of_a_batch_add_up_and_cancel() {
         .map(|(_, row, weight)| (row, weight))
         .collect();
     assert_eq!(changes, [(&stays[..], 3)]);
+    assert_eq!(
+        batch.get(&key(&store, &stays).unwrap()),
+        Some((&stays[..], 3))
+    );
+    assert_eq!(batch.get(&key(&store, &leaves).unwrap()), None);
     weigh(&mut batch, &store, &stays, -3);
     assert!(batch.is_empty());
 }
@@ -154,6 +138,10 @@ fn a_batch_moves_support_and_names_what_appeared_and_vanished() {
     let mut withdrawal = Batch::new();
     weigh(&mut withdrawal, &store, &once, -1);
     weigh(&mut withdrawal, &store, &twice, -1);
+    // What a batch would change is read without moving any support.
+    let before = relation.clone();
+    let planned = relation.change(&withdrawal).unwrap();
+    assert_eq!(relation, before);
     let change = relation.apply(&withdrawal).unwrap();
     let gone = key(&store, &once).unwrap();
     assert_eq!(
@@ -163,6 +151,7 @@ fn a_batch_moves_support_and_names_what_appeared_and_vanished() {
             vanished: vec![gone]
         }
     );
+    assert_eq!(planned, change);
     assert_eq!(held(&relation), [(twice.into(), 1)]);
 }
 
@@ -181,17 +170,422 @@ fn a_withdrawal_beyond_the_support_changes_nothing() {
     let mut batch = Batch::new();
     weigh(&mut batch, &store, &held_once, 4);
     weigh(&mut batch, &store, &absent, -1);
-    let refused = relation.apply(&batch);
     let underflow = Underflow {
         row: absent.into(),
         held: 0,
         weight: -1,
     };
-    assert_eq!(refused, Err(underflow));
+    assert_eq!(relation.change(&batch), Err(underflow.clone()));
+    assert_eq!(relation.apply(&batch), Err(underflow));
     assert_eq!(relation, before);
 
     let mut twice = Batch::new();
     weigh(&mut twice, &store, &held_once, -2);
     assert!(relation.apply(&twice).is_err());
     assert_eq!(relation, before);
+}
+
+/// A spend that counts nothing.
+fn free() -> impl FnMut(u64) -> Result<(), Infallible> {
+    |_| Ok(())
+}
+
+/// A spend that adds the steps it is given to a count.
+fn counting(steps: &mut u64) -> impl FnMut(u64) -> Result<(), Infallible> + '_ {
+    move |more| {
+        *steps += more;
+        Ok(())
+    }
+}
+
+/// The run of some rows, annotated from `first` on in the order of the
+/// rows.
+fn run_of(arity: usize, rows: &[&[u32]], first: u64) -> Run {
+    let mut records = Records::new(arity);
+    for row in rows {
+        records.push(row, &mut free()).unwrap();
+    }
+    let sorted = records.sort(&mut free()).unwrap();
+    let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
+    sorted.run(&[], first, &mut pick, &mut free()).unwrap().0
+}
+
+/// The rows of a run in order, each with its annotation.
+fn rows_of(run: &Run) -> Vec<(Vec<u32>, u64)> {
+    let mut rows = Vec::new();
+    let mut visit = |row: &[u32], note: u64, _: &mut _| {
+        rows.push((row.to_vec(), note));
+        Ok(())
+    };
+    run.each(&mut visit, &mut free()).unwrap();
+    rows
+}
+
+/// The run of the 4097 rows `[7, at]` and the number its annotations begin
+/// at. Each column has a block of 4096 values and a block of one value, and
+/// the last row alone has an annotation above 32 bits.
+fn two_blocks() -> (Run, u64) {
+    let first: u64 = (1 << 32) - 4096;
+    let rows: Vec<[u32; 2]> = (0..4097).map(|at| [7, at]).collect();
+    let borrowed: Vec<&[u32]> = rows.iter().map(|row| &row[..]).collect();
+    (run_of(2, &borrowed, first), first)
+}
+
+/// A run stores each block of a column at the narrowest width that holds
+/// its greatest value, and an annotation above 32 bits widens only its own
+/// block. A pass over the run spends the lines of the stored values.
+#[test]
+fn a_run_stores_each_block_at_the_narrowest_width() {
+    let (run, first) = two_blocks();
+    assert_eq!((run.arity(), run.rows()), (2, 4097));
+    // Each column has a block of 4096 values and a block of one value, and
+    // a block takes eight bytes besides its values.
+    let ones = (8 + 4096) + (8 + 1);
+    let twos = (8 + 4096 * 2) + (8 + 2);
+    let notes = (8 + 4096 * 4) + (8 + 8);
+    assert_eq!(run.bytes(), ones + twos + notes);
+    let expected: Vec<_> = (0..4097_u32)
+        .map(|at| (vec![7, at], first + u64::from(at)))
+        .collect();
+    assert_eq!(rows_of(&run), expected);
+    let mut steps = 0;
+    let mut visit = |_: &[u32], _: u64, _: &mut _| Ok(());
+    run.each(&mut visit, &mut counting(&mut steps)).unwrap();
+    assert_eq!(steps, (64 + 1) + (128 + 1) + (256 + 1));
+}
+
+/// A search and the step of a join read the rows on both sides of the end
+/// of a block as they read any others. Row 4096 is the first of the second
+/// block of every column, and its annotation is the only one above 32
+/// bits. The step reads it where it copies the rows of a key and where it
+/// compares rows one by one, and a pass that crosses the end of a block
+/// spends the lines of both blocks.
+#[test]
+fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
+    let (run, first) = two_blocks();
+    let mut seek = Seek::new(&run);
+    let sought = [
+        ([7, 4095], (4095, 4096)),
+        ([7, 4096], (4096, 4097)),
+        ([7, 4097], (4097, 4097)),
+    ];
+    for (key, found) in sought {
+        assert_eq!(seek.range(&key, &mut free()).unwrap(), found, "{key:?}");
+    }
+    assert_eq!(seek.note(4095, &mut free()).unwrap(), Some((1 << 32) - 1));
+    assert_eq!(seek.note(4096, &mut free()).unwrap(), Some(1 << 32));
+
+    let (x, y, seven) = (Slot::Variable(0), Slot::Variable(1), Slot::Constant(7));
+    let mut search = 0;
+    Seek::new(&run)
+        .range(&[7], &mut counting(&mut search))
+        .unwrap();
+    let mut steps = 0;
+    let all = Solutions::start(3)
+        .extend(&[seven, y], &[&run], &mut counting(&mut steps))
+        .unwrap();
+    let expected: Vec<_> = (0..4097_u32)
+        .map(|at| (vec![None, Some(at), None], vec![first + u64::from(at)]))
+        .collect();
+    assert_eq!(solved(&all, 1), expected);
+    // Besides its search the step spends two lines for the rows of its one
+    // solution, a pass over the second column and the annotations, and the
+    // lines of the two columns it writes.
+    let written = lines(4 * 4097) + lines(8 * 4097);
+    assert_eq!(steps - search, 2 + (128 + 1) + (256 + 1) + written);
+
+    for at in [4095_u32, 4096] {
+        let last = Solutions::start(3)
+            .extend(&[x, Slot::Constant(at)], &[&run], &mut free())
+            .unwrap();
+        let note = first + u64::from(at);
+        assert_eq!(solved(&last, 1), [(vec![Some(7), None, None], vec![note])]);
+    }
+}
+
+/// A seek returns the rows that begin with a key, whatever it sought
+/// before. Keys that ascend, keys that descend and keys that share a prefix
+/// each start from the search before them, and a key that no row begins
+/// with reads as the place such rows would take.
+#[test]
+fn a_seek_finds_the_rows_that_begin_with_a_key() {
+    let rows: Vec<[u32; 3]> = (0..64)
+        .map(|at| [at / 16, at / 4 % 4, at % 4])
+        .filter(|[a, b, c]| (a * 7 + b * 3 + c) % 5 > 1)
+        .collect();
+    let borrowed: Vec<&[u32]> = rows.iter().map(|row| &row[..]).collect();
+    let run = run_of(3, &borrowed, 50);
+    let mut keys: Vec<Vec<u32>> = vec![vec![]];
+    for a in 0..5 {
+        keys.push(vec![a]);
+        for b in 0..5 {
+            keys.push(vec![a, b]);
+            keys.extend((0..5).map(|c| vec![a, b, c]));
+        }
+    }
+    // A stride of 59 visits each of the 156 keys once and moves both ways.
+    let mut seek = Seek::new(&run);
+    for at in 0..keys.len() {
+        let key = &keys[at * 59 % keys.len()];
+        let below = rows.iter().filter(|row| row[..key.len()] < key[..]);
+        let equal = rows.iter().filter(|row| row[..key.len()] == key[..]);
+        let (below, equal) = (below.count() as u64, equal.count() as u64);
+        let found = seek.range(key, &mut free()).unwrap();
+        assert_eq!(found, (below, below + equal), "{key:?}");
+    }
+    assert_eq!(seek.range(&[0, 0, 2, 0], &mut free()).unwrap(), (0, 0));
+    assert_eq!(seek.note(1, &mut free()).unwrap(), Some(51));
+    assert_eq!(seek.note(run.rows(), &mut free()).unwrap(), None);
+}
+
+/// A probe spends a step only when it brings in a line the search did not
+/// probe last. Every search of a column that fits one line therefore costs
+/// one step in all, and so does every read of its annotations.
+#[test]
+fn a_probe_spends_a_step_only_for_a_new_line() {
+    let rows: Vec<[u32; 1]> = (0..64).map(|at| [at]).collect();
+    let borrowed: Vec<&[u32]> = rows.iter().map(|row| &row[..]).collect();
+    let run = run_of(1, &borrowed, 0);
+    let mut seek = Seek::new(&run);
+    let mut steps = 0;
+    for id in [40, 3, 63, 17] {
+        let found = seek.range(&[id], &mut counting(&mut steps)).unwrap();
+        assert_eq!(found, (u64::from(id), u64::from(id) + 1));
+        let note = seek.note(found.0, &mut counting(&mut steps)).unwrap();
+        assert_eq!(note, Some(u64::from(id)));
+    }
+    assert_eq!(steps, 2);
+}
+
+/// Tiers hold every pushed row, keep the last push apart as the newest run
+/// and merge settled runs until each has more than twice the rows of the
+/// next. A settled run of three rows stays apart from a run of one row and
+/// merges with two, which defeats tiers that merge every run at each push.
+#[test]
+fn tiers_merge_settled_runs_that_are_close_in_size() {
+    let mut tiers = Tiers::default();
+    let mut shapes = Vec::new();
+    for at in 0..6_u32 {
+        let run = run_of(1, &[&[at * 5 % 6]], u64::from(at));
+        let push = tiers.push(run.clone(), &mut free()).unwrap();
+        tiers.install(push);
+        assert_eq!(tiers.newest(), &run);
+        let settled = tiers.settled();
+        assert!(
+            settled
+                .windows(2)
+                .all(|pair| pair[0].rows() > 2 * pair[1].rows())
+        );
+        assert_eq!(tiers.rows(), u64::from(at) + 1);
+        shapes.push(settled.iter().map(Run::rows).collect::<Vec<_>>());
+    }
+    let expected = [vec![], vec![1], vec![2], vec![3], vec![3, 1], vec![5]];
+    assert_eq!(shapes, expected);
+    // Five single rows have settled into one run beside the newest.
+    assert_eq!(tiers.settled().len(), 1);
+    assert_eq!(tiers.sole(), None);
+    let runs: Vec<&Run> = tiers.runs().collect();
+    let all = merged(&runs, &mut |_| true, &mut free()).unwrap();
+    let held: Vec<_> = rows_of(&all)
+        .into_iter()
+        .map(|(row, note)| (row[0], note))
+        .collect();
+    assert_eq!(held, [(0, 0), (1, 5), (2, 4), (3, 3), (4, 2), (5, 1)]);
+    tiers.replace(all.clone());
+    assert_eq!(tiers.sole(), Some(&all));
+}
+
+/// A merge reads runs as one run in the order of their rows. It leaves out
+/// the rows `keep` refuses and a run of another arity, and it spends the
+/// lines it reads and the lines it stores.
+#[test]
+fn a_merge_keeps_order_and_leaves_out_refused_rows() {
+    let odd = run_of(2, &[&[1, 9], &[3, 0], &[5, 5]], 10);
+    let even = run_of(2, &[&[0, 2], &[4, 4]], 20);
+    let other = run_of(1, &[&[2]], 30);
+    let mut steps = 0;
+    let mut keep = |note| note != 11;
+    let whole = merged(&[&odd, &other, &even], &mut keep, &mut counting(&mut steps)).unwrap();
+    let expected = [
+        (vec![0, 2], 20),
+        (vec![1, 9], 10),
+        (vec![4, 4], 21),
+        (vec![5, 5], 12),
+    ];
+    assert_eq!(rows_of(&whole), expected);
+    assert_eq!(steps, odd.lines() + even.lines() + whole.lines());
+}
+
+/// The sort orders candidates by row and keeps the candidates of one row in
+/// the order they were added, both below and above the count it sorts by
+/// comparison, and it spends the passes it makes. The run of the candidates
+/// leaves out the rows a held run holds, asks which candidate of each other
+/// row to keep and annotates the rows from the number it is given.
+#[test]
+fn candidates_sort_by_row_and_keep_the_order_they_were_added() {
+    let held = run_of(2, &[&[0, 0], &[0, 1]], 0);
+    for count in [30_u32, 300] {
+        let rows: Vec<[u32; 2]> = (0..count).map(|at| [at % 13 * 70_001, at % 2]).collect();
+        let mut records = Records::new(2);
+        for row in &rows {
+            records.push(row, &mut free()).unwrap();
+        }
+        assert_eq!(records.len(), u64::from(count));
+        let mut steps = 0;
+        let sorted = records.sort(&mut counting(&mut steps)).unwrap();
+        // Thirty records are sorted by comparison for two passes. Three
+        // hundred are read once, and the four bytes of their rows that
+        // differ are counted in one pass and 32 lines each and move the
+        // records for two passes each.
+        let pass = lines(16 * u64::from(count));
+        let by_bytes = pass + (pass + 32 * 4) + 4 * 2 * pass;
+        assert_eq!(steps, if count > 32 { by_bytes } else { 2 * pass });
+        let mut pick = |group: &[u64], _: &mut _| {
+            assert!(group.is_sorted());
+            Ok(group[group.len() - 1])
+        };
+        let (run, chosen) = sorted.run(&[&held], 100, &mut pick, &mut free()).unwrap();
+        let mut groups: BTreeMap<[u32; 2], Vec<u64>> = BTreeMap::new();
+        for (number, row) in rows.iter().enumerate().filter(|(_, row)| row[0] != 0) {
+            groups.entry(*row).or_default().push(number as u64);
+        }
+        let expected: Vec<_> = groups.keys().map(|row| row.to_vec()).zip(100..).collect();
+        assert_eq!(rows_of(&run), expected);
+        let last: Vec<u64> = groups
+            .values()
+            .map(|group| group[group.len() - 1])
+            .collect();
+        assert_eq!(chosen, last);
+    }
+}
+
+/// What a pattern reads row by row: each binding one binding extends to
+/// over the rows of some runs, with the annotation of the row.
+fn reference(
+    pattern: &[Slot<u32>],
+    runs: &[&Run],
+    binding: &[Option<u32>],
+) -> Vec<(Vec<Option<u32>>, u64)> {
+    let mut found = Vec::new();
+    for run in runs {
+        for (row, note) in rows_of(run) {
+            let mut next = binding.to_vec();
+            let agrees = |(slot, &value): (&Slot<u32>, &u32)| match *slot {
+                Slot::Constant(id) => id == value,
+                Slot::Variable(variable) => next
+                    .get_mut(usize::try_from(variable).unwrap())
+                    .is_some_and(|held| *held.get_or_insert(value) == value),
+            };
+            if pattern.len() == row.len() && pattern.iter().zip(&row).all(agrees) {
+                found.push((next, note));
+            }
+        }
+    }
+    found
+}
+
+/// Every solution in order: the value of each variable and the annotation
+/// of the row each literal reads.
+fn solved(solutions: &Solutions, literals: usize) -> Vec<(Vec<Option<u32>>, Vec<u64>)> {
+    let mut probe = solutions.probe();
+    let mut all = Vec::new();
+    for at in 0..solutions.len() as u64 {
+        let values = (0..3).map(|variable| probe.value(variable, at, &mut free()).unwrap());
+        let values = values.collect();
+        let facts = (0..literals).map(|literal| probe.fact(literal, at, &mut free()).unwrap());
+        all.push((values, facts.map(Option::unwrap).collect()));
+    }
+    all
+}
+
+/// The step of a join extends every solution by the rows a pattern reads,
+/// in the order of the solutions, then the runs, then the rows, exactly as
+/// reading the rows one by one does. The bodies bind a variable by a row,
+/// read a bound variable and a constant both before and after a position
+/// that binds, read one variable at two positions of a row, read a row of
+/// no position and name a variable beyond the width.
+#[test]
+fn a_join_step_reads_what_reading_row_by_row_reads() {
+    let old = run_of(2, &[&[0, 1], &[1, 1], &[1, 2], &[2, 0], &[3, 3]], 0);
+    let new = run_of(2, &[&[0, 2], &[2, 2], &[2, 3]], 5);
+    let wide = run_of(3, &[&[1, 1, 1]], 8);
+    let unit = run_of(0, &[&[]], 9);
+    let runs = [&old, &wide, &new, &unit];
+    let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
+    let two = Slot::Constant(2);
+    let bodies: [&[&[Slot<u32>]]; 6] = [
+        &[&[x, y], &[y, z]],
+        &[&[x, y], &[z, x]],
+        &[&[x, x], &[x, y]],
+        &[&[two, y], &[z, two]],
+        &[&[x, y], &[], &[y, z]],
+        &[&[x, y], &[y, Slot::Variable(3)]],
+    ];
+    for body in bodies {
+        let mut solutions = Solutions::start(3);
+        let mut expected = vec![(vec![None; 3], Vec::new())];
+        for (literal, pattern) in body.iter().enumerate() {
+            solutions = solutions.extend(pattern, &runs, &mut free()).unwrap();
+            let mut next = Vec::new();
+            for (binding, facts) in &expected {
+                for (binding, note) in reference(pattern, &runs, binding) {
+                    next.push((binding, [&facts[..], &[note]].concat()));
+                }
+            }
+            expected = next;
+            assert_eq!(solved(&solutions, literal + 1), expected, "{body:?}");
+        }
+    }
+}
+
+/// Solutions are in the order of the rows their literals read while each
+/// step reads one run that has rows, and a step over two such runs ends
+/// that. A run of another arity has no row for the pattern.
+#[test]
+fn solutions_stay_in_row_order_while_each_step_reads_one_run() {
+    let old = run_of(2, &[&[0, 1], &[1, 2]], 0);
+    let new = run_of(2, &[&[1, 0]], 2);
+    let wide = run_of(3, &[&[1, 1, 1]], 3);
+    let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
+    let one = Solutions::start(3)
+        .extend(&[x, y], &[&old, &wide], &mut free())
+        .unwrap();
+    assert!(one.ordered());
+    assert_eq!(one.len(), 2);
+    let two = one.extend(&[y, z], &[&old, &new], &mut free()).unwrap();
+    assert!(!two.ordered());
+}
+
+/// The head of a rule reads one candidate row from each solution, and the
+/// candidates of one row are numbered in the order of the solutions. A
+/// head that names a variable no literal bound adds no candidate.
+#[test]
+fn a_head_reads_a_candidate_from_each_solution() {
+    let edges = run_of(2, &[&[0, 1], &[1, 2], &[2, 1], &[3, 1]], 0);
+    let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
+    let first = Solutions::start(3)
+        .extend(&[x, y], &[&edges], &mut free())
+        .unwrap();
+    let solutions = first.extend(&[y, z], &[&edges], &mut free()).unwrap();
+    let mut records = Records::new(3);
+    records
+        .extend(&solutions, &[z, Slot::Constant(8), y], &mut free())
+        .unwrap();
+    assert_eq!(records.len(), solutions.len() as u64);
+    records
+        .extend(&solutions, &[z, Slot::Variable(9), y], &mut free())
+        .unwrap();
+    assert_eq!(records.len(), solutions.len() as u64);
+    let sorted = records.sort(&mut free()).unwrap();
+    let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
+    let (run, chosen) = sorted.run(&[], 0, &mut pick, &mut free()).unwrap();
+    let mut least: BTreeMap<Vec<u32>, u64> = BTreeMap::new();
+    for (number, (values, _)) in solved(&solutions, 2).iter().enumerate() {
+        let row = vec![values[2].unwrap(), 8, values[1].unwrap()];
+        least.entry(row).or_insert(number as u64);
+    }
+    let rows: Vec<_> = rows_of(&run).into_iter().map(|(row, _)| row).collect();
+    assert_eq!(rows, least.keys().cloned().collect::<Vec<_>>());
+    assert_eq!(chosen, least.values().copied().collect::<Vec<_>>());
+    assert!(rows.len() < solutions.len());
 }

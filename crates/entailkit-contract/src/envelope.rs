@@ -23,7 +23,8 @@ pub struct ResourceEnvelope {
     /// may expand to.
     pub expanded_occurrences: u64,
     /// The most steps an operation may take. A step is one term node read
-    /// or built, and an operation reserves its steps before it takes them.
+    /// or built, or one line of 64 bytes of stored rows read or written.
+    /// An operation reserves its steps before it takes them.
     pub steps: u64,
 }
 

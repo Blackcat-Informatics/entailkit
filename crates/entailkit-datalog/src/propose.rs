@@ -3,6 +3,7 @@
 
 //! Evidence about the question, read from a state at its least model.
 
+use alloc::boxed::Box;
 use alloc::collections::btree_map::Entry as Slot;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
@@ -10,7 +11,8 @@ use alloc::vec::Vec;
 
 use entailkit_evidence::{Body, Derivation, Interpretation, Mismatch, Step, Table};
 use entailkit_ir::ScopeId;
-use entailkit_relations::{Relation, Weight};
+use entailkit_relations::{Relation, Run, Seek, Weight};
+use entailkit_terms::TermId;
 
 use crate::Halt;
 use crate::program::{Program, Reader};
@@ -31,11 +33,17 @@ pub(crate) fn propose(
 ) -> Result<Vec<Body>, Halt> {
     let mut proposals = Vec::new();
     let mut open = Vec::new();
+    reader.meter.reserve(program.goal.len() as u64)?;
+    let id = |&term: &TermId| state.dictionary.id(term);
+    let goal: Option<Vec<u32>> = program.goal.iter().map(id).collect();
     for &side in &program.sides {
-        let extent = state.extents.get(side);
-        match extent.and_then(|extent| extent.rows.get(&program.goal)) {
-            Some((_, mark)) => {
-                let steps = derivation(program, state, reader, selected, mark.fact)?;
+        let fact = match &goal {
+            Some(goal) => find(state, reader, side, goal)?,
+            None => None,
+        };
+        match fact {
+            Some(fact) => {
+                let steps = derivation(program, state, reader, selected, fact)?;
                 proposals.push(Body::Derivation(steps));
             }
             None => open.push(side),
@@ -46,6 +54,31 @@ pub(crate) fn propose(
         proposals.push(Body::Interpretation(tables));
     }
     Ok(proposals)
+}
+
+/// The fact of a row of one relation, or `None` when the relation does not
+/// hold the row. A term that has no id is in no row, so a question about
+/// such a term follows with no sign.
+fn find(
+    state: &Materialization,
+    reader: &mut Reader<'_>,
+    side: usize,
+    row: &[u32],
+) -> Result<Option<usize>, Halt> {
+    let fault = Halt::Failed(Mismatch::Length);
+    let mut spend = reader.spend();
+    let extent = state.extents.get(side);
+    let runs = extent.into_iter().flat_map(|extent| extent.rows.runs());
+    for run in runs.filter(|run| run.arity() == row.len()) {
+        let mut seek = Seek::new(run);
+        let (low, high) = seek.range(row, &mut spend)?;
+        if low < high {
+            let fact = seek.note(low, &mut spend)?;
+            let fact = fact.and_then(|fact| usize::try_from(fact).ok());
+            return fact.ok_or(fault).map(Some);
+        }
+    }
+    Ok(None)
 }
 
 /// The derivation of one fact: the facts it rests on in the order they
@@ -160,13 +193,8 @@ fn interpretation(
         .filter(|(_, flag)| **flag)
     {
         reader.meter.reserve(1)?;
-        let mut rows = Vec::new();
-        for (_, row, _) in extent.rows.rows() {
-            reader
-                .meter
-                .reserve(1_u64.saturating_add(row.len() as u64))?;
-            rows.push(row.into());
-        }
+        let run = extent.rows.sole().ok_or(Halt::Failed(Mismatch::Length))?;
+        let rows = table(state, run, &mut reader.spend())?;
         tables.push(Table {
             sign,
             relation,
@@ -176,4 +204,23 @@ fn interpretation(
     Ok(Interpretation {
         tables: tables.into(),
     })
+}
+
+/// The rows of a run as terms, in order. A row costs a step and one more
+/// for each of its terms, besides the pass over the run.
+fn table<S>(state: &Materialization, run: &Run, spend: &mut S) -> Result<Vec<Box<[TermId]>>, Halt>
+where
+    S: FnMut(u64) -> Result<(), Halt>,
+{
+    let fault = Halt::Failed(Mismatch::Foreign);
+    let mut rows = Vec::new();
+    let mut read = |row: &[u32], _: u64, spend: &mut S| -> Result<(), Halt> {
+        spend(1_u64.saturating_add(row.len() as u64))?;
+        let constant = |&id: &u32| state.dictionary.constant(id);
+        let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
+        rows.push(terms.ok_or(fault)?);
+        Ok(())
+    };
+    run.each(&mut read, spend)?;
+    Ok(rows)
 }
