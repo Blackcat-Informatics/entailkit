@@ -16,7 +16,7 @@ The caller builds one `Triple` for each triple it passes and holds each triple t
 - For each triple that states a relation, and each reifying triple, search for both individuals by identifier and type, add an application term to the draft and add a claim that holds its own copy of the source name. A reifying triple adds one claim for each scope that annotates its reifier, or one quoted claim.
 - For each distinct identifier at each type it is read at, copy its text into the draft once as a symbol name and add one constant.
 
-Both ways keep the rule above. A measurement of the borrowed view against direct interned input on large RDF data chooses between them before the interface is fixed.
+Both ways keep the rule above. Two of these copies are avoidable and leave before the interface is fixed: the reader then interns the source name once for all claims and the text of an identifier once for all the types it is read at. A measurement then compares the borrowed view with direct interned input at one million and at ten million triples, in time and in peak memory, and chooses between them.
 
 Each side keeps its own identity digests. EntailKit's are SHA-256. The entry of a consumer can compute its own digest over an EntailKit proof.
 
