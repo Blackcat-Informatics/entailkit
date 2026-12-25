@@ -40,6 +40,7 @@ A comparison that has run stays in the table above until its result promotes or 
 | Problem | Result | Record |
 |---|---|---|
 | Relation storage | Keep the baseline. The batch store takes fewer steps and fewer bytes for a row on every input. Its median elapsed time is lower on nine inputs and 0.25 percent higher on the deep input at arity 5, and its advantage on the deep inputs does not repeat from one invocation to the next. The evaluator reads the batch store, and the choice of store stays open. | [Storage comparison](../execution/physical-engine.md#storage-comparison) |
+| Certificate shape | Keep the baseline. The ordered form checks in at most 0.105 of the evaluation steps with no cycle check. The unordered graph takes more checking steps on every input, and the tree takes more wherever it is built on an input that shares a step. Two clauses fail. The kernel looks the scope of each claim up in the set of the scopes that a request selects, which can grow with the theory. On the inputs that share no step the tree takes fewer bytes, because its bytes leave out the premise numbers. | [Derivation form comparison](../contracts/proof-and-evidence.md#derivation-form-comparison) |
 
 ## Published evidence
 

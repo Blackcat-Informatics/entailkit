@@ -2,7 +2,23 @@
 
 [RDF Concepts](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/) · [RDF Semantics](https://www.w3.org/TR/2026/CRD-rdf12-semantics-20261217/) · [Canonicalization profile](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/RDF12-CANON-PROFILE.md)
 
-Provide a complete, inspectable RDF view of admitted reasoning inputs and outputs. Use PurRDF term and dataset primitives, Isotrip for formats and a versioned semantic binding for each vocabulary. Expose immutable native, borrowed dataset and checked archive views. Read fallible sources lazily, propagating a failed read as an unresolved dependency or operational failure.
+Provide a complete, inspectable RDF view of admitted reasoning inputs and outputs. Take terms across [the border](#the-border) and read each vocabulary through a versioned semantic binding. Parsing and file formats stay with the caller. Expose immutable native, borrowed dataset and checked archive views. Read fallible sources lazily, propagating a failed read as an unresolved dependency or operational failure.
+
+## The border
+
+EntailKit takes no PurRDF, Isotrip or GMEOW crate. It stands below every consumer and publishes first. The top crate of each consumer calls EntailKit, and the adapter that translates for it lives with the consumer.
+
+Terms cross the border as EntailKit's own types or as a borrowed view that the caller fills. A native caller states a typed draft. A graph caller fills `Triple` values over `Term`, which is an identifier, a blank node, a `Literal` of lexical form, datatype, language and base direction, or a reference to a triple term. A `Binding` with its `Relation` entries gives the identifiers their meaning in a draft that declares the relations, types and scopes. The view borrows the text of the caller and copies none of it.
+
+The caller builds one `Triple` for each triple it passes and holds each triple term it refers to. Reading then does this work:
+
+- For each triple, search the predicate bindings by text: once when its subject is a literal or a triple term and twice otherwise, and once more for a reifying triple, for the predicate of its triple term. For a scope annotation, search the scope bindings by text twice. Record the reifiers and their scope annotations in ordered sets.
+- For each triple that states a relation, and each reifying triple, search for both individuals by identifier and type, add an application term to the draft and add a claim that holds its own copy of the source name. A reifying triple adds one claim for each scope that annotates its reifier, or one quoted claim.
+- For each distinct identifier at each type it is read at, copy its text into the draft once as a symbol name and add one constant.
+
+Both ways keep the rule above. Two of these copies are avoidable and leave before the interface is fixed: the reader then interns the source name once for all claims and the text of an identifier once for all the types it is read at. A measurement then compares the borrowed view with direct interned input at one million and at ten million triples, in time and in peak memory, and chooses between them.
+
+Each side keeps its own identity digests. EntailKit's are SHA-256. The entry of a consumer can compute its own digest over an EntailKit proof.
 
 ## Representation invariants
 

@@ -109,7 +109,7 @@ witnesses, alternatives and next actions progressively.
 ### Planned packages
 
 The [dependency graph](architecture/dependency-graph.md) proposes
-43 packages under `crates/` and the allowed direction of each dependency.
+41 packages under `crates/` and the allowed direction of each dependency.
 They fall into these groups.
 
 | Group | Packages |
@@ -121,7 +121,7 @@ They fall into these groups.
 | Domains | `action`, `correspondence`, `language`, `math`, `cognition` |
 | Investigation | `planner`, `investigation` and the public `entailkit` library |
 | RDF | `rdf`, `entailment`, `sparql`, `shacl`, `shex` |
-| Integration and scale | `gmeow`, `isotrip`, `distributed`, `accelerate` |
+| Scale | `distributed`, `accelerate` |
 
 Each short name takes the `entailkit-` prefix except the public
 `entailkit` library.
@@ -139,6 +139,9 @@ project owns.
 | PurRDF | RDF services, term and datatype primitives, storage, and general SPARQL parsing and evaluation |
 | Isotrip | I/O, codecs, physical formats, conversion and interchange |
 | GMEOW | Vocabulary, authored theories, product policy and packaging |
+
+EntailKit takes no crate of the other three projects. Each calls it across
+[the border](architecture/representation/rdf12.md#the-border).
 
 ### Limits
 

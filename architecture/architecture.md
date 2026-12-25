@@ -22,6 +22,8 @@ The existing [workspace](https://github.com/Blackcat-Informatics/entailkit/tree/
 | Isotrip | I/O, codecs, physical formats, conversion, recovery and interchange operations | Choosing logical truth, authorizing evidence or implementing a second correspondence calculus |
 | GMEOW | Vocabulary, grounding manifests, authored theories, product policy, governance, content and packaging | Maintaining private engines for those theories |
 
+Ownership is no dependency. EntailKit takes no crate of PurRDF, Isotrip or GMEOW, and [the border](representation/rdf12.md#the-border) governs how each of them reaches the engine.
+
 Generic operators belong to the engine. A jurisdiction's definitions, an algebra's axioms, a particular lexicon and a permitted disclosure policy are inputs. A component crosses a repository boundary only with a concrete consumer, a single execution owner and a fidelity test.
 
 ## Design limits

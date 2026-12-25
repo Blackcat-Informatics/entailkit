@@ -139,7 +139,7 @@
       "disposition": "integration",
       "component": "math",
       "document": "domains/mathematics.md",
-      "acceptance": "Keep numeric primitives in PurRDF. Check exact promotion, refusal and host error parity."
+      "acceptance": "PurRDF keeps its numeric tower, and `math` takes no PurRDF primitive. Check exact promotion, refusal and host error parity."
     },
     "P-483": {
       "disposition": "integration",
@@ -169,7 +169,7 @@
       "disposition": "integration",
       "component": "rdf",
       "document": "representation/rdf12.md",
-      "acceptance": "Use the published carrier and verify exact scope, identity, provenance and failure behavior through interchange."
+      "acceptance": "The adapter of a consumer reads the published carrier, and `rdf` takes no crate of it. Verify exact scope, identity, provenance and failure behavior through interchange."
     },
     "P-2044": {
       "disposition": "integration",
@@ -858,7 +858,7 @@
     {"repo":"purrdf","number":1494,"title":"Migrate to GTS v2","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1494","updated":"2026-12-23T09:05:05Z","comments":11,"route":"P-1494"},
     {"repo":"purrdf","number":1535,"title":"How to enforce RDF < 1.2 only when parsing?","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1535","updated":"2026-12-23T21:01:41Z","comments":5,"route":"P-671"},
     {"repo":"purrdf","number":1570,"title":"Publish and query authenticated GTS v2 snapshots from PurRDF","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1570","updated":"2026-12-22T09:15:28Z","comments":2,"route":"P-1494"},
-    {"repo":"purrdf","number":1814,"title":"Ship a public typed serialization framework for Rust, SHACL, and RDF 1.2","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1814","updated":"2026-12-23T10:22:12Z","comments":3,"route":"P-1494"},
+    {"repo":"isotrip","number":77,"title":"Ship a public typed serialization framework for Rust, SHACL, and RDF 1.2","url":"https://github.com/Blackcat-Informatics/isotrip/issues/77","updated":"2026-12-23T10:22:12Z","comments":3,"route":"P-1494"},
     {"repo":"purrdf","number":1815,"title":"Expose a standalone typed model and codec API","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1815","updated":"2026-12-23T10:22:15Z","comments":3,"route":"P-1494"},
     {"repo":"purrdf","number":1834,"title":"Update SPARQL-RL to December 2026 draft.","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1834","updated":"2026-12-10T21:50:56Z","comments":0,"route":"P-1163"},
     {"repo":"purrdf","number":1855,"title":"Run portable Wasm and Lua operations over typed, mutable GTS state","url":"https://github.com/Blackcat-Informatics/purrdf/issues/1855","updated":"2026-12-16T21:44:24Z","comments":0,"route":"P-671"},
@@ -908,8 +908,8 @@
     {"repo":"purrdf","number":2041,"title":"sh:RulesEntailment copies the data graph several times: one empty rule turns a 4.9 s validation into 42.5 s on a 2.7M-triple graph","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2041","updated":"2026-12-23T23:25:38Z","comments":0,"route":"P-2041"},
     {"repo":"purrdf","number":2043,"title":"OWL-RL materialization OOM on 10M-triple dataset and oversized closure output","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2043","updated":"2026-12-23T23:25:39Z","comments":1,"route":"P-2043"},
     {"repo":"purrdf","number":2044,"title":"Tool argument schemas: state member-count bounds and multipleOf in a shapes graph","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2044","updated":"2026-12-23T23:25:39Z","comments":0,"route":"P-2044"},
-    {"repo":"purrdf","number":2051,"title":"Bound ShEx structural admission and reuse compact triple-expression plans","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2051","updated":"2026-12-23T23:25:40Z","comments":0,"route":"P-2051"},
-    {"repo":"purrdf","number":2052,"title":"Evaluate nested ShEx shapes with bounded continuations and call-local proofs","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2052","updated":"2026-12-23T23:25:41Z","comments":1,"route":"P-2051"},
+    {"repo":"entailkit","number":79,"title":"Bound ShEx structural admission and reuse compact triple-expression plans","url":"https://github.com/Blackcat-Informatics/entailkit/issues/79","updated":"2026-12-23T23:25:40Z","comments":0,"route":"P-2051"},
+    {"repo":"entailkit","number":80,"title":"Evaluate nested ShEx shapes with bounded continuations and call-local proofs","url":"https://github.com/Blackcat-Informatics/entailkit/issues/80","updated":"2026-12-23T23:25:41Z","comments":1,"route":"P-2051"},
     {"repo":"purrdf","number":2053,"title":"Node planar and atlas segments once with bounded exact event incidence","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2053","updated":"2026-12-23T23:25:42Z","comments":0,"route":"P-671"},
     {"repo":"purrdf","number":2055,"title":"Fix stable compilation of the governed SPARQL cursor test","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2055","updated":"2026-12-23T23:25:42Z","comments":1,"route":"P-1282"},
     {"repo":"purrdf","number":2057,"title":"Remove the Gitee synchronization workflow","url":"https://github.com/Blackcat-Informatics/purrdf/issues/2057","updated":"2026-12-23T23:25:43Z","comments":0,"route":"P-671"},

@@ -2,11 +2,17 @@
 
 [Rust components](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/README.md) · [Operation contract](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/capabilities/README.md) · [Current correspondence consumer](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/isotrip-convert/src/plan.rs)
 
-## Two dependency directions
+## Isotrip's adapter
 
-Consume Isotrip format readers, writers, wire envelopes, logical units, profiles, conversion and loss reporting through the upper `entailkit-isotrip` adapter. Host capabilities supply files and streams. Provide the lower `entailkit-correspondence` and `entailkit-entailment` libraries to `isotrip-convert`. No lower package can import Isotrip conversion, either facade or a product that imports them.
+The adapter lives in Isotrip and reaches EntailKit across [the border](../representation/rdf12.md#the-border). It does the following:
 
-The current field mapper uses PurRDF Datalog options and RDFS materialization. Port it to the lower API. Retain exact-property precedence, the selected default graph, malformed declaration failures and rejection of missing or ambiguous inferred matches. Test two inferred matches with an exact match present, then remove the exact match. Preserve the caller's limits and cancellation.
+- Adapt logical units, losses and source assets for interchange between Isotrip and EntailKit types, over the RDF views and correspondence libraries.
+- Use Isotrip's format readers, writers, wire envelopes, logical units, profiles, conversion and loss reporting. Host capabilities supply files and streams.
+- Keep file codecs in Isotrip's format crates and hold no copy of them.
+- Give `isotrip-convert` the `entailkit-correspondence` and `entailkit-entailment` libraries.
+- Reopen a unit with an independently verified complement. This accepts the adapter.
+
+The current field mapper uses PurRDF Datalog options and RDFS materialization. Port it to the EntailKit API. Retain exact-property precedence, the selected default graph, malformed declaration failures and rejection of missing or ambiguous inferred matches. Test two inferred matches with an exact match present, then remove the exact match. Preserve the caller's limits and cancellation.
 
 ## Exchange
 
