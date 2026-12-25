@@ -31,10 +31,14 @@ also runs each arm once with the word `split` and the arm `wide` once
 under a ceiling of 2 to the power 27. It needs `perf`. `summary`
 prints the tables of the README from such a file.
 
+The program of the arms is `target/release/indexed-readings` beside this
+file, or the path in the environment variable `INDEXED_READINGS`.
+
 The README states the arms, the controls and the rules of the comparison.
 """
 
 import json
+import os
 import pathlib
 import statistics
 import subprocess
@@ -42,7 +46,8 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-BINARY = HERE / "target" / "release" / "indexed-readings"
+# The program of the arms, or the path that the environment names.
+BINARY = pathlib.Path(os.environ.get("INDEXED_READINGS", HERE / "target" / "release" / "indexed-readings"))
 ORACLE = HERE / "oracle.py"
 ARMS = ("column", "partition", "encoded", "separate")
 # The column layout in which a request selects every reading. It is
