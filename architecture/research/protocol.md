@@ -102,11 +102,12 @@ contains that bound. The record also states what each other verdict of
 the tool means for the technique. A stratum that is not decided is read
 once more on its extended stratum, and both intervals are published.
 The record measures the boundary between the shares at which the
-technique is kept and those at which it is dropped, and states the form
-of the result when no share is kept, when every share is kept and when
-the shares are not ordered. The stratum in which everything is
-withdrawn is the case in which a rebuild should win. The first complete
-evaluation is the only evaluation of the version.
+technique is kept and those at which it is dropped, and gives each
+pattern of kept, dropped and undecided shares exactly one form of
+result. The stratum in which everything is withdrawn is the case in
+which a rebuild should win. The version has one evaluation, whose build
+is published before its first run. The outside method enters no
+comparison, and its runs are published.
 
 A family of our own making shows that a case exists, and one slice
 shows one shape that people hold. Neither shows how often a shape
@@ -129,10 +130,12 @@ The time endpoint reads **work**. The work of a run is its retired
 instructions in user mode less its **load**. The load is the retired
 instructions of a load run: the same program on the same source in the
 same arm, which reads and prepares the source and makes no attempt. The
-ceiling still covers preparation, and the work leaves it out, because a
-[pilot](../../measurements/withdrawal-regimes/README.md) found that it
-is more than half of the instructions of a run and is the same in every
-arm. Retired instructions do not show memory traffic or waiting, so the
+work leaves reading and preparation out, because a
+[pilot](../../measurements/withdrawal-regimes/README.md) found that
+they are more than half of the instructions of a run and are the same
+in every arm. A record states which costs its ceiling binds. The step
+count of this engine charges no step to reading and preparing a source,
+so its step ceiling does not bind them. Retired instructions do not show memory traffic or waiting, so the
 elapsed time of every run is published beside its work.
 
 A point of the grid may also set a deadline in elapsed seconds. A
@@ -143,8 +146,8 @@ delivered after the elapsed time of its run, and the spend of an outside
 system is its elapsed time.
 
 The grid runs from the first ceiling at which any arm settles a judgment
-on the tuning split to the ceiling at which the best arm settles no more,
-or to a hard cap. Each ceiling doubles the one before. The operating
+on the tuning sources of the shapes that the record compares, to the
+ceiling at which the best arm settles no more, or to a hard cap. Each ceiling doubles the one before. The operating
 point is one ceiling of the grid, chosen on the tuning split before the
 evaluation split is run. Every point of the grid is run and reported.
 

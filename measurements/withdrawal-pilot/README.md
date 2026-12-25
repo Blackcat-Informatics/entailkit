@@ -275,8 +275,8 @@ for every run, with its spread, and is read as context.
   size 4096 the second attempt is 0.4% of the steps, so no saving in it
   could reach the margin there.
 - The registered protocol reads its time statistic on retired
-  instructions less the load of a run, a change that followed this
-  measurement and the second pilot.
+  instructions less the load of a run. This measurement counts the
+  instructions of the whole process and takes no load out.
 - The driver records the commit of the checkout. It does not check that
   the program was built from that commit.
 - A run at the largest size lasts under a second. The spread of a longer

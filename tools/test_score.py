@@ -375,6 +375,12 @@ class Comparison(unittest.TestCase):
             with self.assertRaises(score.RecordError):
                 score.score(TWO, run([], **broken))
 
+    def test_a_run_names_its_build(self):
+        self.assertEqual(score.score(TWO, run([]))["build"], "first")
+        for build in ("", None):
+            with self.assertRaisesRegex(score.RecordError, "build"):
+                score.score(TWO, run([], build=build))
+
     def test_a_comparison_within_a_stratum_reads_only_its_sources(self):
         sources = ["east", "west", "north"]
         split = case(
@@ -450,6 +456,12 @@ class Comparison(unittest.TestCase):
         }
         whole = score.combine(EACH, runs, "maintain")
         self.assertTrue(whole["supported"])
+        # A record with strata reads the claim within one of them.
+        split = dict(EACH, splits=dict(EACH["splits"], strata={"pair": ["east", "west"]}))
+        within = score.combine(split, runs, "maintain", "pair")
+        self.assertEqual((within["supported"], within["comparisons"]["removed"]["stratum"]), (True, "pair"))
+        with self.assertRaisesRegex(score.RecordError, "within one stratum"):
+            score.combine(split, runs, "maintain")
         self.assertEqual(whole["comparisons"]["single"]["baseline"]["arm"], "single")
         two = dict(EACH, techniques={"maintain": "stated", "share": "stated"})
         both = {name: {source: [dict(repeats[0], techniques={"maintain": name != "removed", "share": name != "removed"})]

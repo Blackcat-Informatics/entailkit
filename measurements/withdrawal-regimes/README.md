@@ -308,9 +308,8 @@ outside method reached its limit.
   takes the cost of the load out of it, by a rule fixed before its run.
 - The grid and the operating point of each family are those of the
   table. The ceiling in seconds of a family is that of the table where
-  it has one. The record fixes the others from a run on a host that
-  does not swap, or states a rule that tells a swapped page from a
-  mapped one.
+  it has one. The record takes one grid and one ceiling in seconds for
+  all families and states how they follow from the table.
 - The ratio differs between the sources of one layered share by 0.0004
   at most, and between the two slices by 0.057.
 - The question of a source must depend on the withdrawn scope. The

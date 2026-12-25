@@ -368,6 +368,7 @@ def score(case, run):
         "system": run["system"],
         "arm": run["arm"],
         "source": run["source"],
+        "build": run["build"],
         "policy": run["policy"],
         "techniques": run["techniques"],
         "point": _point(case, run)["ceiling"],
