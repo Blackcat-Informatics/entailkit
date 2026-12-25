@@ -32,6 +32,8 @@ RUN_FIELDS = (
     "deadline", "spent", "time", "peak_bytes", "violations", "responses",
 )
 RESPONSE_FIELDS = ("judgment", "kind", "answer", "at", "checked")
+JUDGMENT_FIELDS = ("id", "source", "contract", "kind", "question", "answer")
+OUTSIDE_FIELDS = ("system", "pin", "options", "preprocessing", "losses", "setup_test")
 # A definitive response asserts the answer to its judgment.
 DEFINITIVE = ("decision", "counterexample", "certified-exclusion", "optimum")
 # The remaining kinds assert nothing.
@@ -45,31 +47,58 @@ VIOLATIONS = ("lost-evidence", "unsound-transfer")
 RESAMPLES = 10_000
 SEED = 0x9E3779B97F4A7C15
 MASK = (1 << 64) - 1
+# No quantity of a record reaches this bound.
+LIMIT = 1 << 63
 
 
 class RecordError(ValueError):
     """A case record or a run record breaks its schema."""
 
 
+def typed(record, field, kind, what):
+    """Return a field of the stated type, or raise a RecordError."""
+    if not isinstance(record, dict):
+        raise RecordError(f"{what} is an object")
+    value = record.get(field)
+    if not isinstance(value, kind) or isinstance(value, bool) and kind is not bool:
+        raise RecordError(f"{what} states {field} as {kind.__name__}")
+    return value
+
+
+def names(value, what):
+    """Return a list of distinct names, or raise a RecordError."""
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise RecordError(f"{what} is a list of names")
+    if len(set(value)) != len(value):
+        raise RecordError(f"{what} names nothing twice")
+    return value
+
+
 def canonical(answer):
     """Return an answer in the form in which two answers are compared.
 
-    A list states a tie between its members, so its order is not part of
-    the answer, and a tie of one member is that member.
+    A list always states a tie between its members, so its order is not
+    part of the answer, and a tie of one member is that member.
     """
-    if isinstance(answer, list):
-        members = sorted({json.dumps(item, sort_keys=True) for item in answer})
-        if len(members) != 1:
-            return tuple(members)
-        return (members[0],)
-    return (json.dumps(answer, sort_keys=True),)
+    members = answer if isinstance(answer, list) else [answer]
+    return tuple(sorted({json.dumps(item, sort_keys=True) for item in members}))
 
 
 def quantity(record, field, what):
     """Return a finite number that is not negative, or raise a RecordError."""
-    value = record.get(field)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value < 0:
+    value = record.get(field) if isinstance(record, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
         raise RecordError(f"{what} states {field} as a finite number that is not negative")
+    if isinstance(value, float) and not isfinite(value) or value >= LIMIT:
+        raise RecordError(f"{what} states {field} as a finite number that is not negative")
+    return value
+
+
+def whole(record, field, least, what):
+    """Return a whole number from `least`, or raise a RecordError."""
+    value = typed(record, field, int, what)
+    if value < least:
+        raise RecordError(f"{what} states {field} as a whole number from {least}")
     return value
 
 
@@ -84,6 +113,89 @@ def rational(value, what):
     return fraction
 
 
+def _check_fixed(case):
+    """Check the fields of a case record that no pilot fixes."""
+    what = "the case record"
+    whole(case, "version", 1, what)
+    typed(case, "id", str, what)
+    if sorted(names(case["arms"], "the arms")) != sorted(ARMS):
+        raise RecordError(f"the arms are {', '.join(ARMS)}")
+    contracts = typed(case, "truth_contract", dict, what)
+    techniques = typed(case, "techniques", dict, what)
+    splits = typed(case, "splits", dict, what)
+    tuning = names(splits.get("tuning"), "the tuning split")
+    evaluation = names(splits.get("evaluation"), "the evaluation split")
+    if set(tuning) & set(evaluation):
+        raise RecordError(f"a source is in both splits: {', '.join(sorted(set(tuning) & set(evaluation)))}")
+    for policy, answered in typed(case, "policies", dict, what).items():
+        if not names(answered, f"the policy {policy}"):
+            raise RecordError(f"the policy {policy} names at least one contract")
+        if not set(answered) <= set(contracts):
+            raise RecordError(f"the policy {policy} names an unknown contract")
+    for cell in typed(case, "missing_cells", list, what):
+        if not isinstance(cell, dict) or not isinstance(cell.get("reason"), str):
+            raise RecordError("a missing cell states its reason")
+        known = {"policy": case["policies"], "technique": techniques, "arm": ARMS, "system": None}
+        for field, value in cell.items():
+            if field != "reason" and (field not in known or not isinstance(value, str)):
+                raise RecordError("a missing cell names a policy, a technique, an arm or a system")
+            if field != "reason" and known[field] is not None and value not in known[field]:
+                raise RecordError(f"a missing cell names the unknown {field} {value}")
+    allowed = {canonical(answer) for answer in typed(case, "answers", list, what)}
+    seen = set()
+    for judgment in typed(case, "judgments", list, what):
+        for field in JUDGMENT_FIELDS:
+            if not isinstance(judgment, dict) or field not in judgment:
+                raise RecordError(f"a judgment lacks {field}")
+        identity = typed(judgment, "id", str, "a judgment")
+        if identity in seen:
+            raise RecordError(f"the judgment {identity} is requested twice")
+        seen.add(identity)
+        if judgment["source"] not in tuning + evaluation:
+            raise RecordError(f"the judgment {identity} has a source in neither split")
+        if typed(judgment, "contract", str, "a judgment") not in contracts:
+            raise RecordError(f"the judgment {identity} names an unknown contract")
+        if judgment["kind"] not in DEFINITIVE:
+            raise RecordError(f"the judgment {identity} is settled by one of {', '.join(DEFINITIVE)}")
+        if not all((member,) in allowed for member in canonical(judgment["answer"])):
+            raise RecordError(f"the answer of {identity} is not among the answers of the record")
+    for source in tuning + evaluation:
+        if not any(judgment["source"] == source for judgment in case["judgments"]):
+            raise RecordError(f"the source {source} requests no judgment")
+
+
+def _check_pilot(case):
+    """Check the fields of a case record that a pilot has fixed."""
+    what = "the case record"
+    if whole(case, "minimum_sources", 0, what) < 2:
+        raise RecordError("an interval needs at least two independent sources")
+    whole(case, "replications", 1, what)
+    whole(case, "tolerated_regressions", 0, what)
+    systems = []
+    for method in typed(case, "outside_methods", list, what):
+        for field in OUTSIDE_FIELDS:
+            typed(method, field, str, "an outside method")
+        systems.append(method["system"])
+    if ENGINE in names(systems, "the outside methods"):
+        raise RecordError(f"{ENGINE} is no outside method")
+    for column in ("ceiling", "outside_ceiling"):
+        ceilings = []
+        for point in typed(case, "grid", list, what):
+            if column == "ceiling" or systems:
+                ceilings.append(quantity(point, column, "a point of the grid"))
+            if not isinstance(point, dict) or point.get("deadline") is not None:
+                quantity(point, "deadline", "a point of the grid")
+        if column == "ceiling" and not ceilings or ceilings != sorted(set(ceilings)):
+            raise RecordError("the grid lists distinct ceilings in rising order")
+    if case["operating_point"] not in [point["ceiling"] for point in case["grid"]]:
+        raise RecordError("the operating point is one ceiling of the grid")
+    endpoints = typed(case, "endpoints", dict, what)
+    rational(endpoints.get("primary_margin"), "the margin of the primary endpoint")
+    rational(endpoints.get("time_margin"), "the margin of the time endpoint")
+    if endpoints.get("band") is not None:
+        rational(endpoints["band"], "the equivalence band")
+
+
 def check_case(case):
     """Raise a RecordError unless the case record is complete and consistent."""
     if not isinstance(case, dict) or case.get("schema") != CASE_SCHEMA:
@@ -91,9 +203,7 @@ def check_case(case):
     missing = [field for field in CASE_FIELDS if field not in case]
     if missing:
         raise RecordError(f"the case record lacks {', '.join(missing)}")
-    if isinstance(case["version"], bool) or not isinstance(case["version"], int) or case["version"] < 1:
-        raise RecordError("the version of a case record is a whole number from one")
-    unknown = [field for field in case["open"] if field not in PILOT_FIELDS]
+    unknown = [field for field in names(case["open"], "the open fields") if field not in PILOT_FIELDS]
     if unknown:
         raise RecordError(f"only a field that a pilot fixes may be open: {', '.join(unknown)}")
     for field in PILOT_FIELDS:
@@ -102,60 +212,18 @@ def check_case(case):
     for field in CASE_FIELDS:
         if field not in PILOT_FIELDS and case[field] is None:
             raise RecordError(f"the case record states {field}")
-    if sorted(case["arms"]) != sorted(ARMS):
-        raise RecordError(f"the arms are {', '.join(ARMS)}")
-    tuning, evaluation = set(case["splits"]["tuning"]), set(case["splits"]["evaluation"])
-    if tuning & evaluation:
-        raise RecordError(f"a source is in both splits: {', '.join(sorted(tuning & evaluation))}")
-    for policy, contracts in case["policies"].items():
-        if not contracts:
-            raise RecordError(f"the policy {policy} names at least one contract")
-        for contract in contracts:
-            if contract not in case["truth_contract"]:
-                raise RecordError(f"the policy {policy} names the unknown contract {contract}")
-    allowed = {canonical(answer) for answer in case["answers"]}
-    seen = set()
-    for judgment in case["judgments"]:
-        for field in ("id", "source", "contract", "kind", "question", "answer"):
-            if field not in judgment:
-                raise RecordError(f"a judgment lacks {field}")
-        identity = judgment["id"]
-        if identity in seen:
-            raise RecordError(f"the judgment {identity} is requested twice")
-        seen.add(identity)
-        if judgment["source"] not in tuning | evaluation:
-            raise RecordError(f"the judgment {identity} has a source in neither split")
-        if judgment["contract"] not in case["truth_contract"]:
-            raise RecordError(f"the judgment {identity} names an unknown contract")
-        if judgment["kind"] not in DEFINITIVE:
-            raise RecordError(f"the judgment {identity} is settled by one of {', '.join(DEFINITIVE)}")
-        if not all((member,) in allowed for member in canonical(judgment["answer"])):
-            raise RecordError(f"the answer of {identity} is not among the answers of the record")
-    for source in tuning | evaluation:
-        if not any(judgment["source"] == source for judgment in case["judgments"]):
-            raise RecordError(f"the source {source} requests no judgment")
-    if case["open"]:
-        return
-    if isinstance(case["minimum_sources"], bool) or not isinstance(case["minimum_sources"], int):
-        raise RecordError("the minimum number of sources is a whole number")
-    if case["minimum_sources"] < 2:
-        raise RecordError("an interval needs at least two independent sources")
-    ceilings = []
+    _check_fixed(case)
+    if not case["open"]:
+        _check_pilot(case)
+
+
+def _point(case, run):
+    """Return the point of the grid at which a run was made."""
+    column = "ceiling" if run["system"] == ENGINE else "outside_ceiling"
     for point in case["grid"]:
-        ceilings.append(quantity(point, "ceiling", "a point of the grid"))
-        if point.get("deadline") is not None:
-            quantity(point, "deadline", "a point of the grid")
-    if not ceilings or ceilings != sorted(set(ceilings)):
-        raise RecordError("the grid lists distinct ceilings in rising order")
-    if case["operating_point"] not in ceilings:
-        raise RecordError("the operating point is one ceiling of the grid")
-    rational(case["endpoints"].get("primary_margin"), "the margin of the primary endpoint")
-    rational(case["endpoints"].get("time_margin"), "the margin of the time endpoint")
-    if case["endpoints"].get("band") is not None:
-        rational(case["endpoints"]["band"], "the equivalence band")
-    for field, least in (("replications", 1), ("tolerated_regressions", 0)):
-        if isinstance(case[field], bool) or not isinstance(case[field], int) or case[field] < least:
-            raise RecordError(f"{field} is a whole number from {least}")
+        if (point[column], point.get("deadline")) == (run["ceiling"], run["deadline"]):
+            return point
+    raise RecordError("the ceiling and the deadline of a run are one point of the grid, in the unit of its system")
 
 
 def check_run(case, run):
@@ -163,6 +231,7 @@ def check_run(case, run):
     check_case(case)
     if case["open"]:
         raise RecordError(f"nothing is scored while these fields are open: {', '.join(case['open'])}")
+    what = "a run"
     if not isinstance(run, dict) or run.get("schema") != RUN_SCHEMA:
         raise RecordError(f"a run record states the schema {RUN_SCHEMA}")
     missing = [field for field in RUN_FIELDS if field not in run]
@@ -170,34 +239,43 @@ def check_run(case, run):
         raise RecordError(f"the run record lacks {', '.join(missing)}")
     if (run["case"], run["version"]) != (case["id"], case["version"]):
         raise RecordError(f"a run names the case {case['id']} at version {case['version']}")
-    if (run["system"] == ENGINE) != (run["arm"] in ARMS) or run["arm"] not in ARMS + (OUTSIDE,):
+    system, arm = typed(run, "system", str, what), typed(run, "arm", str, what)
+    if (system == ENGINE) != (arm in ARMS) or arm not in ARMS + (OUTSIDE,):
         raise RecordError(f"a run of {ENGINE} names one arm of {', '.join(ARMS)}, and any other system the arm {OUTSIDE}")
-    if run["source"] not in case["splits"]["tuning"] + case["splits"]["evaluation"]:
+    if system != ENGINE and system not in [method["system"] for method in case["outside_methods"]]:
+        raise RecordError(f"the record pins no outside method named {system}")
+    if typed(run, "source", str, what) not in case["splits"]["tuning"] + case["splits"]["evaluation"]:
         raise RecordError(f"the run names the unknown source {run['source']}")
-    if run["policy"] not in case["policies"]:
+    if typed(run, "policy", str, what) not in case["policies"]:
         raise RecordError(f"the run names the unknown policy {run['policy']}")
-    if sorted(run["techniques"]) != sorted(case["techniques"]) or not all(
-        isinstance(state, bool) for state in run["techniques"].values()
-    ):
+    techniques = typed(run, "techniques", dict, what)
+    if sorted(techniques) != sorted(case["techniques"]) or not all(isinstance(state, bool) for state in techniques.values()):
         raise RecordError("a run states each technique of the record as enabled or disabled")
-    quantity(run, "spent", "a run")
-    quantity(run, "time", "a run")
-    quantity(run, "peak_bytes", "a run")
-    point = {"ceiling": quantity(run, "ceiling", "a run"), "deadline": run["deadline"]}
-    if not any((entry["ceiling"], entry.get("deadline")) == (point["ceiling"], point["deadline"]) for entry in case["grid"]):
-        raise RecordError("the ceiling and the deadline of a run are one point of the grid")
-    unknown = [violation for violation in run["violations"] if violation not in VIOLATIONS]
-    if unknown:
+    for cell in case["missing_cells"]:
+        if all(
+            techniques[value] if field == "technique" else run[field] == value
+            for field, value in cell.items()
+            if field != "reason"
+        ):
+            raise RecordError(f"the record lists this cell as missing: {cell['reason']}")
+    quantity(run, "spent", what)
+    quantity(run, "peak_bytes", what)
+    quantity(run, "ceiling", what)
+    if run["deadline"] is not None:
+        quantity(run, "deadline", what)
+    _point(case, run)
+    if [violation for violation in names(run["violations"], "the violations") if violation not in VIOLATIONS]:
         raise RecordError(f"a violation is one of {', '.join(VIOLATIONS)}")
-    for response in run["responses"]:
-        lacking = [field for field in RESPONSE_FIELDS if field not in response]
+    for response in typed(run, "responses", list, what):
+        lacking = [field for field in RESPONSE_FIELDS if not isinstance(response, dict) or field not in response]
         if lacking:
             raise RecordError(f"a response lacks {', '.join(lacking)}")
-        quantity(response, "at", "a response")
+        typed(response, "judgment", str, "a response")
+        if quantity(response, "at", "a response") > quantity(run, "time", what):
+            raise RecordError("a response is delivered within the elapsed time of its run")
         if response["kind"] not in DEFINITIVE + PARTIAL:
-            raise RecordError(f"a response has the unknown kind {response['kind']}")
-        if not isinstance(response["checked"], bool):
-            raise RecordError("a response states whether independent checking accepted it")
+            raise RecordError("a response has an unknown kind")
+        typed(response, "checked", bool, "a response")
 
 
 def score(case, run):
@@ -205,10 +283,10 @@ def score(case, run):
 
     The requested judgments are those of the source whose contract
     belongs to the policy of the run. Each counts once, and a judgment
-    with no settling response stays in the denominator. A run is rejected when it spends
-    more than its ceiling, gives a definitive answer that the oracle
-    contradicts, checked or not and late or not, loses required evidence
-    or makes an unsound transfer.
+    with no settling response stays in the denominator. A run is rejected
+    when it spends more than its ceiling, gives a definitive answer of
+    any kind that the oracle contradicts, checked or not and late or not,
+    loses required evidence or makes an unsound transfer.
     """
     check_run(case, run)
     judgments = {
@@ -223,7 +301,7 @@ def score(case, run):
     if run["spent"] > run["ceiling"]:
         rejections.append(f"overrun: spent {run['spent']} under a ceiling of {run['ceiling']}")
     state = {identity: "unfinished" for identity in judgments}
-    wrong, kinds = set(), {}
+    wrong, kinds = {}, {}
     for response in run["responses"]:
         identity, kind = response["judgment"], response["kind"]
         if identity not in judgments:
@@ -232,12 +310,14 @@ def score(case, run):
         reached = kind
         if kind in DEFINITIVE:
             answer = canonical(response["answer"])
-            if kind != judgments[identity]["kind"] or not all((member,) in allowed for member in answer):
+            if not all((member,) in allowed for member in answer):
                 # The response asserts nothing that the record can read.
                 reached = "invalid"
             elif answer != canonical(judgments[identity]["answer"]):
-                wrong.add(identity)
+                wrong.setdefault(identity, kind)
                 continue
+            elif kind != judgments[identity]["kind"]:
+                reached = "invalid"
             else:
                 reached = "verified" if response["checked"] else "unverified"
         if late and reached != "unfinished":
@@ -245,18 +325,20 @@ def score(case, run):
         if STATES.index(reached) < STATES.index(state[identity]):
             state[identity] = reached
             kinds[identity] = kind
-    rejections.extend(f"false definitive answer to {identity}" for identity in sorted(wrong))
+    rejections.extend(f"false {wrong[identity]} for {identity}" for identity in sorted(wrong))
     counts = {name: 0 for name in STATES + ("wrong",)}
     settled_by_kind = {kind: 0 for kind in DEFINITIVE}
+    wrong_by_kind = {kind: 0 for kind in DEFINITIVE}
     for identity, reached in state.items():
         if identity in wrong:
             counts["wrong"] += 1
+            wrong_by_kind[wrong[identity]] += 1
             continue
         counts[reached] += 1
         if reached == "verified":
             settled_by_kind[kinds[identity]] += 1
     rejected = bool(rejections)
-    settled = 0 if rejected else counts["verified"]
+    verified = sorted(identity for identity, reached in state.items() if reached == "verified" and identity not in wrong)
     return {
         "case": case["id"],
         "version": case["version"],
@@ -265,13 +347,16 @@ def score(case, run):
         "source": run["source"],
         "policy": run["policy"],
         "techniques": run["techniques"],
+        "point": _point(case, run)["ceiling"],
         "ceiling": run["ceiling"],
         "requested": len(judgments),
         "raw": counts["verified"] + counts["unverified"],
         "verified": counts["verified"],
-        "settled": settled,
-        "fraction": [settled, len(judgments)],
+        "settled": 0 if rejected else len(verified),
+        "fraction": [0 if rejected else len(verified), len(judgments)],
+        "settled_judgments": [] if rejected else verified,
         "settled_by_kind": settled_by_kind,
+        "wrong_by_kind": wrong_by_kind,
         "counts": counts,
         "time": run["time"],
         "peak_bytes": run["peak_bytes"],
@@ -305,11 +390,11 @@ def interval(pairs, ratio=False):
         raise RecordError("an interval needs at least two independent sources")
     exact = {source: (Fraction(pairs[source][0]), Fraction(pairs[source][1])) for source in sources}
     scale = lcm(*(value.denominator for pair in exact.values() for value in pair))
-    whole = [(int(exact[source][0] * scale), int(exact[source][1] * scale)) for source in sources]
+    scaled = [(int(exact[source][0] * scale), int(exact[source][1] * scale)) for source in sources]
 
     def statistic(chosen):
-        baseline = sum(whole[index][0] for index in chosen)
-        candidate = sum(whole[index][1] for index in chosen)
+        baseline = sum(scaled[index][0] for index in chosen)
+        candidate = sum(scaled[index][1] for index in chosen)
         if ratio:
             if baseline <= 0:
                 raise RecordError("a ratio needs a positive baseline in every resample")
@@ -343,17 +428,39 @@ def decide(low, high, margin, band=None, ratio=False):
     return "inconclusive"
 
 
+def _median(values):
+    """Return the exact median of a list of numbers."""
+    ordered = sorted(Fraction(str(value)) for value in values)
+    middle = len(ordered) // 2
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def _side(case, runs, name):
+    """Return one arm's repeats on each source, as lists of run records."""
+    if not isinstance(runs, dict):
+        raise RecordError(f"the {name} maps each source to the list of its repeated runs")
+    for repeats in runs.values():
+        if not isinstance(repeats, list) or len(repeats) != case["replications"]:
+            raise RecordError(f"the {name} holds {case['replications']} runs of each source")
+    cells = {
+        json.dumps([run.get(field) for field in ("system", "arm", "policy", "techniques")], sort_keys=True)
+        for repeats in runs.values()
+        for run in repeats
+        if isinstance(run, dict)
+    }
+    if len(cells) != 1:
+        raise RecordError(f"every run of the {name} is of one system, arm, policy and state of each technique")
+    return runs
+
+
 def _paired(case, baseline_runs, candidate_runs):
-    """Score both arms at the operating point on every evaluation source."""
+    """Score every repeat of both arms at the operating point on every evaluation source."""
     check_case(case)
     if case["open"]:
         raise RecordError(f"nothing is compared while these fields are open: {', '.join(case['open'])}")
-    policies = {
-        run.get("policy") if isinstance(run, dict) else None
-        for runs in (baseline_runs, candidate_runs)
-        for run in runs.values()
-    }
-    if len(policies) != 1 or not policies <= set(case["policies"]):
+    sides = (_side(case, baseline_runs, "baseline"), _side(case, candidate_runs, "candidate"))
+    policies = {run.get("policy") for runs in sides for repeats in runs.values() for run in repeats if isinstance(run, dict)}
+    if len(policies) != 1 or not all(isinstance(policy, str) and policy in case["policies"] for policy in policies):
         raise RecordError("every run of a comparison is under one truth policy of the record")
     contracts = case["policies"][policies.pop()]
     sources = [
@@ -366,14 +473,13 @@ def _paired(case, baseline_runs, candidate_runs):
     scores = {}
     for source in sources:
         pair = []
-        for runs in (baseline_runs, candidate_runs):
+        for runs in sides:
             if source not in runs:
                 raise RecordError(f"an arm has no run on the source {source}")
-            run = runs[source]
-            result = score(case, run)
-            if (run["source"], run["ceiling"]) != (source, case["operating_point"]):
-                raise RecordError(f"the run for {source} is read on that source at the operating point")
-            pair.append(result)
+            results = [score(case, run) for run in runs[source]]
+            if any((result["source"], result["point"]) != (source, case["operating_point"]) for result in results):
+                raise RecordError(f"the runs for {source} are read on that source at the operating point")
+            pair.append(results)
         scores[source] = tuple(pair)
     return scores
 
@@ -381,7 +487,7 @@ def _paired(case, baseline_runs, candidate_runs):
 def _report(scores, low, point, high, verdict):
     """Return a comparison with exact and rounded bounds and both arms' rejections."""
     rejected = {
-        name: sorted(source for source, pair in scores.items() if pair[index]["rejected"])
+        name: sorted(source for source, pair in scores.items() if any(result["rejected"] for result in pair[index]))
         for index, name in enumerate(("baseline", "candidate"))
     }
     if rejected["candidate"]:
@@ -399,15 +505,19 @@ def _report(scores, low, point, high, verdict):
 def compare(case, baseline_runs, candidate_runs):
     """Compare two arms on the primary endpoint over the evaluation split.
 
-    Each argument maps a source of the evaluation split to that arm's run
-    at the operating point. The margin and the band are those of the
-    record. A candidate with a rejected run forfeits, and a comparison
-    against a rejected baseline is void. A gain stands only while the
-    candidate settles fewer judgments than the baseline on no more
+    Each argument maps a source of the evaluation split to the list of
+    that arm's repeated runs at the operating point. The settled fraction
+    of a source is the least over its repeats. The margin and the band
+    are those of the record. A candidate with a rejected run forfeits,
+    and a comparison against a rejected baseline is void. A gain stands
+    only while the candidate settles less than the baseline on no more
     sources than the record tolerates.
     """
     scores = _paired(case, baseline_runs, candidate_runs)
-    pairs = {source: tuple(Fraction(*result["fraction"]) for result in pair) for source, pair in scores.items()}
+    pairs = {
+        source: tuple(min(Fraction(*result["fraction"]) for result in results) for results in pair)
+        for source, pair in scores.items()
+    }
     low, point, high = interval(pairs)
     margin = rational(case["endpoints"]["primary_margin"], "the margin of the primary endpoint")
     band = case["endpoints"].get("band")
@@ -420,51 +530,96 @@ def compare(case, baseline_runs, candidate_runs):
 
 
 def compare_time(case, baseline_runs, candidate_runs):
-    """Compare the total time of two arms at equal verified coverage.
+    """Compare the elapsed time of two arms at equal verified coverage.
 
-    The verdict is `unequal-coverage` unless both arms settle the same
-    number of judgments on every source.
+    The time of a source is the median over its repeats. The verdict is
+    `unequal-coverage` unless every repeat of both arms settles the same
+    judgments on every source, and `no-coverage` when they settle none.
     """
     scores = _paired(case, baseline_runs, candidate_runs)
-    pairs = {source: tuple(Fraction(str(result["time"])) for result in pair) for source, pair in scores.items()}
+    pairs = {
+        source: tuple(_median([result["time"] for result in results]) for results in pair)
+        for source, pair in scores.items()
+    }
+    settled = {
+        source: {tuple(result["settled_judgments"]) for results in pair for result in results}
+        for source, pair in scores.items()
+    }
+    if any(len(sets) != 1 for sets in settled.values()):
+        coverage = "unequal-coverage"
+    elif not any(next(iter(sets)) for sets in settled.values()):
+        coverage = "no-coverage"
+    else:
+        coverage = None
+    if any(baseline <= 0 for baseline, _ in pairs.values()):
+        raise RecordError("a ratio of times needs a positive baseline time on every source")
     low, point, high = interval(pairs, ratio=True)
     margin = rational(case["endpoints"]["time_margin"], "the margin of the time endpoint")
-    verdict = decide(low, high, margin, ratio=True)
-    if any(pair[0]["settled"] != pair[1]["settled"] for pair in scores.values()):
-        verdict = "unequal-coverage"
-    return _report(scores, low, point, high, verdict)
+    return _report(scores, low, point, high, coverage or decide(low, high, margin, ratio=True))
 
 
-def combination(over_single, over_small, over_independent, exchange_removed):
-    """Return whether four verdicts support the claim that exchange helps.
+def combine(case, runs, exchange):
+    """Test the claim that exchange between logics helps.
 
-    The first three compare the cooperating arm with each other arm as
-    the baseline. The last compares the cooperating arm with its exchange
-    removed, as the candidate, against the cooperating arm.
+    `runs` maps each of the four arms, and `removed`, to that arm's runs.
+    The claim needs a gain of the cooperating arm over each other arm,
+    and a loss when the cooperating arm runs with the technique named
+    `exchange` disabled.
     """
-    return (over_single, over_small, over_independent, exchange_removed) == ("gain", "gain", "gain", "loss")
+    check_case(case)
+    if case["open"]:
+        raise RecordError(f"nothing is compared while these fields are open: {', '.join(case['open'])}")
+    if not isinstance(runs, dict) or sorted(runs) != sorted(ARMS + ("removed",)):
+        raise RecordError(f"a combination names the runs of {', '.join(ARMS)} and removed")
+    if exchange not in case["techniques"]:
+        raise RecordError(f"the record names no technique {exchange}")
+    for name, side in runs.items():
+        for repeats in _side(case, side, name).values():
+            for run in repeats:
+                arm = "cooperating" if name == "removed" else name
+                if not isinstance(run, dict) or run.get("arm") != arm:
+                    raise RecordError(f"the runs of {name} are of the {arm} arm")
+                if arm == "cooperating" and typed(run, "techniques", dict, "a run").get(exchange) is not (name != "removed"):
+                    raise RecordError(f"the cooperating arm has {exchange} enabled, and its removed form disabled")
+    verdicts = {arm: compare(case, runs[arm], runs["cooperating"])["verdict"] for arm in ARMS[:3]}
+    verdicts["removed"] = compare(case, runs["cooperating"], runs["removed"])["verdict"]
+    expected = {"single": "gain", "small": "gain", "independent": "gain", "removed": "loss"}
+    return {"supported": verdicts == expected, "verdicts": verdicts}
 
 
 def main(arguments):
-    """Check a case record, score a run record or compare two arms."""
+    """Check a case record, score a run record or compare arms."""
     def load(path):
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            return json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise RecordError(f"{path} is not a readable JSON file: {error}") from error
+
+    def sides(path):
+        runs = load(path)
+        if not isinstance(runs, dict) or sorted(runs) != ["baseline", "candidate"]:
+            raise RecordError("a comparison file holds the runs of baseline and candidate")
+        return runs["baseline"], runs["candidate"]
 
     if len(arguments) == 2 and arguments[0] == "check":
         check_case(load(arguments[1]))
         return 0
     if len(arguments) == 3 and arguments[0] == "run":
-        print(json.dumps(score(load(arguments[1]), load(arguments[2])), indent=2))
-        return 0
-    if len(arguments) == 3 and arguments[0] in ("compare", "compare-time"):
-        runs = load(arguments[2])
-        function = compare if arguments[0] == "compare" else compare_time
-        print(json.dumps(function(load(arguments[1]), runs["baseline"], runs["candidate"]), indent=2))
-        return 0
-    raise SystemExit(
-        "usage: score.py check CASE.json | score.py run CASE.json RUN.json | "
-        "score.py compare CASE.json RUNS.json | score.py compare-time CASE.json RUNS.json"
-    )
+        result = score(load(arguments[1]), load(arguments[2]))
+    elif len(arguments) == 3 and arguments[0] == "compare":
+        result = compare(load(arguments[1]), *sides(arguments[2]))
+    elif len(arguments) == 3 and arguments[0] == "compare-time":
+        result = compare_time(load(arguments[1]), *sides(arguments[2]))
+    elif len(arguments) == 4 and arguments[0] == "combine":
+        result = combine(load(arguments[1]), load(arguments[2]), arguments[3])
+    else:
+        raise SystemExit(
+            "usage: score.py check CASE.json | score.py run CASE.json RUN.json | "
+            "score.py compare CASE.json RUNS.json | score.py compare-time CASE.json RUNS.json | "
+            "score.py combine CASE.json RUNS.json TECHNIQUE"
+        )
+    print(json.dumps(result, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

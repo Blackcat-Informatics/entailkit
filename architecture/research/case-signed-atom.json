@@ -4,8 +4,8 @@
   "version": 1,
   "operation": "Report whether the scopes a request reads support a ground atom, oppose it, do both or do neither, before and after a scope is withdrawn and before and after a scope with an opposing claim is read.",
   "truth_contract": {
-    "signed-rules": "Algebra: a ground atom carries two independent marks, support and opposition, which give the four values supported, opposed, both and neither. Admissible valuations: one, the least model of the signed rules over constants and the claims of the scopes that the request selects, which form one shared evidence scope. Designation: an answer names the value of the atom in that model, and no value is preferred. Closure: a withdrawn scope removes its claims and every fact that rested only on them, and adds no denial. Negation: opposition is a mark of its own. The contract has no default negation.",
-    "stored-priority": "Algebra: the four values of the signed-rules contract. Admissible valuations: one, the least fixed point of the four-valued rule operator over one database of stored facts, in which a stored fact about an atom removes every rule instance with that atom as its head. Designation: an answer names the value of the atom at the fixed point. Closure: a stored opposition replaces a derived support. The contract has no scopes and defines no withdrawal. Negation: opposition is a stored or derived value. The contract has no default negation."
+    "signed-rules": "Algebra: a ground atom carries two independent marks, support and opposition, which give the four values supported, opposed, both and neither. Admissible valuations: one, the least model of the signed rules over constants and the claims of the scopes that the request selects, which form one shared evidence scope. Designation: an answer names the value of the atom in that model, and no value is preferred. Rules: the head and each body atom of a rule carry a sign. A rule gives its head the mark of the head's sign when every body atom carries the mark of its own sign, so an atom with both marks satisfies a body atom of either sign. Closure: a withdrawn scope removes its claims and every fact that rested only on them, and adds no denial. Negation: opposition is a mark of its own. The contract has no default negation.",
+    "stored-priority": "Algebra: the four values of the signed-rules contract. Admissible valuations: one, the least fixed point of the four-valued rule operator over one database of stored facts, in which a stored fact about an atom removes every rule instance with that atom as its head. Rules: a rule instance that remains gives its head the value of its body, so a body valued both gives a head valued both. Designation: an answer names the value of the atom at the fixed point. Closure: a stored opposition replaces a derived support. The contract has no scopes and defines no withdrawal. Negation: opposition is a stored or derived value. The contract has no default negation."
   },
   "policies": {
     "signed-rules": [
@@ -31,13 +31,13 @@
       "growth"
     ]
   },
-  "costs": "The ceiling of a run is in engine steps under one accounting edition for a run of this engine, and in elapsed seconds for a run of an outside system. Every run also reports elapsed time and peak live bytes on the one host. Preparation, admission, search, evidence, checking, replay on resume and delivery are charged to the one ceiling of the investigation.",
+  "costs": "The ceiling of a run of this engine is in engine steps under one accounting edition. The ceiling of a run of an outside system is in elapsed seconds, and each point of the grid states both. Every run also reports elapsed time in seconds and peak live bytes on the one host. Preparation, admission, search, evidence, checking, replay on resume and delivery are charged to the one ceiling of the investigation.",
   "stop_rules": "A run stops at its ceiling, on cancellation or when every requested judgment is answered. A stop decides nothing. A response delivered after the deadline of the grid point is late.",
   "proposals": {
     "primary_margin": "0.05",
     "time_margin": "0.10",
     "minimum_sources": 30,
-    "note": "A pilot on the tuning split fixes each open field. The evaluation split holds four sources, which fix answers and support no comparison. A later version of the record adds generated sources of each family until the split holds the minimum."
+    "note": "A pilot on the tuning split fixes each open field. The evaluation split holds four sources, which fix answers and support no comparison. A later version of the record adds sources until the split holds the minimum. Two sources are independent when no fact, rule or generator seed of one is drawn from the other."
   },
   "arms": [
     "single",
@@ -48,12 +48,29 @@
   "techniques": {
     "maintain": "Carry the completed attempt through the withdrawal. Disabled, the engine rebuilds from the remaining scopes."
   },
-  "encodings": "The stored-priority contract has no scopes. Its faithful explicit encoding of a selection is one database that holds the claims of the selected scopes as stored facts.",
+  "encodings": "No case of this record is expressible under one policy alone. The stored-priority contract has no scopes, and its faithful explicit encoding of a selection is one database that holds the claims of the selected scopes as stored facts.",
   "missing_cells": [
     {
       "policy": "stored-priority",
       "technique": "maintain",
       "reason": "The contract defines no withdrawal, so no attempt is carried through one."
+    },
+    {
+      "policy": "stored-priority",
+      "system": "entailkit",
+      "reason": "This engine evaluates signed rules and has no evaluation under the stored-priority contract."
+    },
+    {
+      "arm": "small",
+      "reason": "The record names one logic and permits no transfer, so this arm runs the procedure of the single arm."
+    },
+    {
+      "arm": "independent",
+      "reason": "The record names one logic and permits no transfer, so this arm runs the procedure of the single arm."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "The record names one logic and permits no transfer, so this arm runs the procedure of the single arm."
     }
   ],
   "answers": [

@@ -6000,7 +6000,7 @@
       "id": "comparators-and-data",
       "title": "Terms, releases and evidence of comparators and data",
       "accessed": "2026-12-25",
-      "register_note": "Project pages, licence files and papers only. Nothing was built or run. The counts of entry 33 are read from the published file.",
+      "register_note": "Project pages, licence files and papers only. Nothing was built or run. The counts of entry 33 are read from the published file and the data files of entry 31.",
       "sources": [
         {
           "number": 1,
@@ -6332,7 +6332,7 @@
           "status": "primary-fetched",
           "status_detail": "Figure 5 of the paper, and the README, requirements file and model directory of the repository at commit c28c0870a639f6f388c87d4f8eaf685e64bfb1a6",
           "claim": "The context LSTM with power features scores a macro F1 of 57.2 and a lie F1 of 27.0 on the sender's label, and 53.3 and 13.0 on the receiver's.",
-          "notes": "The bag of words model with power features scores 54.9 and 20.2 on the sender's label, and 51.6 and 13.9 on the receiver's. The repository holds code, settings and data, and no trained model and no predictions. Its requirements file pins neither scikit-learn nor spaCy."
+          "notes": "The bag of words model with power features scores 54.9 and 20.2 on the sender's label, and 51.6 and 13.9 on the receiver's. The repository holds code, settings and data, and no trained model and no predictions. Its requirements file pins neither scikit-learn nor spaCy. The context LSTM without power features scores 54.3 and 15.0 on the receiver's label."
         },
         {
           "number": 32,
@@ -6354,7 +6354,7 @@
           "status": "primary-fetched",
           "status_detail": "The whole file at commit ac4a9e517010a8a322dfa31802c85d1e4b8eb5d4, with the SHA-256 digest c029f6107cb04d367a473b2a3aeb889e45565a3a11c1422e02a3f1d5fb26f272",
           "claim": "The file lists 19 true positives, 4 false positives, 61 false negatives and 916 true negatives.",
-          "notes": "The members of each list were counted. The counts give a precision of 19 in 23, or 0.826, a recall of 19 in 80, or 0.238, and an F1 of 38 in 103, or 0.369. The precision and F1 that entry 32 reports fit one false positive."
+          "notes": "The members of each list were counted. The counts give a precision of 19 in 23, or 0.826, a recall of 19 in 80, or 0.238, and an F1 of 38 in 103, or 0.369. The precision and F1 that entry 32 reports fit one false positive. By exact match of message text against the three data files of entry 31, 745 of the 1,000 messages stand in the training file, 88 in the validation file and 167 in the test file."
         }
       ]
     }

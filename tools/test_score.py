@@ -39,7 +39,9 @@ def case(judgments, evaluation=("east", "west"), **fields):
             for identity, source, answer, *kind in judgments
         ] + [{"id": "pilot", "source": "pilot", "contract": "plain", "kind": "decision", "question": "pilot",
               "answer": "supported"}],
-        grid=[{"ceiling": 100, "deadline": 50}],
+        missing_cells=[],
+        outside_methods=[{field: "other" for field in score.OUTSIDE_FIELDS}],
+        grid=[{"ceiling": 100, "outside_ceiling": 80, "deadline": 50}],
         operating_point=100,
         endpoints={"primary_margin": "0.05", "time_margin": "0.10", "band": "0.03"},
         minimum_sources=2,
@@ -65,7 +67,7 @@ def run(responses, source="east", arm="cooperating", system=score.ENGINE, **fiel
         "ceiling": 100,
         "deadline": 50,
         "spent": 60,
-        "time": 10,
+        "time": 60,
         "peak_bytes": 4096,
         "violations": [],
         "responses": [
@@ -84,6 +86,15 @@ EACH = case([("first", "east", "supported"), ("second", "west", "supported")])
 def settles(identity, source, **fields):
     """Return a run that settles its one judgment."""
     return run([(identity, "decision", "supported", 5, True)], source=source, **fields)
+
+
+def once(*runs):
+    """Return an arm's runs, one repeat of each, by source."""
+    return {record["source"]: [record] for record in runs}
+
+
+NONE = once(run([], arm="single"), run([], source="west", arm="single"))
+EVERY = once(settles("first", "east"), settles("second", "west"))
 
 
 class Scoring(unittest.TestCase):
@@ -147,7 +158,7 @@ class Scoring(unittest.TestCase):
         for checked in (True, False):
             for at in (5, 51):
                 result = score.score(TWO, run([("first", "decision", "opposed", at, checked)]))
-                self.assertEqual(result["rejections"], ["false definitive answer to first"])
+                self.assertEqual(result["rejections"], ["false decision for first"])
                 self.assertEqual(result["fraction"], [0, 2])
 
     def test_a_right_answer_does_not_redeem_a_wrong_one(self):
@@ -167,8 +178,9 @@ class Scoring(unittest.TestCase):
         self.assertEqual((result["verified"], result["settled"]), (1, 0))
 
     def test_lost_evidence_rejects_the_run(self):
-        result = score.score(TWO, run([("first", "decision", "supported", 5, True)], violations=["lost-evidence"]))
-        self.assertEqual((result["rejected"], result["settled"]), (True, 0))
+        for violation in score.VIOLATIONS:
+            result = score.score(TWO, run([("first", "decision", "supported", 5, True)], violations=[violation]))
+            self.assertEqual((result["rejected"], result["settled"]), (True, 0))
 
     def test_an_answer_the_record_cannot_read_is_invalid(self):
         unknown = score.score(TWO, run([("first", "decision", "perhaps", 5, True)]))
@@ -176,9 +188,22 @@ class Scoring(unittest.TestCase):
         for result in (unknown, misfit):
             self.assertEqual((result["counts"]["invalid"], result["raw"], result["rejected"]), (1, 0, False))
 
+    def test_a_false_answer_of_another_kind_still_rejects(self):
+        result = score.score(
+            TWO,
+            run([("first", "counterexample", "opposed", 5, True), ("second", "decision", "not-entailed", 5, True)]),
+        )
+        self.assertEqual((result["settled"], result["rejections"]), (0, ["false counterexample for first"]))
+        self.assertEqual(result["wrong_by_kind"]["counterexample"], 1)
+
     def test_an_outside_system_is_scored_by_the_same_rules(self):
-        result = score.score(TWO, run([("first", "decision", "supported", 5, False)], arm=score.OUTSIDE, system="other"))
+        outside = {"arm": score.OUTSIDE, "system": "other", "ceiling": 80}
+        result = score.score(TWO, run([("first", "decision", "supported", 5, False)], **outside))
         self.assertEqual((result["raw"], result["settled"]), (1, 0))
+        self.assertTrue(score.score(TWO, run([], **dict(outside, spent=81)))["rejected"])
+        for stray in ({"ceiling": 100}, {"system": "unpinned"}):
+            with self.assertRaises(score.RecordError):
+                score.score(TWO, run([], **dict(outside, **stray)))
         with self.assertRaisesRegex(score.RecordError, "names one arm"):
             score.score(TWO, run([], arm=score.OUTSIDE))
 
@@ -190,9 +215,20 @@ class Scoring(unittest.TestCase):
     def test_a_broken_run_record_is_refused(self):
         lacking = run([])
         del lacking["spent"]
-        for broken in (lacking, run([], spent=float("nan")), run([], ceiling=200), run([], version=2)):
+        after = run([("first", "decision", "supported", 61, True)])
+        shapes = [dict(run([]), **{field: value}) for field, value in (
+            ("spent", float("nan")), ("spent", 10 ** 400), ("ceiling", 200), ("version", 2), ("responses", None),
+            ("responses", [None]), ("techniques", ["maintain"]), ("policy", ["plain"]), ("violations", ""),
+        )]
+        for broken in [lacking, after] + shapes:
             with self.assertRaises(score.RecordError):
                 score.score(TWO, broken)
+
+    def test_a_missing_cell_is_not_run(self):
+        absent = dict(TWO, missing_cells=[{"arm": "small", "technique": "maintain", "reason": "stated"}])
+        with self.assertRaisesRegex(score.RecordError, "lists this cell as missing"):
+            score.score(absent, run([], arm="small"))
+        self.assertFalse(score.score(absent, run([], arm="small", techniques={"maintain": False}))["rejected"])
 
     def test_nothing_is_scored_while_a_field_is_open(self):
         with self.assertRaisesRegex(score.RecordError, "open: grid"):
@@ -225,31 +261,46 @@ class Comparison(unittest.TestCase):
             score.interval({"east": (0, 1)})
         with self.assertRaisesRegex(score.RecordError, "at least two"):
             score.check_case(dict(EACH, minimum_sources=1))
+        again = dict(EACH, splits={"tuning": ["pilot"], "evaluation": ["east", "west", "east"]})
+        with self.assertRaisesRegex(score.RecordError, "names nothing twice"):
+            score.check_case(again)
 
     def test_a_better_candidate_gains_and_a_worse_one_loses(self):
-        none = {"east": run([], arm="single"), "west": run([], source="west", arm="single")}
-        every = {"east": settles("first", "east"), "west": settles("second", "west")}
-        self.assertEqual(score.compare(EACH, none, every)["verdict"], "gain")
-        self.assertEqual(score.compare(EACH, every, none)["verdict"], "loss")
-        self.assertEqual(score.compare(EACH, every, every)["verdict"], "equivalent")
+        self.assertEqual(score.compare(EACH, NONE, EVERY)["verdict"], "gain")
+        self.assertEqual(score.compare(EACH, EVERY, NONE)["verdict"], "loss")
+        self.assertEqual(score.compare(EACH, EVERY, EVERY)["verdict"], "equivalent")
 
     def test_a_rejected_run_of_either_arm_is_reported_and_gains_nothing(self):
-        none = {"east": run([], arm="single"), "west": run([], source="west", arm="single")}
-        every = {"east": settles("first", "east"), "west": settles("second", "west")}
-        wrong = dict(every, west=run([("second", "decision", "opposed", 5, True)], source="west"))
-        forfeit = score.compare(EACH, none, wrong)
+        wrong = dict(EVERY, west=[run([("second", "decision", "opposed", 5, True)], source="west")])
+        forfeit = score.compare(EACH, NONE, wrong)
         self.assertEqual((forfeit["verdict"], forfeit["rejected"]["candidate"]), ("rejected", ["west"]))
-        void = score.compare(EACH, wrong, every)
+        void = score.compare(EACH, wrong, EVERY)
         self.assertEqual((void["verdict"], void["rejected"]["baseline"]), ("void", ["west"]))
 
+    def test_every_repeat_is_read(self):
+        thrice = dict(EACH, replications=3)
+        with self.assertRaisesRegex(score.RecordError, "holds 3 runs of each source"):
+            score.compare(thrice, NONE, EVERY)
+        none = {source: repeats * 3 for source, repeats in NONE.items()}
+        every = {source: repeats * 3 for source, repeats in EVERY.items()}
+        self.assertEqual(score.compare(thrice, none, every)["verdict"], "gain")
+        failed = dict(every, west=every["west"][:2] + [run([], source="west")])
+        self.assertEqual(score.compare(thrice, none, failed)["exact"][1], "1/2")
+        overrun = dict(every, west=every["west"][:2] + [settles("second", "west", spent=101)])
+        self.assertEqual(score.compare(thrice, none, overrun)["verdict"], "rejected")
+
+    def test_one_side_is_one_arm_in_one_state(self):
+        for stray in (settles("second", "west", arm="small"), settles("second", "west", techniques={"maintain": False})):
+            with self.assertRaisesRegex(score.RecordError, "one system, arm, policy"):
+                score.compare(EACH, NONE, dict(EVERY, west=[stray]))
+
     def test_the_comparison_is_read_at_the_registered_point(self):
-        wide = dict(EACH, grid=[{"ceiling": 50, "deadline": 50}, {"ceiling": 100, "deadline": 50}])
-        every = {"east": settles("first", "east"), "west": settles("second", "west")}
-        low = {source: dict(record, ceiling=50, spent=40) for source, record in every.items()}
+        wide = dict(EACH, grid=[{"ceiling": 50, "outside_ceiling": 40, "deadline": 50}] + EACH["grid"])
+        low = {source: [dict(repeats[0], ceiling=50, spent=40)] for source, repeats in EVERY.items()}
         with self.assertRaisesRegex(score.RecordError, "operating point"):
-            score.compare(wide, low, every)
+            score.compare(wide, low, EVERY)
         with self.assertRaisesRegex(score.RecordError, "no run on the source west"):
-            score.compare(EACH, {"east": every["east"]}, every)
+            score.compare(EACH, {"east": EVERY["east"]}, EVERY)
         for margin in ("-0.05", "0", "nan"):
             with self.assertRaisesRegex(score.RecordError, "margin"):
                 score.check_case(dict(EACH, endpoints={"primary_margin": margin, "time_margin": "0.10"}))
@@ -257,38 +308,64 @@ class Comparison(unittest.TestCase):
     def test_a_gain_stands_only_within_the_tolerated_regressions(self):
         sources = [f"s{index}" for index in range(12)]
         many = case([(source, source, "supported") for source in sources], evaluation=sources)
-        baseline = {source: run([], source=source, arm="single") for source in sources}
-        candidate = {source: settles(source, source) for source in sources}
-        baseline["s0"], candidate["s0"] = settles("s0", "s0", arm="single"), run([], source="s0")
+        baseline = once(*(run([], source=source, arm="single") for source in sources))
+        candidate = once(*(settles(source, source) for source in sources))
+        baseline["s0"], candidate["s0"] = [settles("s0", "s0", arm="single")], [run([], source="s0")]
         result = score.compare(many, baseline, candidate)
         self.assertEqual((result["verdict"], result["regressions"]), ("inconclusive", ["s0"]))
         self.assertEqual(score.compare(dict(many, tolerated_regressions=1), baseline, candidate)["verdict"], "gain")
 
-    def test_time_is_compared_only_at_equal_verified_coverage(self):
-        slow = {"east": settles("first", "east", arm="single", time=10), "west": settles("second", "west", arm="single", time=20)}
-        fast = {"east": settles("first", "east", time=5), "west": settles("second", "west", time=10)}
+    def test_time_is_compared_only_where_both_arms_settle_the_same_judgments(self):
+        slow = once(settles("first", "east", arm="single", time=10), settles("second", "west", arm="single", time=20))
+        fast = once(settles("first", "east", time=5), settles("second", "west", time=10))
         result = score.compare_time(EACH, slow, fast)
         self.assertEqual((result["verdict"], result["exact"]), ("gain", ["1/2", "1/2", "1/2"]))
         self.assertEqual(score.compare_time(EACH, fast, slow)["verdict"], "loss")
-        fewer = dict(fast, west=run([], source="west", time=1))
+        fewer = dict(fast, west=[run([], source="west", time=1)])
         self.assertEqual(score.compare_time(EACH, slow, fewer)["verdict"], "unequal-coverage")
 
+    def test_refusing_everything_gains_no_time(self):
+        slow = once(run([], arm="single", time=10), run([], source="west", arm="single", time=10))
+        quick = once(
+            run([("first", "refusal", None, 1, False)], time=1),
+            run([("second", "refusal", None, 1, False)], source="west", time=1),
+        )
+        self.assertEqual(score.compare_time(EACH, slow, quick)["verdict"], "no-coverage")
+
     def test_the_combination_claim_needs_three_gains_and_a_loss_without_exchange(self):
-        self.assertTrue(score.combination("gain", "gain", "gain", "loss"))
-        self.assertFalse(score.combination("gain", "gain", "inconclusive", "loss"))
-        self.assertFalse(score.combination("gain", "gain", "gain", "equivalent"))
+        def arm(name, settle, **fields):
+            make = settles if settle else lambda identity, source, **more: run([], source=source, **more)
+            return once(make("first", "east", arm=name, **fields), make("second", "west", arm=name, **fields))
+
+        off = {"techniques": {"maintain": False}}
+        runs = {
+            "single": arm("single", False), "small": arm("small", False), "independent": arm("independent", False),
+            "cooperating": arm("cooperating", True), "removed": arm("cooperating", False, **off),
+        }
+        self.assertTrue(score.combine(EACH, runs, "maintain")["supported"])
+        kept = dict(runs, removed=arm("cooperating", True, **off))
+        result = score.combine(EACH, kept, "maintain")
+        self.assertEqual((result["supported"], result["verdicts"]["removed"]), (False, "equivalent"))
+        with self.assertRaisesRegex(score.RecordError, "removed form disabled"):
+            score.combine(EACH, dict(runs, removed=arm("cooperating", False)), "maintain")
+        with self.assertRaisesRegex(score.RecordError, "of the small arm"):
+            score.combine(EACH, dict(runs, small=arm("single", False)), "maintain")
 
     def test_the_command_compares_two_arms_from_files(self):
-        none = {"east": run([], arm="single"), "west": run([], source="west", arm="single")}
-        every = {"east": settles("first", "east"), "west": settles("second", "west")}
         with tempfile.TemporaryDirectory() as directory:
             record, runs = Path(directory, "case.json"), Path(directory, "runs.json")
             record.write_text(json.dumps(EACH), encoding="utf-8")
-            runs.write_text(json.dumps({"baseline": none, "candidate": every}), encoding="utf-8")
+            runs.write_text(json.dumps({"baseline": NONE, "candidate": EVERY}), encoding="utf-8")
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(score.main(["compare", str(record), str(runs)]), 0)
-        self.assertEqual(json.loads(output.getvalue())["verdict"], "gain")
+            self.assertEqual(json.loads(output.getvalue())["verdict"], "gain")
+            runs.write_text(json.dumps({"baseline": NONE}), encoding="utf-8")
+            with self.assertRaisesRegex(score.RecordError, "baseline and candidate"):
+                score.main(["compare", str(record), str(runs)])
+            runs.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(score.RecordError, "not a readable JSON file"):
+                score.main(["compare", str(record), str(runs)])
 
 
 class Registered(unittest.TestCase):
@@ -307,6 +384,12 @@ class Registered(unittest.TestCase):
     def test_an_inconsistent_record_is_refused(self):
         stray = [dict(judgment, contract="other") for judgment in TWO["judgments"]]
         lacking = {field: value for field, value in TWO.items() if field != "oracle"}
+        for field, value in (
+            ("splits", {"evaluation": ["east"]}), ("policies", ["plain"]), ("endpoints", "wide"), ("grid", [100]),
+            ("arms", 4), ("answers", 4), ("judgments", [None]), ("open", None), ("techniques", ["maintain"]),
+        ):
+            with self.assertRaises(score.RecordError, msg=field):
+                score.check_case(dict(TWO, **{field: value}))
         for broken, message in (
             (dict(TWO, splits={"tuning": ["east"], "evaluation": ["east"]}), "both splits: east"),
             (dict(TWO, judgments=stray), "unknown contract"),

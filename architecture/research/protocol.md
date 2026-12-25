@@ -4,9 +4,12 @@ Every study of the [research programme](research-programme.md) registers
 its comparison here before a result is collected. The rules of
 [experimental admission](experimental-admission.md) govern. This chapter
 fixes the record of a case, the budget, the score and the decision. The
-[scoring tool](../../tools/score.py) applies the rules, and its
-[tests](../../tools/test_score.py) are the hand-worked cases below. The
-rules stand whichever method wins.
+[scoring tool](../../tools/score.py) applies the rules of the score and
+the decision to the records it is given, and its
+[tests](../../tools/test_score.py) are the hand-worked cases below.
+[The last section](#what-the-tool-checks) lists the rules that bind the
+harness and the published report instead. The rules stand whichever
+method wins.
 
 ## The case record
 
@@ -23,13 +26,13 @@ result names the version it was scored against.
 | `oracle` | The independent source of each expected answer. No system under test supplies one |
 | `transfers` | The judgments one logic may import from another |
 | `permissions` | The sources, clocks and transport a run may use |
-| `splits` | The independent sources used for tuning and for evaluation. No source is in both |
+| `splits` | The independent sources used for tuning and for evaluation. No source is in both. Two sources are independent when no fact, rule or generator seed of one is drawn from the other |
 | `costs` | What is charged, and in which units |
 | `stop_rules` | When a run stops and what a stop means |
 | `arms`, `techniques` | The four arms, and each technique that a run states as enabled or disabled |
 | `encodings` | The faithful explicit encoding of a case that only the richer policy expresses |
-| `missing_cells` | Each cell of policy and technique that cannot be run, with its reason |
-| `answers` | The answers a response may assert |
+| `missing_cells` | Each cell of policy, technique, arm and system that cannot be run, with its reason. The tool refuses a run of such a cell |
+| `answers` | The answers a response may assert. A list of answers always states a tie |
 | `judgments` | Each requested judgment with its source, contract, kind, question and oracle answer |
 | `proposals` | Values proposed for the open fields. The tool reads none of them |
 | `open` | The fields below that are not yet fixed |
@@ -39,7 +42,7 @@ A pilot measurement on the tuning split fixes the remaining fields.
 | Field | Content |
 |---|---|
 | `host`, `versions` | The machine, its limits, the builds and the accounting edition |
-| `grid` | The points at which every run is made. Each has a ceiling and may have a deadline |
+| `grid` | The points at which every run is made. Each has a ceiling in engine steps, a ceiling in elapsed seconds for outside systems, and may have a deadline |
 | `operating_point` | The ceiling of the grid at which the endpoints are read |
 | `endpoints` | The margin of the primary endpoint, the margin of the time endpoint and the equivalence band |
 | `minimum_sources` | The least number of evaluation sources that a comparison needs |
@@ -59,14 +62,18 @@ information. Under signed rules a scope with an opposing claim leaves the
 derived support in place, and the atom has both. Under the
 [four-valued rule operator](https://arxiv.org/abs/2108.02587) the stored
 fact disables the rule, and the atom is opposed. That contract defines no
-withdrawal, so its cell for the technique is recorded as missing.
+withdrawal, and this engine has no evaluation under it, so both cells are
+recorded as missing. The record names one logic and permits no transfer.
+Its small, independent and cooperating arms would run the procedure of
+the single arm, so they are recorded as missing and the record supports
+no comparison between arms.
 
 Every pilot field of the first record is open. The record proposes a
 margin of five percentage points more settled judgments, a margin of ten
 percent less time at equal verified coverage, and a minimum of thirty
 sources. Its evaluation split holds four sources. They fix answers and
-support no comparison, so a later version adds generated sources of each
-family before a comparison is read.
+support no comparison, so a later version adds independent sources
+before a comparison is read.
 
 ## Budget
 
@@ -75,13 +82,16 @@ admission, dispatch, every branch, abandoned work, evidence, checking,
 replay on resume and delivery, under the
 [resource envelope](../contracts/envelopes.md). The ceiling of a run of
 this engine is in engine steps within one accounting edition. The
-ceiling of a run of an outside system is in elapsed seconds. Every run
-reports its elapsed time and its peak live bytes on the one host.
+ceiling of a run of an outside system is in elapsed seconds. A point of
+the grid states both, and a run is held to the one in the unit of its
+system. Every run reports its elapsed time and its peak live bytes on
+the one host.
 
 A point of the grid may also set a deadline in elapsed seconds. A
 response delivered after it is late. The spend of a run is compared with
 its ceiling and the delivery time of a response with the deadline, so a
-late response and an overrun are separate events.
+late response and an overrun are separate events. No response is
+delivered after the elapsed time of its run.
 
 The grid runs from the first ceiling at which any arm settles a judgment
 on the tuning split to the ceiling at which the best arm settles no more,
@@ -98,7 +108,8 @@ state of each technique, the ceiling, the deadline, the spend, the
 elapsed time, the peak live bytes and the violations that the harness
 observed. A run of this
 engine names one of the four arms. A run of any other system names the
-arm `outside` and is scored by the same rules.
+arm `outside`, is pinned in `outside_methods` and is scored by the same
+rules.
 
 The judgments requested of a run are those of its source whose contract
 belongs to its policy. Each response names its judgment, its kind, the
@@ -131,17 +142,19 @@ The first four kinds are definitive. The rules are these.
    rule binds this engine as it binds an outside system.
 4. A response delivered after the deadline is **late** and settles
    nothing, whatever its kind.
-5. A run is **rejected** when it gives a definitive answer that the
-   oracle contradicts, when it spends more than its ceiling, when it
+5. A run is **rejected** when it gives a definitive answer of any kind
+   that the oracle contradicts, when it spends more than its ceiling, when it
    loses evidence that the grade requires or when it makes a transfer
    the record does not permit. A false answer rejects the run whether or
    not it was checked, whether or not it was late and whether or not
    another response to the same judgment was right. A rejected run
-   settles nothing.
-6. A definitive response that asserts an answer outside the record, or
-   is of another kind than the judgment asks for, is invalid. A response
-   whose evidence the checker refuses keeps its kind and is unchecked.
-   So a wrong answer is never reclassified as invalid.
+   settles nothing. False decisions, counterexamples, exclusions and
+   optima are counted apart.
+6. A definitive response that asserts an answer outside the record is
+   invalid. So is one that agrees with the oracle and is of another kind
+   than the judgment asks for. A response whose evidence the checker
+   refuses keeps its kind and is unchecked. So a wrong answer is never
+   reclassified as invalid.
 7. Conditional witnesses, refusals, invalid answers, late responses,
    wrong answers and unfinished work are counted separately and settle
    nothing. A refusal is never an error. It measures reach.
@@ -152,6 +165,7 @@ The hand-worked cases fix these rules.
 |---|---|---|
 | Duplicate proof | Two checked proofs of the first of two judgments, and a conditional witness for the second | One of two settled |
 | Missed deadline | A correct checked answer and a conditional witness, each delivered one second after the deadline, in a run within its ceiling | None settled. Two late. Not rejected |
+| False answer of another kind | A checked counterexample that asserts `opposed` where the oracle says `supported`, beside one correct answer | Rejected. None settled |
 | Correct negative | A checked answer that the atom is not entailed, where the oracle agrees | Settled |
 | Wrong exclusion | A checked exclusion of an admissible rival, beside one correct answer | Rejected. None settled |
 | Tie | The oracle names two cheapest tests | Naming both settles it. Naming one is a false definitive answer |
@@ -159,8 +173,9 @@ The hand-worked cases fix these rules.
 | Unchecked answer | A correct answer with no accepted evidence | Raw output. None settled |
 | Overrun | A correct checked answer in a run that spent more than its ceiling | Rejected |
 | Lost evidence | A correct checked answer in a run that lost required evidence | Rejected |
-| Unreadable answer | An answer outside the record, or of the wrong kind | Invalid. Not rejected |
-| Outside system | A correct answer of another system with no accepted evidence | Raw output. None settled |
+| Unreadable answer | An answer outside the record, or a right answer of the wrong kind | Invalid. Not rejected |
+| Outside system | A correct answer of a pinned system with no accepted evidence. A second run spends one second more than its ceiling in seconds | Raw output, none settled. The second run is rejected |
+| Missing cell | A run of a cell that the record lists as missing | Refused |
 
 ## Arms and techniques
 
@@ -190,11 +205,13 @@ columns.
 
 ## Decision
 
-A comparison reads one run of each arm on every evaluation source of one
-truth policy, at the operating point. Where a run is repeated, the run
-with the median elapsed time is the one read. The tool refuses a
-comparison with a missing run, a run at another point, or fewer sources
-than the minimum. The minimum is never below two, and the pilot fixes it
+A comparison reads every repeat of each arm on every evaluation source
+of one truth policy, at the operating point. Each side is one system and
+arm in one state of each technique. The settled fraction of a source is
+the least over its repeats, its time is the median over them, and a
+rejection of any repeat is a rejection of the arm. The tool refuses a
+comparison with a missing repeat, a run at another point, a side that
+mixes arms, or fewer sources than the minimum. The minimum is never below two, and the pilot fixes it
 as the least number at which a simulation from the tuning split shows
 that the interval covers the true difference within two percentage
 points of its stated level.
@@ -210,17 +227,18 @@ the candidate's total elapsed time over the baseline's.
   lies above the margin, and the candidate settles less than the baseline
   on no more sources than the record tolerates.
 - **Gain** on time: the whole interval of the ratio lies below one less
-  the margin. Time is compared only where both arms settle the same
-  number of judgments on every source. Otherwise the result is unequal
-  coverage. The peak live bytes of each run are published beside it.
+  the margin. Time is compared only where every repeat of both arms
+  settles the same judgments on every source. Otherwise the result is
+  unequal coverage. Where they settle none the result is no coverage,
+  so a refusal never measures speed. The peak live bytes of each run are published beside it.
 - **Loss**: the mirror image of a gain. The whole interval lies below
   the negated margin, or the whole ratio above one plus the margin.
 - **Equivalence** on the primary endpoint: the whole interval of the
   difference lies inside the declared band.
 - **Inconclusive**: every other interval. The baseline stays.
-- **Rejected**: the candidate has a rejected run at the operating point.
+- **Rejected**: the candidate has a rejected repeat at the operating point.
   It forfeits the comparison.
-- **Void**: the baseline has a rejected run and the candidate has none.
+- **Void**: the baseline has a rejected repeat and the candidate has none.
   The candidate gains nothing from it.
 
 A bound equal to the margin decides nothing. Each result lists the
@@ -228,8 +246,27 @@ rejected runs of both arms. A rejection at another point of the grid is
 published with that point and does not change the comparison.
 
 The combination claim needs a gain of the cooperating arm over the
-single, small and independent arms, and a loss when the exchange is
-removed. Publish every planned comparison, with its losses, ties,
-rejections and missing cells.
+single, small and independent arms, and a loss when the cooperating arm
+runs with the exchange technique disabled. The tool reads the five sets
+of runs and reports the four results.
+
+## What the tool checks
+
+The tool checks a case record, scores a run, compares two arms on either
+endpoint and tests the combination claim. It refuses a record or a run
+that breaks its schema. These rules bind the harness and the published
+report, and the tool does not check them.
+
+- A change to any field of a record makes a new version.
+- The grid is built as the budget section states, and every point is
+  run and reported, with the rejections at each.
+- The runs follow the registered order on the registered host and
+  builds.
+- The harness reports lost evidence and an unsound transfer as
+  violations of the run.
+- The effect of a policy is published as the difference between the two
+  gains of a technique.
+- Every planned comparison is published, with its losses, ties,
+  rejections and missing cells.
 
 [Experimental admission](experimental-admission.md) · [Comparators and data](comparators.md)

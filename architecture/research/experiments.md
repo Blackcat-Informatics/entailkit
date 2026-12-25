@@ -125,7 +125,7 @@ direct rule consequence, and a fixed published detector with label
 prediction. Giving a planner the hidden cause tests forward prediction.
 Report inverse inference separately. Use published detector scores
 as context only unless matched predictions or fixed checkpoints exist.
-None does, and the detector comparison is a
+None was found, and the detector comparison is a
 [missing comparison](comparators.md#comparisons-that-cannot-be-matched-as-written).
 
 ## Four operations on the same cases
