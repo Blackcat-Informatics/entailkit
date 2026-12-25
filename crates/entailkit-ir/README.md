@@ -20,8 +20,10 @@ hold and the bytes of its names. A diagnostic takes steps, and nothing is
 lowered or reported after the step ceiling is passed. A rule set can read
 its own conclusions. The crate plans no execution.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.

@@ -6,6 +6,7 @@
 use core::fmt;
 
 use entailkit_core::{HandleError, Kind};
+use thin_rust_error::StructuredError;
 
 /// Why a triple is not read into a draft.
 ///
@@ -66,3 +67,16 @@ impl fmt::Display for GraphError {
 }
 
 impl core::error::Error for GraphError {}
+
+impl StructuredError for GraphError {
+    thin_rust_error::error_visit! {
+        Unbound => "graph-unbound" {},
+        Ambiguous => "graph-ambiguous" {},
+        Term => "graph-term" {},
+        NotTripleTerm => "graph-not-triple-term" {},
+        UnboundScope => "graph-unbound-scope" {},
+        AmbiguousScope => "graph-ambiguous-scope" {},
+        NotReifier => "graph-not-reifier" {},
+        Draft(error) => "graph-draft" { "cause" => Cause(error) },
+    }
+}

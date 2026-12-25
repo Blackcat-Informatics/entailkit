@@ -54,6 +54,10 @@ The public library begins with admission and checking. Register engines through 
 
 At initial delivery keep the kernel a single package with private rule modules. Separate the arithmetic and structural checking modules only if a measured review or deployment boundary requires it. Never split a package merely to reserve its name. All production libraries inherit workspace lints, compile on `wasm32-unknown-unknown` and avoid direct OS access. Every library except `primitives` forbids unsafe code. No reasoning library depends on `primitives`. The composition root passes a primitive set to the engine as a capability, and the dependency closure of `kernel` never contains it. The [audited primitive contract](execution/audited-primitives.md) governs. Declare third-party versions once. Keep semantic capabilities explicit at runtime.
 
+## Foundation packages
+
+Beside the packages of this workspace, a library may take first-party foundation packages of `thin-rust`, from crates.io, as the [goals](../GOALS.md#minimal-third-party-crates-and-dependencies) state. `[workspace.dependencies]` states the version of each one without default features, and no library enables a feature of it, so it builds without `std`. `deny.toml` admits each one by name beside the workspace packages and refuses every other package and every Git source. The admission covers every package in the graph, so a foundation package brings no third-party package with it.
+
 ## External edges
 
 Arrows point from consumer to supplier.

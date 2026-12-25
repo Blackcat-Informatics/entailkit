@@ -6,6 +6,7 @@
 use core::fmt;
 
 use entailkit_ir::OccurrenceId;
+use thin_rust_error::StructuredError;
 
 use crate::mismatch::Mismatch;
 use crate::work::Stop;
@@ -41,6 +42,19 @@ impl fmt::Display for Unsupported {
                 "no body literal of rule {rule} binds its variable {variable}"
             ),
         }
+    }
+}
+
+impl StructuredError for Unsupported {
+    thin_rust_error::error_visit! {
+        Operand { atom, position } => "unsupported-operand" {
+            "atom" => Record(atom),
+            "position" => Unsigned(u128::from(*position)),
+        },
+        Variable { rule, variable } => "unsupported-variable" {
+            "rule" => Unsigned(u128::from(*rule)),
+            "variable" => Unsigned(u128::from(*variable)),
+        },
     }
 }
 

@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod answers;
+mod structured;
 
 /// The ceilings the test host grants.
 const GRANTED: ResourceEnvelope = ResourceEnvelope {
@@ -266,7 +267,8 @@ fn a_free_variable_in_a_rule_is_rejected() {
 }
 
 /// INVARIANT: a symbol of the fourth order is admitted and one of the fifth
-/// is an unsupported input that names both orders.
+/// is an unsupported input that names both orders. A host reads the same
+/// fault through a visitor, as codes and typed fields.
 #[test]
 fn a_symbol_above_fourth_order_is_rejected() {
     let Ordered { mut order, .. } = ordered();
@@ -292,6 +294,14 @@ fn a_symbol_above_fourth_order_is_rejected() {
         observed: 5,
     };
     assert_eq!(rejection.diagnostics()[0].bound(), Some(bound));
+    assert_eq!(
+        structured::read(&rejection),
+        "rejection diagnostics=[cause:(diagnostic kind=code:unsupported \
+         path=[code:symbols unsigned:4 code:type] \
+         bound=record:(bound name=code:order limit=unsigned:4 observed=unsigned:5) \
+         cause=cause:(cause-theory \
+         cause=cause:(theory-order-exceeded order=unsigned:5 limit=unsigned:4)))]"
+    );
 }
 
 /// INVARIANT: a handle is meaningful only in the draft that issued it. The

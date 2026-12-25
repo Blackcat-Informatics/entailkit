@@ -6,6 +6,7 @@
 use core::fmt;
 
 use entailkit_core::Digest;
+use thin_rust_error::StructuredError;
 
 use crate::result::Unsupported;
 
@@ -257,3 +258,71 @@ impl fmt::Display for Mismatch {
 }
 
 impl core::error::Error for Mismatch {}
+
+impl StructuredError for Mismatch {
+    thin_rust_error::error_visit! {
+        Snapshot { expected, found } => "mismatch-snapshot" {
+            "expected" => Bytes(expected.as_bytes()),
+            "found" => Bytes(found.as_bytes()),
+        },
+        Foreign => "mismatch-foreign" {},
+        Length => "mismatch-length" {},
+        Question => "mismatch-question" {},
+        Unsupported(part) => "mismatch-unsupported" { "part" => Record(part) },
+        Empty => "mismatch-empty" {},
+        Claim { step } => "mismatch-claim" { "step" => Unsigned(u128::from(*step)) },
+        Quoted { step } => "mismatch-quoted" { "step" => Unsigned(u128::from(*step)) },
+        Scope { step } => "mismatch-scope" { "step" => Unsigned(u128::from(*step)) },
+        Rule { step } => "mismatch-rule" { "step" => Unsigned(u128::from(*step)) },
+        Substitution { step, expected, found } => "mismatch-substitution" {
+            "step" => Unsigned(u128::from(*step)),
+            "expected" => Unsigned(u128::from(*expected)),
+            "found" => Unsigned(u128::from(*found)),
+        },
+        Sort { step, variable } => "mismatch-sort" {
+            "step" => Unsigned(u128::from(*step)),
+            "variable" => Unsigned(u128::from(*variable)),
+        },
+        Open { step, variable } => "mismatch-open" {
+            "step" => Unsigned(u128::from(*step)),
+            "variable" => Unsigned(u128::from(*variable)),
+        },
+        Value { step, variable } => "mismatch-value" {
+            "step" => Unsigned(u128::from(*step)),
+            "variable" => Unsigned(u128::from(*variable)),
+        },
+        Ports { step, expected, found } => "mismatch-ports" {
+            "step" => Unsigned(u128::from(*step)),
+            "expected" => Unsigned(u128::from(*expected)),
+            "found" => Unsigned(u128::from(*found)),
+        },
+        Order { step, port } => "mismatch-order" {
+            "step" => Unsigned(u128::from(*step)),
+            "port" => Unsigned(u128::from(*port)),
+        },
+        Premise { step, port } => "mismatch-premise" {
+            "step" => Unsigned(u128::from(*step)),
+            "port" => Unsigned(u128::from(*port)),
+        },
+        Conclusion => "mismatch-conclusion" {},
+        Table { table } => "mismatch-table" { "table" => Unsigned(u128::from(*table)) },
+        Row { table, row, expected, found } => "mismatch-row" {
+            "table" => Unsigned(u128::from(*table)),
+            "row" => Unsigned(u128::from(*row)),
+            "expected" => Unsigned(u128::from(*expected)),
+            "found" => Unsigned(u128::from(*found)),
+        },
+        Entry { table, row, operand } => "mismatch-entry" {
+            "table" => Unsigned(u128::from(*table)),
+            "row" => Unsigned(u128::from(*row)),
+            "operand" => Unsigned(u128::from(*operand)),
+        },
+        Asserted { claim } => "mismatch-asserted" { "claim" => Unsigned(u128::from(*claim)) },
+        Slice { rule, literal } => "mismatch-slice" {
+            "rule" => Unsigned(u128::from(*rule)),
+            "literal" => Unsigned(u128::from(*literal)),
+        },
+        Law { rule } => "mismatch-law" { "rule" => Unsigned(u128::from(*rule)) },
+        Holds => "mismatch-holds" {},
+    }
+}

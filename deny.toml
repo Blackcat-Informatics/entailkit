@@ -3,6 +3,23 @@
 
 [bans]
 multiple-versions = "deny"
+# The packages of this workspace and, by name, each first-party foundation package of
+# thin-rust that the libraries take from crates.io. The build refuses every other package.
+allow = [
+    "entailkit",
+    "entailkit-cli",
+    "entailkit-contract",
+    "entailkit-core",
+    "entailkit-datalog",
+    "entailkit-evidence",
+    "entailkit-ir",
+    "entailkit-kernel",
+    "entailkit-rdf",
+    "entailkit-relations",
+    "entailkit-session",
+    "entailkit-terms",
+    "thin-rust-error",
+]
 
 [sources]
 unknown-registry = "deny"

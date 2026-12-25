@@ -6,6 +6,7 @@
 use core::fmt;
 
 use entailkit_core::Bound;
+use thin_rust_error::StructuredError;
 
 /// The work an attempt consumed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -35,6 +36,13 @@ impl fmt::Display for Stop {
 }
 
 impl core::error::Error for Stop {}
+
+impl StructuredError for Stop {
+    thin_rust_error::error_visit! {
+        BudgetExhausted(bound) => "stop-budget-exhausted" { "bound" => Record(bound) },
+        Cancelled => "stop-cancelled" {},
+    }
+}
 
 /// The account an operation charges its work to.
 pub trait Meter {

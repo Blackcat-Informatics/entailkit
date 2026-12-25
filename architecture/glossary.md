@@ -23,6 +23,7 @@
 | Design point | The class of host for which performance and capacity are designed: the native 64-bit host. Every other target returns the same results within its own envelope |
 | Envelope | An independently specified set of constraints on resources, epistemic permission or values |
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
+| Foundation package | A first-party package of `thin-rust` that a library may take from crates.io. `deny.toml` admits each one by name |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Henkin model | A typed model whose function domains satisfy the selected interpretation and definability requirements |
 | Information | The state of positive and negative support under a contract, qualified by coverage |
@@ -38,6 +39,7 @@
 | Snapshot | An immutable selected generation of evidence and dependencies |
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
+| Structured error | A failure as a host reads it: a stable code for its variant and its fields as typed values, with a nested error as a cause. Its message is for people and carries no contract |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
 | Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim |
 

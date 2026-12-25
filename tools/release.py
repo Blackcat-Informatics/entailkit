@@ -24,6 +24,11 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def local(source):
+    """Tell whether an entry of a dependency table names a path, as a workspace package does."""
+    return isinstance(source, dict) and "path" in source
+
+
 def release(root=Path(".")):
     """Return the one version that every package manifest states."""
     def manifest(path):
@@ -83,11 +88,46 @@ def libraries(root=Path(".")):
         paths[member] = crate["name"]
     require(NAME in paths.values(), f"The workspace must publish {NAME}")
     for name, source in workspace.get("dependencies", {}).items():
+        if not local(source):
+            # A registry package comes from crates.io, and the release publishes none of it.
+            # A library is `no_std`, so the table states the package by its version without
+            # default features, and no library enables a feature of it.
+            require(set(source) == {"version", "default-features"}
+                    and source["default-features"] is False,
+                    f"{name} must state a registry version without default features")
+            continue
         require(paths.get(source.get("path")) == name,
                 f"{name} must be a published package of this workspace")
         require(source.get("version") == version,
                 f"{name} must state the release version {version}")
     return sorted(paths.values())
+
+
+def admitted(root=Path(".")):
+    """Require the allow list of `deny.toml` to equal the workspace packages joined with the
+    registry packages of the workspace table.
+
+    An unexpected name is an admission that nothing uses, which `cargo deny` passes. A
+    missing name includes the case of an emptied or removed list. `cargo deny` denies a
+    package outside the list only when the list has entries, so such a list turns the
+    admission off.
+    """
+    def manifest(path):
+        return tomllib.loads((root / path).read_text(encoding="utf-8"))
+
+    workspace = manifest("Cargo.toml")["workspace"]
+    members = {manifest(f"{member}/Cargo.toml")["package"]["name"]
+               for member in workspace["members"]}
+    registry = {name for name, source in workspace.get("dependencies", {}).items()
+                if not local(source)}
+    allowed = manifest("deny.toml").get("bans", {}).get("allow", [])
+    require(all(isinstance(name, str) for name in allowed),
+            "deny.toml must allow each package by its name alone")
+    expected = members | registry
+    missing, unexpected = sorted(expected - set(allowed)), sorted(set(allowed) - expected)
+    require(not missing and not unexpected,
+            "deny.toml must allow the workspace packages and the registry packages of the "
+            f"workspace table only: missing {missing}, unexpected {unexpected}")
 
 
 def held(name, fetch=urllib.request.urlopen):
@@ -153,6 +193,7 @@ def main():
     args = parser.parse_args()
     version = release()
     crates = libraries()
+    admitted()
     if args.publish:
         check_source(version, os.environ)
     if args.pending:

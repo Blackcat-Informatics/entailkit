@@ -64,9 +64,11 @@ follow from them.
 
 - **Rust first.** The engine is a Rust library. Other hosts call the same
   Rust code.
-- **Few dependencies.** The `entailkit` library depends on no package
-  outside this workspace. Describe the need and the alternatives when
-  proposing one.
+- **Few dependencies.** The `entailkit` library takes no third-party
+  package. Beside this workspace it may take first-party foundation
+  packages of `thin-rust`, from crates.io, and the build admits each one
+  by name. A package gains a dependency only when the pull request states
+  the need, the alternatives and the cost of writing the function here.
 - **Every target.** Every library compiles for `wasm32-unknown-unknown`
   and returns the same results there as on a native host. Native 64-bit
   hosts set the design point for performance and capacity.
@@ -206,6 +208,8 @@ The `entailkit` crate is the library. It is published together with the
 `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
 `entailkit-session`, `entailkit-relations` and `entailkit-datalog` crates
 it depends on and with the `entailkit-rdf` crate, at one version.
+Beside this workspace they take only first-party foundation packages of
+`thin-rust`, from crates.io.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

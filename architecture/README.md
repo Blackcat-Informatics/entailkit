@@ -46,6 +46,7 @@ This package specifies the intended architecture. The existing EntailKit library
 - [Proof and evidence architecture](contracts/proof-and-evidence.md)
 - [Reasoning results and alternatives](contracts/results-and-alternatives.md)
 - [Selecting a semantic contract](contracts/semantic-facets.md)
+- [Structured errors](contracts/structured-errors.md)
 
 ## Representation
 

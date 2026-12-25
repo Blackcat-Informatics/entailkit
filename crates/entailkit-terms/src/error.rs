@@ -7,6 +7,7 @@ use alloc::boxed::Box;
 use core::fmt;
 
 use entailkit_core::HandleError;
+use thin_rust_error::StructuredError;
 
 use crate::types::TypeId;
 
@@ -88,6 +89,32 @@ impl core::error::Error for TermError {
             Self::Handle(error) => Some(error),
             _ => None,
         }
+    }
+}
+
+impl StructuredError for TermError {
+    thin_rust_error::error_visit! {
+        Handle(error) => "term-handle" { "cause" => Cause(error) },
+        OrderExceeded { order, limit } => "term-order-exceeded" {
+            "order" => Unsigned(u128::from(*order)),
+            "limit" => Unsigned(u128::from(*limit)),
+        },
+        ConflictingSymbol { name } => "term-conflicting-symbol" {
+            "name" => Identifier(name),
+        },
+        IllSorted { position, expected, found } => "term-ill-sorted" {
+            "position" => Unsigned(u128::from(*position)),
+            "expected" => Record(expected),
+            "found" => Record(found),
+        },
+        TooManyArguments { accepted, given } => "term-too-many-arguments" {
+            "accepted" => Unsigned(u128::from(*accepted)),
+            "given" => Unsigned(u128::from(*given)),
+        },
+        OpenTerm { variable } => "term-open" { "variable" => Identifier(variable) },
+        RepeatedBinder { variable } => "term-repeated-binder" {
+            "variable" => Identifier(variable),
+        },
     }
 }
 

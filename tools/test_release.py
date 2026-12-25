@@ -5,6 +5,7 @@
 
 import io
 from pathlib import Path
+import re
 import tempfile
 import unittest
 import urllib.error
@@ -33,6 +34,13 @@ FILES = {
         '{"url": "git+https://github.com/Blackcat-Informatics/entailkit.git"}}',
     "bindings/js/index.js": 'export const version = "1.2.3";\n',
 }
+# The workspace packages of `FILES` and the registry package that `admit` adds to them.
+ADMITTED = ["entailkit", "entailkit-cli", "entailkit-core", "thin-rust-error"]
+
+
+def allowing(names):
+    """Return the text of a `deny.toml` that allows these packages and no other."""
+    return "[bans]\nallow = [" + ", ".join(f'"{name}"' for name in names) + "]\n"
 
 
 class ReleaseIdentity(unittest.TestCase):
@@ -98,6 +106,49 @@ class ReleaseIdentity(unittest.TestCase):
                     release.libraries(self.root)
                 finally:
                     self.write(name, FILES[name])
+
+    def test_a_registry_package_is_taken_without_default_features_and_not_published(self):
+        cargo = FILES["Cargo.toml"] + (
+            'thin-rust-error = { version = "0.1", default-features = false }\n')
+        library = FILES["crates/entailkit/Cargo.toml"] + "thin-rust-error = { workspace = true }\n"
+        self.write("Cargo.toml", cargo)
+        self.write("crates/entailkit/Cargo.toml", library)
+        # The registry receives none of it from this workspace.
+        self.assertEqual(release.libraries(self.root), ["entailkit", "entailkit-core"])
+        for text in (cargo.replace(", default-features = false", ""),
+                     cargo.replace("default-features = false", "default-features = true"),
+                     cargo.replace("false }", 'false, features = ["std"] }')):
+            with self.subTest(text=text.splitlines()[-1]), \
+                    self.assertRaisesRegex(SystemExit, "version without default features"):
+                self.write("Cargo.toml", text)
+                release.libraries(self.root)
+
+    def admit(self, policy):
+        """Write a workspace that takes one registry package, with this `deny.toml`."""
+        self.write("Cargo.toml", FILES["Cargo.toml"] + (
+            'thin-rust-error = { version = "0.1", default-features = false }\n'))
+        self.write("deny.toml", policy)
+
+    def test_deny_toml_allows_no_name_that_the_workspace_does_not_take(self):
+        self.admit(allowing(ADMITTED))
+        release.admitted(self.root)
+        # `cargo deny` passes a name that nothing takes, so a name allowed in advance admits it.
+        self.admit(allowing([*ADMITTED, "thin-rust-args"]))
+        with self.assertRaisesRegex(SystemExit, r"unexpected \['thin-rust-args'\]"):
+            release.admitted(self.root)
+
+    def test_deny_toml_allows_every_name_that_the_workspace_takes(self):
+        # `cargo deny` denies a package outside the list only when the list has entries, so an
+        # emptied or a removed list turns the admission off.
+        for label, policy, missing in (
+            ("emptied", allowing([]), ADMITTED),
+            ("removed", "[bans]\n", ADMITTED),
+            ("without the registry package", allowing(ADMITTED[:-1]), ["thin-rust-error"]),
+        ):
+            with self.subTest(label), \
+                    self.assertRaisesRegex(SystemExit, re.escape(f"missing {missing}")):
+                self.admit(policy)
+                release.admitted(self.root)
 
     def test_a_repeated_upload_sends_only_the_crates_the_registry_lacks(self):
         names = ["entailkit", "entailkit-core"]

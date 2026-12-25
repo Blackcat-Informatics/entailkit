@@ -26,6 +26,12 @@
   and every fact that rested only on them is removed.
 - `Engine::verify` checks evidence that a caller presents. It returns a
   judgment, or the first obligation that the evidence fails.
+- Every public error of the libraries reports a stable code for its
+  variant and its fields as typed values through `StructuredError` of
+  `thin-rust-error`, a first-party foundation package of `thin-rust`
+  from crates.io, so a host reads a failure without its message. The
+  [structured error schema](architecture/contracts/structured-errors.md)
+  lists each code with its fields.
 - A report carries the content identity of each piece of evidence it
   holds. An answer follows the content of a theory and not the order of
   its declarations.

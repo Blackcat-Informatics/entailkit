@@ -21,6 +21,9 @@ The crates are the workspace packages that inherit the registry.
 `python3 -B tools/release.py --libraries` lists them. The `entailkit`
 library depends on the others, so one release publishes them together at
 one version.
+They may take first-party foundation packages of `thin-rust` from
+crates.io, so a rehearsal and a release need each version that the
+workspace table states to be on the registry.
 
 ## Command targets
 
@@ -73,9 +76,13 @@ Set the same three-part version in the root workspace, each internal
 entry of its dependency table, `bindings/js/package.json`,
 `bindings/js/index.js`, `bindings/python/pyproject.toml` and the Python
 module. `make policy` runs `python3 -B tools/release.py`, which fails
-when they differ, when a crate does not inherit the version, or when the
-library depends on a package the registry would not receive. Dispatch the
-rehearsal on the merged commit.
+when they differ, when a crate does not inherit the version, when the
+library depends on a package the registry would not receive, when the
+workspace table states a foundation package by more than its version
+without default features, or when the allow list of `deny.toml` differs
+from the workspace packages and the foundation packages that the
+workspace table states, whether it holds another name or lacks one, as an
+emptied list does. Dispatch the rehearsal on the merged commit.
 
 ```sh
 gh workflow run release.yml --ref main -f publish=false

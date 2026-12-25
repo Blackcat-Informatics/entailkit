@@ -58,9 +58,12 @@ Keep the dependency profile as close to zero as the goals allow. Every
 third-party crate is code this project does not control, must audit and
 must compile on every target.
 
-- The `entailkit` library has no dependencies. A package gains one only
-  when the pull request states the need, the alternatives and the cost of
-  writing the function here.
+- The `entailkit` library takes no third-party package. Beside the
+  packages of this workspace it may take first-party foundation packages
+  of `thin-rust`, from crates.io. The build admits each one by name and
+  refuses every other package and every Git source. A package gains a
+  dependency only when the pull request states the need, the
+  alternatives and the cost of writing the function here.
 - Prefer, in order, the Rust core and allocation libraries, code in this
   workspace, and the low-level primitives of PurRDF. Reach for an
   ecosystem crate last.

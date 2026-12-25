@@ -36,8 +36,10 @@
 //! with the status of each.
 //!
 //! The package compiles for the native target and for
-//! `wasm32-unknown-unknown` and depends on no package outside this
-//! workspace.
+//! `wasm32-unknown-unknown`. Beside this workspace it takes only first-party
+//! foundation packages of `thin-rust`, from crates.io. Each of its errors
+//! reports a stable code and typed fields through `StructuredError` of
+//! `thin-rust-error`.
 
 #![no_std]
 

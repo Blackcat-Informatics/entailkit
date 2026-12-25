@@ -9,6 +9,7 @@ use core::fmt;
 use entailkit_contract::{Contract, Envelopes, ResourceEnvelope, Selection};
 use entailkit_core::{Digest, HandleError};
 use entailkit_ir::{Query, QueryRef, ScopeId};
+use thin_rust_error::StructuredError;
 
 /// A question with the scope, contract and envelopes it is asked under.
 #[derive(Debug, Clone)]
@@ -82,6 +83,24 @@ impl fmt::Display for RequestError {
 }
 
 impl core::error::Error for RequestError {}
+
+impl StructuredError for RequestError {
+    thin_rust_error::error_visit! {
+        Question(error) => "request-question" { "cause" => Cause(error) },
+        Continuation => "request-continuation" {},
+        UnknownScope { scope } => "request-unknown-scope" {
+            "scope" => Identifier(scope),
+        },
+        ScopeNotSelected { scope } => "request-scope-not-selected" {
+            "scope" => Identifier(scope),
+        },
+        ContractMismatch { prepared, requested } => "request-contract-mismatch" {
+            "prepared" => Bytes(prepared.as_bytes()),
+            "requested" => Bytes(requested.as_bytes()),
+        },
+        CeilingReached => "request-ceiling-reached" {},
+    }
+}
 
 /// A request that passed admission.
 ///

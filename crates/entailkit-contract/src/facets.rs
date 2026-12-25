@@ -6,6 +6,8 @@
 use alloc::vec::Vec;
 use core::fmt;
 
+use thin_rust_error::StructuredError;
+
 /// One facet of the semantic contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Facet {
@@ -109,6 +111,28 @@ pub struct Descriptor {
     /// How far the operations that produce and check results support the
     /// alternative.
     pub evaluation: Status,
+}
+
+impl Status {
+    /// The stable code that a structured error reports for the status.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Limited => "limited",
+            Self::Planned => "planned",
+        }
+    }
+}
+
+impl StructuredError for Descriptor {
+    thin_rust_error::error_visit! {
+        @record self { facet, id, admission, evaluation } => "descriptor" {
+            "facet" => Code(self.facet.field()),
+            "id" => Code(self.id),
+            "admission" => Code(self.admission.code()),
+            "evaluation" => Code(self.evaluation.code()),
+        }
+    }
 }
 
 /// Defines the alternatives of one facet with their identifiers and

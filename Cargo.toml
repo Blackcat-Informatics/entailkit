@@ -39,6 +39,11 @@ entailkit-relations = { path = "crates/entailkit-relations", version = "0.1.1" }
 entailkit-session = { path = "crates/entailkit-session", version = "0.1.1" }
 entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.1" }
 
+# First-party foundation packages of thin-rust, from crates.io. Every library is
+# `no_std`, so each is stated without default features and no library enables a
+# feature of it.
+thin-rust-error = { version = "0.1", default-features = false }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unreachable_pub = "deny"

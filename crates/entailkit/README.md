@@ -58,8 +58,15 @@ theory.
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+Every error of the engine reports a stable code for its variant and its
+fields as typed values through `StructuredError` of `thin-rust-error`.
+A host reads a failure without its message, and the `Display` text of an
+error is for people. The [structured error schema](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/contracts/structured-errors.md)
+lists each code with its fields.
+
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io.
 
 Read the [project README](https://github.com/Blackcat-Informatics/entailkit#readme) for the current state and the
 [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the

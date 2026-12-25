@@ -30,7 +30,7 @@ The `rdf` package reads a borrowed RDF 1.2 graph into a draft under the [reading
 
 The signatures from `advance` to `checkpoint` are for design review. Resolve concrete lifetimes by borrowing source views only for synchronous preparation or tying prepared views to an explicit lifetime. Suspended or distributed work requires retained immutable inputs or a revalidated store reference. Clone cheap snapshot handles. Share immutable compiled plans. Advance a session with one writer.
 
-Use `Progress` variants for a page, an evidence event, suspension, completion and cancellation. An unsupported contract is a typed non-evaluation. Keep transport, integrity and engine faults separate from ordinary unresolved answers. Every diagnostic identifies its kind, source path, relevant bound and cause. No host parses text to infer semantics.
+Use `Progress` variants for a page, an evidence event, suspension, completion and cancellation. An unsupported contract is a typed non-evaluation. Keep transport, integrity and engine faults separate from ordinary unresolved answers. Every diagnostic identifies its kind, source path, relevant bound and cause. Every public error reports a stable code and typed fields through `StructuredError`, as the [structured error contract](../contracts/structured-errors.md) states. No host parses text to infer semantics.
 
 Provide explicitly granted source, clock, spill, entropy, transport and transaction capabilities. A library never opens a path, fetches a dependency, creates a process or performs a live action by ambient permission. Supply an independently shareable cancellation token. Release uncommitted leases when a session drops.
 

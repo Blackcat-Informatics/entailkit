@@ -12,6 +12,7 @@ use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Stop, Work,
 };
 use entailkit_kernel::Refusal;
+use thin_rust_error::StructuredError;
 
 use crate::rejection::Rejection;
 
@@ -189,6 +190,14 @@ impl fmt::Display for Unverified {
 }
 
 impl core::error::Error for Unverified {}
+
+impl StructuredError for Unverified {
+    thin_rust_error::error_visit! {
+        Input(rejection) => "unverified-input" { "cause" => Cause(rejection) },
+        Mismatch(mismatch) => "unverified-mismatch" { "cause" => Cause(mismatch) },
+        Stopped(stop) => "unverified-stopped" { "cause" => Cause(stop) },
+    }
+}
 
 impl From<Refusal> for Unverified {
     fn from(refusal: Refusal) -> Self {

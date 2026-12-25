@@ -84,8 +84,9 @@ While developing, run the narrowest test that proves the change, such as
 ## Coding Conventions
 
 - Keep the dependency profile low. A package gains a dependency only when
-  the pull request explains the need and the alternatives. State each
-  version once in `[workspace.dependencies]`.
+  the pull request states the need, the alternatives and the cost of
+  writing the function here. State each version once in
+  `[workspace.dependencies]`.
 - Every library compiles for `wasm32-unknown-unknown`. Keep operating
   system access out of library code. Native 64-bit hosts set the design
   point for performance and capacity.

@@ -10,6 +10,8 @@ use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
+use thin_rust_error::StructuredError;
+
 /// The next generation to issue. Generations only distinguish arenas within
 /// one process and never leave it.
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -127,6 +129,37 @@ impl fmt::Display for HandleError {
 }
 
 impl core::error::Error for HandleError {}
+
+impl StructuredError for HandleError {
+    thin_rust_error::error_visit! {
+        ForeignGeneration { expected, found } => "handle-foreign-generation" {
+            "expected" => Record(expected),
+            "found" => Record(found),
+        },
+        OutOfRange { index, length } => "handle-out-of-range" {
+            "index" => Unsigned(u128::from(*index)),
+            "length" => Unsigned(u128::from(*length)),
+        },
+        Full => "handle-full" {},
+    }
+}
+
+impl StructuredError for Generation {
+    thin_rust_error::error_visit! {
+        @tuple self (value) => "generation" {
+            "value" => Unsigned(u128::from(*value)),
+        }
+    }
+}
+
+impl<T> StructuredError for Handle<T> {
+    thin_rust_error::error_visit! {
+        @record self { index, generation, marker } => "handle" {
+            "index" => Unsigned(u128::from(self.index)),
+            "generation" => Record(&self.generation),
+        }
+    }
+}
 
 /// An append-only store of values named by [`Handle`]s.
 #[derive(Debug)]

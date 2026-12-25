@@ -6,6 +6,8 @@
 use alloc::vec::Vec;
 use core::fmt;
 
+use thin_rust_error::{ErrorValue, StructuredError};
+
 /// The class of a diagnostic.
 ///
 /// A host branches on the kind and never parses text.
@@ -189,3 +191,49 @@ impl<C: fmt::Display> fmt::Display for Diagnostic<C> {
 }
 
 impl<C: fmt::Debug + fmt::Display> core::error::Error for Diagnostic<C> {}
+
+impl Kind {
+    /// The stable code that a structured error reports for the kind.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::InvalidInput => "invalid-input",
+            Self::Unsupported => "unsupported",
+            Self::Refused => "refused",
+            Self::LimitExceeded => "limit-exceeded",
+        }
+    }
+}
+
+impl Segment {
+    /// The value that a structured error reports for the step: a code for
+    /// a field and an unsigned integer for a position.
+    fn value(self) -> ErrorValue<'static> {
+        match self {
+            Self::Field(name) => ErrorValue::Code(name),
+            Self::Index(position) => ErrorValue::Unsigned(u128::from(position)),
+        }
+    }
+}
+
+impl StructuredError for Bound {
+    thin_rust_error::error_visit! {
+        @record self { name, limit, observed } => "bound" {
+            "name" => Code(self.name),
+            "limit" => Unsigned(u128::from(self.limit)),
+            "observed" => Unsigned(u128::from(self.observed)),
+        }
+    }
+}
+
+impl<C: StructuredError> StructuredError for Diagnostic<C> {
+    thin_rust_error::error_visit! {
+        @record self { kind, path, bound, cause } => "diagnostic" {
+            "kind" => Code(self.kind.code()),
+            "path" => List(self.path.segments().iter().map(|segment| segment.value())),
+            "bound" => Value(
+                self.bound.as_ref().map_or(ErrorValue::Absent, |bound| ErrorValue::Record(bound))
+            ),
+            "cause" => Cause(&self.cause),
+        }
+    }
+}
