@@ -274,9 +274,9 @@ for every run, with its spread, and is read as context.
 - Instructions are counted over the whole process. On the fanout at
   size 4096 the second attempt is 0.4% of the steps, so no saving in it
   could reach the margin there.
-- The registered protocol defines the time statistic on elapsed time.
-  Reading it on retired instructions needs a change to the protocol and
-  to the scoring tool, which this measurement does not make.
+- The registered protocol reads its time statistic on retired
+  instructions less the load of a run, a change that followed this
+  measurement and the second pilot.
 - The driver records the commit of the checkout. It does not check that
   the program was built from that commit.
 - A run at the largest size lasts under a second. The spread of a longer

@@ -17,6 +17,7 @@ not overwritten.
 from collections import Counter
 import datetime
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import re
@@ -93,8 +94,9 @@ def ask(endpoint, name, query, variables):
             if error.code != 429 or attempt == ATTEMPTS - 1:
                 raise FetchError(f"{name}: {error}") from error
             time.sleep(PAUSE)
-        except urllib.error.URLError as error:
-            raise FetchError(f"{name}: {error}") from error
+        except (urllib.error.URLError, http.client.HTTPException) as error:
+            # An answer that is cut short ends the run as a refused one does.
+            raise FetchError(f"{name}: {error!r}") from error
     try:
         bindings = json.loads(body)["results"]["bindings"]
     except (ValueError, KeyError) as error:

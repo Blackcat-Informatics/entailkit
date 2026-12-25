@@ -319,11 +319,13 @@ outside method reached its limit.
 - A step ceiling binds the two arms unequally where the maintained arm
   spends more steps for the same instructions.
 
-The [protocol](../../architecture/research/protocol.md) reads elapsed
-time, charges preparation to a run and calls a loss a ratio that lies
-wholly above one plus the margin. This page reads instructions, proposes
-to take the load out and calls a loss a ratio wholly above one. The
-protocol governs a comparison until it is changed.
+The [protocol](../../architecture/research/protocol.md) reads work, the
+retired instructions of a run less its load, and calls a loss a ratio
+that lies wholly above one plus the margin. The rule of this page for
+the result that drops the technique calls a loss a ratio wholly above
+one, and it states the boundary as the share at which the ratio crosses
+one. The protocol and the case record govern a comparison, and the
+record states its own rule for both.
 
 The pilot decides no comparison. Every source is a tuning source, and
 the ratios above are no result of the protocol.
@@ -347,7 +349,7 @@ sources. No run of this package reads them.
   the record registers the stratum as empty. The root was chosen for the
   small cost of its queries, after the service refused those of a
   larger subtree for its budget, and before any answer about either
-  subtree was read.
+  subtree was read. The first fetch that completes is the one used.
 - **Admission.** A source is admitted when its question depends on the
   withdrawn scope: the answer that reads both scopes is supported, and
   one derivation of it uses a claim of `withdrawn`. A seed whose layered
@@ -375,11 +377,14 @@ left out, because the engine is not measured on one of its sources.
 | 7of16 | 4 | 0.899 | 0.934 | 0.942 | 0.941 | 0.948 |
 | all | 4 | 0.913 | 0.929 | 0.935 | 0.941 | 0.943 |
 
-The minimum is forty: the coverage of every share is at least 93% at
-forty and at sixty, and below it for some share at thirty. The
-simulation draws from four sources a share, so it shows the behaviour
-of the interval and not the spread of a larger population. It uses 1000
-resamples where the scoring tool uses ten thousand.
+The coverage of every share is at least 93% at forty and at sixty, and
+92.5% and 92.6% for two shares at thirty. With 2000 trials the standard
+error of a coverage is near 0.55 percentage points, so the simulation
+does not tell thirty from forty. The record takes forty as the cautious
+number of the two. The simulation draws from four sources a share, so
+it shows the behaviour of the interval and not the spread of a larger
+population. It uses 1000 resamples where the scoring tool uses ten
+thousand.
 
 ## Run it
 

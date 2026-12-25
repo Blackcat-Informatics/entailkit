@@ -60,6 +60,7 @@ def run(responses, source="east", arm="cooperating", system=score.ENGINE, **fiel
         "case": "hand",
         "version": 1,
         "system": system,
+        "build": "first",
         "arm": arm,
         "source": source,
         "policy": "plain",
@@ -302,7 +303,7 @@ class Comparison(unittest.TestCase):
 
     def test_one_side_is_one_arm_in_one_state(self):
         for stray in (settles("second", "west", arm="small"), settles("second", "west", techniques={"maintain": False})):
-            with self.assertRaisesRegex(score.RecordError, "one system, arm, policy"):
+            with self.assertRaisesRegex(score.RecordError, "one system, build, arm, policy"):
                 score.compare(EACH, NONE, dict(EVERY, west=[stray]))
 
     def test_the_comparison_is_read_at_the_registered_point(self):
@@ -389,8 +390,33 @@ class Comparison(unittest.TestCase):
                 comparison(split, north, north, "pair")
             with self.assertRaisesRegex(score.RecordError, "names no stratum other"):
                 comparison(split, EVERY, EVERY, "other")
-            with self.assertRaisesRegex(score.RecordError, "fewer than 2 sources in the stratum lone"):
+            with self.assertRaisesRegex(score.RecordError, "the stratum lone holds fewer than 2"):
                 comparison(split, once(north["north"][0]), once(north["north"][0]), "lone")
+            # A record with strata is never read pooled over them.
+            with self.assertRaisesRegex(score.RecordError, "within one stratum"):
+                comparison(split, EVERY, EVERY)
+
+    def test_a_stratum_is_named_on_the_command_line(self):
+        split = dict(EACH, splits=dict(EACH["splits"], strata={"pair": ["east", "west"]}))
+        with tempfile.TemporaryDirectory() as folder:
+            record, runs = Path(folder, "case.json"), Path(folder, "runs.json")
+            record.write_text(json.dumps(split), encoding="utf-8")
+            runs.write_text(json.dumps({"baseline": NONE, "candidate": EVERY}), encoding="utf-8")
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(score.main(["compare", str(record), str(runs), "pair"]), 0)
+            self.assertEqual(json.loads(output.getvalue())["stratum"], "pair")
+            with self.assertRaisesRegex(score.RecordError, "within one stratum"):
+                score.main(["compare", str(record), str(runs)])
+
+    def test_both_sides_run_one_build_and_do_work(self):
+        other = {source: [dict(repeat, build="second") for repeat in repeats] for source, repeats in EVERY.items()}
+        with self.assertRaisesRegex(score.RecordError, "one build of a system"):
+            score.compare(EACH, EVERY, other)
+        # A run whose load equals its instructions did no work that a ratio can read.
+        idle = {source: [dict(repeat, **work(0)) for repeat in repeats] for source, repeats in EVERY.items()}
+        for sides in ((EVERY, idle), (idle, EVERY)):
+            with self.assertRaisesRegex(score.RecordError, "positive work of both arms"):
+                score.compare_time(EACH, *sides)
 
     def test_refusing_everything_gains_no_time(self):
         slow = once(run([], arm="single", **work(10)), run([], source="west", arm="single", **work(10)))
@@ -496,7 +522,7 @@ class Registered(unittest.TestCase):
     def test_an_empty_stratum_is_registered_and_supports_no_comparison(self):
         later = dict(EACH, splits=dict(EACH["splits"], strata={"later": []}))
         score.check_case(later)
-        with self.assertRaises(score.RecordError):
+        with self.assertRaisesRegex(score.RecordError, "the stratum later holds fewer than"):
             score.compare(later, {}, {}, "later")
 
     def test_an_inconsistent_record_is_refused(self):

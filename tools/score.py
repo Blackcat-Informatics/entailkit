@@ -30,7 +30,7 @@ CASE_FIELDS = (
     "techniques", "encodings", "missing_cells", "answers", "judgments", "open",
 ) + PILOT_FIELDS
 RUN_FIELDS = (
-    "schema", "case", "version", "system", "arm", "source", "policy", "techniques", "ceiling",
+    "schema", "case", "version", "system", "build", "arm", "source", "policy", "techniques", "ceiling",
     "deadline", "spent", "time", "peak_bytes", "instructions", "load", "violations", "responses",
 )
 RESPONSE_FIELDS = ("judgment", "kind", "answer", "at", "checked")
@@ -52,7 +52,7 @@ MASK = (1 << 64) - 1
 # No quantity of a record reaches this bound.
 LIMIT = 1 << 63
 # What every run of one side of a comparison shares.
-CELL = ("system", "arm", "policy", "techniques")
+CELL = ("system", "build", "arm", "policy", "techniques")
 
 
 class RecordError(ValueError):
@@ -270,6 +270,8 @@ def check_run(case, run):
             if field != "reason"
         ):
             raise RecordError(f"the record lists this cell as missing: {cell['reason']}")
+    if not typed(run, "build", str, what):
+        raise RecordError("a run names the build of its system")
     quantity(run, "peak_bytes", what)
     for field in ("instructions", "load"):
         whole(run, field, 0, what)
@@ -475,12 +477,12 @@ def _side(case, runs, name):
         if isinstance(run, dict)
     }
     if len(cells) != 1:
-        raise RecordError(f"every run of the {name} is of one system, arm, policy and state of each technique")
+        raise RecordError(f"every run of the {name} is of one system, build, arm, policy and state of each technique")
     return runs
 
 
 def _cell(runs):
-    """Return the system, arm, policy and techniques that one side's runs share."""
+    """Return the system, build, arm, policy and techniques that one side's runs share."""
     return dict(zip(CELL, json.loads(next(iter(
         json.dumps([run.get(field) for field in CELL], sort_keys=True)
         for repeats in runs.values()
@@ -498,12 +500,19 @@ def _paired(case, baseline_runs, candidate_runs, stratum):
     if case["open"]:
         raise RecordError(f"nothing is compared while these fields are open: {', '.join(case['open'])}")
     members, place = case["splits"]["evaluation"], "the evaluation split"
+    strata = case["splits"].get("strata", {})
+    if stratum is None and strata:
+        raise RecordError("a record with strata is compared within one stratum")
     if stratum is not None:
-        strata = case["splits"].get("strata", {})
         if stratum not in strata:
             raise RecordError(f"the record names no stratum {stratum}")
         members, place = strata[stratum], f"the stratum {stratum}"
+        if len(members) < case["minimum_sources"]:
+            raise RecordError(f"the stratum {stratum} holds fewer than {case['minimum_sources']} sources")
     sides = (_side(case, baseline_runs, "baseline"), _side(case, candidate_runs, "candidate"))
+    cells = [_cell(runs) for runs in sides if runs]
+    if len(cells) == 2 and cells[0]["system"] == cells[1]["system"] and cells[0]["build"] != cells[1]["build"]:
+        raise RecordError("both sides of a comparison run one build of a system")
     policies = [typed(run, "policy", str, "a run") for runs in sides for repeats in runs.values() for run in repeats]
     if len(set(policies)) != 1 or policies[0] not in case["policies"]:
         raise RecordError("every run of a comparison is under one truth policy of the record")
@@ -619,15 +628,15 @@ def compare_time(case, baseline_runs, candidate_runs, stratum=None):
         coverage = None
     if coverage:
         return dict(_report(case, sides, scores, stratum, 1, 1, 1, coverage), **read)
-    if any(baseline <= 0 for baseline, _ in pairs.values()):
-        raise RecordError("a ratio of work needs positive baseline work on every covered source")
+    if any(work <= 0 for pair in pairs.values() for work in pair):
+        raise RecordError("a ratio of work needs positive work of both arms on every covered source")
     low, point, high = interval(pairs, ratio=True)
     margin = rational(case["endpoints"]["time_margin"], "the margin of the time endpoint")
     verdict = decide(low, high, margin, ratio=True)
     return dict(_report(case, sides, scores, stratum, low, point, high, verdict), **read)
 
 
-def combine(case, runs, exchange):
+def combine(case, runs, exchange, stratum=None):
     """Test the claim that exchange between logics helps.
 
     `runs` maps each of the four arms, and `removed`, to that arm's runs.
@@ -653,8 +662,8 @@ def combine(case, runs, exchange):
     kept, removed = _cell(runs["cooperating"])["techniques"], _cell(runs["removed"])["techniques"]
     if dict(kept, **{exchange: False}) != removed:
         raise RecordError(f"the removed form differs from the cooperating arm in {exchange} alone")
-    comparisons = {arm: compare(case, runs[arm], runs["cooperating"]) for arm in ARMS[:3]}
-    comparisons["removed"] = compare(case, runs["cooperating"], runs["removed"])
+    comparisons = {arm: compare(case, runs[arm], runs["cooperating"], stratum) for arm in ARMS[:3]}
+    comparisons["removed"] = compare(case, runs["cooperating"], runs["removed"], stratum)
     verdicts = {name: result["verdict"] for name, result in comparisons.items()}
     expected = {"single": "gain", "small": "gain", "independent": "gain", "removed": "loss"}
     return {"supported": verdicts == expected, "verdicts": verdicts, "comparisons": comparisons}
@@ -683,13 +692,13 @@ def main(arguments):
         result = compare(load(arguments[1]), *sides(arguments[2]), *arguments[3:])
     elif len(arguments) in (3, 4) and arguments[0] == "compare-time":
         result = compare_time(load(arguments[1]), *sides(arguments[2]), *arguments[3:])
-    elif len(arguments) == 4 and arguments[0] == "combine":
-        result = combine(load(arguments[1]), load(arguments[2]), arguments[3])
+    elif len(arguments) in (4, 5) and arguments[0] == "combine":
+        result = combine(load(arguments[1]), load(arguments[2]), *arguments[3:])
     else:
         raise SystemExit(
             "usage: score.py check CASE.json | score.py run CASE.json RUN.json | "
             "score.py compare CASE.json RUNS.json [STRATUM] | score.py compare-time CASE.json RUNS.json [STRATUM] | "
-            "score.py combine CASE.json RUNS.json TECHNIQUE"
+            "score.py combine CASE.json RUNS.json TECHNIQUE [STRATUM]"
         )
     print(json.dumps(result, indent=2))
     return 0
