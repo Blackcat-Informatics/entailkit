@@ -270,10 +270,12 @@ the answer at the origin rested on.
 A judgment states the claims that the checked derivations of its marks
 use, each with its reading, its source and its sign, and the bridges they
 cross. A judgment over a family that has the status of one member
-rests on what gives the member that status. An atom without a mark adds
-no claim, so a judgment whose atoms
-have no mark rests on none. A judgment of `neither` over several atoms
-can rest on the claims of the atoms that have a mark.
+rests on what gives the member that status. A judgment of
+`no-valuation` rests on the claims of a glut of its reading, whatever
+its formula asks. Under every other status an atom without a mark adds
+no claim, so a judgment whose atoms have no mark rests on none, and a
+judgment of `neither` over several atoms can rest on the claims of the
+atoms that have a mark.
 
 The column arm has the strongest selection for a shared relation that
 this study knows inside the interface of the engine. The order of its
@@ -427,11 +429,17 @@ from above the share that evidence and checking take.
    more at that ceiling as a split run, and the arm `wide` once under
    `least` at 2 to the power 27.
 
-The development sources chose the greatest ceiling, and a run of the
-tuning sources chose the least: no arm settles a judgment of a tuning
-source at 4096 steps. No arm runs on a tuning
-source before the pilot, and the oracle alone reads the evaluation
-sources before the evaluation of the record.
+The development sources chose the greatest ceiling. The arms are
+written and changed against the development sources alone. The oracle
+alone reads the evaluation sources before the evaluation of the record.
+
+The published pilot is the second run of these arms on the tuning
+sources. The first ran at the six ceilings from 131072 to 4194304, and
+every run that the two share has the same steps and the same settled
+judgments. The least ceiling of the published pilot and its rules of
+the policy, the gain and the grid are stated after that first run and
+with its figures known. The rules of the fault, the coverage, the
+measure, the bridge and the operating point are older than it.
 
 A first pilot ran on the development sources with the column and
 encoded arms in the layout of the arm `wide`. It reported that the
@@ -440,7 +448,7 @@ readings and about 11 times its work. That figure is withdrawn. It
 measured a request that selects the claims of every reading, which the
 interface of the engine does not require, and not a shared relation.
 
-## Rules fixed before the published run
+## Rules of the published run
 
 - **Fault.** The pilot fails when a run gives a wrong judgment, a
   foreign judgment or an added mark, or omits a judgment of the oracle,
@@ -623,8 +631,9 @@ Work on a source with its bridge over work on the same source without it.
   agree.** At a share of 100 the work under `k3` is above the work under
   `least` on 10 of 12 sources in every arm, with a median of 1.18 to
   1.25. At the shares 0 and 50 it is above on 2 of 12 sources at most,
-  with a median of 0.72 to 0.86. There the contract adds its judgment of
-  a reading without a valuation and costs less work than `least`.
+  with a median of 0.72 to 0.86, so the contract costs less work than
+  `least` there. At every share it adds its judgment of a reading
+  without a valuation.
 - **The richer contract changes the gain of the encoded layout and, at
   two readings, of the others.** By the rule of the gain, the median
   ratio of the encoded arm under `k3` lies below the range of its ratios
