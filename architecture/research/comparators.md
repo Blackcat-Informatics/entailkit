@@ -28,11 +28,12 @@ survey `comparators-and-data`.
 
 | System | Terms | Release | Fragment that matters here | Evidence it emits |
 |---|---|---|---|---|
+| [PurRDF](https://github.com/Blackcat-Informatics/purrdf) | Apache-2.0 | rust-v5.1.3 | The entailment regimes this engine takes over, with RDF 1.2 triple terms | Stated by regime in its conformance record |
 | [RDFox](https://www.oxfordsemantic.tech/rdfox) | Commercial. The [evaluation agreement](https://www.oxfordsemantic.tech/rdfox-evaluation-license) forbids disclosing any benchmark result, named or anonymous, without approval sought 30 days ahead | 7.7a | Datalog with negation and aggregation, equality, incremental materialization and a partial translation of OWL 2 into rules | Proof trees. No independent checker found |
 | [Nemo](https://github.com/knowsys/nemo) | Apache-2.0 or MIT | 0.10.1 | Datalog with stratified negation and existential rules. Entailment regimes are written as rules | Derivation traces. A [Lean checker](https://github.com/knowsys/CertifyingDatalog) exists and its fit to these traces is unconfirmed |
 | [Soufflé](https://souffle-lang.github.io/) | UPL-1.0 | 2.5 | Stratified Datalog evaluated in batch | Proof trees. No checker |
 | [Leo-III](https://github.com/leoprover/Leo-III) | BSD-3-Clause | 1.7.18 | Classical higher-order logic and modal logics by embedding | Refutations in the TPTP format. No kernel check |
-| [Zipperposition](https://github.com/sneeuwballen/zipperposition) | BSD-2-Clause | 2.1 | First-order and higher-order superposition | Derivations in the TPTP format. Its entry in the latest prover competition returned no accepted proof |
+| [Zipperposition](https://github.com/sneeuwballen/zipperposition) | BSD-2-Clause | 2.1 | First-order and higher-order superposition | Derivations in the TPTP format. A later build entered in the [2026 prover competition](https://tptp.org/CASC/J13/WWWFiles/DivisionSummary1.html) solved 347 of 400 higher-order problems and returned no accepted proof |
 | [Vampire](https://github.com/vprover/vampire) | Modified BSD-3-Clause | 5.1.2 | First-order logic with theories, and higher-order logic | Proofs with obligations for other provers to recheck. Coverage of higher-order steps is unconfirmed |
 | [Isabelle/HOL](https://isabelle.in.tum.de/) | BSD-style core | 2026 | Simple type theory with interactive proof and automation | A proof kernel. A finite countermodel is not a kernel theorem |
 | [LogiKEy](https://github.com/cbenzmueller/LogiKEy) | No licence | No release | Embeddings of modal, deontic and other logics in HOL. It is a set of theories and a method, and no solver | Those of the Isabelle session |
@@ -40,8 +41,9 @@ survey `comparators-and-data`.
 | [EFP](https://github.com/FrancescoFabiano/EFP) | No licence | No release. Marked as no longer maintained | Epistemic planning. Its guide states that lies have no precise semantics yet | Plans only |
 | [ProbLog](https://github.com/ML-KULeuven/problog) | Apache-2.0 | 2.3.0 | Programs with a two-valued well-founded model | None |
 | [Ganak](https://github.com/meelgroup/ganak) | MIT | 2.11.0 | Counting over clauses, weighted and projected. The default mode is probabilistic, so pin the exact mode | No proof of the count |
-| [D4](https://github.com/crillab/d4) | LGPL-3.0 | No release | Counting and compilation over clauses | A circuit with a proof that the [verified checker](https://arxiv.org/abs/2501.12906) accepts |
-| [Popper](https://github.com/logic-and-learning-lab/Popper) | MIT | 5.0.1 | Logic programs learned from positive and negative examples | None. A hypothesis can be tested again on the examples |
+| [D4](https://github.com/crillab/d4) | LGPL-3.0 | No release | Counting and compilation over clauses | A decision graph, with an optional clausal proof. The [certified compilation paper](https://arxiv.org/abs/2501.12906) reports that the checking of that certificate can accept a wrong compilation |
+| [Certified compilation toolchain](https://github.com/rebryant/cpog) | MIT | No release | A separate generator turns the D4 graph into a proof of equivalence | A proof that a formally verified checker accepts. The published timings use a prototype checker |
+| [Popper](https://github.com/logic-and-learning-lab/Popper) | MIT | 5.0.1 | Logic programs learned from positive and negative examples | None. A hypothesis can be tested again on the examples. The release documents a mode for noisy examples |
 | [ILASP](https://www.ilasp.com/) | Proprietary. Free for research and education only | 4.4.1 | Answer-set programs learned from examples | None |
 | [Maude linear logic prover](https://github.com/carlosolarte/Linear-Logic-Prover-in-Maude) | No licence | No release | Focused propositional intuitionistic and classical linear logic | Proof terms. No checker |
 
@@ -68,8 +70,9 @@ fragment. That is a limit of the pages read and proves no absence.
    terms forbid publishing a result without approval. The comparison runs
    PurRDF and Nemo on the regimes both support. A gain over those two is
    no gain over RDFox, which offers parallel and incremental
-   materialization that neither result measures. No named engine reads
-   RDF 1.2 triple terms, so record that capability per system.
+   materialization that neither result measures. PurRDF reads RDF 1.2
+   triple terms, and no page read for Nemo or RDFox documents them, so
+   record that capability per system.
 2. **Combined task against LogiKEy.** Its theories carry no licence and
    hold no encoding of abduction, source preimages or test choice. The
    arm is a shallow embedding in Isabelle/HOL written here from the
@@ -105,5 +108,9 @@ fragment. That is a limit of the pages read and proves no absence.
    logic, and the Maude prover returns no proof net.
 10. **Agent memory.** The three sets score reference answers. None scores
     a judgment about disagreement.
+11. **Unnamed opponents.** The experiments name no system for tabled
+    resolution and no published detector for the public messages. Each
+    is a missing comparison until a system is named and its terms,
+    release and evidence are recorded here.
 
 [Experiments across logics](experiments.md) · [Admitting experimental techniques](experimental-admission.md)

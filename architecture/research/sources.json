@@ -5535,7 +5535,7 @@
           "status": "primary-fetched",
           "status_detail": "Definition 5 and translations",
           "claim": "Two extensions of Belnap–Dunn logic support explanatory entailment with nontriviality, properness and minimality conditions.",
-          "notes": "The theory and the observation stay in plain Belnap–Dunn logic and solutions are terms. Theorem 17 preserves only theory-minimal proper solutions for one of the two operators. The paper does not model sources or agents."
+          "notes": "The theory and the observation stay in plain Belnap–Dunn logic and solutions are terms. For one of the two operators Theorem 17 preserves solutions, proper solutions and theory-minimal solutions, and not entailment-minimal ones. The paper does not model sources or agents."
         },
         {
           "number": 13,
@@ -5556,7 +5556,7 @@
           "status": "primary-fetched",
           "status_detail": "Datalog abduction and view-update reductions",
           "claim": "The paper relates query causes to Datalog abduction and view updates under stated database assumptions.",
-          "notes": "The results are for monotone queries, and the view updates are deletions. Causes of a missing answer are left as future work."
+          "notes": "The results are for monotone queries, and the view updates are deletions. Causes of a missing answer are left as future work. Proposition 20 states that denial constraints leave causes unchanged."
         },
         {
           "number": 15,
@@ -5623,7 +5623,7 @@
           "see": [
             "solving-and-counting:11"
           ],
-          "notes": "The median ratio of 12.5 and the 111 of 123 problems were measured with the prototype checker."
+          "notes": "The median ratio of 12.5 and the 111 of 123 problems were measured with the prototype checker. A separate generator turns the D4 graph into the checked proof. Section 2 reports that the checking of D4's own certificate can accept a wrong compilation."
         },
         {
           "number": 21,
@@ -5959,7 +5959,7 @@
           "status": "primary-fetched",
           "status_detail": "Section 4.1 on conversational question answering",
           "claim": "The task asks questions over extended dialogue histories.",
-          "notes": "The data licence is CC BY-NC 4.0."
+          "notes": "The data licence is CC BY-NC 4.0. The public data file holds ten conversations."
         },
         {
           "number": 24,
@@ -6020,7 +6020,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence files, release page and README",
-          "claim": "The engine is under Apache-2.0 or MIT and evaluates Datalog with stratified negation and existential rules."
+          "claim": "The engine is under Apache-2.0 or MIT and evaluates Datalog with stratified negation and existential rules.",
+          "notes": "The latest release is 0.10.1."
         },
         {
           "number": 3,
@@ -6030,7 +6031,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence and release notes",
-          "claim": "The system is under UPL-1.0 and explains a fact by a proof tree."
+          "claim": "The system is under UPL-1.0 and explains a fact by a proof tree.",
+          "notes": "The latest release is 2.5."
         },
         {
           "number": 4,
@@ -6040,7 +6042,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence and release page",
-          "claim": "The prover is under BSD-3-Clause and writes refutations in the TPTP format."
+          "claim": "The prover is under BSD-3-Clause and writes refutations in the TPTP format.",
+          "notes": "The latest release is 1.7.18."
         },
         {
           "number": 5,
@@ -6060,7 +6063,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence file and release notes",
-          "claim": "The prover is under a modified BSD-3-Clause licence and offers proof-checking outputs."
+          "claim": "The prover is under a modified BSD-3-Clause licence and offers proof-checking outputs.",
+          "notes": "The latest release is 5.1.2."
         },
         {
           "number": 7,
@@ -6070,7 +6074,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Copyright file",
-          "claim": "The main code is under a BSD-style licence."
+          "claim": "The main code is under a BSD-style licence.",
+          "notes": "The current release is named 2026."
         },
         {
           "number": 8,
@@ -6090,7 +6095,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence and release page",
-          "claim": "The solver is under the MIT licence."
+          "claim": "The solver is under the MIT licence.",
+          "notes": "The latest release is 5.8.3."
         },
         {
           "number": 10,
@@ -6110,7 +6116,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence and release page",
-          "claim": "The system is under Apache-2.0."
+          "claim": "The system is under Apache-2.0.",
+          "notes": "The latest release is 2.3.0."
         },
         {
           "number": 12,
@@ -6120,7 +6127,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence, release page and README",
-          "claim": "The counter is under the MIT licence and its default mode is probabilistic."
+          "claim": "The counter is under the MIT licence and its default mode is probabilistic.",
+          "notes": "The latest release is 2.11.0."
         },
         {
           "number": 13,
@@ -6130,7 +6138,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence and README",
-          "claim": "The compiler is under LGPL-3.0 and has no release."
+          "claim": "The compiler is under LGPL-3.0 and has no release.",
+          "notes": "The compiler writes a decision graph and optionally a clausal proof."
         },
         {
           "number": 14,
@@ -6140,7 +6149,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Licence, release page and README",
-          "claim": "The system is under the MIT licence."
+          "claim": "The system is under the MIT licence.",
+          "notes": "The latest release is 5.0.1 and documents a mode for noisy examples."
         },
         {
           "number": 15,
@@ -6150,7 +6160,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "Terms page",
-          "claim": "The software is free for research and education, and any other use needs a licence."
+          "claim": "The software is free for research and education, and any other use needs a licence.",
+          "notes": "The latest release is 4.4.1."
         },
         {
           "number": 16,
@@ -6170,7 +6181,8 @@
           ],
           "status": "primary-fetched",
           "status_detail": "ReadMe terms",
-          "claim": "Verbatim redistribution is permitted with attribution, and distributing a modified part needs permission."
+          "claim": "Verbatim redistribution is permitted with attribution, and distributing a modified part needs permission.",
+          "notes": "The current release is 10.0.1."
         },
         {
           "number": 18,
@@ -6211,6 +6223,78 @@
           "status": "primary-fetched",
           "status_detail": "README and repository root",
           "claim": "The README names CC BY-SA 4.0 and the repository has no licence file."
+        },
+        {
+          "number": 22,
+          "citation": "RDFox product page and release notes",
+          "urls": [
+            "https://www.oxfordsemantic.tech/rdfox"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Product page and release notes",
+          "claim": "The product is commercial and its documented features include Datalog with negation and aggregation and incremental materialization.",
+          "notes": "The latest release is 7.7a."
+        },
+        {
+          "number": 23,
+          "citation": "ILASP site",
+          "urls": [
+            "https://www.ilasp.com/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Home and download pages",
+          "claim": "The software is distributed as closed binaries."
+        },
+        {
+          "number": 24,
+          "citation": "CertifyingDatalog repository",
+          "urls": [
+            "https://github.com/knowsys/CertifyingDatalog"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "README and licence files",
+          "claim": "The repository holds a checker for Datalog derivations written in Lean, under Apache-2.0 or MIT."
+        },
+        {
+          "number": 25,
+          "citation": "Diplomacy data repository",
+          "urls": [
+            "https://github.com/DenisPeskov/2020_acl_diplomacy"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Repository root",
+          "claim": "The repository has no tagged release."
+        },
+        {
+          "number": 26,
+          "citation": "CASC-J13 division summary",
+          "urls": [
+            "https://tptp.org/CASC/J13/WWWFiles/DivisionSummary1.html"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Higher-order division table",
+          "claim": "The Zipperposition entry solved 347 of 400 problems and returned no accepted solution."
+        },
+        {
+          "number": 27,
+          "citation": "PurRDF repository",
+          "urls": [
+            "https://github.com/Blackcat-Informatics/purrdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence and release page",
+          "claim": "The library is under Apache-2.0.",
+          "notes": "The latest release is rust-v5.1.3."
+        },
+        {
+          "number": 28,
+          "citation": "Certified compilation toolchain repository",
+          "urls": [
+            "https://github.com/rebryant/cpog"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence file",
+          "claim": "The repository is under the MIT licence and has no release."
         }
       ]
     }

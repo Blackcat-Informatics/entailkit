@@ -50,7 +50,7 @@ semantics have [different meanings](../contracts/results-and-alternatives.md).
 Give each investigation [one budget](experimental-admission.md) for every
 branch, solver, model call and proof check. Measure useful checked answers
 as that budget grows, including the cost of deciding where to spend it.
-Challenge LogiKEy on Isabelle/HOL for combined reasoning and the strongest
+Challenge a shallow embedding in Isabelle/HOL after LogiKEy for combined reasoning and the strongest
 qualifying specialists for each part. Keep simpler methods wherever they win.
 The [experiments](experiments.md) and [catalogue tests](logic-families.md)
 specify what could disprove each claim.

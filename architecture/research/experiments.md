@@ -114,10 +114,10 @@ Use two kinds of evidence.
   Score only independently annotated or constructed formal obligations
   for logical correctness. Exclude private correspondence.
 
-Compare [dynamic lying](https://arxiv.org/abs/1108.2115) and the
-[EFP Lie action](https://github.com/FrancescoFabiano/EFP/blob/master/guides/ReadMe_doxastic.txt)
-on forward predictions. The EFP guide states that its lies have no
-precise semantics yet, so use it as a simulator and never as a reference.
+Use [dynamic lying](https://arxiv.org/abs/1108.2115) as the reference
+for forward predictions. The [EFP Lie action](https://github.com/FrancescoFabiano/EFP/blob/master/guides/ReadMe_doxastic.txt)
+is a [missing comparison](comparators.md#comparisons-that-cannot-be-matched-as-written),
+and its guide states that its lies have no precise semantics yet.
 Compare [source dependence](https://arxiv.org/abs/1503.00310)
 with independent-source counting, structured attack evaluation with
 direct rule consequence, and a fixed published detector with label
@@ -167,7 +167,7 @@ explanations separately from one over the entire admissible family.
    subset-minimal and cheapest explanations. Compare a separate clingo
    encoding, the [paraconsistent translation](https://arxiv.org/abs/2408.07287)
    and a relational inverse query. For one of its two operators that
-   translation preserves only theory-minimal proper solutions. Vary branching, coupling and conflict
+   translation does not preserve entailment-minimal solutions. Vary branching, coupling and conflict
    density. Measure cost to the same verified families. Disable shared
    nodes across tasks. Detect a missing tied explanation and a spurious
    combination of incompatible readings.
@@ -227,7 +227,8 @@ accessibility for audience beliefs and classical constraints for allowed
 source assignments. Transfer an attributed sign only with its world
 and source identity. Express a glut as two independent facts in the
 classical constraints. Never export a bare contradiction to classical
-closure. Compare LogiKEy on Isabelle/HOL with the same finite model,
+closure. Compare a [shallow embedding in Isabelle/HOL](comparators.md#comparisons-that-cannot-be-matched-as-written)
+after LogiKEy with the same finite model,
 indexed predicates, definitions and obligations, including available
 automation and reconstruction. Compare also the best separate tools
 behind a checked adapter. Report manual encoding, uncovered obligations,
