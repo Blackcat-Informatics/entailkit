@@ -227,6 +227,19 @@ impl Case {
         Ok(least)
     }
 
+    /// The scope lookups of the kernel over these steps: one for each claim
+    /// step that is in range and asserted.
+    pub(crate) fn scope_lookups(&self, steps: &[Step]) -> u64 {
+        let claims = self.theory.claims();
+        let looked_up = steps.iter().filter(|step| match step {
+            Step::Claim(claim) => claims
+                .get(*claim as usize)
+                .is_some_and(|claim| claim.force == Force::Asserted),
+            Step::Rule { .. } => false,
+        });
+        looked_up.count() as u64
+    }
+
     /// The atom asked about.
     pub(crate) fn goal(&self) -> Result<TermId, String> {
         let query = self.theory.query(self.question).map_err(text)?;

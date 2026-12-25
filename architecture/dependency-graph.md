@@ -39,11 +39,9 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `investigation` | planner, inference, kernel | Branch control, gaps, alternatives and next actions | No silent change of envelope |
 | `rdf` | core, ir | Loss-aware RDF 1.2 views and term bindings | No compulsory serialization of native inputs |
 | `entailment` | rdf, chase, theories | RDF, RDFS, D, OWL and RIF regimes | No universal claim from profile coverage |
-| `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No second general SPARQL evaluator |
+| `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No general SPARQL evaluator and no call to one |
 | `shacl` | sparql | Constraint evaluation, rule execution and structured findings | No conflation of validation with entailment |
 | `shex` | rdf, session, kernel | Schema preparation, neighborhood matching and evidence | No hidden recursion through host stack |
-| `gmeow` | rdf, entailment, shacl, shex, correspondence, investigation | Bind canonical declarations, authored contexts and receipts to native operations | No ownership of product policy |
-| `isotrip` | rdf, correspondence | Adapt logical units, losses and source assets for interchange | No local copy of file codecs |
 | `distributed` | session, kernel | Work leases, immutable tasks, receipt validation and aggregation | No network or process management in the library |
 | `accelerate` | session, kernel | Typed batch interfaces and CPU acceptance of accelerated work | No driver dependency in portable libraries |
 | `entailkit` | core, terms, contract, ir, evidence, kernel, session, datalog, investigation | Public entry points, strategy registration and result views | No divergent host semantics |
@@ -60,30 +58,41 @@ Arrows point from consumer to supplier.
 
 ```mermaid
 flowchart TD
-  Product[GMEOW CLI, producer and browser] --> App[Host composition]
-  App --> Public[EntailKit facade]
-  App --> Adapter[EntailKit GMEOW bindings]
-  App --> IO[EntailKit I/O adapter]
-  IO --> Iso[Isotrip API and conversion]
-  Iso --> Corr[EntailKit correspondence]
-  Iso --> Ent[EntailKit RDF entailment]
+  Product[GMEOW CLI, producer and browser] --> App[GMEOW host composition]
+  App --> Adapter[GMEOW adapter]
+  Iso[Isotrip API and conversion] --> IsoAdapter[Isotrip adapter]
   Iso --> Codec[Isotrip model, RDF and wire]
-  Adapter --> Corr
-  Adapter --> Shapes[EntailKit SHACL and ShEx]
-  Shapes --> Rdf[EntailKit RDF views]
-  Adapter --> Query[EntailKit regime-aware SPARQL]
-  Query --> General[PurRDF SPARQL algebra and evaluation]
-  Query --> Ent
+  IsoAdapter --> Codec
+  Entry[PurRDF entry]
+  General[PurRDF SPARQL algebra and evaluation]
+  Adapter --> Public[EntailKit facade]
+  Adapter --> Corr[EntailKit correspondence]
+  Adapter --> Shapes[EntailKit SHACL]
+  Adapter --> ShEx[EntailKit ShEx]
+  Adapter --> Regime[EntailKit regime-aware SPARQL]
+  Adapter --> Ent
+  Adapter --> Rdf
+  IsoAdapter --> Corr
+  IsoAdapter --> Ent[EntailKit RDF entailment]
+  IsoAdapter --> Rdf[EntailKit RDF views]
+  Entry --> Shapes
+  Entry --> ShEx
+  Entry --> Ent
+  General --> Regime
+  Shapes --> Regime
+  ShEx --> Rdf
+  Regime --> Ent
   Ent --> Rdf
-  Rdf --> Base[PurRDF core and datatype primitives]
-  General --> Base
-  Codec --> Base
   Public --> Native[EntailKit native layers]
   Corr --> Native
   Ent --> Native
+  Rdf --> Native
+  Native --> Thin[thin-rust foundation packages]
 ```
 
-Only the RDF integration layer and its consumers require the graph carrier. A native solver can use low-level lexical, numeric and hashing primitives without linking an RDF evaluator. Direct native invocation must run with no graph or file parser. Keep declaration codecs and syntax trees needed by shape evaluation below any PurRDF consumer that calls EntailKit. Split shared syntax into a leaf if necessary. Never link the PurRDF umbrella, GMEOW products or Isotrip conversion from the native layers.
+No package of this workspace takes a PurRDF, Isotrip or GMEOW crate. [The border](representation/rdf12.md#the-border) governs how a consumer reaches the engine. Beside the packages of its workspace, the library takes only first-party foundation packages of `thin-rust`, from crates.io.
+
+Only the RDF integration layer and its consumers require the graph carrier. A native solver takes low-level lexical, numeric and hashing primitives from this workspace or from `thin-rust` foundation packages and links no RDF evaluator. Direct native invocation must run with no graph or file parser. Keep the declaration codecs and syntax trees that shape evaluation needs in this workspace, below every consumer. Split shared syntax into a leaf if necessary.
 
 The host build assembles the public facade with selected integration packages. Expose the same profile registry on every host. Separate worker executables, driver integrations, generated ABI packaging, benchmarks and certification from portable libraries. Check the resolved Cargo graph for cycles and forbidden reverse paths including transitive edges at each supplier cut.
 

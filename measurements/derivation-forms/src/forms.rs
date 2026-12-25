@@ -51,6 +51,9 @@ pub(crate) struct Ordering {
     pub(crate) written: u64,
     /// The changes of a mark: one that opens a step and one that ends it.
     pub(crate) marks: u64,
+    /// The searches of a structure. The pass reaches each step and each
+    /// mark by its position, so no part of it raises this count.
+    pub(crate) searches: u64,
 }
 
 impl Ordering {

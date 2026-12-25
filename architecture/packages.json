@@ -438,7 +438,7 @@
         "entailment"
       ],
       "goal": "Entailment regimes, SPARQL-DL and SPARQL-RL",
-      "exclude": "No second general SPARQL evaluator",
+      "exclude": "No general SPARQL evaluator and no call to one",
       "accept": "Preserve graph selection, multiplicity and imported rule identity"
     },
     {
@@ -464,34 +464,6 @@
       "goal": "Schema preparation, neighborhood matching and evidence",
       "exclude": "No hidden recursion through host stack",
       "accept": "Resume nested shape matching with ordered reasons"
-    },
-    {
-      "id": "gmeow",
-      "package": "entailkit-gmeow",
-      "stage": "D",
-      "dependencies": [
-        "rdf",
-        "entailment",
-        "shacl",
-        "shex",
-        "correspondence",
-        "investigation"
-      ],
-      "goal": "Bind canonical declarations, authored contexts and receipts to native operations",
-      "exclude": "No ownership of product policy",
-      "accept": "Installed proof works without a source tree"
-    },
-    {
-      "id": "isotrip",
-      "package": "entailkit-isotrip",
-      "stage": "E",
-      "dependencies": [
-        "rdf",
-        "correspondence"
-      ],
-      "goal": "Adapt logical units, losses and source assets for interchange",
-      "exclude": "No local copy of file codecs",
-      "accept": "Reopen a unit with an independently verified complement"
     },
     {
       "id": "distributed",

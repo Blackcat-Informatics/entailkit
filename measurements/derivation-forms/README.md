@@ -41,12 +41,15 @@ with an error when a form that must pass is refused.
   children before their parent, so the kernel checks it as it stands.
 - **Unordered** is the second baseline. It holds the steps of the
   candidate under a fixed pseudo-random permutation, and a premise names
-  the new position of its step. The kernel refuses it as it stands. Its
-  check is an ordering pass and then the kernel pass over the result.
-  The ordering pass is written in this package. It walks from the last
-  step, marks each step as untouched, open or done, refuses a premise
-  outside the array and a premise that leads to an open step, which is a
-  cycle, and writes each step when it is done.
+  the new position of its step. The permutation leaves the last step,
+  which is the conclusion, in place. The kernel refuses the form as it
+  stands unless the permutation happens to be topological, which it is
+  on no measured input. Its check is an ordering pass and then the
+  kernel pass over the result. The ordering pass is written in this
+  package. It walks from the last step, marks each step as untouched,
+  open or done, refuses a premise outside the array and a premise that
+  leads to an open step, which is a cycle, and writes each step when it
+  is done.
 
 The stand-ins favor the baselines. The bytes of the tree leave out its
 premise numbers, which a nested tree does not need. The unordered graph
@@ -97,8 +100,9 @@ Its claims are `p` and `r` of the first constant and `next` along a
 chain of `d + 1` constants. The question is `p` of the last constant.
 `d` is 4, 8, 12, 16, 20 and 24. Both facts of a level use both facts of
 the level below, so the tree doubles at each level and the ordered form
-grows by two rule steps. The search derives no fact that the proof does
-not use, so this family is the hardest for the bound on checking.
+grows by two rule steps. The search derives one fact that the proof does
+not use, `r` of the last constant, so this family is the hardest for the
+bound on checking.
 
 ## Ceilings
 
@@ -121,9 +125,13 @@ For each input:
   ordering steps and its kernel steps apart.
 - For each baseline, the steps of building it from the candidate.
 - For each form, the searches of a structure and the marks that the
-  check makes for a step. The source of the kernel gives them for the
-  ordered form and the tree, and the record cites the lines. The
-  ordering pass counts them for the unordered form.
+  check makes. The searches are the scope lookups of the kernel, one for
+  each claim step that is in range and asserted, and for the unordered
+  form also the searches of the ordering pass, which makes none. The
+  kernel looks a scope up in the set of selected scopes, and the program
+  counts those claim steps. The marks are those of the ordering pass: one
+  that opens a step and one that ends it. The kernel makes none. The
+  record cites the lines of the kernel.
 - The median elapsed time of five checks of each form on a native host,
   and that time divided by the steps of the form.
 - The same program built for a WebAssembly target. Its steps, bytes and
@@ -152,5 +160,53 @@ The reference check passes when every form of every tiny instance
 concludes the question, the steps of the tree equal the count that the
 recurrence of its family gives, a derivation whose step names itself or
 a later step is refused in every form, and every corrupted certificate
-is refused in every form: one cut short, and for every rule step one
-with a wrong binding and one whose premise names a later step.
+is refused in every form: one cut short, for every rule step one with a
+wrong binding and one whose premise names a later step, for every claim
+step one that names another claim, and for every rule step of the
+doubling family one with its premises `p` and `r` swapped and one that
+names the other rule. For the last step, the later step is the position
+after the array.
+
+## Run
+
+Run the commands from the repository root. The native target:
+
+```sh
+cargo build --locked --release --manifest-path measurements/derivation-forms/Cargo.toml
+measurements/derivation-forms/target/release/derivation-forms check
+measurements/derivation-forms/target/release/derivation-forms forms > native.txt
+```
+
+The WebAssembly target, which the runner `wasi.mjs` starts under Node:
+
+```sh
+cargo build --locked --release --target wasm32-wasip1 --manifest-path measurements/derivation-forms/Cargo.toml
+node measurements/derivation-forms/wasi.mjs measurements/derivation-forms/target/wasm32-wasip1/release/derivation-forms.wasm check
+node measurements/derivation-forms/wasi.mjs measurements/derivation-forms/target/wasm32-wasip1/release/derivation-forms.wasm forms > wasm.txt
+```
+
+- `check` runs the reference check and prints the corrupted certificates
+  refused, by form and by fault.
+- `forms` runs the reference check, prints one line for each input and
+  form, one line for each clause of the rule for promotion with the
+  inputs it fails on, and the verdict. The program sees one target, so
+  the verdict stands only when the counts of the two targets are equal.
+
+The last two columns, `nanos` and `nanos_per_step`, hold elapsed time.
+The 13 columns before them are equal on both targets:
+
+```sh
+cut -d ' ' -f 1-13 native.txt > native-counts.txt
+cut -d ' ' -f 1-13 wasm.txt > wasm-counts.txt
+cmp native-counts.txt wasm-counts.txt
+```
+
+The program reads no file and writes none. One run of each command on an
+x86-64 Linux host took:
+
+| Command | Elapsed time | Peak memory |
+|---|---|---|
+| `check`, native | 0.1 s | 15 MiB |
+| `forms`, native | 1.8 s | 89 MiB |
+| `check`, Node | 0.2 s | 87 MiB |
+| `forms`, Node | 3.2 s | 130 MiB |

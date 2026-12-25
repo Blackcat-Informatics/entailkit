@@ -5,23 +5,19 @@
 //! graph of the same conclusion. The README states the question and the
 //! comparison.
 //!
-//! `check` runs the reference check. `forms` prints one line for each
-//! input and form. The columns `nanos` and `nanos_per_step` hold elapsed
-//! time, and every column before them is equal on every target.
+//! `check` runs the reference check. `forms` runs it too and prints one
+//! line for each input and form, one for each clause of the rule for
+//! promotion and the verdict. The columns `nanos` and `nanos_per_step`
+//! hold elapsed time, and every column before them is equal on every
+//! target.
 //!
-//! The columns `searches` and `marks` count what the ordering pass does.
-//! They hold `source` for a form that only the kernel checks, because the
-//! source of the kernel gives them. A tree above the ceiling has its
-//! number of steps, and `stopped` in every later column.
+//! The column `searches` counts the scope lookups of the kernel and the
+//! searches of the ordering pass. The column `marks` counts the marks of
+//! the ordering pass, and the kernel marks no step. A tree above the
+//! ceiling has its number of steps, and `stopped` in every later column.
 //!
-//! The program reads no file and writes none. From the repository root:
-//!
-//! ```sh
-//! cargo run --release --manifest-path measurements/derivation-forms/Cargo.toml -- check
-//! cargo run --release --manifest-path measurements/derivation-forms/Cargo.toml -- forms
-//! cargo build --release --target wasm32-wasip1 --manifest-path measurements/derivation-forms/Cargo.toml
-//! node measurements/derivation-forms/wasi.mjs measurements/derivation-forms/target/wasm32-wasip1/release/derivation-forms.wasm forms
-//! ```
+//! The program reads no file and writes none. The README gives the
+//! commands that run it.
 
 use std::env;
 use std::hint::black_box;
@@ -32,8 +28,9 @@ use entailkit::{Mismatch, Step};
 
 use crate::certificate::{Certificate, Form};
 use crate::engine::{Case, text};
-use crate::forms::{Tree, bytes, order, permute, unfold};
+use crate::forms::{Ordering, Tree, bytes, order, permute, unfold};
 use crate::input::{Family, Input};
+use crate::verdict::{Costs, Weight};
 
 mod certificate;
 mod engine;
@@ -41,6 +38,7 @@ mod forms;
 mod input;
 mod random;
 mod reference;
+mod verdict;
 
 /// The measured sizes of each family.
 const MEASURED: [(&str, Family, &[usize]); 3] = [
@@ -56,13 +54,13 @@ const RUNS: usize = 5;
 const COLUMNS: &str = "input size form evaluation steps bytes building ordering kernel \
                        checking searches marks identity nanos nanos_per_step";
 
-/// The measures of one form, as the columns from `steps` on.
-fn measure(case: &Case, form: Form, steps: Vec<Step>) -> Result<String, String> {
+/// The measures of one form, as the columns from `steps` on, and those the
+/// verdict reads.
+fn measure(case: &Case, form: Form, steps: Vec<Step>) -> Result<(String, Weight), String> {
     let length = steps.len() as u64;
     let size = bytes(&steps, form == Form::Tree);
     let mut building = length;
-    let mut ordering = 0;
-    let mut structure = "source source".to_string();
+    let mut pass = Ordering::default();
     let checked = match form {
         Form::Ordered => {
             building = 0;
@@ -75,12 +73,12 @@ fn measure(case: &Case, form: Form, steps: Vec<Step>) -> Result<String, String> 
                 return Err(format!("the kernel gives {standing:?} without the pass"));
             }
             let (restored, work) = order(&steps).map_err(text)?;
-            ordering = work.steps();
-            // The pass reaches each step by its position.
-            structure = format!("0 {}", work.marks);
+            pass = work;
             case.evidence(restored)
         }
     };
+    // The kernel looks up a scope for the same claim steps in any order.
+    let searches = case.scope_lookups(&steps) + pass.searches;
     let kernel = case.checking_steps(&checked)?;
     let identity = checked.identity(&case.theory).map_err(text)?;
     let certificate = Certificate::new(case, form, steps);
@@ -96,14 +94,21 @@ fn measure(case: &Case, form: Form, steps: Vec<Step>) -> Result<String, String> 
     times.sort_unstable();
     let nanos = times[RUNS / 2];
     let each = nanos / u128::from(length);
-    let checking = ordering + kernel;
-    Ok(format!(
-        "{length} {size} {building} {ordering} {kernel} {checking} {structure} {identity} {nanos} {each}"
-    ))
+    let (ordering, marks) = (pass.steps(), pass.marks);
+    let weight = Weight {
+        bytes: size,
+        checking: ordering + kernel,
+    };
+    let checking = weight.checking;
+    let columns = format!(
+        "{length} {size} {building} {ordering} {kernel} {checking} {searches} {marks} {identity} {nanos} {each}"
+    );
+    Ok((columns, weight))
 }
 
-/// The lines of one input, one for each form.
-fn lines(name: &str, input: &Input) -> Result<Vec<String>, String> {
+/// The lines of one input, one for each form, and what the verdict reads
+/// of the input.
+fn lines(name: &str, input: &Input) -> Result<(Vec<String>, Costs), String> {
     let case = Case::new(input)?;
     let answer = case.answer()?;
     let tree = unfold(&answer.candidate, CEILING).map_err(text)?;
@@ -112,36 +117,50 @@ fn lines(name: &str, input: &Input) -> Result<Vec<String>, String> {
         return Err(format!("the tree has {found} steps and not {expected}"));
     }
     let shuffled = permute(&answer.candidate);
-    let mut lines = Vec::new();
-    for (form, steps) in [
-        (Form::Ordered, Tree::Built(answer.candidate)),
-        (Form::Tree, tree),
-        (Form::Unordered, Tree::Built(shuffled)),
-    ] {
-        let measures = match steps {
-            Tree::Built(steps) => measure(&case, form, steps)?,
+    let evaluation = answer.evaluation;
+    let label = format!("{name} {}", input.size);
+    let (columns, ordered) = measure(&case, Form::Ordered, answer.candidate)?;
+    let mut lines = vec![format!("{label} ordered {evaluation} {columns}")];
+    let mut baselines = Vec::new();
+    for (form, steps) in [(Form::Tree, tree), (Form::Unordered, Tree::Built(shuffled))] {
+        let columns = match steps {
+            Tree::Built(steps) => {
+                let (columns, weight) = measure(&case, form, steps)?;
+                baselines.push((form, weight));
+                columns
+            }
             Tree::Stopped(steps) => format!("{steps}{}", " stopped".repeat(10)),
         };
-        let (size, evaluation) = (input.size, answer.evaluation);
-        lines.push(format!(
-            "{name} {size} {} {evaluation} {measures}",
-            form.name()
-        ));
+        lines.push(format!("{label} {} {evaluation} {columns}", form.name()));
     }
-    Ok(lines)
+    let costs = Costs {
+        input: label,
+        evaluation,
+        ordered,
+        baselines,
+    };
+    Ok((lines, costs))
 }
 
-/// Prints the measures of each form on each input.
+/// Runs the reference check and prints the measures of each form on each
+/// input, the clauses and the verdict.
 #[expect(clippy::print_stdout, reason = "the table is the result")]
 fn forms() -> Result<(), String> {
+    if let Err(error) = reference::run() {
+        println!("verdict: refuse");
+        return Err(format!("the reference check fails: {error}"));
+    }
     println!("{COLUMNS}");
+    let mut costs = Vec::new();
     for (name, family, sizes) in MEASURED {
         for &size in sizes {
             let measured = lines(name, &Input::new(family, size));
-            let measured = measured.map_err(|error| format!("{name} {size}: {error}"))?;
-            println!("{}", measured.join("\n"));
+            let (table, cost) = measured.map_err(|error| format!("{name} {size}: {error}"))?;
+            println!("{}", table.join("\n"));
+            costs.push(cost);
         }
     }
+    println!("{}", verdict::judge(&costs).join("\n"));
     Ok(())
 }
 

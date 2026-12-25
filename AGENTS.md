@@ -54,8 +54,8 @@ contract and calculus documents for the component being changed.
   transaction capabilities explicitly.
 - **Representation** – RDF 1.2 is the reference inspectable
   representation. Native typed input has the same semantics without a
-  graph round trip. The native layers never link the PurRDF umbrella,
-  GMEOW products or Isotrip conversion.
+  graph round trip. No package takes a PurRDF, Isotrip or GMEOW crate;
+  [the border](architecture/representation/rdf12.md#the-border) governs.
 - **Ownership** – Keep general SPARQL evaluation and RDF services in
   PurRDF, file codecs in Isotrip, and vocabulary and product policy in
   GMEOW. The [ownership table](architecture/architecture.md#ownership)

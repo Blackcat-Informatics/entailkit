@@ -10,7 +10,7 @@ use entailkit::{Information, Mismatch, Step, TermId};
 
 use crate::certificate::{Certificate, Form, Refusal};
 use crate::engine::{Case, text};
-use crate::forms::{Disorder, Tree, order, permute, premises, rebased, unfold};
+use crate::forms::{Disorder, Ordering, Tree, order, permute, premises, rebased, unfold};
 use crate::input::{Family, Input};
 
 /// The tiny instances: a family and its least and greatest size.
@@ -29,16 +29,25 @@ enum Fault {
     Itself,
     /// A premise names a later step, or the position after the last.
     Later,
+    /// The premises `p` and `r` of a doubling step stand in each other's
+    /// port.
+    Swapped,
+    /// A doubling step names the other rule, which has the same body.
+    Rule,
+    /// A claim step names another claim.
+    Claim,
 }
+
+/// The names of the faults in the order of their numbers.
+const FAULTS: &str = "binding itself later swapped rule claim";
 
 /// The corrupted certificates of one form that were refused.
 #[derive(Debug, Clone, Copy)]
 struct Refused {
     form: Form,
     cut: u64,
-    binding: u64,
-    itself: u64,
-    later: u64,
+    /// The certificates with each fault, by the number of the fault.
+    faults: [u64; 6],
 }
 
 impl Refused {
@@ -46,9 +55,7 @@ impl Refused {
         Self {
             form,
             cut: 0,
-            binding: 0,
-            itself: 0,
-            later: 0,
+            faults: [0; 6],
         }
     }
 }
@@ -70,14 +77,11 @@ pub(crate) fn run() -> Result<String, String> {
     circular(&[[1, 2], [2, 1]], &[(2, 1, 1), (1, 2, 0)])?;
     let mut lines = vec![
         format!("check passed: {instances} instances in 3 forms, 2 circular derivations refused"),
-        "form cut binding itself later".to_string(),
+        format!("form cut {FAULTS}"),
     ];
     for refused in totals {
-        let name = refused.form.name();
-        lines.push(format!(
-            "{name} {} {} {} {}",
-            refused.cut, refused.binding, refused.itself, refused.later
-        ));
+        let faults = refused.faults.map(|count| count.to_string()).join(" ");
+        lines.push(format!("{} {} {faults}", refused.form.name(), refused.cut));
     }
     Ok(lines.join("\n"))
 }
@@ -87,9 +91,12 @@ fn instance(input: &Input, totals: &mut [Refused; 3]) -> Result<(), String> {
     let case = Case::new(input)?;
     let candidate = case.answer()?.candidate;
     let levels = input.levels;
-    let stated = match input.family {
-        Family::Deep | Family::Bulk => 2 * levels,
-        Family::Doubling => 3 * levels + 1,
+    // The first closure level has one premise and each other level two. The
+    // last doubling level has one rule step and each other level two, with
+    // three premises each.
+    let (stated, ports) = match input.family {
+        Family::Deep | Family::Bulk => (2 * levels, 2 * levels - 1),
+        Family::Doubling => (3 * levels + 1, 3 * (2 * levels - 1)),
     };
     if candidate.len() != stated {
         return Err(format!("{} steps and not {stated}", candidate.len()));
@@ -107,7 +114,21 @@ fn instance(input: &Input, totals: &mut [Refused; 3]) -> Result<(), String> {
     if standing.is_none() != topological(&shuffled) {
         return Err(format!("the permuted steps stand as {standing:?}"));
     }
-    let (restored, _) = order(&shuffled).map_err(text)?;
+    let (restored, work) = order(&shuffled).map_err(text)?;
+    // Every step supports the conclusion, so the pass opens, ends and
+    // writes each step once and reads each premise once.
+    let account = Ordering {
+        marked: stated as u64,
+        read: ports as u64,
+        written: stated as u64,
+        marks: 2 * stated as u64,
+        searches: 0,
+    };
+    if work != account {
+        return Err(format!(
+            "the ordering pass takes {work:?} and not {account:?}"
+        ));
+    }
     for steps in [&candidate, &tree, &restored] {
         let counted = case.checking_steps(&case.evidence(steps.clone()))?;
         let account = kernel_account(&case, steps)?;
@@ -126,7 +147,9 @@ fn instance(input: &Input, totals: &mut [Refused; 3]) -> Result<(), String> {
             Form::Tree => (&tree, &tree),
             Form::Unordered => (&shuffled, &candidate),
         };
-        corrupt(&case, whole, base, &constants, refused)?;
+        let mut faults = faults(base, &constants);
+        faults.extend(renamed(base, input));
+        corrupt(&case, whole, base, faults, refused)?;
     }
     Ok(())
 }
@@ -138,7 +161,7 @@ fn corrupt(
     case: &Case,
     whole: &[Step],
     base: &[Step],
-    constants: &BTreeSet<TermId>,
+    faults: Vec<(Fault, usize, Step)>,
     refused: &mut Refused,
 ) -> Result<(), String> {
     let form = refused.form;
@@ -153,33 +176,40 @@ fn corrupt(
         }
         refused.cut += 1;
     }
-    for (fault, at, step) in faults(base, constants) {
+    for (fault, at, step) in faults {
         let mut steps = base.to_vec();
         steps[at] = step;
         if form == Form::Unordered {
             steps = permute(&steps);
         }
-        let found = Certificate::new(case, form, steps).check(case)?;
+        let certificate = Certificate::new(case, form, steps);
+        let found = certificate.check(case)?;
         if !meets(form, fault, found) {
-            return Err(format!("{name} step {at} with {fault:?} gives {found:?}"));
+            return Err(format!(
+                "{name} step {at} with {fault:?} gives {found:?}: {certificate:?}"
+            ));
         }
-        match fault {
-            Fault::Binding => refused.binding += 1,
-            Fault::Itself => refused.itself += 1,
-            Fault::Later => refused.later += 1,
-        }
+        refused.faults[fault as usize] += 1;
     }
     Ok(())
 }
 
 /// Whether a corrupted certificate fails the obligation its fault breaks.
 /// The ordering pass can put a later step before the corrupted one, and
-/// the kernel then refuses what the step concludes.
+/// the kernel then refuses what the step concludes. A step that names
+/// another rule or claim concludes another literal, which the step that
+/// uses it refuses, or the question when no step does.
 fn meets(form: Form, fault: Fault, found: Option<Refusal>) -> bool {
     match (form, fault) {
-        (_, Fault::Binding) => {
+        (_, Fault::Binding | Fault::Swapped | Fault::Claim) => {
             matches!(found, Some(Refusal::Kernel(Mismatch::Premise { .. })))
         }
+        (_, Fault::Rule) => matches!(
+            found,
+            Some(Refusal::Kernel(
+                Mismatch::Premise { .. } | Mismatch::Conclusion
+            ))
+        ),
         (Form::Unordered, Fault::Itself) => found == Some(Refusal::Pass(Disorder::Cycle)),
         (Form::Unordered, Fault::Later) => found.is_some(),
         _ => matches!(found, Some(Refusal::Kernel(Mismatch::Order { .. }))),
@@ -221,6 +251,42 @@ fn faults(steps: &[Step], constants: &BTreeSet<TermId>) -> Vec<(Fault, usize, St
                 };
                 faults.push((fault, at, rebased(step, ports)));
             }
+        }
+    }
+    faults
+}
+
+/// Every claim step with each other claim, and every rule step of the
+/// doubling family with its first two premises swapped and with the other
+/// rule.
+fn renamed(steps: &[Step], input: &Input) -> Vec<(Fault, usize, Step)> {
+    let mut faults = Vec::new();
+    for (at, step) in steps.iter().enumerate() {
+        match step {
+            Step::Claim(claim) => {
+                let others = (0_u32..).zip(&input.claims).map(|(other, _)| other);
+                faults.extend(
+                    others
+                        .filter(|other| other != claim)
+                        .map(|other| (Fault::Claim, at, Step::Claim(other))),
+                );
+            }
+            Step::Rule {
+                rule,
+                substitution,
+                premises,
+            } if input.family == Family::Doubling => {
+                let mut swapped = premises.to_vec();
+                swapped.swap(0, 1);
+                faults.push((Fault::Swapped, at, rebased(step, swapped)));
+                let other = Step::Rule {
+                    rule: 1 - rule,
+                    substitution: substitution.clone(),
+                    premises: premises.clone(),
+                };
+                faults.push((Fault::Rule, at, other));
+            }
+            Step::Rule { .. } => {}
         }
     }
     faults

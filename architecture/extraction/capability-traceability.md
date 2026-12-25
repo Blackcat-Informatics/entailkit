@@ -4,16 +4,18 @@
 
 | Source | Evaluation work | Integration impact | Retained in source | Total |
 |---|---:|---:|---:|---:|
-| PurRDF | 42 | 34 | 73 | 149 |
+| PurRDF | 40 | 33 | 73 | 146 |
+| EntailKit | 2 | 0 | 0 | 2 |
+| Isotrip | 0 | 1 | 0 | 1 |
 | GMEOW | 158 | 80 | 69 | 307 |
 
 **Evaluation** identifies an executable obligation to cover or qualify. A mixed issue can also contain vocabulary or packaging work that remains in the donor. **Integration** identifies a consumer, prerequisite, fidelity or measurement constraint. **Retained** identifies work outside the extraction. One primary route per issue prevents double counting. The new ownership boundary governs any conflicting destination or compatibility guidance.
 
 ## Using the inventory
 
-Select an entry under `issues`. Resolve `route` in `routes` for its primary package, acceptance instruction and document relative to the architecture root. Resolve that package in [packages.json](../packages.json) for prerequisites, first delivery and exclusion. The individual source acceptance criteria apply alongside the shared scenarios below.
+Select an entry under `issues`. Resolve `route` in `routes` for its primary package, acceptance instruction and document relative to the architecture root. Resolve that package in [packages.json](../packages.json) for prerequisites, first delivery and exclusion. The individual source acceptance criteria apply alongside the shared scenarios below. The route component `gmeow` has no package entry: its work belongs to [GMEOW's adapter](gmeow.md#gmeows-adapter).
 
-Before moving a component, refresh open and recently closed records, diff by repository, number and update time, and inspect newly linked obligations. Split mixed requirements into source content, adapter behavior and engine behavior in the delivery record. Compare current source and the pinned consumer. Preserve unresolved acceptance even when parts have landed. Qualify using an installed caller before retiring a path. Record evidence and completion in the owning tracker.
+Before moving a component, refresh open and recently closed records, diff by repository, number and update time, and inspect newly linked obligations. Split mixed requirements into source content, adapter behavior and engine behavior in the delivery record. Compare current source and the pinned consumer. Preserve unresolved acceptance even when parts have landed. Qualify using an installed caller before retiring a released path. Record evidence and completion in the owning tracker.
 
 ## Evaluation routes
 
@@ -39,7 +41,7 @@ Before moving a component, refresh open and recently closed records, diff by rep
 | PurRDF 1427 | [entailment](../extraction/purrdf.md) | Select exactly six RDFS rules and compare scoped consequences and witnesses against the competency consumer. |
 | PurRDF 2041 | [shacl](../execution/physical-engine.md) | Validate a large borrowed graph with an empty rule and show no redundant base materialization. |
 | PurRDF 2043 | [entailment](../qualification/benchmarks.md) | Bound OWL-RL intermediates, report built-in vocabulary separately and return a governed outcome before allocation failure. |
-| PurRDF 2051, 2052 | [shex](../extraction/purrdf.md) | Share compact imported schema plans, evaluate nested continuations and retain invocation-local proof paths. |
+| EntailKit 79, 80 | [shex](../extraction/purrdf.md) | Share compact imported schema plans, evaluate nested continuations and retain invocation-local proof paths. |
 | GMEOW 1197, 1446, 1452, 1843, 2747, 2807 | [shacl](../extraction/gmeow.md) | Compile canonical constraints to findings, account for residue, and execute node-kind and lowered-statement counterexamples. |
 | GMEOW 1203, 1433 | [ir](../representation/typed-ir.md) | Recover source roles through the three grounding seams and classify each generated view by its actual preservation. |
 | GMEOW 1438, 2609, 2610, 2643, 2667, 2670, 2673, 3390 | [math](../domains/mathematics.md) | Check declared argument modes, dimensions, lifted model roles and residuals. Reject unevaluable validation inputs. |
