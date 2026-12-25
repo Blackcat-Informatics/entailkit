@@ -12,6 +12,7 @@ use crate::input::{Input, Shape};
 use crate::ledger::{Outcome, Step};
 use crate::tally::Tally;
 
+mod batch;
 mod engine;
 mod input;
 mod ledger;
@@ -22,7 +23,7 @@ mod tally;
 type Arm = (&'static str, fn(&Input, &mut Tally) -> Outcome);
 
 /// The arms, the baseline first.
-const ARMS: &[Arm] = &[("rows", rows::evaluate)];
+const ARMS: &[Arm] = &[("rows", rows::evaluate), ("batch", batch::evaluate)];
 /// The nodes of a measured graph and the successors of a node of a bulk
 /// graph.
 const NODES: usize = 512;
@@ -64,23 +65,35 @@ fn measure(arm: Arm, input: &Input, runs: usize) -> Result<Measured, String> {
     })
 }
 
-/// Runs every arm on one input and refuses arms that disagree.
-fn compare(input: &Input, runs: usize) -> Result<Vec<Measured>, String> {
+/// Runs some arms on one input and refuses arms that disagree.
+fn compare(input: &Input, arms: &[Arm], runs: usize) -> Result<Vec<Measured>, String> {
     let mut measured = Vec::new();
-    for &arm in ARMS {
+    for &arm in arms {
         measured.push(measure(arm, input, runs)?);
     }
-    for (other, arm) in measured.iter().zip(ARMS).skip(1) {
+    for (other, arm) in measured.iter().zip(arms).skip(1) {
         if other.outcome.log != measured[0].outcome.log
             || other.outcome.facts != measured[0].outcome.facts
         {
             return Err(format!(
                 "{} and {} keep different facts or derivations",
-                ARMS[0].0, arm.0
+                arms[0].0, arm.0
             ));
         }
     }
     Ok(measured)
+}
+
+/// The arms a run covers: the one an argument names, or all.
+fn chosen(name: Option<&String>) -> Result<Vec<Arm>, String> {
+    let Some(name) = name else {
+        return Ok(ARMS.to_vec());
+    };
+    let named: Vec<Arm> = ARMS.iter().copied().filter(|arm| arm.0 == name).collect();
+    if named.is_empty() {
+        return Err(format!("{name} is no arm"));
+    }
+    Ok(named)
 }
 
 /// The inputs a run covers: one arity or all, one shape or both.
@@ -113,7 +126,7 @@ fn check() -> Result<(), String> {
     let mut cases = 0;
     for input in family(&[], 12, 2)? {
         let closure: Vec<Vec<u64>> = input.closure().into_iter().collect();
-        for measured in compare(&input, 1)? {
+        for measured in compare(&input, ARMS, 1)? {
             let rows: Vec<Vec<u64>> = measured
                 .outcome
                 .facts
@@ -169,12 +182,14 @@ fn check() -> Result<(), String> {
     Ok(())
 }
 
-/// Prints one line for each arm on each input.
+/// Prints one line for each arm on each input. A third argument names one
+/// arm, which then runs alone.
 fn arms(arguments: &[String]) -> Result<(), String> {
+    let arms = chosen(arguments.get(2))?;
     println!("arity input arm facts search logging steps certificate checking bytes rows micros");
     for input in family(arguments, NODES, DEGREE)? {
         let question = input.question();
-        for (measured, arm) in compare(&input, RUNS)?.iter().zip(ARMS) {
+        for (measured, arm) in compare(&input, &arms, RUNS)?.iter().zip(&arms) {
             let Measured {
                 tally,
                 outcome,
@@ -225,9 +240,10 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("arms") => arms(&arguments[1..]),
         Some("engine") => shipped(&arguments[1..]),
-        _ => {
-            Err("usage: check | arms [arity [bulk|deep]] | engine [arity [bulk|deep]]".to_string())
-        }
+        _ => Err(
+            "usage: check | arms [arity [bulk|deep [rows|batch]]] | engine [arity [bulk|deep]]"
+                .to_string(),
+        ),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

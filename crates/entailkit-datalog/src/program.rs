@@ -12,16 +12,16 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::mem;
 
 use entailkit_core::Digest;
 use entailkit_evidence::{Meter, Mismatch, Unsupported};
-use entailkit_ir::{
-    Claim, Force, OccurrenceId, Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom,
-};
-use entailkit_relations::{Batch, Key, Slot, Weight, key};
+use entailkit_ir::{Claim, Force, Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
+use entailkit_relations::{Batch, Key, Slot, Weight, key, lines};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::Halt;
+use crate::state::Dictionary;
 
 /// A relation read with one sign. Support and opposition of one relation
 /// are derived apart.
@@ -48,7 +48,7 @@ pub(crate) struct Subgoal {
     /// The number of the signed relation the literal reads.
     pub(crate) source: usize,
     /// The pattern of the arguments.
-    pub(crate) pattern: Vec<Slot>,
+    pub(crate) pattern: Vec<Slot<TermId>>,
     /// Whether the relation is of the stratum of the rule.
     pub(crate) inside: bool,
 }
@@ -67,9 +67,13 @@ pub(crate) struct Plan {
     /// stratum of the rule, ascending.
     pub(crate) deltas: Vec<usize>,
     /// The pattern of the head.
-    pub(crate) pattern: Vec<Slot>,
-    /// The occurrence of the head.
-    pub(crate) atom: OccurrenceId,
+    pub(crate) pattern: Vec<Slot<TermId>>,
+    /// The first position of the head that holds each variable, or `None`
+    /// for a variable the head does not hold.
+    pub(crate) held: Vec<Option<usize>>,
+    /// The variables the head does not hold, in the order the body first
+    /// names them.
+    pub(crate) rest: Vec<u32>,
 }
 
 /// Signed relations that depend on each other, with the rules that
@@ -99,8 +103,8 @@ pub(crate) struct Program<'a> {
     /// The relation of the question with the positive and with the
     /// negative sign.
     pub(crate) sides: [usize; 2],
-    /// The key of the arguments of the question.
-    pub(crate) goal: Key,
+    /// The arguments of the question.
+    pub(crate) goal: Box<[TermId]>,
 }
 
 /// The walk that numbers the signed relations and groups those that depend
@@ -187,7 +191,6 @@ impl<'a> Reader<'a> {
             occurrence: question.occurrence,
         };
         let goal = self.ground(&asked)?;
-        let goal = self.key(&goal)?;
         let heads = self.heads()?;
         let stated = self.stated()?;
         let mut graph = Graph::default();
@@ -228,10 +231,6 @@ impl<'a> Reader<'a> {
     /// The arguments of an atom that has no variable.
     pub(crate) fn ground(&mut self, atom: &SignedAtom) -> Result<Box<[TermId]>, Halt> {
         let slots = self.operands(atom, &mut [])?;
-        let constant = |slot: &Slot| match *slot {
-            Slot::Constant(term) => Some(term),
-            Slot::Variable(_) => None,
-        };
         Ok(slots.iter().filter_map(constant).collect())
     }
 
@@ -273,7 +272,11 @@ impl<'a> Reader<'a> {
 
     /// The arguments of an atom of a rule. Marks in `bound` each variable
     /// of the rule that the atom reads.
-    fn operands(&mut self, atom: &SignedAtom, bound: &mut [bool]) -> Result<Vec<Slot>, Halt> {
+    fn operands(
+        &mut self,
+        atom: &SignedAtom,
+        bound: &mut [bool],
+    ) -> Result<Vec<Slot<TermId>>, Halt> {
         let arguments = self.theory.arguments(atom.term)?;
         self.meter.reserve(arguments.len() as u64)?;
         let width = u32::try_from(bound.len()).unwrap_or(u32::MAX);
@@ -431,14 +434,134 @@ impl<'a> Reader<'a> {
             let variable = u32::try_from(free).unwrap_or(u32::MAX);
             return Err(Unsupported::Variable { rule, variable }.into());
         }
+        let pattern = self.operands(&law.head, &mut bound)?;
+        let holders = held(width, &pattern);
+        let unheld = |variable: &u32| {
+            let place = usize::try_from(*variable).ok();
+            place.and_then(|at| holders.get(at)) == Some(&None)
+        };
+        let named = body.iter().flat_map(|subgoal| &subgoal.pattern);
+        let mut rest = Vec::new();
+        for variable in named.filter_map(variable).filter(unheld) {
+            if !rest.contains(&variable) {
+                rest.push(variable);
+            }
+        }
         Ok(Plan {
             rule,
             head,
             width,
             body,
             deltas,
-            pattern: self.operands(&law.head, &mut bound)?,
-            atom: law.head.occurrence,
+            pattern,
+            held: holders,
+            rest,
         })
     }
+
+    /// The constants that the rules and the asserted claims of a program
+    /// name, each with an id in the order of their digests.
+    ///
+    /// The claims of every scope are read, so a later selection of scopes
+    /// names no other constant. An argument of a claim that is no constant
+    /// is passed over: the claim is refused when it comes into force.
+    pub(crate) fn constants(&mut self, program: &Program<'_>) -> Result<Dictionary, Halt> {
+        let theory = self.theory;
+        let mut named = Vec::new();
+        for plan in program.strata.iter().flat_map(|stratum| &stratum.plans) {
+            let body = plan.body.iter().map(|subgoal| &subgoal.pattern);
+            for pattern in body.chain([&plan.pattern]) {
+                self.meter.reserve(pattern.len() as u64)?;
+                named.extend(pattern.iter().filter_map(constant));
+            }
+        }
+        for &(_, claim) in program.claims.iter().flatten() {
+            let arguments = theory.arguments(claim.content.term)?;
+            self.meter
+                .reserve(1_u64.saturating_add(arguments.len() as u64))?;
+            for &argument in arguments {
+                if let Some(Operand::Constant(term)) = theory.operand(argument, 0)? {
+                    named.push(term);
+                }
+            }
+        }
+        self.number(&named)
+    }
+
+    /// Gives each named term an id in the order of the digests. Terms of
+    /// one digest share an id.
+    ///
+    /// The numbering spends the lines of the table of ids and a step for
+    /// each name, a step for the digest of each term, and for each term a
+    /// line in each pass of the sort and a step to store its id.
+    fn number(&mut self, named: &[TermId]) -> Result<Dictionary, Halt> {
+        let fault = Halt::Failed(Mismatch::Length);
+        let place = |term: TermId| usize::try_from(term.index()).map_err(|_overflow| fault);
+        let mut size = 0_usize;
+        for &term in named {
+            size = size.max(place(term)?.saturating_add(1));
+        }
+        self.meter
+            .reserve(lines(4 * size as u64).saturating_add(named.len() as u64))?;
+        let mut ranks = vec![u32::MAX; size];
+        let mut terms = Vec::new();
+        for &term in named {
+            let seen = ranks.get_mut(place(term)?).ok_or(fault)?;
+            if mem::replace(seen, 0) == u32::MAX {
+                self.meter.reserve(1)?;
+                terms.push((self.theory.terms().digest(term)?, term.index(), term));
+            }
+        }
+        let count = terms.len() as u64;
+        let passes = u64::from(count.bit_width());
+        self.meter
+            .reserve(count.saturating_mul(passes.saturating_add(1)))?;
+        terms.sort_unstable_by_key(|&(digest, index, _)| (digest, index));
+        let mut constants: Vec<TermId> = Vec::with_capacity(terms.len());
+        let mut before = None;
+        for (digest, _, term) in terms {
+            if before.replace(digest) != Some(digest) {
+                constants.push(term);
+            }
+            let rank = constants.len().checked_sub(1);
+            let rank = rank.and_then(|rank| u32::try_from(rank).ok());
+            let rank = rank.filter(|&rank| rank != u32::MAX).ok_or(fault)?;
+            *ranks.get_mut(place(term)?).ok_or(fault)? = rank;
+        }
+        Ok(Dictionary { constants, ranks })
+    }
+
+    /// The meter as the account an operator of the store spends from.
+    pub(crate) fn spend(&mut self) -> impl FnMut(u64) -> Result<(), Halt> {
+        move |steps| self.meter.reserve(steps).map_err(Halt::from)
+    }
+}
+
+/// The constant of a position of a pattern.
+fn constant(slot: &Slot<TermId>) -> Option<TermId> {
+    match *slot {
+        Slot::Constant(term) => Some(term),
+        Slot::Variable(_) => None,
+    }
+}
+
+/// The variable of a position of a pattern.
+fn variable(slot: &Slot<TermId>) -> Option<u32> {
+    match *slot {
+        Slot::Constant(_) => None,
+        Slot::Variable(variable) => Some(variable),
+    }
+}
+
+/// The first position of a head pattern that holds each of a number of
+/// variables.
+fn held(width: usize, pattern: &[Slot<TermId>]) -> Vec<Option<usize>> {
+    let mut held = vec![None; width];
+    for (position, variable) in pattern.iter().map(variable).enumerate() {
+        let place = variable.and_then(|variable| usize::try_from(variable).ok());
+        if let Some(slot) = place.and_then(|at| held.get_mut(at)) {
+            slot.get_or_insert(position);
+        }
+    }
+    held
 }

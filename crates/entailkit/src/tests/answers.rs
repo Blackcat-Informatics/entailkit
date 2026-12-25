@@ -939,19 +939,26 @@ fn an_attempt_stops_below_the_ceiling_its_work_needs_and_decides_nothing() {
 
 /// INVARIANT: an attempt reserves steps for each part before it reads it,
 /// in evaluation and in every check, so its work is the sum over those
-/// parts and none is free. Over the chained theory, evaluation takes 98
+/// parts and none is free. Over the chained theory, evaluation takes 140
 /// steps: 25 to read the question, two rules, three claims and one scope,
-/// to order the relations and to read the chaining rule, 13 to state two
-/// `lt` facts, 59 to derive one `chain` fact from them, and 1 for the
-/// opposite relation, which no rule concludes and no claim states. Of the
-/// 59, 6 open the one run of the chaining rule: 1 for the rule, 3 for its
-/// variables and 2 for its body literals. The
-/// proof of three steps takes 23 more to build and 21 to check. The empty
-/// table of the opposite takes 2 to build and 11 to check: 2 of those read
-/// the operand types of its relation. The three tables that answer the
-/// converse take 16 to build and 62 to check: 6 read the operand types of
-/// the three relations, and 5 read the two body literals and the three
-/// variables of the chaining rule.
+/// to order the relations and to read the chaining rule, 29 to give the
+/// three items ids in the order of their digests, 6 to give the three
+/// patterns of the chaining rule those ids, 28 to state two `lt` facts,
+/// 51 to derive one `chain` fact from them, and 1 for the opposite
+/// relation, which no rule concludes and no claim states. Of the 51, 1
+/// finds no stated `chain` row, 6 open the one application of the
+/// chaining rule (1 for the rule, 3 for its variables and 2 for its body
+/// literals), 22 are its two join steps and 22 store the row it concludes
+/// and record the fact.
+///
+/// The question is then sought in the rows: 2 steps for its terms and 3
+/// to find `chain(a, c)`, or 1 to miss the converse. The proof of three
+/// steps takes 23 more to build and 21 to check. The empty table of the
+/// opposite takes 2 to build and 11 to check: 2 of those read the operand
+/// types of its relation. The three tables that answer the converse take
+/// 22 to build and 62 to check: 6 read the operand types of the three
+/// relations, and 5 read the two body literals and the three variables of
+/// the chaining rule.
 #[test]
 fn an_attempt_charges_every_part_it_reads_in_evaluation_and_in_checking() {
     let case = chained();
@@ -967,13 +974,16 @@ fn an_attempt_charges_every_part_it_reads_in_evaluation_and_in_checking() {
     let (proof, model) = (forward.proof.unwrap(), forward.countermodel.unwrap());
     assert_eq!(least(&case.request, &proof), Some(21));
     assert_eq!(least(&case.request, &model), Some(11));
-    assert_eq!(forward.attempt.unwrap().work.steps, 98 + 23 + 21 + 2 + 11);
+    assert_eq!(
+        forward.attempt.unwrap().work.steps,
+        140 + 5 + 23 + 21 + 2 + 11
+    );
 
     let reverse = investigate(theory, &case.reverse);
     assert_eq!(reverse.information, Information::Neither);
     let model = reverse.countermodel.unwrap();
     assert_eq!(least(&case.reverse, &model), Some(62));
-    assert_eq!(reverse.attempt.unwrap().work.steps, 98 + 16 + 62);
+    assert_eq!(reverse.attempt.unwrap().work.steps, 140 + 3 + 22 + 62);
 }
 
 /// INVARIANT: a cancelled attempt takes no step after the cancellation and
@@ -1414,7 +1424,7 @@ fn generated(
     frame: &Frame,
 ) -> (PreparedTheory, Vec<QueryRef>) {
     let mut world = World::new();
-    let names = ["a", "b", "c", "d"].iter().take(frame.items);
+    let names = ["a", "b", "c", "d", "e"].iter().take(frame.items);
     let items: Vec<TermRef> = names.map(|name| world.order.individual(name)).collect();
     for (place, law) in laws.iter().enumerate() {
         let mut variables = Vec::new();

@@ -150,29 +150,43 @@ impl Table {
         self.settled.iter().chain([&self.newest])
     }
 
-    /// Makes a run the newest. The run it replaces settles, and settled
-    /// runs merge until each has more than twice the rows of the next.
+    /// Makes a run the newest. The run it replaces settles, and the
+    /// settled runs then merge from the smallest for as long as one has
+    /// at most twice the rows of those merged after it, in one pass over
+    /// all of them.
     fn push(&mut self, run: Run, cost: &mut u64) {
         let previous = mem::replace(&mut self.newest, run);
-        if previous.rows() > 0 {
-            self.settled.push(previous);
+        if previous.rows() == 0 {
+            return;
         }
-        while let [.., older, newer] = &self.settled[..] {
-            if older.rows() > 2 * newer.rows() {
-                break;
-            }
-            let pair = self.settled.split_off(self.settled.len() - 2);
-            self.settled.push(merged(self.stride, &pair, cost));
+        let mut rows = previous.rows();
+        let mut keep = self.settled.len();
+        while keep > 0 && self.settled[keep - 1].rows() <= 2 * rows {
+            keep -= 1;
+            rows += self.settled[keep].rows();
         }
+        let mut tail = self.settled.split_off(keep);
+        tail.push(previous);
+        if tail.len() > 1 {
+            tail = vec![merged(self.stride, &tail, cost)];
+        }
+        self.settled.append(&mut tail);
     }
 
-    /// Merges every run into the newest.
+    /// Makes the runs that have rows one run, the newest. One run is
+    /// moved and several are merged.
     fn collapse(&mut self, cost: &mut u64) {
         let stride = self.stride;
         let words = Vec::new();
         let mut runs = mem::take(&mut self.settled);
         runs.push(mem::replace(&mut self.newest, Run { stride, words }));
-        self.newest = merged(stride, &runs, cost);
+        runs.retain(|run| run.rows() > 0);
+        if runs.len() > 1 {
+            runs = vec![merged(stride, &runs, cost)];
+        }
+        if let Some(run) = runs.pop() {
+            self.newest = run;
+        }
     }
 }
 
@@ -411,8 +425,12 @@ fn commit(
         at = end;
     }
     let added = words.len() / stride;
-    cost += lines(8 * words.len() as u64);
-    path.push(Run { stride, words }, &mut cost);
+    if added > 0 {
+        // The commit that adds nothing is the last: the caller then merges
+        // the runs into one.
+        cost += lines(8 * words.len() as u64);
+        path.push(Run { stride, words }, &mut cost);
+    }
     tally.search += cost;
     added
 }

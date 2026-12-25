@@ -138,8 +138,20 @@ cargo run --release --manifest-path measurements/batch-store-against-rows/Cargo.
   and the bytes of the proof, and the elapsed time in microseconds.
 
 `arms` and `engine` take an arity and then `bulk` or `deep` to run one
-input. The program reads no file and writes none, so it needs no scratch
+input. After the input, `arms` takes `rows` or `batch` to run one arm,
+so that a counter of the host measures that arm alone.
+
+The WebAssembly arm is the same program built for `wasm32-wasip1`. The
+runner `wasi.mjs` starts the module under Node, passes it the arguments
+that follow the module and grants it no directory.
+
+```sh
+cargo build --release --target wasm32-wasip1 --manifest-path measurements/batch-store-against-rows/Cargo.toml
+node measurements/batch-store-against-rows/wasi.mjs measurements/batch-store-against-rows/target/wasm32-wasip1/release/batch-store-against-rows.wasm arms
+```
+
+The program reads no file and writes none, so it needs no scratch
 location. Cargo writes the build to the `target` directory of the
 package unless the host sets another. The `arms` mode needs about
-250 MiB of memory and a quarter of a minute. The `engine` mode needs
-less memory and about a minute and a half.
+260 MiB of memory and 20 seconds, and about 30 seconds under Node. The
+`engine` mode needs about 140 MiB and 2 seconds.

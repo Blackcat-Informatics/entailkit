@@ -281,6 +281,91 @@ fn the_checker_refuses_a_circular_proof_and_an_interpretation_that_is_not_closed
     assert_eq!(refused(&theory, &converse, &evidence), open);
 }
 
+/// Five items and the relation whose proofs are read.
+const FIVE: Frame = Frame {
+    items: 5,
+    relations: &[(Relation::Chain, 2)],
+};
+
+/// chain(X, Z) when chain(X, Y) and gt(Z, Y)
+const THROUGH: Law = Law {
+    variables: 3,
+    body: &[
+        (Sign::Positive, Relation::Chain, &[0, 1]),
+        (Sign::Positive, Relation::Gt, &[2, 1]),
+    ],
+    head: (Sign::Positive, Relation::Chain, &[0, 2]),
+};
+
+/// `a` chains to `d` and `b` to `c` by a stated fact, and `a` to `c` and
+/// `b` to `d` by a fact that follows from a comparison one commit later.
+/// `c` and `d` chain to `e`.
+const CROSSED: [Statement; 6] = [
+    (
+        (Sign::Positive, Relation::Chain, &[0, 3]),
+        false,
+        Force::Asserted,
+    ),
+    (
+        (Sign::Positive, Relation::Chain, &[1, 2]),
+        false,
+        Force::Asserted,
+    ),
+    (
+        (Sign::Positive, Relation::Lt, &[0, 2]),
+        false,
+        Force::Asserted,
+    ),
+    (
+        (Sign::Positive, Relation::Lt, &[1, 3]),
+        false,
+        Force::Asserted,
+    ),
+    (
+        (Sign::Positive, Relation::Chain, &[2, 4]),
+        false,
+        Force::Asserted,
+    ),
+    (
+        (Sign::Positive, Relation::Chain, &[3, 4]),
+        false,
+        Force::Asserted,
+    ),
+];
+
+/// INVARIANT: of the ways one application of a rule concludes a row, the
+/// derivation kept is the one whose body literals read the least rows,
+/// whatever runs hold those rows. In one commit `chain(a, e)` follows
+/// through `d` by a stated fact and through `c` by a fact of the commit
+/// before, and `chain(b, e)` follows through the same two items with
+/// those places exchanged. Both proofs go through the item whose digest is
+/// the lesser. An evaluator that keeps the first way it finds takes each
+/// proof through the stated fact, and so the two through different items.
+#[test]
+fn the_derivation_kept_reads_the_least_rows_whatever_runs_hold_them() {
+    let mut laws = chosen(&RULES, 0b101);
+    laws.push(&THROUGH);
+    let (theory, queries) = generated(&laws, &chosen(&CROSSED, usize::MAX), &FIVE);
+    let [c, d] = [4, 5].map(|claim| operands(&theory, claim)[0]);
+    let digests = [c, d].map(|item| theory.terms().digest(item).unwrap());
+    let least = if digests[0] < digests[1] { c } else { d };
+    for from in [0, 1] {
+        let request = asked(queries[from * FIVE.items + 4], &["survey"], WIDE.steps);
+        let Some(Body::Derivation(proof)) =
+            investigate(&theory, &request).proof.map(|found| found.body)
+        else {
+            panic!("a chain through two items has no proof");
+        };
+        let Some(Step::Rule {
+            rule, substitution, ..
+        }) = proof.steps.last()
+        else {
+            panic!("the proof ends with a claim");
+        };
+        assert_eq!((*rule, substitution[1]), (2, least));
+    }
+}
+
 /// INVARIANT: an attempt that stops at its ceiling decides nothing and
 /// returns a continuation, and the attempt resumed from it ends with the
 /// facts, the answer and the evidence of an attempt that was never
@@ -429,6 +514,46 @@ fn a_stopped_attempt_resumed_under_other_scopes_reports_as_a_fresh_one() {
             assert_eq!(report.evaluation, Evaluation::Completed);
             assert_eq!(report.information, fresh.information);
             assert_eq!(report.countermodel, fresh.countermodel);
+        }
+    }
+}
+
+/// INVARIANT: a change of scopes that stops at its ceiling loses nothing.
+/// A completed attempt on `chain(d, a)` is resumed under another selection
+/// at every ceiling from the work it carries up to the work the whole move
+/// needs, so a stop falls after every charge of the move: in its
+/// reservations, in the runs it builds and in the rounds that follow. Each
+/// stopped attempt decides nothing. Resumed under a ceiling that does not
+/// stop it, it reports the answer and the interpretation of a fresh attempt
+/// and ends in the state of a move that was never interrupted. That defeats
+/// a move that changes the support of a row before it has paid for the runs
+/// it builds: resumed, such a move applies the same batch a second time.
+#[test]
+fn a_change_of_scopes_that_stops_at_its_ceiling_loses_nothing() {
+    let (laws, stated) = (chosen(&RULES, 0b11), chosen(&FACTS, 0b11_1111));
+    let (theory, queries) = generated(&laws, &stated, &CHAINS);
+    let request = |selection: usize| asked(queries[BACK], SELECTIONS[selection], WIDE.steps);
+    for (from, to) in [(0, 2), (2, 0), (0, 1), (1, 0)] {
+        let fresh = investigate(&theory, &request(to));
+        let whole = investigate(&theory, &request(from));
+        let carried = whole.attempt.unwrap().work.steps;
+        let held = whole.continuation.unwrap();
+        let moved = resumed(&theory, &request(to), held.clone());
+        assert_eq!(moved.evaluation, Evaluation::Completed);
+        let ends = moved.continuation.as_ref().map(|held| &held.state);
+        for steps in carried..moved.attempt.unwrap().work.steps {
+            let stopped = resumed(&theory, &capped(&request(to), steps), held.clone());
+            let ended = matches!(
+                stopped.evaluation,
+                Evaluation::Stopped(Stop::BudgetExhausted(_))
+            );
+            assert!(ended, "a ceiling of {steps} steps did not stop the move");
+            assert_eq!(stopped.information, Information::Undetermined);
+            let report = resumed(&theory, &request(to), stopped.continuation.unwrap());
+            assert_eq!(report.evaluation, Evaluation::Completed);
+            assert_eq!(report.information, fresh.information);
+            assert_eq!(report.countermodel, fresh.countermodel);
+            assert_eq!(report.continuation.as_ref().map(|held| &held.state), ends);
         }
     }
 }

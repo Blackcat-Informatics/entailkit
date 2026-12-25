@@ -15,3 +15,4 @@ publish = false
 
 [dependencies]
 entailkit = { path = "../../crates/entailkit" }
+entailkit-relations = { path = "../../crates/entailkit-relations" }

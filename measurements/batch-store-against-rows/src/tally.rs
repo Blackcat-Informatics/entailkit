@@ -3,6 +3,8 @@
 
 //! The unit of work: one line of memory brought in.
 
+pub use entailkit_relations::lines;
+
 /// The bytes of one line.
 pub const LINE: u64 = 64;
 
@@ -14,11 +16,6 @@ pub struct Tally {
     pub search: u64,
     /// Recording the origin of each new fact and extracting a derivation.
     pub logging: u64,
-}
-
-/// The lines an in-order pass over this many bytes covers.
-pub const fn lines(bytes: u64) -> u64 {
-    bytes.div_ceil(LINE)
 }
 
 /// One reader of one array. A probe costs one step, unless it falls on

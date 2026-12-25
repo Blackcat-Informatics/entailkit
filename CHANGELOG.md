@@ -18,7 +18,10 @@
   that reaches its step ceiling or is cancelled reports the stop and the
   work it consumed, and decides nothing.
 - The rules a question depends on are evaluated to their least model,
-  over relations of any number of operands.
+  over relations of any number of operands. The evaluator keeps the rows
+  of a relation as sorted runs of dense ids and extends a batch of
+  solutions at a time. A step of work is one term node read or built, or
+  one line of 64 bytes of stored rows read or written.
 - `Engine::resume` continues an attempt from the continuation its report
   carries. A resumed attempt ends with the facts, the answer and the
   evidence of an attempt that was never interrupted. A resumed request

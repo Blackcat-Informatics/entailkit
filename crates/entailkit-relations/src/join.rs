@@ -1,0 +1,528 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The ways the first literals of a rule body hold, and the step of a
+//! join that extends all of them by one literal.
+//!
+//! The solutions are stored by column: one column of ids for each bound
+//! variable and one column of annotations for each literal. A step seeks,
+//! for each solution and run, the rows that begin with the leading
+//! positions whose ids are known, and compares a known id at a later
+//! position row by row.
+
+use alloc::vec;
+use alloc::vec::Vec;
+use core::{convert, iter};
+
+use crate::lines::{Reader, line, lines};
+use crate::pattern::Slot;
+use crate::run::{Run, Seek, id};
+
+/// The bytes of the rows one solution reads from one run: two positions.
+const BOUNDS: u64 = 16;
+
+/// What a position of a pattern does in one step of a join.
+#[derive(Debug, Clone, Copy)]
+enum Role {
+    /// The row holds this id.
+    Constant(u32),
+    /// The row holds the value an earlier literal gave this variable.
+    Bound(usize),
+    /// The row gives this variable its value.
+    Free(usize),
+    /// The row holds what it holds at this earlier position.
+    Same(usize),
+}
+
+impl Role {
+    /// Whether the id of the position is known before a row is read.
+    const fn fixed(self) -> bool {
+        matches!(self, Self::Constant(_) | Self::Bound(_))
+    }
+}
+
+/// The ways some first literals of a rule body hold.
+///
+/// A solution gives a value to each variable those literals bind and
+/// names, for each literal, the annotation of the row it reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Solutions {
+    len: usize,
+    /// The value of each variable in each solution, or `None` for a
+    /// variable no literal has bound.
+    values: Vec<Option<Vec<u32>>>,
+    /// The annotation of the row each literal reads in each solution.
+    facts: Vec<Vec<u64>>,
+    ordered: bool,
+}
+
+impl Solutions {
+    /// The one way no literal holds, over a number of variables.
+    #[must_use]
+    pub fn start(variables: usize) -> Self {
+        Self {
+            len: 1,
+            values: vec![None; variables],
+            facts: Vec::new(),
+            ordered: true,
+        }
+    }
+
+    /// The number of solutions.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether there is no solution.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Whether the solutions are in the order of the rows their literals
+    /// read, the first literal first. That holds while each step reads at
+    /// most one run that has rows.
+    #[must_use]
+    pub const fn ordered(&self) -> bool {
+        self.ordered
+    }
+
+    /// A reader of single solutions.
+    #[must_use]
+    pub fn probe(&self) -> Probe<'_> {
+        Probe {
+            held: self,
+            values: vec![Reader::new(); self.values.len()],
+            facts: vec![Reader::new(); self.facts.len()],
+        }
+    }
+
+    /// The values of a variable, one for each solution.
+    pub(crate) fn column(&self, variable: u32) -> Option<&[u32]> {
+        let place = usize::try_from(variable).ok()?;
+        self.values.get(place)?.as_deref()
+    }
+
+    /// Extends each solution by each row of the runs that the pattern
+    /// reads under it.
+    ///
+    /// A constant reads its id. A variable that has a value reads that
+    /// value, and a variable without one takes the id at its position.
+    /// The result lists, for each solution in order, the rows of each run
+    /// in order. A run of another arity than the pattern has no such row,
+    /// and a pattern that names a variable the solutions are not over
+    /// reads no row.
+    ///
+    /// The step counts its result and spends its work before it allocates
+    /// the result: the lines each search of a run brings in, the lines of
+    /// the solutions it reads, the lines of the rows it reads from the
+    /// runs, the lines of the positions of the rows it finds, written once
+    /// and read once, and the lines of the result it writes.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error of `spend`.
+    pub fn extend<E>(
+        &self,
+        pattern: &[Slot<u32>],
+        runs: &[&Run],
+        spend: &mut impl FnMut(u64) -> Result<(), E>,
+    ) -> Result<Self, E> {
+        let fits = |run: &&Run| !run.is_empty() && run.arity() == pattern.len();
+        let runs: Vec<&Run> = runs.iter().copied().filter(fits).collect();
+        let none = Self {
+            len: 0,
+            ..Self::start(self.values.len())
+        };
+        let Some(roles) = self.roles(pattern) else {
+            return Ok(none);
+        };
+        if runs.is_empty() || self.len == 0 {
+            return Ok(none);
+        }
+        let prefix = roles.iter().take_while(|role| role.fixed()).count();
+        let step = Step {
+            held: self,
+            roles,
+            prefix,
+            runs,
+        };
+        let found = step.find(spend)?;
+        step.build(&found, spend)
+    }
+
+    /// What each position of a pattern does under these solutions, or
+    /// `None` when the pattern names a variable beyond their width.
+    fn roles(&self, pattern: &[Slot<u32>]) -> Option<Vec<Role>> {
+        let mut first: Vec<Option<usize>> = vec![None; self.values.len()];
+        let mut roles = Vec::with_capacity(pattern.len());
+        for (position, slot) in pattern.iter().enumerate() {
+            roles.push(match *slot {
+                Slot::Constant(value) => Role::Constant(value),
+                Slot::Variable(variable) => {
+                    let variable = usize::try_from(variable).ok()?;
+                    let bound = self.values.get(variable)?.is_some();
+                    let seen = first.get_mut(variable)?;
+                    match (bound, *seen) {
+                        (true, _) => Role::Bound(variable),
+                        (false, Some(earlier)) => Role::Same(earlier),
+                        (false, None) => {
+                            *seen = Some(position);
+                            Role::Free(variable)
+                        }
+                    }
+                }
+            });
+        }
+        Some(roles)
+    }
+}
+
+/// One step of a join: the solutions it extends, what each position of
+/// the pattern does and the runs it reads.
+struct Step<'a> {
+    held: &'a Solutions,
+    roles: Vec<Role>,
+    /// The leading positions whose ids are known before a row is read.
+    prefix: usize,
+    runs: Vec<&'a Run>,
+}
+
+/// The rows a step found.
+struct Found {
+    /// For each solution and then each run, the rows the solution reads:
+    /// positions of the run, or places in `picked` when rows are compared
+    /// one by one.
+    bounds: Vec<(u64, u64)>,
+    /// The positions of the rows that passed a comparison row by row.
+    picked: Option<Vec<u64>>,
+    /// The number of rows in all.
+    total: u64,
+    /// The steps of reading those rows from the runs.
+    reads: u64,
+}
+
+impl Step<'_> {
+    /// The id a known position holds in one solution.
+    fn known(&self, role: Role, at: usize) -> Option<u32> {
+        match role {
+            Role::Constant(value) => Some(value),
+            Role::Bound(variable) => {
+                let column = self.held.values.get(variable)?.as_ref()?;
+                column.get(at).copied()
+            }
+            Role::Free(_) | Role::Same(_) => None,
+        }
+    }
+
+    /// The positions that give a variable its value, each with the
+    /// variable.
+    fn frees(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let positions = self.roles.iter().enumerate();
+        positions.filter_map(|(position, role)| match *role {
+            Role::Free(variable) => Some((position, variable)),
+            _ => None,
+        })
+    }
+
+    /// Seeks the rows of each run for each solution.
+    fn find<E>(&self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<Found, E> {
+        let len = self.held.len as u64;
+        let slots = len * self.runs.len() as u64;
+        let bound = self
+            .roles
+            .iter()
+            .filter(|role| matches!(role, Role::Bound(_)));
+        spend(bound.count() as u64 * lines(4 * len) + lines(BOUNDS * slots))?;
+        let sifted = self
+            .roles
+            .iter()
+            .skip(self.prefix)
+            .any(|role| !matches!(role, Role::Free(_)));
+        let mut found = Found {
+            bounds: Vec::with_capacity(usize::try_from(slots).unwrap_or(0)),
+            picked: sifted.then(Vec::new),
+            total: 0,
+            reads: 0,
+        };
+        let mut seeks: Vec<Seek<'_>> = self.runs.iter().copied().map(Seek::new).collect();
+        let width = self.roles.len() + 1;
+        let mut readers = vec![Reader::new(); self.runs.len() * width];
+        let mut key = vec![0; self.prefix];
+        for at in 0..self.held.len {
+            for (slot, &role) in key.iter_mut().zip(&self.roles) {
+                *slot = self.known(role, at).unwrap_or(u32::MAX);
+            }
+            let scopes = self
+                .runs
+                .iter()
+                .zip(&mut seeks)
+                .zip(readers.chunks_exact_mut(width));
+            for ((run, seek), readers) in scopes {
+                let span = seek.range(&key, spend)?;
+                let span = match &mut found.picked {
+                    Some(picked) => self.sift(run, at, span, picked, readers, spend)?,
+                    None => span,
+                };
+                found.reads += self.reads(run, span, found.picked.as_deref(), readers);
+                found.total += span.1 - span.0;
+                found.bounds.push(span);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Compares the rows of a span one by one under one solution, appends
+    /// the positions of those the pattern reads to `picked`, and returns
+    /// the places it appended. It spends a pass over the span of every
+    /// column it compares, and the lines `picked` grows onto, once for
+    /// writing them and once for reading them. The positions are appended
+    /// before their lines are spent: they take at most eight bytes for
+    /// each row of the span, and the pass over the span is spent first.
+    fn sift<E>(
+        &self,
+        run: &Run,
+        at: usize,
+        (low, high): (u64, u64),
+        picked: &mut Vec<u64>,
+        readers: &mut [Reader],
+        spend: &mut impl FnMut(u64) -> Result<(), E>,
+    ) -> Result<(u64, u64), E> {
+        let compared = self.roles.iter().enumerate().skip(self.prefix);
+        let mut steps = 0;
+        for (position, role) in compared.clone() {
+            let other = match *role {
+                Role::Free(_) => continue,
+                Role::Same(earlier) => Some(earlier),
+                Role::Constant(_) | Role::Bound(_) => None,
+            };
+            for place in [Some(position), other].into_iter().flatten() {
+                let column = run.column(place).zip(readers.get_mut(place));
+                steps += column.map_or(0, |(column, reader)| column.pass(low, high, reader));
+            }
+        }
+        if steps > 0 {
+            spend(steps)?;
+        }
+        let start = picked.len() as u64;
+        let held = |position: usize, row: u64| {
+            let column = run.column(position);
+            column.and_then(|column| column.get(row)).map(id)
+        };
+        for row in low..high {
+            let agrees = |(position, role): (usize, &Role)| {
+                let wanted = match *role {
+                    Role::Free(_) => return true,
+                    Role::Same(earlier) => held(earlier, row),
+                    known => self.known(known, at),
+                };
+                wanted.is_some() && held(position, row) == wanted
+            };
+            if compared.clone().all(agrees) {
+                picked.push(row);
+            }
+        }
+        let end = picked.len() as u64;
+        let steps = 2 * (lines(8 * end) - lines(8 * start));
+        if steps > 0 {
+            spend(steps)?;
+        }
+        Ok((start, end))
+    }
+
+    /// The steps of reading the rows one solution takes from one run: the
+    /// columns that give a variable its value, and the annotations.
+    fn reads(
+        &self,
+        run: &Run,
+        (low, high): (u64, u64),
+        picked: Option<&[u64]>,
+        readers: &mut [Reader],
+    ) -> u64 {
+        let frees = self.frees().map(|(position, _)| position);
+        let columns = frees.filter_map(|position| Some((position, run.column(position)?)));
+        let columns = columns.chain([(self.roles.len(), run.notes())]);
+        let mut steps = 0;
+        for (place, column) in columns {
+            let Some(reader) = readers.get_mut(place) else {
+                continue;
+            };
+            let Some(picked) = picked else {
+                steps += column.pass(low, high, reader);
+                continue;
+            };
+            let places = usize::try_from(low).ok().zip(usize::try_from(high).ok());
+            let rows = places.and_then(|(low, high)| picked.get(low..high));
+            for &row in rows.unwrap_or(&[]) {
+                steps += column.pass(row, row + 1, reader);
+            }
+        }
+        steps
+    }
+
+    /// Spends the work of writing the result and writes it.
+    fn build<E>(
+        &self,
+        found: &Found,
+        spend: &mut impl FnMut(u64) -> Result<(), E>,
+    ) -> Result<Solutions, E> {
+        let held = self.held;
+        let len = held.len as u64;
+        let carried = held.values.iter().flatten().count() as u64;
+        let literals = held.facts.len() as u64;
+        let fresh = self.frees().count() as u64;
+        let read = carried * lines(4 * len) + literals * lines(8 * len);
+        let written =
+            (carried + fresh) * lines(4 * found.total) + (literals + 1) * lines(8 * found.total);
+        spend(lines(BOUNDS * found.bounds.len() as u64) + found.reads + read + written)?;
+        let total = usize::try_from(found.total).unwrap_or(0);
+        let room = |column: &Option<Vec<u32>>| column.as_ref().map(|_| Vec::with_capacity(total));
+        let mut values: Vec<Option<Vec<u32>>> = held.values.iter().map(room).collect();
+        for (_, variable) in self.frees() {
+            if let Some(column) = values.get_mut(variable) {
+                *column = Some(Vec::with_capacity(total));
+            }
+        }
+        let mut facts: Vec<Vec<u64>> = Vec::with_capacity(held.facts.len() + 1);
+        facts.resize_with(held.facts.len() + 1, || Vec::with_capacity(total));
+        for (at, spans) in found.bounds.chunks_exact(self.runs.len()).enumerate() {
+            let count = spans.iter().fold(0, |sum, (low, high)| sum + (high - low));
+            let count = usize::try_from(count).unwrap_or(0);
+            for (out, column) in values.iter_mut().zip(&held.values) {
+                let value = column.as_ref().and_then(|column| column.get(at));
+                if let Some((out, &value)) = out.as_mut().zip(value) {
+                    out.extend(iter::repeat_n(value, count));
+                }
+            }
+            for (out, column) in facts.iter_mut().zip(&held.facts) {
+                out.extend(
+                    column
+                        .get(at)
+                        .into_iter()
+                        .flat_map(|&fact| iter::repeat_n(fact, count)),
+                );
+            }
+            for (run, &span) in self.runs.iter().zip(spans) {
+                self.take(
+                    run,
+                    span,
+                    found.picked.as_deref(),
+                    &mut values,
+                    facts.last_mut(),
+                );
+            }
+        }
+        Ok(Solutions {
+            len: facts.last().map_or(0, Vec::len),
+            values,
+            facts,
+            ordered: held.ordered && self.runs.len() <= 1,
+        })
+    }
+
+    /// Appends what the rows one solution takes from one run give: a
+    /// value for each variable they bind, and their annotations.
+    fn take(
+        &self,
+        run: &Run,
+        (low, high): (u64, u64),
+        picked: Option<&[u64]>,
+        values: &mut [Option<Vec<u32>>],
+        facts: Option<&mut Vec<u64>>,
+    ) {
+        let places = usize::try_from(low).ok().zip(usize::try_from(high).ok());
+        let rows = picked.map(|picked| places.and_then(|(low, high)| picked.get(low..high)));
+        for (position, variable) in self.frees() {
+            let out = values.get_mut(variable).and_then(Option::as_mut);
+            let Some((out, column)) = out.zip(run.column(position)) else {
+                continue;
+            };
+            match rows {
+                None => column.copy(low, high, out, id),
+                Some(rows) => {
+                    let rows = rows.unwrap_or(&[]).iter();
+                    out.extend(rows.filter_map(|&row| column.get(row)).map(id));
+                }
+            }
+        }
+        let Some(out) = facts else {
+            return;
+        };
+        match rows {
+            None => run.notes().copy(low, high, out, convert::identity),
+            Some(rows) => {
+                let rows = rows.unwrap_or(&[]).iter();
+                out.extend(rows.filter_map(|&row| run.notes().get(row)));
+            }
+        }
+    }
+}
+
+/// A reader of single solutions.
+///
+/// A read spends one step, or none when the read before it of the same
+/// variable or literal brought in the same line.
+#[derive(Debug)]
+pub struct Probe<'a> {
+    held: &'a Solutions,
+    values: Vec<Reader>,
+    facts: Vec<Reader>,
+}
+
+/// Reads one place of one column of elements of one width for a reader.
+fn read<T: Copy, E>(
+    column: Option<(&[T], &mut Reader)>,
+    at: u64,
+    width: u64,
+    spend: &mut impl FnMut(u64) -> Result<(), E>,
+) -> Result<Option<T>, E> {
+    let Some((column, reader)) = column else {
+        return Ok(None);
+    };
+    let place = usize::try_from(at).ok();
+    let Some(&value) = place.and_then(|place| column.get(place)) else {
+        return Ok(None);
+    };
+    if reader.touch(line(at, width)) > 0 {
+        spend(1)?;
+    }
+    Ok(Some(value))
+}
+
+impl Probe<'_> {
+    /// The value of a variable in the solution at a place, or `None` when
+    /// no literal has bound the variable or there is no such solution.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error of `spend`.
+    pub fn value<E>(
+        &mut self,
+        variable: u32,
+        at: u64,
+        spend: &mut impl FnMut(u64) -> Result<(), E>,
+    ) -> Result<Option<u32>, E> {
+        let held = self.held;
+        let place = usize::try_from(variable).ok();
+        let column = place.and_then(|place| held.values.get(place)?.as_deref());
+        let reader = place.and_then(|place| self.values.get_mut(place));
+        read(column.zip(reader), at, 4, spend)
+    }
+
+    /// The annotation of the row a literal reads in the solution at a
+    /// place, or `None` when there is no such literal or solution.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error of `spend`.
+    pub fn fact<E>(
+        &mut self,
+        literal: usize,
+        at: u64,
+        spend: &mut impl FnMut(u64) -> Result<(), E>,
+    ) -> Result<Option<u64>, E> {
+        let column = self.held.facts.get(literal).map(Vec::as_slice);
+        read(column.zip(self.facts.get_mut(literal)), at, 8, spend)
+    }
+}

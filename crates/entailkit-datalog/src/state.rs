@@ -8,16 +8,14 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_evidence::Mismatch;
 use entailkit_ir::ScopeId;
-use entailkit_relations::{Batch, Change, Key, Relation};
+use entailkit_relations::{Key, Relation, Tiers};
 use entailkit_terms::TermId;
 
-use crate::Halt;
 use crate::program::Node;
 
-/// The stamp of a fact that a seed put in its relation, and of every fact
-/// that a change of the selected scopes left there.
+/// The commit of a stratum that its seed makes. The newest run of each
+/// relation of the stratum then holds every row of the relation.
 pub(crate) const SETTLED: u32 = 1;
 
 /// How a fact is justified.
@@ -49,19 +47,42 @@ pub(crate) fn rests_on(entry: &Entry) -> &[usize] {
     }
 }
 
-/// What a relation records about one of its rows: the fact that justifies
-/// it and the commit of its stratum that added it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Mark {
-    pub(crate) fact: usize,
-    pub(crate) stamp: u32,
+/// The constants an evaluation names by id.
+///
+/// The id of a constant is its place among the constants in the order of
+/// their digests, so rows of ids are in the order of the keys of their
+/// terms.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Dictionary {
+    /// The constants in the order of their digests.
+    pub(crate) constants: Vec<TermId>,
+    /// The id of each constant at the index of its term, and `u32::MAX`
+    /// at the index of every other term.
+    pub(crate) ranks: Vec<u32>,
+}
+
+impl Dictionary {
+    /// The id of a constant, or `None` for a term that no rule and no
+    /// claim of the question names.
+    pub(crate) fn id(&self, term: TermId) -> Option<u32> {
+        let place = usize::try_from(term.index()).ok()?;
+        let rank = self.ranks.get(place).copied()?;
+        (rank != u32::MAX).then_some(rank)
+    }
+
+    /// The constant with an id.
+    pub(crate) fn constant(&self, id: u32) -> Option<TermId> {
+        let place = usize::try_from(id).ok()?;
+        self.constants.get(place).copied()
+    }
 }
 
 /// The rows of one signed relation.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Extent {
-    /// Every row that holds so far.
-    pub(crate) rows: Relation<Mark>,
+    /// Every row that holds so far, as the ids of its constants, with the
+    /// number of the fact that justifies it.
+    pub(crate) rows: Tiers,
     /// The rows that asserted claims of the selected scopes state, each
     /// with the number of those claims.
     pub(crate) base: Relation<u64>,
@@ -90,6 +111,8 @@ pub struct Materialization {
     pub(crate) nodes: Vec<Node>,
     /// The scopes whose asserted claims the stated rows were read from.
     pub(crate) selection: Vec<ScopeId>,
+    /// The constants the rules and the claims of those relations name.
+    pub(crate) dictionary: Dictionary,
     /// The rows of each relation, in the order of `nodes`.
     pub(crate) extents: Vec<Extent>,
     /// The facts in the order they were recorded. A fact is recorded after
@@ -102,50 +125,17 @@ pub struct Materialization {
 }
 
 impl Materialization {
-    /// Binds a value that holds nothing to the relations of a question.
-    pub(crate) fn begin(&mut self, nodes: &[Node], selected: &BTreeSet<ScopeId>) {
+    /// Binds a value that holds nothing to the relations of a question and
+    /// to the constants they name.
+    pub(crate) fn begin(
+        &mut self,
+        nodes: &[Node],
+        selected: &BTreeSet<ScopeId>,
+        dictionary: Dictionary,
+    ) {
         self.nodes = nodes.into();
         self.extents = vec![Extent::default(); nodes.len()];
         self.selection = selected.iter().copied().collect();
-    }
-
-    /// Records a fact unless its relation holds the row.
-    pub(crate) fn add(
-        &mut self,
-        node: usize,
-        key: Key,
-        row: Box<[TermId]>,
-        origin: Origin,
-        stamp: u32,
-    ) {
-        let mark = Mark {
-            fact: self.facts.len(),
-            stamp,
-        };
-        let extent = self.extents.get_mut(node);
-        if extent.is_some_and(|extent| extent.rows.insert(key.clone(), row, mark)) {
-            self.facts.push(Some(Entry { node, key, origin }));
-        }
-    }
-
-    /// Moves the support of the stated rows of one relation by a batch.
-    pub(crate) fn support(&mut self, node: usize, batch: &Batch) -> Result<Change, Halt> {
-        let fault = Halt::Failed(Mismatch::Foreign);
-        let extent = self.extents.get_mut(node).ok_or(fault)?;
-        extent.seeded = true;
-        extent.base.apply(batch).map_err(|_underflow| fault)
-    }
-
-    /// Makes a stated fact of each listed row that its relation states and
-    /// does not hold.
-    pub(crate) fn state(&mut self, node: usize, rows: &[Key]) {
-        for key in rows {
-            let extent = self.extents.get(node);
-            let stated = extent.and_then(|extent| extent.base.get(key));
-            if let Some((row, _)) = stated {
-                let row = row.into();
-                self.add(node, key.clone(), row, Origin::Stated, SETTLED);
-            }
-        }
+        self.dictionary = dictionary;
     }
 }
