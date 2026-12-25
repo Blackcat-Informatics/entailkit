@@ -269,12 +269,15 @@ the answer at the origin rested on.
 
 A judgment states the claims that the checked derivations of its marks
 use, each with its reading, its source and its sign, and the bridges they
-cross. An atom without a mark adds no claim, so a judgment whose atoms
+cross. A judgment over a family that has the status of one member
+rests on what gives the member that status. An atom without a mark adds
+no claim, so a judgment whose atoms
 have no mark rests on none. A judgment of `neither` over several atoms
 can rest on the claims of the atoms that have a mark.
 
-The column arm is the strongest statement of a shared relation that
-this study knows inside the interface of the engine. The engine selects
+The column arm has the strongest selection for a shared relation that
+this study knows inside the interface of the engine. The order of its
+operands is not tuned. The engine selects
 the rules of a request by relation, so a shared relation keeps the rules
 of every reading, and the kernel checks a rule against an interpretation
 by loops over every row of each relation of its body. The selection by
@@ -342,6 +345,12 @@ decides, and on a judgment that it does not evaluate in a theory without
 default negation. A control passes when one of the faults rejects it
 under some policy. No control adds a mark by a withdrawal, so the rule
 of the added mark is held by the arms alone.
+
+The comparison reads the status and the values of a judgment. Of its
+claims it reads only whether one is foreign, and it does not read the
+coordinates. No theory of the qualification carries a mark through a
+chain of bridges over three readings: the tiny space has two readings
+and a source of accounts has one bridge.
 
 ## Sources
 
@@ -411,13 +420,16 @@ from above the share that evidence and checking take.
 2. **Answers.** `study.py answers least` writes the judgments of the
    oracle on each tuning source.
 3. **Pilot.** `study.py pilot` runs each arm under the policies `least`
-   and `k3` on each tuning source: once at each of the ceilings 2 to the
-   power 17, 18, 19, 20 and 21, and five times at 2 to the power 22,
+   and `k3` on each tuning source: once at each ceiling that is a power
+   of two from 2 to the power 12 to 2 to the power 21, and five times at
+   2 to the power 22,
    with a load run beside each of the five. It then runs each arm once
    more at that ceiling as a split run, and the arm `wide` once under
    `least` at 2 to the power 27.
 
-The development sources chose the six ceilings. No arm runs on a tuning
+The development sources chose the greatest ceiling, and a run of the
+tuning sources chose the least: no arm settles a judgment of a tuning
+source at 4096 steps. No arm runs on a tuning
 source before the pilot, and the oracle alone reads the evaluation
 sources before the evaluation of the record.
 
@@ -443,189 +455,22 @@ interface of the engine does not require, and not a shared relation.
   arm.
 - **Bridge.** The effect of a bridge on an arm is its cost on a source
   with the bridge over its cost on the same source without it.
-- **Policy.** The effect of the richer contract on an arm is its cost
-  under `k3` over its cost under `least`. The gain of a layout changes
-  with the contract when the ratio of an arm to the separate arm under
-  `k3` lies outside the range of its ratios under `least`.
-- **Grid.** The pilot proposes the six ceilings as the grid of the
-  record when the coverage of some arm differs between the least and the
-  greatest of them.
-- **Operating point.** The pilot proposes the least of the six ceilings
-  at which the separate arm settles every judgment of every tuning
-  source.
+- **Policy.** The effect of the richer contract on an arm on a source
+  is its cost under `k3` over its cost under `least`. Its cost dominates
+  at a share of the common account when that ratio is above one on more
+  than half of the sources of the share.
+- **Gain.** The gain of a layout changes with the contract at a number
+  of readings when the median, over the sources of that number, of the
+  ratio of its arm to the separate arm under `k3` lies outside the range
+  of those ratios under `least`.
+- **Grid.** The pilot proposes the ceilings from the least at which any
+  arm settles a judgment of a tuning source to the least at which every
+  arm settles every judgment, each double the one before.
+- **Operating point.** The pilot proposes the least ceiling at which the
+  separate arm settles every judgment of every tuning source.
 - **What the pilot does not decide.** A difference between the arms on
   tuning sources is no result. The record compares its techniques on the
   evaluation sources with the harness of the protocol.
-
-## Results
-
-The qualification passes. The oracle states each of the 72 judgments of
-`cases.expect`. On `cases.txt` and the 7168 tiny theories, each of the
-four arms and the arm `wide` gives 100383 judgments under each policy,
-and none is wrong, foreign, missing or an added mark. Every judgment
-agrees under `least-t`, `fde`, `fde-t`, `k3` and `k3-weak`. Under
-`least` four are not evaluated, those of the theory with default
-negation, and the rest agree. Under `lp` 42143 stay open and under
-`classical` 28254, the judgments that the least valuation does not
-decide. The comparison rejects each control under every policy but
-`fde-t`, which no shortcut can change. Under a ceiling of 40 steps no
-arm decides a judgment wrongly.
-
-[results.jsonl](results.jsonl) holds every run of the pilot on the 36
-tuning sources. `study.py summary` prints the tables below from it. A
-cell of a ratio states the median over the sources and the least and the
-greatest ratio.
-
-Judgments settled as the oracle states, by ceiling.
-
-| Arm | Policy | 131072 | 262144 | 524288 | 1048576 | 2097152 | 4194304 | Faults |
-|---|---|---|---|---|---|---|---|---|
-| column | least | 85 of 624 | 194 of 624 | 364 of 624 | 526 of 624 | 624 of 624 | 624 of 624 | 0 |
-| column | k3 | 191 of 624 | 245 of 624 | 367 of 624 | 516 of 624 | 617 of 624 | 624 of 624 | 0 |
-| partition | least | 163 of 624 | 328 of 624 | 486 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| partition | k3 | 212 of 624 | 335 of 624 | 500 of 624 | 603 of 624 | 624 of 624 | 624 of 624 | 0 |
-| encoded | least | 72 of 624 | 159 of 624 | 325 of 624 | 460 of 624 | 614 of 624 | 624 of 624 | 0 |
-| encoded | k3 | 183 of 624 | 232 of 624 | 344 of 624 | 500 of 624 | 604 of 624 | 624 of 624 | 0 |
-| separate | least | 161 of 624 | 338 of 624 | 499 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| separate | k3 | 215 of 624 | 339 of 624 | 514 of 624 | 614 of 624 | 624 of 624 | 624 of 624 | 0 |
-
-Steps of an arm over those of the separate arm at 4194304 steps, by readings.
-
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 1.873 (1.338 to 2.816) | 1.822 (1.394 to 2.574) | 1.774 (1.515 to 2.218) |
-| least | partition | 1.007 (0.979 to 1.222) | 1.036 (1.014 to 1.166) | 1.053 (1.038 to 1.124) |
-| least | encoded | 2.401 (1.796 to 3.748) | 2.270 (1.790 to 3.204) | 2.331 (2.007 to 2.830) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 1.352 (0.385 to 3.784) | 1.461 (1.019 to 3.824) | 1.563 (1.434 to 3.008) |
-| k3 | partition | 1.008 (0.247 to 1.267) | 1.032 (0.692 to 1.211) | 1.051 (0.945 to 1.138) |
-| k3 | encoded | 1.628 (0.385 to 3.910) | 1.728 (1.081 to 3.927) | 1.838 (1.576 to 3.144) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Work of an arm over those of the separate arm at 4194304 steps, by readings.
-
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 1.195 (1.080 to 1.436) | 1.212 (1.102 to 1.435) | 1.236 (1.169 to 1.378) |
-| least | partition | 0.992 (0.988 to 1.098) | 1.003 (0.988 to 1.072) | 1.026 (1.015 to 1.069) |
-| least | encoded | 1.521 (1.334 to 1.899) | 1.565 (1.396 to 1.820) | 1.670 (1.530 to 1.860) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 1.060 (0.881 to 1.492) | 1.124 (0.957 to 1.556) | 1.204 (1.085 to 1.437) |
-| k3 | partition | 0.986 (0.809 to 1.138) | 0.999 (0.885 to 1.114) | 1.033 (0.959 to 1.104) |
-| k3 | encoded | 1.199 (0.886 to 1.702) | 1.354 (0.997 to 1.677) | 1.479 (1.202 to 1.642) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Preparations of an arm over those of the separate arm at 4194304 steps, by readings.
-
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| least | partition | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| least | encoded | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| k3 | partition | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| k3 | encoded | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Work under `k3` over work under `least`, by arm.
-
-| Arm | Median | Sources |
-|---|---|---|
-| column | 0.907 | 36 |
-| partition | 0.917 | 36 |
-| encoded | 0.759 | 36 |
-| separate | 0.917 | 36 |
-
-Share of the steps that a resume of each completed attempt repeats, by readings.
-
-| Arm | 2 | 4 | 8 |
-|---|---|---|---|
-| column | 0.876 | 0.857 | 0.805 |
-| partition | 0.855 | 0.862 | 0.865 |
-| encoded | 0.834 | 0.795 | 0.718 |
-| separate | 0.855 | 0.858 | 0.859 |
-
-One run that selects every reading over the column arm under `least`, by readings.
-
-| Cost | 2 | 4 | 8 |
-|---|---|---|---|
-| Steps | 2.478 (1.374 to 3.500) | 9.401 (5.740 to 12.470) | 36.953 (27.214 to 43.799) |
-| Work | 1.464 (1.177 to 1.790) | 3.465 (2.895 to 4.119) | 10.235 (9.161 to 11.468) |
-
-Work on a source with its bridge over work on the same source without it.
-
-| Policy | Arm | Ratio | Pairs |
-|---|---|---|---|
-| least | column | 1.287 (1.150 to 1.472) | 18 |
-| least | partition | 1.144 (1.080 to 1.232) | 18 |
-| least | encoded | 1.256 (1.125 to 1.445) | 18 |
-| least | separate | 1.072 (1.038 to 1.152) | 18 |
-| k3 | column | 1.249 (1.032 to 1.654) | 18 |
-| k3 | partition | 1.106 (1.014 to 1.275) | 18 |
-| k3 | encoded | 1.222 (1.031 to 1.591) | 18 |
-| k3 | separate | 1.086 (1.031 to 1.267) | 18 |
-
-### What the pilot shows
-
-- **No arm is unsound.** No run at any ceiling gives a wrong judgment, a
-  foreign judgment, a missing judgment or an added mark, and every arm
-  settles every judgment at the greatest ceiling. A disagreement between
-  two readings is not reported as a contradiction in either under any
-  layout.
-- **The layouts differ little.** The partition arm has a median of work
-  within 0.04 of that of the separate arm at every number of readings,
-  with one preparation in place of several. The column arm has a median
-  of 1.20 to 1.24 times the work of the separate arm under `least`, and
-  the encoded arm 1.52 to 1.67 times. Under `least` none of the three
-  ratios grows by more than 0.15 from two readings to eight.
-- **The selection by reading is what keeps the column arm close.** The
-  run that selects every reading takes a median of 37 times the steps of
-  the column arm at eight readings and 10 times its work.
-- **A bridge costs each arm some work.** The median of the work with the
-  bridge over the work without it is 1.07 for the separate arm, 1.14 for
-  the partition arm, 1.26 for the encoded arm and 1.29 for the column
-  arm under `least`, and under `k3` it lies within 0.04 of these.
-- **The richer contract adds expressiveness and does not change the
-  gain.** By the rule of the policy, the median ratio of each arm to the
-  separate arm under `k3` lies inside the range of its ratios under
-  `least`: 1.13 in 1.08 to 1.44 for the column arm, 1.01 in 0.99 to 1.10
-  for the partition arm and 1.34 in 1.33 to 1.90 for the encoded arm.
-  The median of the work under `k3` over the work under `least` is 0.76
-  to 0.92 by arm. Its cost dominates on no arm in the median. On single
-  sources the ratio runs from 0.31 to 1.36.
-
-### What the pilot shows of its own method
-
-- The steps and the work rank the arms alike and size the differences
-  differently: the column arm has 1.77 times the steps of the separate
-  arm at eight readings and 1.24 times its work. The record reads the
-  time endpoint on work.
-- The load run is 0.011 to 0.018 of the instructions of a run of the
-  separate arm, so the work is almost the whole run, preparation
-  included.
-- The accounts have one bridge at most and requests in two readings and
-  over the whole family. A source with many bridges between many
-  readings makes the selection by reading keep more, and no tuning
-  source measures that.
-- The ratios come from sources of one generator. They show that a case
-  exists and not how often a shape occurs.
-
-### What the pilot proposes for the record
-
-- **Grid.** The six ceilings. The coverage of every arm differs between
-  the least and the greatest of them: the separate arm settles 376 of
-  1248 judgments at the least and all at the fifth.
-- **Operating point.** 2097152 steps, the least of the six at which the
-  separate arm settles every judgment of every tuning source. The
-  column arm leaves 7 judgments open there under `k3` and the encoded
-  arm 10 under `least` and 20 under `k3`.
-- **Minimum of sources.** The ratios of work of the partition arm to
-  the separate arm lie between 0.81 and 1.14 over the tuning sources.
-  The record takes its minimum number of sources from a simulation over
-  the ratios of each source, which the harness of the protocol runs.
-
-The record keeps these fields open until that harness reads them.
 
 ## Run it
 
@@ -637,7 +482,7 @@ python3 -B study.py check exhaustive 1000000 cases.txt tiny/*.txt
 python3 -B study.py stop 40 cases.txt
 python3 -B sources.py tuning tuning
 python3 -B study.py answers least answers tuning/*.txt
-python3 -B study.py pilot 5 131072,262144,524288,1048576,2097152,4194304 answers results.jsonl tuning/*.txt
+python3 -B study.py pilot 5 4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304 answers results.jsonl tuning/*.txt
 python3 -B study.py summary results.jsonl
 ```
 

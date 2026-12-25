@@ -369,7 +369,13 @@ pub(crate) fn family(
     for &member in members {
         let judged = reading(arm, theory, policy, shortcut, member, formula, after)?;
         let Some(pair) = judged.sides else {
-            return Ok(none(judged.status));
+            // The family has the status of the member, and rests on what
+            // gives the member that status.
+            return Ok(Universal {
+                status: judged.status,
+                holds: None,
+                depends: judged.depends,
+            });
         };
         open |= !judged.valued;
         sides.push(pair);

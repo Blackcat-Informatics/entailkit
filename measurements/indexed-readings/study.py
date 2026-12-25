@@ -482,6 +482,57 @@ def summary(out):
         rows.append([arm, middle(ratios) if ratios else "none", len(ratios)])
     print("\nWork under `k3` over work under `least`, by arm.\n")
     print(table(["Arm", "Median", "Sources"], rows))
+    shares = sorted({int(source.split("_")[2]) for source in sources})
+    rows = []
+    for arm in ARMS:
+        row = [arm]
+        for share in shares:
+            ratios = []
+            for source in sources:
+                richer, plain = cost(source, arm, "least", "instructions"), cost(source, arm, "k3", "instructions")
+                if int(source.split("_")[2]) == share and richer is not None and plain:
+                    ratios.append(plain / richer)
+            above = sum(ratio > 1 for ratio in ratios)
+            row.append(f"{middle(ratios)}, {above} of {len(ratios)} above one" if ratios else "none")
+        rows.append(row)
+    print("\nWork under `k3` over work under `least`, by the share of the common account.\n")
+    print(table(["Arm", *shares], rows))
+    rows = []
+    for arm in ARMS[:-1]:
+        row = [arm]
+        for readings in sorted({int(source.split("_")[1]) for source in sources}):
+            group = [s for s in sources if int(s.split("_")[1]) == readings]
+            cells = {}
+            for policy in PILOT:
+                pairs = [(cost(s, arm, policy, "instructions"), cost(s, "separate", policy, "instructions")) for s in group]
+                cells[policy] = [mine / base for mine, base in pairs if mine is not None and base]
+            if not cells["least"] or not cells["k3"]:
+                row.append("none")
+                continue
+            richer = statistics.median(cells["k3"])
+            low, high = min(cells["least"]), max(cells["least"])
+            word = "inside" if low <= richer <= high else "outside"
+            row.append(f"{richer:.3f} {word} {low:.3f} to {high:.3f}")
+        rows.append(row)
+    print("\nMedian ratio to the separate arm under `k3` against the range under `least`, by readings.\n")
+    print(table(["Arm", *sorted({int(source.split("_")[1]) for source in sources})], rows))
+    orders = {}
+    for field in ("steps", "instructions"):
+        for policy in PILOT:
+            for source in sources:
+                costs = [(cost(source, arm, policy, field), arm) for arm in ARMS]
+                if all(value is not None for value, _ in costs):
+                    orders[field, policy, source] = [arm for _, arm in sorted(costs)]
+    cells = [(policy, source) for (field, policy, source) in orders if field == "steps"]
+    alike = sum(orders["steps", policy, source] == orders.get(("instructions", policy, source)) for policy, source in cells)
+    print(f"\nSteps and work order the four arms alike on {alike} of {len(cells)} sources and policies.")
+    shares = []
+    for policy in PILOT:
+        for source in sources:
+            cell = [r for r in runs if (r["source"], r["arm"], r["policy"], r["ceiling"]) == (source, "separate", policy, top)]
+            if cell:
+                shares.append(load[source] / statistics.median(r["instructions"] for r in cell))
+    print(f"The load is {min(shares):.3f} to {max(shares):.3f} of the instructions of a run of the separate arm.")
     rows = []
     counts = sorted({int(source.split("_")[1]) for source in sources})
     splits = [record for record in records if record["kind"] == "split"]
