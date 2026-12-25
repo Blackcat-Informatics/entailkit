@@ -12,7 +12,8 @@ assurance and exact domain of any completeness claim. Pin the inputs,
 licences, generator, splits, host, builds, accounting edition, stopping rules
 and thresholds. Separate selection cases from evaluation cases by origin.
 Publish the method, supporting [source and reading status](sources.json),
-strongest matching comparison and a prediction that can fail.
+strongest matching comparison and a prediction that can fail. State them
+in a case record under the [registered protocol](protocol.md).
 
 Use a tiny exhaustive oracle, a case that defeats the simplest incorrect
 implementation, a damaged certificate and a case outside the admitted domain.

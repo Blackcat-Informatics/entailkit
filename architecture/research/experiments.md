@@ -106,7 +106,8 @@ Use two kinds of evidence.
   when the top prediction is correct.
 - **Public messages.** Use the [Diplomacy corpus](https://aclanthology.org/2020.acl-main.353/)
   under its [CC BY 4.0 licence](https://github.com/DenisPeskov/2020_acl_diplomacy/blob/master/LICENSE).
-  Pin the release, attribute it and document transformations. Split by
+  Its repository has no release, so pin a commit and the digest of each
+  file. Attribute it and document transformations. Split by
   game, audit repeated participants and prevent future-turn leakage.
   Hide sender reports and receiver perceptions at prediction time. Score
   agreement with each separately by macro F1, coverage and abstention.
@@ -124,6 +125,8 @@ direct rule consequence, and a fixed published detector with label
 prediction. Giving a planner the hidden cause tests forward prediction.
 Report inverse inference separately. Use published detector scores
 as context only unless matched predictions or fixed checkpoints exist.
+None was found, and the detector comparison is a
+[missing comparison](comparators.md#comparisons-that-cannot-be-matched-as-written).
 
 ## Four operations on the same cases
 

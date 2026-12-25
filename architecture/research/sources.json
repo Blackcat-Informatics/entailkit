@@ -6000,7 +6000,7 @@
       "id": "comparators-and-data",
       "title": "Terms, releases and evidence of comparators and data",
       "accessed": "2026-12-25",
-      "register_note": "Project pages and licence files only. Nothing was built or run.",
+      "register_note": "Project pages, licence files and papers only. Nothing was built or run. The counts of entry 33 are read from the published file and the data files of entry 31.",
       "sources": [
         {
           "number": 1,
@@ -6299,6 +6299,62 @@
           "status_detail": "Licence file and release page",
           "claim": "The repository is under the MIT licence.",
           "notes": "The latest release is 1.2.0."
+        },
+        {
+          "number": 29,
+          "citation": "SWI-Prolog site, manual and release page",
+          "urls": [
+            "https://www.swi-prolog.org"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence file, release page and the tabling chapter of the manual",
+          "claim": "The system is under the Simplified BSD licence, and its stable release is 11.0.4.",
+          "notes": "Tabling follows the well-founded semantics, with variant and subsumptive tables and answer subsumption. Incremental tabling marks an affected table invalid and evaluates it again on demand. A shared table does not support the well-founded semantics. No output found justifies an answer beyond the residual program of an undefined one."
+        },
+        {
+          "number": 30,
+          "citation": "XSB site and manual",
+          "urls": [
+            "https://xsb.sourceforge.net"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence file, download page and the tabling and justification chapters of the manual",
+          "claim": "The system is under the GNU Library General Public License 2, and its release is 5.1.",
+          "notes": "The well-founded semantics holds under variant tabling. Incremental tabling excludes call subsumption, answer subsumption and the multi-threaded engine. The manual states that the justification package is not robust enough to be recommended for general use."
+        },
+        {
+          "number": 31,
+          "citation": "Peskov, Cheng, Elgohary, Barrow, Danescu-Niculescu-Mizil and Boyd-Graber. It Takes Two to Lie: One to Lie, and One to Listen. ACL 2020",
+          "urls": [
+            "https://aclanthology.org/2020.acl-main.353/",
+            "https://github.com/DenisPeskov/2020_acl_diplomacy"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Figure 5 of the paper, and the README, requirements file and model directory of the repository at commit c28c0870a639f6f388c87d4f8eaf685e64bfb1a6",
+          "claim": "The context LSTM with power features scores a macro F1 of 57.2 and a lie F1 of 27.0 on the sender's label, and 53.3 and 13.0 on the receiver's.",
+          "notes": "The bag of words model with power features scores 54.9 and 20.2 on the sender's label, and 51.6 and 13.9 on the receiver's. The repository holds code, settings and data, and no trained model and no predictions. Its requirements file pins neither scikit-learn nor spaCy. The context LSTM without power features scores 54.3 and 15.0 on the receiver's label."
+        },
+        {
+          "number": 32,
+          "citation": "Wongkamjan and others. Should I Trust You? Detecting Deception in Negotiations using Counterfactual RL. Findings of ACL 2025",
+          "urls": [
+            "https://aclanthology.org/2025.findings-acl.1287/"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "The results table and the paragraph that discusses it",
+          "claim": "The detector reports a precision of 0.950, a recall of 0.238 and an F1 of 0.380 on 1,000 messages.",
+          "notes": "The text states that the detector mispredicts once."
+        },
+        {
+          "number": 33,
+          "citation": "Released prediction file of the detector of entry 32",
+          "urls": [
+            "https://github.com/ALLAN-DIP/diplomacy_cicero/blob/ac4a9e517010a8a322dfa31802c85d1e4b8eb5d4/fairdiplomacy_external/friction/results/peskov_test_1K_messages_prediction.json"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "The whole file at commit ac4a9e517010a8a322dfa31802c85d1e4b8eb5d4, with the SHA-256 digest c029f6107cb04d367a473b2a3aeb889e45565a3a11c1422e02a3f1d5fb26f272",
+          "claim": "The file lists 19 true positives, 4 false positives, 61 false negatives and 916 true negatives.",
+          "notes": "The members of each list were counted. The counts give a precision of 19 in 23, or 0.826, a recall of 19 in 80, or 0.238, and an F1 of 38 in 103, or 0.369. The precision and F1 that entry 32 reports fit one false positive. By exact match of message text against the three data files of entry 31, 745 of the 1,000 messages stand in the training file, 88 in the validation file and 167 in the test file."
         }
       ]
     }
