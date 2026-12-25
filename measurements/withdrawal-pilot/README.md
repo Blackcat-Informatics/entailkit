@@ -294,3 +294,8 @@ python3 -B pilot.py target/release/withdrawal-pilot results.jsonl
 
 `pilot.py` needs `perf` with permission to count the user-mode
 instructions of its own processes.
+
+The package also provides a library with the arm, the judgment of an
+attempt and the reading of costs. The
+[second pilot](../withdrawal-regimes/README.md) takes them from it, so
+the two measure alike.

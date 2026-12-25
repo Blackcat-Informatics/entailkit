@@ -11,13 +11,13 @@
 //! theory excludes, and 2 for a usage or internal error.
 
 use std::env;
-use std::fmt::Write as _;
-use std::fs;
 use std::io::Write as _;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use crate::arms::{Arm, Judged, Outcome, run};
+use withdrawal_pilot::{Arm, Judged, costs, object, quoted};
+
+use crate::arms::{Outcome, run};
 use crate::theory::Family;
 
 mod arms;
@@ -58,36 +58,6 @@ impl Invocation {
             ceiling: ceiling.parse().ok()?,
         })
     }
-}
-
-/// A text as a JSON string.
-fn quoted(text: &str) -> String {
-    let mut out = String::from("\"");
-    for character in text.chars() {
-        match character {
-            '"' | '\\' => {
-                out.push('\\');
-                out.push(character);
-            }
-            control if control.is_control() => {
-                // Every control character is below U+00A0, so one escape
-                // holds it. Writing to a string cannot fail.
-                let _ = write!(out, "\\u{:04x}", u32::from(control));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
-}
-
-/// One attempt as a JSON object.
-fn object(judged: Judged) -> String {
-    let answer = judged.answer.map_or_else(|| "null".to_owned(), quoted);
-    format!(
-        "{{\"answer\":{answer},\"checked\":{},\"stopped\":{},\"steps\":{}}}",
-        judged.checked, judged.stopped, judged.steps
-    )
 }
 
 /// What is wrong with the answers, if anything: `supported` is expected
@@ -141,30 +111,6 @@ fn line(invocation: Invocation) -> Result<(String, u8), String> {
         arm.name(),
     );
     Ok((line, status))
-}
-
-/// The costs the process reads of itself: the time since `started`, its
-/// peak resident size and its major page faults.
-fn costs(started: Instant) -> Result<String, String> {
-    let elapsed = started.elapsed().as_nanos();
-    let status = fs::read_to_string("/proc/self/status").map_err(|error| error.to_string())?;
-    let peak = status
-        .lines()
-        .find_map(|line| line.strip_prefix("VmHWM:"))
-        .and_then(|rest| rest.split_whitespace().next())
-        .and_then(|number| number.parse::<u64>().ok())
-        .ok_or("no peak resident size in /proc/self/status")?;
-    let stat = fs::read_to_string("/proc/self/stat").map_err(|error| error.to_string())?;
-    // The name of the program can hold spaces, so the fields are counted
-    // from the bracket that closes it. Major faults are the tenth after it.
-    let faults = stat
-        .rsplit_once(')')
-        .and_then(|(_, rest)| rest.split_whitespace().nth(9))
-        .and_then(|number| number.parse::<u64>().ok())
-        .ok_or("no major fault count in /proc/self/stat")?;
-    Ok(format!(
-        ",\"elapsed_ns\":{elapsed},\"peak_kb\":{peak},\"majflt\":{faults}}}"
-    ))
 }
 
 /// Runs the invocation and writes its line.
