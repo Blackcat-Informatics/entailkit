@@ -44,7 +44,7 @@ A comparison that has run stays in the table above until its result promotes or 
 
 ## Published evidence
 
-Each row is a published measurement that motivates a strategy. It is a hypothesis about this engine until an experiment in the [research programme](research-programme.md) confirms it. A row marked read was read in the source's own text. A row marked lead rests on an abstract, a snippet or a secondary report, and the [source register](sources.json) records which.
+Each row is a published measurement that motivates a strategy. It is a hypothesis about this engine until an [engineering comparison](engineering-comparisons.md) confirms it. A row marked read was read in the source's own text. A row marked lead rests on an abstract, a snippet or a secondary report, and the [source register](sources.json) records which.
 
 | Strategy | Published result | Status |
 |---|---|---|

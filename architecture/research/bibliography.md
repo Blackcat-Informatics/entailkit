@@ -2,6 +2,39 @@
 
 Use these sources to identify semantics, candidate algorithms and comparison limits. An algorithm paper supplies a hypothesis to test. The release record must supply independent evidence about the implementation.
 
+## Truth and composition
+
+The [source register](sources.json) records which passages support the
+[assessment](foundations.md). The survey `truth-and-composition` covers the
+logic and `guidance-and-evidence` covers proposals, disagreement and
+benchmarks. A reading establishes neither implementation quality nor
+priority. Treat unverified originals as leads.
+
+| Question | Starting points | Boundary to test |
+|---|---|---|
+| What does combining logics buy? | [LogiKEy](https://arxiv.org/abs/1903.10187), [reactive multi-context systems](https://arxiv.org/abs/1609.03438) | Compare an embedding, an explicit bridge and independent execution under the same budget. |
+| Can conflict survive quantification? | [Standpoint EL](https://www.ijcai.org/proceedings/2023/0363.pdf), [Belnapian modalities](https://arxiv.org/abs/1608.06084), [supervaluational truth](https://arxiv.org/abs/2503.15007) | Distinguish universal opposition from opposition to a universal. The [historical supervaluation paper](https://doi.org/10.1007/BF00485047) remains a lead. |
+| Which explanations survive? | [Paraconsistent abduction](https://arxiv.org/abs/2408.07287), [repair semantics](https://arxiv.org/abs/2605.01341), [inconsistent databases](https://arxiv.org/abs/2303.05264) | Retaining a contradiction and quantifying over consistent repairs can answer different questions. |
+| Which sources are possible? | [Tree lenses](https://www.cis.upenn.edu/~bcpierce/papers/lenses-toplas-final.pdf), [relational lenses](https://www.cis.upenn.edu/~bcpierce/papers/dblenses-pods.pdf), [query causes](https://arxiv.org/abs/1611.01711) | Separate an update with a prior source from all preimages of a view. |
+| Which observation helps? | [Sequential diagnosis](https://arxiv.org/abs/1711.05508), [lying announcements](https://arxiv.org/abs/1108.2115), [copying](https://arxiv.org/abs/1503.00310) | Compare a useful question with a guaranteed separator. Check source dependence before counting support. |
+
+## What a model can contribute
+
+Use these systems to identify comparison methods for [live guidance](experiments.md#live-guidance).
+Only fixed models and existing outputs enter the study. For every proposal
+record the model, input, interpretation, dependence on earlier proposals
+and the scope of verification.
+
+| Method | Model contribution and treatment of disagreement | Limit of the evidence |
+|---|---|---|
+| [LINC](https://arxiv.org/abs/2310.15164), [Logic-LM](https://arxiv.org/abs/2305.12295), [SatLM](https://arxiv.org/abs/2305.09656) | A model supplies a formalization. Compare majority voting, solver feedback and a single encoding with retaining rival readings. | A solver answers the encoded question. Evaluate [entailment preservation](https://aclanthology.org/2025.acl-long.286/) or [equivalence to a reference](https://aclanthology.org/2025.emnlp-main.907/) separately. |
+| [Scallop](https://arxiv.org/abs/2304.04812) | Scores and provenance guide which proofs survive a top-k bound. | A discarded proof may contain the only opposing reason. Bounded selection gives no coverage certificate. |
+| [DeepProbLog](https://arxiv.org/abs/1805.10872), [NeurASP](https://www.ijcai.org/proceedings/2020/0243.pdf) | Neural outputs enter probabilistic choices. NeurASP specifies how mass is shared among compatible stable models. | A distribution depends on those choices. It does not preserve two independent signs by itself. |
+| [Logic Tensor Networks](https://arxiv.org/abs/2012.13635), [Logical Neural Networks](https://arxiv.org/abs/2006.13155), [PyReason](https://arxiv.org/abs/2302.13482) | Contrast graded satisfaction, penalizing contradiction and resetting conflicting bounds to uncertainty. | Compare retained support and opposition after an update. An aggregate score or relaxed interval can conceal their origins. |
+| [ProofWriter](https://arxiv.org/abs/2012.13048), [LeanDojo](https://arxiv.org/abs/2306.15626) | Proposed missing statements or proof steps may compete. Keep failed attempts and assumptions. | An accepted formal step applies in its proof state. A generated explanation still needs independent checking. |
+| [Process supervision](https://arxiv.org/abs/2305.20050), [PICARD](https://arxiv.org/abs/2109.05093) | A step score ranks alternatives. A parser constrains output as it is produced. | Neither a high score nor a valid parse establishes entailment. Count valid ideas blocked before evaluation. |
+| [Loka](https://arxiv.org/abs/2612.31408), [LongMemEval](https://arxiv.org/abs/2410.10813), [LoCoMo](https://arxiv.org/abs/2402.17753), [ConflictBank](https://arxiv.org/abs/2408.12076) | A generated statement can be retracted. Compare memory updates, reference answers and responses to conflict. | A reference answer alone cannot certify the inventory of conflicting accounts or their dependencies. |
+
 ## Standards and representation
 
 | Source | Design use |

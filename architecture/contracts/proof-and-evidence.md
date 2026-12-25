@@ -19,6 +19,8 @@ The trusted path includes input decoding, typing, primitive inference validation
 | Numeric | Exact derivation or outward enclosure, units, hypotheses, algorithm and error account |
 | Optimization | Feasible witness, cost evaluation and independent exclusion or bound for better solutions |
 | Projection | Source and target identities, relevant loss, transfer direction and checked correspondence laws |
+| Alternative family | Choice constraints, member witnesses, conditional judgments, nonemptiness when required and exclusion of any admissible missing case for a coverage claim |
+| Cross-logic transfer | Original judgment, its assumptions and context, the interface law, preservation direction and exact target judgment |
 
 Design a certificate so that checking costs less than search. Deliver steps in topological order, each with its rule, the indices of its premises and its substitution, so the kernel checks in one pass and never searches. An exhaustion claim carries a closure certificate: the claimed model, sliced to the relevant predicates, which the kernel checks with one pass over every rule. An elaborator outside the trust boundary may convert search output into this form. Evidence names the primitive set that ran. The [optimization strategy](../execution/optimization-strategy.md) sets the cost measure.
 

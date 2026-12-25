@@ -18,6 +18,36 @@ Local consequence preserves designated premises to conclusions within each membe
 
 If P varies over two correlated readings, P is supervaluationally unsettled and subvaluationally both. The classical formula P or not P holds in both readings. Independently choosing readings for its two occurrences would give the wrong answer.
 
+## Universal claims over signed readings
+
+Reserve **super-true** and **super-false** for the classical row above.
+For a nonempty family of signed readings, let `P(r)` and `N(r)` denote
+positive and negative support for the complete formula in reading `r`.
+Test the following distinct queries.
+
+| Query | Positive direction | Negative direction |
+|---|---|---|
+| Universal support or opposition | Every r has P | Every r has N |
+| Uncontested universal support or opposition | Every r has P and no r has N | Every r has N and no r has P |
+
+Both directions of the first query can hold. Neither direction is the
+logical complement of the other. Absence of an opposing sign requires
+certified exclusion in the selected domain. An unfinished search for
+opposition cannot establish uncontested support.
+
+For example, a report has support only in one reading and both signs in
+another. It has universal support, lacks uncontested universal support
+and lacks universal opposition. If the second reading has opposition
+only, the readings disagree and neither reading contains a contradiction.
+A gap in one reading defeats both universal directions. A gap requires
+evidence of completed evaluation. An unfinished reading is unresolved.
+
+Check nonemptiness and coverage against the declared choice constraints,
+including correlations. A source's assertion of complete interpretation
+coverage needs independent justification. Reject empty families explicitly.
+An admitted witness can defeat a universal claim before coverage completes.
+On fully classical inputs both queries reduce to the classical row.
+
 ## Many-valued and fuzzy evaluation
 
 - Classical uses the two determinate values. Strong Kleene K3 uses the ordered values false, unknown and true with minimum and maximum for conjunction and disjunction. Weak Kleene propagates an undefined argument through the selected strict operations.

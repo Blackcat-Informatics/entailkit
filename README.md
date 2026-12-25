@@ -84,6 +84,7 @@ engine. Start with these documents.
 
 | Question | Start here |
 | --- | --- |
+| Which techniques work across logics at the same budget? | [Research programme](architecture/research/research-programme.md) |
 | What does a complete investigation do? | [Architecture](architecture/architecture.md) |
 | Which packages are planned, and which may depend on which? | [Dependency graph](architecture/dependency-graph.md) and [packages.json](architecture/packages.json) |
 | What does a caller ask for and receive? | [Investigation API](architecture/contracts/investigation-api.md) and [results and alternatives](architecture/contracts/results-and-alternatives.md) |

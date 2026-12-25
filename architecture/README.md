@@ -2,7 +2,10 @@
 
 **Design goal** — Make an explicitly bounded investigation useful even when no final proof is available. Provide checked consequences, competing interpretations, the least known gap between states and the most valuable permitted next action. Preserve the evidence a person or another machine would need to challenge the result.
 
-This package specifies the intended architecture. The existing EntailKit library has no engine implementation at the inspected revision. Use this book to plan and qualify the extraction. The package lives in the repository's `architecture/` directory.
+This book specifies the intended architecture. The [library](../README.md)
+already supports signed recursive rules, checked answers and continuation.
+Use the [research programme](research/research-programme.md) to assess
+extensions and the qualification chapters to establish executable support.
 
 ## Start here
 
@@ -100,10 +103,14 @@ This package specifies the intended architecture. The existing EntailKit library
 
 ## Research
 
+- [Research programme](research/research-programme.md)
+- [What can the logics share?](research/foundations.md)
+- [Experiments across logics](research/experiments.md)
+- [Research by logic family](research/logic-families.md)
+- [Admitting experimental techniques](research/experimental-admission.md)
+- [Engineering comparisons by consumer](research/engineering-comparisons.md)
 - [Algorithm comparisons](research/algorithm-comparisons.md)
 - [Research and standards register](research/bibliography.md)
-- [Admitting experimental techniques](research/experimental-admission.md)
-- [Research programme](research/research-programme.md)
 
 ## Migration
 

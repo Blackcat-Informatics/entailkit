@@ -5396,6 +5396,583 @@
           "Zen 5 AVX-512 frequency behavior"
         ]
       }
+    },
+    {
+      "id": "truth-and-composition",
+      "title": "Truth, combination and the cost of alternatives",
+      "accessed": "2026-12-25",
+      "register_note": "Passages support only the stated scope. No performance result is replicated.",
+      "sources": [
+        {
+          "number": 1,
+          "citation": "Designing Normative Theories for Ethical and Legal Reasoning",
+          "urls": [
+            "https://arxiv.org/abs/1903.10187"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "LogiKEy architecture diagram and shallow semantic embedding example",
+          "claim": "The framework embeds object logics in Isabelle/HOL and combines proof automation with model finding."
+        },
+        {
+          "number": 2,
+          "citation": "Reactive Multi-Context Systems",
+          "urls": [
+            "https://arxiv.org/abs/1609.03438"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Contexts, bridge rules and managed knowledge bases",
+          "claim": "Bridge rules mediate information between heterogeneous contexts."
+        },
+        {
+          "number": 3,
+          "citation": "Four-Valued Semantics for Deductive Databases",
+          "urls": [
+            "https://arxiv.org/abs/2108.02587"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Rule operator and Lemma 1",
+          "claim": "The specified operator is monotone and continuous in the knowledge order for the given rule language."
+        },
+        {
+          "number": 4,
+          "citation": "An Assumption-based TMS",
+          "urls": [
+            "https://dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Environment labels, consistency, minimality and nogoods",
+          "claim": "Labels retain minimal consistent supporting environments. Supersets of a nogood are inconsistent."
+        },
+        {
+          "number": 5,
+          "citation": "Revisiting Semiring Provenance for Datalog",
+          "urls": [
+            "https://arxiv.org/abs/2202.10766"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Derivation trees and optimized naive evaluation",
+          "claim": "Recursive provenance depends on the derivations counted. Minimal-depth trees give one such choice."
+        },
+        {
+          "number": 6,
+          "citation": "DBSP",
+          "urls": [
+            "https://arxiv.org/abs/2203.16684"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Section 4 on streams of Z-sets",
+          "claim": "Negative weights in change streams can represent removal.",
+          "see": [
+            "joins-and-datalog:43",
+            "maintenance-and-certificates:2"
+          ]
+        },
+        {
+          "number": 7,
+          "citation": "RDFox, a highly scalable RDF store",
+          "urls": [
+            "https://www.cs.ox.ac.uk/isg/tools/RDFox/2015/ISWC/FullPaper/paper.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Materialization, equality handling and incremental update",
+          "claim": "The store provides shared-memory parallel materialization and optimized equality handling.",
+          "see": [
+            "native-hosts:27"
+          ]
+        },
+        {
+          "number": 8,
+          "citation": "Tractable Diversity via Standpoint EL",
+          "urls": [
+            "https://www.ijcai.org/proceedings/2023/0363.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Section 2 on interpretations",
+          "claim": "Standpoints range over nonempty sets of precisifications with local description logic interpretations."
+        },
+        {
+          "number": 9,
+          "citation": "Propositional dynamic logic with Belnapian truth values",
+          "urls": [
+            "https://arxiv.org/abs/1608.06084"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Positive and negative clauses for box and diamond",
+          "claim": "A box requires positive support at all successors. Its negative clause requires negative support at some successor."
+        },
+        {
+          "number": 10,
+          "citation": "Supervaluations, truth, and intuitionistic logic",
+          "urls": [
+            "https://arxiv.org/abs/2503.15007"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Introduction and fixed-point account",
+          "claim": "The paper considers a supervaluational truth construction over intuitionistic logic."
+        },
+        {
+          "number": 11,
+          "citation": "Vagueness, truth and logic",
+          "urls": [
+            "https://doi.org/10.1007/BF00485047"
+          ],
+          "status": "unverified",
+          "status_detail": "Original text unavailable in this survey. Follow up for the historical definition of supervaluation."
+        },
+        {
+          "number": 12,
+          "citation": "Abductive Reasoning in a Paraconsistent Framework",
+          "urls": [
+            "https://arxiv.org/abs/2408.07287"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Definition 5 and translations",
+          "claim": "Two extensions of Belnap–Dunn logic support explanatory entailment with nontriviality, properness and minimality conditions."
+        },
+        {
+          "number": 13,
+          "citation": "Reasoning about Explanations for Negative Query Answers in DL-Lite",
+          "urls": [
+            "https://arxiv.org/abs/1402.0575"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Certain answers and the abduction problem",
+          "claim": "ABox additions can explain a missing certain answer subject to consistency and signature constraints."
+        },
+        {
+          "number": 14,
+          "citation": "Causes for Query Answers from Databases",
+          "urls": [
+            "https://arxiv.org/abs/1611.01711"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Datalog abduction and view-update reductions",
+          "claim": "The paper relates query causes to Datalog abduction and view updates under stated database assumptions."
+        },
+        {
+          "number": 15,
+          "citation": "ABox Abduction for Inconsistent Knowledge Bases under Repair Semantics",
+          "urls": [
+            "https://arxiv.org/abs/2605.01341"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Restricted abduction problems under repair semantics",
+          "claim": "The chosen repair semantics and hypothesis signature constrain which additions explain a query."
+        },
+        {
+          "number": 16,
+          "citation": "Belnap-Dunn Logic and Query Answering in Inconsistent Databases with Null Values",
+          "urls": [
+            "https://arxiv.org/abs/2303.05264"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Repairs and examples of consistent answers",
+          "claim": "The examples distinguish inconsistent stored facts from answers preserved by repairs."
+        },
+        {
+          "number": 17,
+          "citation": "Combinators for Bi-Directional Tree Transformations",
+          "urls": [
+            "https://www.cis.upenn.edu/~bcpierce/papers/lenses-toplas-final.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Section 3, lens laws and failure examples",
+          "claim": "GetPut and PutGet constrain view updates that can use the old source."
+        },
+        {
+          "number": 18,
+          "citation": "Relational Lenses",
+          "urls": [
+            "https://www.cis.upenn.edu/~bcpierce/papers/dblenses-pods.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "View update operations and relational lens laws",
+          "claim": "The update semantics uses a view and a source under relational constraints."
+        },
+        {
+          "number": 19,
+          "citation": "Optimized Measurements for Sequential Diagnosis",
+          "urls": [
+            "https://arxiv.org/abs/1711.05508"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Leading diagnoses and query computation phases",
+          "claim": "The method optimizes measurements relative to leading diagnoses."
+        },
+        {
+          "number": 20,
+          "citation": "Certified knowledge compilation",
+          "urls": [
+            "https://arxiv.org/abs/2501.12906"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "CPOG file conditions and toolchain",
+          "claim": "The certificate checks well-formedness and equivalence of a compiled propositional representation to the input.",
+          "see": [
+            "solving-and-counting:11"
+          ]
+        },
+        {
+          "number": 21,
+          "citation": "Paraconsistent Belief Revision",
+          "urls": [
+            "https://arxiv.org/abs/2412.06117"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Epistemic entrenchment and replacement in an LFI",
+          "claim": "The paper develops entrenchment in a logic of formal inconsistency with replacement."
+        },
+        {
+          "number": 22,
+          "citation": "A basic system of paraconsistent Nelsonian logic of conditionals",
+          "urls": [
+            "https://arxiv.org/abs/2311.02361"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Conditional semantics of N4CK",
+          "claim": "The paper supplies a paraconsistent conditional logic with positive and negative support."
+        },
+        {
+          "number": 23,
+          "citation": "Probabilistic Answer Set Programming with Discrete and Continuous Random Variables",
+          "urls": [
+            "https://arxiv.org/abs/2409.20274"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Credal semantics and lower and upper probabilities",
+          "claim": "A probabilistic choice can induce a world with several stable models. The query can receive lower and upper probabilities."
+        },
+        {
+          "number": 24,
+          "citation": "Inference and Learning in Probabilistic Logic Programs using Weighted Boolean Formulas",
+          "urls": [
+            "https://arxiv.org/abs/1304.6810"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Reduction to weighted model counting",
+          "claim": "The probability of evidence can be evaluated by weighted model counting under the specified semantics."
+        },
+        {
+          "number": 25,
+          "citation": "Learning programs by learning from failures",
+          "urls": [
+            "https://arxiv.org/abs/2005.02259"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Hypothesis rejection and constraint generation",
+          "claim": "Popper prunes programs using constraints derived from failures."
+        },
+        {
+          "number": 26,
+          "citation": "The ILASP System for Inductive Learning of Answer Set Programs",
+          "urls": [
+            "https://arxiv.org/abs/2005.00904"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Hypothesis language and task specification",
+          "claim": "ILASP searches for answer-set rules against examples under a specified bias."
+        },
+        {
+          "number": 27,
+          "citation": "The ILLTP Library for Intuitionistic Linear Logic",
+          "urls": [
+            "https://arxiv.org/abs/1904.06850"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Propositional test collections and provers",
+          "claim": "The library supplies problems for intuitionistic linear logic."
+        },
+        {
+          "number": 28,
+          "citation": "LLTP",
+          "urls": [
+            "https://github.com/meta-logic/lltp"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "README, syntax, intuitionistic and classical problems",
+          "claim": "The benchmark describes classical and intuitionistic linear problems and identifies a Maude prover used for reported statuses."
+        },
+        {
+          "number": 29,
+          "citation": "Focusing and Polarization in Linear, Intuitionistic, and Classical Logics",
+          "urls": [
+            "https://www.lix.polytechnique.fr/~dale/papers/tcs09fixed.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Focused proofs and the Horn example",
+          "claim": "Polarity choices affect the shape of focused proofs."
+        }
+      ]
+    },
+    {
+      "id": "guidance-and-evidence",
+      "title": "Attribution, disagreement and guidance for fixed models",
+      "accessed": "2026-12-25",
+      "register_note": "Passages support only the stated scope. No performance result is replicated.",
+      "sources": [
+        {
+          "number": 1,
+          "citation": "The Dynamics of Lying",
+          "urls": [
+            "https://arxiv.org/abs/1108.2115"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Announcements, lying and the honest mistake example",
+          "claim": "The dynamic account distinguishes a lying announcement from a mistaken one."
+        },
+        {
+          "number": 2,
+          "citation": "EFP doxastic guide",
+          "urls": [
+            "https://github.com/FrancescoFabiano/EFP/blob/master/guides/ReadMe_doxastic.txt"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Lie action and Grapevine examples",
+          "claim": "The guide describes a forward lying action. It supplies no benchmark for inferring private intent."
+        },
+        {
+          "number": 3,
+          "citation": "Data Fusion, Resolving Conflicts from Multiple Sources",
+          "urls": [
+            "https://arxiv.org/abs/1503.00310"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Copying examples and source dependence",
+          "claim": "Copying can defeat naive voting over reports."
+        },
+        {
+          "number": 4,
+          "citation": "It Takes Two to Lie",
+          "urls": [
+            "https://aclanthology.org/2020.acl-main.353.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Sender and receiver outcomes, data split and Figure 5",
+          "claim": "The Diplomacy study separates sender and receiver labels and evaluates statistical and neural predictors on these tasks."
+        },
+        {
+          "number": 5,
+          "citation": "Diplomacy data licence",
+          "urls": [
+            "https://github.com/DenisPeskov/2020_acl_diplomacy/blob/master/LICENSE"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Licence heading and terms",
+          "claim": "The repository carries the Creative Commons Attribution 4.0 International licence."
+        },
+        {
+          "number": 6,
+          "citation": "On Bullshit",
+          "urls": [
+            "https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/docs/deception.md"
+          ],
+          "status": "unverified",
+          "status_detail": "Theory lead via the bibliography of the deception vocabulary. The original essay was not inspected. Use the factored logic foundation for the operational definition."
+        },
+        {
+          "number": 7,
+          "citation": "LINC",
+          "urls": [
+            "https://arxiv.org/abs/2310.15164"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Translation, first-order proving and majority voting",
+          "claim": "LINC combines formalizations and first-order prover judgments with majority voting."
+        },
+        {
+          "number": 8,
+          "citation": "Logic-LM",
+          "urls": [
+            "https://arxiv.org/abs/2305.12295"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Symbolic formulation and self-refinement",
+          "claim": "Solver error feedback can trigger revision of a symbolic formulation."
+        },
+        {
+          "number": 9,
+          "citation": "SatLM",
+          "urls": [
+            "https://arxiv.org/abs/2305.09656"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Declarative prompting and solver execution",
+          "claim": "A model describes constraints and a symbolic solver handles the encoded problem."
+        },
+        {
+          "number": 10,
+          "citation": "ProofWriter",
+          "urls": [
+            "https://arxiv.org/abs/2012.13048"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Implications, proofs and abductive tasks",
+          "claim": "The tasks include generating missing statements for rule-based natural language problems."
+        },
+        {
+          "number": 11,
+          "citation": "Scallop",
+          "urls": [
+            "https://arxiv.org/abs/2304.04812"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Section 4.5.3 and appendix on top-k proofs",
+          "claim": "A provenance option retains selected high-ranking proofs under a bound."
+        },
+        {
+          "number": 12,
+          "citation": "DeepProbLog",
+          "urls": [
+            "https://arxiv.org/abs/1805.10872"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Neural predicates during grounding",
+          "claim": "Neural outputs supply probabilities to the probabilistic logic program."
+        },
+        {
+          "number": 13,
+          "citation": "NeurASP",
+          "urls": [
+            "https://www.ijcai.org/proceedings/2020/0243.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Definition of stable model probability",
+          "claim": "A specified rule allocates neural choice mass across compatible stable models."
+        },
+        {
+          "number": 14,
+          "citation": "Logic Tensor Networks",
+          "urls": [
+            "https://arxiv.org/abs/2012.13635"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Grounded theories, satisfiability and thresholds",
+          "claim": "Graded satisfaction and a chosen threshold govern the reported truth of a formula."
+        },
+        {
+          "number": 15,
+          "citation": "Logical Neural Networks",
+          "urls": [
+            "https://arxiv.org/abs/2006.13155"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Contradiction loss and examples of bound relaxation",
+          "claim": "A contradiction penalty can favor relaxing conflicting bounds."
+        },
+        {
+          "number": 16,
+          "citation": "PyReason",
+          "urls": [
+            "https://arxiv.org/abs/2302.13482"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Introduction on inconsistency resolution",
+          "claim": "The described implementation relaxes and fixes inconsistent bounds to complete uncertainty."
+        },
+        {
+          "number": 17,
+          "citation": "LeanDojo",
+          "urls": [
+            "https://arxiv.org/abs/2306.15626"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Interaction with Lean and proof states",
+          "claim": "A generated tactic can be evaluated in a formal proof state."
+        },
+        {
+          "number": 18,
+          "citation": "PICARD",
+          "urls": [
+            "https://arxiv.org/abs/2109.05093"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Section 2 on lexical and parsing checks",
+          "claim": "Incremental constraints filter candidate continuations of formal output."
+        },
+        {
+          "number": 19,
+          "citation": "Let’s Verify Step by Step",
+          "urls": [
+            "https://arxiv.org/abs/2305.20050"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Process supervision and reward models",
+          "claim": "The study evaluates scoring of intermediate reasoning steps."
+        },
+        {
+          "number": 20,
+          "citation": "Entailment-Preserving First-order Logic Representations in Natural Language Entailment",
+          "urls": [
+            "https://aclanthology.org/2025.acl-long.286.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Definition of the entailment-preserving representation task",
+          "claim": "Translation quality can be evaluated against entailment relations between the source statements."
+        },
+        {
+          "number": 21,
+          "citation": "Reliable Evaluation and Benchmarks for Statement Autoformalization",
+          "urls": [
+            "https://aclanthology.org/2025.emnlp-main.907.pdf"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "BEq+ and evaluation benchmarks",
+          "claim": "The evaluation compares candidate formal statements with references."
+        },
+        {
+          "number": 22,
+          "citation": "LongMemEval",
+          "urls": [
+            "https://arxiv.org/abs/2410.10813"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Question categories, update and abstention examples",
+          "claim": "The benchmark includes changing information and questions requiring abstention."
+        },
+        {
+          "number": 23,
+          "citation": "LoCoMo",
+          "urls": [
+            "https://arxiv.org/abs/2402.17753"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Section 4.1 on conversational question answering",
+          "claim": "The task asks questions over extended dialogue histories."
+        },
+        {
+          "number": 24,
+          "citation": "ConflictBank",
+          "urls": [
+            "https://arxiv.org/abs/2408.12076"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Knowledge conflict categories and evaluation",
+          "claim": "The benchmark studies model responses under conflicting knowledge."
+        },
+        {
+          "number": 25,
+          "citation": "Loka",
+          "urls": [
+            "https://arxiv.org/abs/2612.31408"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Model-generated triples, provenance and retraction",
+          "claim": "The work studies how to track and retract statements originating in model output.",
+          "see": [
+            "joins-and-datalog:52"
+          ]
+        },
+        {
+          "number": 26,
+          "citation": "Wikidata licensing",
+          "urls": [
+            "https://www.wikidata.org/wiki/Wikidata:Licensing"
+          ],
+          "status": "primary-fetched",
+          "status_detail": "Scope of the CC0 dedication for structured data",
+          "claim": "The structured data dedication does not extend to every text or linked work."
+        }
+      ]
     }
   ]
 }
