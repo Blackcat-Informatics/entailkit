@@ -1,14 +1,21 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Check that the crates, command, npm and Python packages form one release."""
+"""Check that the packages form one release, and compare it with what is published."""
 
 import argparse
+import base64
+from collections import Counter
+import hashlib
+from itertools import chain
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import tempfile
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -16,6 +23,20 @@ import urllib.request
 REPOSITORY = "Blackcat-Informatics/entailkit"
 NAME = "entailkit"
 INDEX = "https://index.crates.io"
+# The workflow that checks every push to main.
+CI = "rust.yml"
+# The targets that the release workflow builds the command for.
+TARGETS = (
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "wasm32-wasip1",
+)
+SUMS = "SHA256SUMS"
+FIXED = ("a published release cannot change: keep it if an earlier run completed it, "
+         "and otherwise release a new version")
+REGISTRIES = ("rust", "npm", "pypi")
 TABLES = ("dependencies", "build-dependencies", "dev-dependencies")
 
 
@@ -50,6 +71,10 @@ def release(root=Path(".")):
             "Check the npm provenance repository")
     script = (root / "bindings/js/index.js").read_text(encoding="utf-8")
     require(f'version = "{version}"' in script, "Check the JavaScript module version")
+    for name, pattern in (("CITATION.cff", r'^version: "?([^"\s]+)'),
+                          ("CHANGELOG.md", r"^## (.*)")):
+        newest = re.search(pattern, (root / name).read_text(encoding="utf-8"), re.MULTILINE)
+        require(newest and newest[1] == version, f"Check the version in {name}")
     return version
 
 
@@ -90,37 +115,201 @@ def libraries(root=Path(".")):
     return sorted(paths.values())
 
 
-def held(name, fetch=urllib.request.urlopen):
-    """Return the registry's index entries for a crate, or no text for an unknown crate.
+def expected(version, crates):
+    """Return the exact file names of a release for each destination.
 
-    Any answer other than the entries or a 404 stops the run, so an index failure is never
-    read as an absent crate.
+    A crate archive maps to its crate, which is what Cargo uploads by name.
+    """
+    return {
+        "rust": {f"{crate}-{version}.crate": crate for crate in crates},
+        "npm": [f"{NAME}-{version}.tgz"],
+        "pypi": [f"{NAME}-{version}-py3-none-any.whl", f"{NAME}-{version}.tar.gz"],
+        "github": [f"{NAME}.spdx.json",
+                   *(f"{NAME}-{version}-{target}.tar.gz" for target in TARGETS)],
+    }
+
+
+def digest(path, registry=None):
+    """Return a file's digest in the form the registry states: an integrity string for npm,
+    and hexadecimal SHA-256 everywhere else."""
+    data = path.read_bytes()
+    if registry == "npm":
+        return "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+    return hashlib.sha256(data).hexdigest()
+
+
+def collect(wanted, incoming, directory):
+    """Gather exactly the expected files from the build jobs and list their digests."""
+    paths = [path for path in incoming.rglob("*") if path.is_file()]
+    found = Counter(path.name for path in paths)
+    names = Counter(chain.from_iterable(wanted.values()))
+    require(found == names, f"The release lacks {sorted(names - found)} "
+                            f"and does not expect {sorted(found - names)}")
+    directory.mkdir()
+    for path in paths:
+        shutil.copyfile(path, directory / path.name)
+    (directory / SUMS).write_text(
+        "".join(f"{digest(directory / name)}  {name}\n" for name in sorted(names)),
+        encoding="utf-8")
+
+
+def check_files(wanted, directory):
+    """Require that a directory holds exactly the expected files, each as SHA256SUMS lists it."""
+    lines = (directory / SUMS).read_text(encoding="utf-8").splitlines()
+    listed = dict(reversed(line.split("  ", 1)) for line in lines)
+    present = {path.name: digest(path) for path in directory.iterdir() if path.name != SUMS}
+    require(present == listed and set(listed) == set(chain.from_iterable(wanted.values())),
+            f"The files in {directory} are not the ones that {SUMS} lists for this release")
+
+
+def answer(url, fetch=urllib.request.urlopen):
+    """Return what a registry answers, or no text where it does not know the package.
+
+    Any answer other than the text or a 404 stops the run, so a registry failure is never
+    read as an absent package.
     """
     try:
-        with fetch(f"{INDEX}/{name[:2]}/{name[2:4]}/{name}", timeout=30) as response:
+        with fetch(url, timeout=30) as response:
             return response.read().decode()
     except urllib.error.HTTPError as error:
-        require(error.code == 404, f"The registry index returned {error.code} for {name}")
+        require(error.code == 404, f"{url} returned {error.code}")
         return ""
 
 
-def pending(names, version, sums, index=held):
-    """Return the crates the registry lacks at this version.
+def held(registry, files, version, get=answer):
+    """Return the digest that a registry states for each file it holds at a version."""
+    if registry == "rust":
+        entries = ((file, json.loads(line)) for file, crate in files.items()
+                   for line in get(f"{INDEX}/{crate[:2]}/{crate[2:4]}/{crate}").splitlines())
+        return {file: entry["cksum"] for file, entry in entries if entry["vers"] == version}
+    if registry == "npm":
+        text = get(f"https://registry.npmjs.org/{NAME}/{version}")
+        return {files[0]: json.loads(text)["dist"]["integrity"]} if text else {}
+    text = get(f"https://pypi.org/pypi/{NAME}/{version}/json")
+    return {file["filename"]: file["digests"]["sha256"]
+            for file in json.loads(text)["urls"]} if text else {}
 
-    A crate the registry holds must be the attested file, so a repeated run uploads only
-    what is missing and never accepts other contents under a released version.
+
+def pending(registry, files, version, directory, get=answer):
+    """Return the files that a registry lacks at this version.
+
+    A file the registry holds must be the built one, so a repeated run uploads only what is
+    missing and never accepts other contents under a released version.
     """
-    attested = dict(reversed(line.split("  ", 1)) for line in sums.splitlines())
-    waiting = []
-    for name in names:
-        entries = map(json.loads, index(name).splitlines())
-        digests = {entry["vers"]: entry["cksum"] for entry in entries}
-        if version not in digests:
-            waiting.append(name)
-            continue
-        require(digests[version] == attested.get(f"{name}-{version}.crate"),
-                f"{name} {version} on the registry is not the attested crate")
-    return waiting
+    served = held(registry, files, version, get)
+    for name, value in served.items():
+        require(name in files and value == digest(directory / name, registry),
+                f"The {registry} registry holds {name} with other contents than the built file")
+    return [name for name in files if name not in served]
+
+
+def verify(registry, files, version, directory, get=answer, sleep=time.sleep):
+    """Wait until a registry serves every built file with the digest that was built.
+
+    A registry can list an accepted upload late, so an absent file is asked for again for
+    ten minutes. Other contents stop the run at once.
+    """
+    for _ in range(40):
+        missing = pending(registry, files, version, directory, get)
+        if not missing:
+            return
+        sleep(15)
+    raise SystemExit(f"The {registry} registry does not serve {missing}")
+
+
+def gh(*arguments):
+    """Return the output of the GitHub CLI. A failed command stops the run."""
+    return subprocess.check_output(["gh", *arguments], text=True)
+
+
+def git(*arguments):
+    """Return the finished Git command, whose exit status the caller reads."""
+    return subprocess.run(["git", *arguments], stdout=subprocess.PIPE, text=True)
+
+
+def drafts(tag, gh):
+    """Return whether the GitHub release of a tag is a draft, or nothing without a release."""
+    releases = json.loads(gh("release", "list", "--repo", REPOSITORY, "--limit", "1000",
+                             "--json", "tagName,isDraft"))
+    found = [release["isDraft"] for release in releases if release["tagName"] == tag]
+    require(len(found) <= 1, f"GitHub holds {len(found)} releases for {tag}")
+    return found
+
+
+def uploaded(tag, gh):
+    """Return each file name of a GitHub release and whether its upload is complete."""
+    listed = gh("release", "view", tag, "--repo", REPOSITORY, "--json", "assets")
+    return {asset["name"]: asset["state"] == "uploaded" for asset in json.loads(listed)["assets"]}
+
+
+def check_served(tag, names, directory, advice, gh):
+    """Download files of the GitHub release and require the contents of the built ones."""
+    if not names:
+        return
+    with tempfile.TemporaryDirectory() as served:
+        gh("release", "download", tag, "--repo", REPOSITORY, "--dir", served,
+           *(f"--pattern={name}" for name in names))
+        for name in names:
+            require(digest(Path(served, name)) == digest(directory / name),
+                    f"The GitHub release {tag} serves other contents for {name}; {advice}")
+
+
+def compare(wanted, version, directory, get=answer, gh=gh):
+    """Require that every destination that holds the version holds the built packages.
+
+    A GitHub draft can still change, so only the job that completes it reads it. That job
+    also compares the command archives, which no other destination receives.
+    """
+    for registry in REGISTRIES:
+        pending(registry, wanted[registry], version, directory, get)
+    tag = f"v{version}"
+    if drafts(tag, gh) == [False]:
+        packages = chain.from_iterable(wanted[registry] for registry in REGISTRIES)
+        present = uploaded(tag, gh)
+        check_served(tag, [name for name in packages if present.get(name)], directory, FIXED, gh)
+
+
+def publish_github(tag, directory, gh=gh):
+    """Create the GitHub release, or complete the draft that an interrupted run left.
+
+    GitHub allows no change to a published release or its files. The release therefore stays
+    a draft until it serves every built file, and a wrong published release stops the run.
+    """
+    repo = ("--repo", REPOSITORY)
+    files = sorted(path.name for path in directory.iterdir())
+
+    def missing(advice):
+        """Require that the release serves only built files, and return those it lacks."""
+        present = uploaded(tag, gh)
+        unknown = sorted(set(present) - set(files))
+        require(not unknown, f"The GitHub release {tag} holds unexpected files {unknown}; {advice}")
+        complete = [name for name in files if present.get(name)]
+        check_served(tag, complete, directory, advice, gh)
+        return [name for name in files if name not in complete]
+
+    def check_published():
+        lacking = missing(FIXED)
+        require(not lacking, f"The GitHub release {tag} lacks {lacking}; {FIXED}")
+
+    draft = drafts(tag, gh)
+    if draft == [False]:
+        check_published()
+        return
+    if not draft:
+        gh("release", "create", tag, *(str(directory / name) for name in files), *repo,
+           "--draft", "--verify-tag", "--title", f"EntailKit {tag.removeprefix('v')}",
+           "--generate-notes")
+    advice = "rerun the run that made this draft, or delete the draft and run again"
+    lacking = missing(advice)
+    if lacking:
+        # An interrupted upload leaves an incomplete asset under its name, which only
+        # --clobber replaces. A complete asset is never in this list.
+        gh("release", "upload", tag, *repo, "--clobber",
+           *(str(directory / name) for name in lacking))
+        lacking = missing(advice)
+        require(not lacking, f"The draft GitHub release {tag} still lacks {lacking}; {advice}")
+    gh("release", "edit", tag, *repo, "--draft=false")
+    check_published()
 
 
 def listing(names):
@@ -131,33 +320,65 @@ def listing(names):
     return "".join(f"{name}\n" for name in names)
 
 
-def check_source(version, env):
-    """Allow publication only from the release tag of a commit on main."""
+def check_source(version, env, git=git, gh=gh):
+    """Allow publication only from the release tag of a commit on main that passed CI."""
     tag = f"v{version}"
     require(env.get("GITHUB_REPOSITORY") == REPOSITORY
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_REF") == f"refs/tags/{tag}",
             f"Dispatch publication from the {tag} tag in {REPOSITORY}")
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    sha = git("rev-parse", "HEAD").stdout.strip()
     require(sha == env.get("GITHUB_SHA"), "Checkout differs from the dispatched commit")
-    subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], check=True)
+    require(git("merge-base", "--is-ancestor", sha, "origin/main").returncode == 0,
+            f"Commit {sha} is not on main; a release tag must name a commit on main")
+    # A pull request can change the workflow that checks it, so only a push to main counts.
+    runs = json.loads(gh("run", "list", "--repo", REPOSITORY, "--workflow", CI, "--commit", sha,
+                         "--limit", "100", "--json", "conclusion,event,headBranch,number"))
+    pushes = [run for run in runs if (run["event"], run["headBranch"]) == ("push", "main")]
+    latest = max(pushes, key=lambda run: run["number"], default={"conclusion": "absent"})
+    require(latest["conclusion"] == "success", f"{CI} has not passed on main for {sha}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", action="store_true", help="also check the release tag")
+    parser.add_argument("--publish", action="store_true",
+                        help="also check the release tag, main and CI")
     parser.add_argument("--libraries", action="store_true",
                         help="print only the crates that crates.io receives, one per line")
-    parser.add_argument("--pending", metavar="SHA256SUMS", type=Path,
-                        help="print only the crates the registry lacks at this version")
+    parser.add_argument("--collect", metavar="DIRECTORY", type=Path,
+                        help="gather exactly the expected files into release/ with SHA256SUMS")
+    parser.add_argument("--compare", action="store_true",
+                        help="require that no destination holds the version with other packages")
+    parser.add_argument("--pending", choices=REGISTRIES,
+                        help="print only the crates or files of release/ that a registry lacks")
+    parser.add_argument("--verify", choices=REGISTRIES,
+                        help="wait until the registry serves the files of release/")
+    parser.add_argument("--github", action="store_true",
+                        help="create or complete the GitHub release from release/")
     args = parser.parse_args()
     version = release()
     crates = libraries()
     if args.publish:
         check_source(version, os.environ)
-    if args.pending:
-        crates = pending(crates, version, args.pending.read_text(encoding="utf-8"))
-    if args.libraries or args.pending:
+    wanted = expected(version, crates)
+    directory = Path("release")
+    if args.collect:
+        collect(wanted, args.collect, directory)
+    if args.collect or args.compare or args.pending or args.verify or args.github:
+        check_files(wanted, directory)
+    if args.compare:
+        compare(wanted, version, directory)
+        print(f"No destination holds v{version} with other packages")
+    elif args.pending:
+        missing = pending(args.pending, wanted[args.pending], version, directory)
+        print(listing(wanted["rust"].get(name, name) for name in missing), end="")
+    elif args.verify:
+        verify(args.verify, wanted[args.verify], version, directory)
+        print(f"The {args.verify} registry serves the built files of v{version}")
+    elif args.github:
+        publish_github(f"v{version}", directory)
+        print(f"The GitHub release v{version} serves the built files")
+    elif args.libraries:
         print(listing(crates), end="")
     else:
         print(f"v{version} for the {NAME} crates, npm package and Python package")

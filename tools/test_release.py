@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Check the release identity and tag rules on a small checkout."""
+"""Check the release identity, source and file rules on small stand-ins."""
 
 import io
+import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 import urllib.error
@@ -32,6 +34,8 @@ FILES = {
         '{"name": "entailkit", "version": "1.2.3", "repository": '
         '{"url": "git+https://github.com/Blackcat-Informatics/entailkit.git"}}',
     "bindings/js/index.js": 'export const version = "1.2.3";\n',
+    "CITATION.cff": 'cff-version: 1.2.0\nversion: "1.2.3"\n',
+    "CHANGELOG.md": "# Changelog\n\n## 1.2.3\n\n## 1.2.2\n",
 }
 
 
@@ -57,6 +61,8 @@ class ReleaseIdentity(unittest.TestCase):
             ("bindings/python/src/entailkit/__init__.py", "Python module"),
             ("bindings/js/package.json", "npm identity"),
             ("bindings/js/index.js", "JavaScript module"),
+            ("CITATION.cff", "version in CITATION.cff"),
+            ("CHANGELOG.md", "version in CHANGELOG.md"),
             ("Cargo.toml", "PyPI identity"),
         ):
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, reason):
@@ -65,6 +71,12 @@ class ReleaseIdentity(unittest.TestCase):
                     release.release(self.root)
                 finally:
                     self.write(name, FILES[name])
+
+    def test_the_first_changelog_heading_must_be_the_release_version(self):
+        for heading in ("Unreleased", "[1.2.4]", "v1.2.4"):
+            self.write("CHANGELOG.md", f"# Changelog\n\n## {heading}\n\n## 1.2.3\n")
+            with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "CHANGELOG.md"):
+                release.release(self.root)
 
     def test_the_command_must_follow_the_workspace_version(self):
         name = "crates/entailkit-cli/Cargo.toml"
@@ -99,33 +111,21 @@ class ReleaseIdentity(unittest.TestCase):
                 finally:
                     self.write(name, FILES[name])
 
-    def test_a_repeated_upload_sends_only_the_crates_the_registry_lacks(self):
-        names = ["entailkit", "entailkit-core"]
-        sums = "aa  entailkit-1.2.3.crate\nbb  entailkit-core-1.2.3.crate\n"
-        earlier = '{"vers": "1.2.2", "cksum": "00"}\n'
-        index = {"entailkit": earlier, "entailkit-core": ""}
-        self.assertEqual(release.pending(names, "1.2.3", sums, index.get), names)
-        index["entailkit-core"] = '{"vers": "1.2.3", "cksum": "bb"}\n'
-        self.assertEqual(release.pending(names, "1.2.3", sums, index.get), ["entailkit"])
-        index["entailkit-core"] = '{"vers": "1.2.3", "cksum": "cc"}\n'
-        with self.assertRaisesRegex(SystemExit, "entailkit-core 1.2.3 .* not the attested crate"):
-            release.pending(names, "1.2.3", sums, index.get)
-
     def test_no_pending_crate_prints_no_line(self):
         # The workflow reads the lines into an array and publishes when it is not empty.
         self.assertEqual(release.listing([]), "")
         self.assertEqual(release.listing(["entailkit", "entailkit-core"]),
                          "entailkit\nentailkit-core\n")
 
-    def test_only_a_missing_index_entry_means_the_registry_lacks_a_crate(self):
-        def answer(code):
+    def test_only_a_missing_page_means_the_registry_lacks_a_package(self):
+        def fail(code):
             def fetch(url, timeout):
                 raise urllib.error.HTTPError(url, code, "", None, io.BytesIO())
             return fetch
 
-        self.assertEqual(release.held("entailkit-core", answer(404)), "")
-        with self.assertRaisesRegex(SystemExit, "returned 503 for entailkit-core"):
-            release.held("entailkit-core", answer(503))
+        self.assertEqual(release.answer("https://registry.test/a", fail(404)), "")
+        with self.assertRaisesRegex(SystemExit, "registry.test/a returned 503"):
+            release.answer("https://registry.test/a", fail(503))
 
     def test_publication_needs_the_release_tag(self):
         env = {
@@ -136,3 +136,308 @@ class ReleaseIdentity(unittest.TestCase):
         for change in ({}, {"GITHUB_REF": "refs/tags/v1.2.4"}, {"GITHUB_EVENT_NAME": "push"}):
             with self.subTest(change=change), self.assertRaisesRegex(SystemExit, "v1.2.3 tag"):
                 release.check_source("1.2.3", env | change)
+
+    def check_source(self, runs=(), ancestor=0, **change):
+        """Check a tagged commit against stand-ins for Git and for the CI runs of GitHub."""
+        env = {
+            "GITHUB_REPOSITORY": release.REPOSITORY,
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/tags/v1.2.3",
+            "GITHUB_SHA": "abc",
+        }
+
+        def git(command, *arguments):
+            if command == "rev-parse":
+                return subprocess.CompletedProcess(command, 0, "abc\n")
+            self.assertEqual(arguments, ("--is-ancestor", "abc", "origin/main"))
+            return subprocess.CompletedProcess(command, ancestor, "")
+
+        def gh(*arguments):
+            self.assertEqual(arguments[:2], ("run", "list"))
+            options = dict(zip(arguments[2::2], arguments[3::2]))
+            self.assertEqual(
+                (options["--repo"], options["--workflow"], options["--commit"]),
+                (release.REPOSITORY, "rust.yml", "abc"))
+            return json.dumps(runs)
+
+        release.check_source("1.2.3", env | change, git, gh)
+
+    def test_publication_needs_the_dispatched_commit_of_this_repository_on_main(self):
+        passed = [{"conclusion": "success", "event": "push", "headBranch": "main", "number": 1}]
+        self.check_source(passed)
+        for change, reason in (
+            ({"GITHUB_REPOSITORY": "other/entailkit"}, "tag in " + release.REPOSITORY),
+            ({"GITHUB_SHA": "def"}, "differs from the dispatched commit"),
+            ({"ancestor": 1}, "Commit abc is not on main"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(SystemExit, reason):
+                self.check_source(passed, **change)
+
+    def test_publication_needs_a_successful_ci_run_of_the_push_to_main(self):
+        def run(conclusion, event="push", branch="main", number=1):
+            return {"conclusion": conclusion, "event": event, "headBranch": branch,
+                    "number": number}
+
+        self.check_source([run("failure", "pull_request", "topic", 3), run("failure"),
+                           run("success", number=2)])
+        for name, runs in (
+            ("no run", []),
+            ("failed", [run("failure")]),
+            ("cancelled", [run("cancelled")]),
+            ("unfinished", [run("")]),
+            ("failed after an earlier success", [run("success"), run("failure", number=2)]),
+            ("pull request", [run("success", "pull_request")]),
+            ("other branch", [run("success", branch="topic")]),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "has not passed"):
+                self.check_source(runs)
+
+
+class GitHub:
+    """Stand in for the GitHub CLI with one repository's releases."""
+
+    def __init__(self):
+        self.releases = {}
+        self.uploads = []
+        self.corrupt = None
+        self.lost = None
+
+    def store(self, command, tag, files):
+        self.uploads.append((command, [Path(file).name for file in files]))
+        for path in map(Path, files):
+            contents = {self.corrupt: b"other", self.lost: None}
+            self.releases[tag]["assets"][path.name] = contents.get(path.name, path.read_bytes())
+
+    def __call__(self, _, command, *arguments):
+        if command == "list":
+            return json.dumps([{"tagName": tag, "isDraft": release["draft"]}
+                               for tag, release in self.releases.items()])
+        tag = arguments[0]
+        if command == "create":
+            self.releases[tag] = {"draft": "--draft" in arguments, "assets": {}}
+            self.store(command, tag, arguments[1:arguments.index("--repo")])
+            return ""
+        assets = self.releases[tag]["assets"]
+        if command == "view":
+            # An asset without contents is one whose upload was interrupted.
+            return json.dumps({"assets": [
+                {"name": name, "state": "starter" if data is None else "uploaded"}
+                for name, data in assets.items()]})
+        if command == "upload":
+            self.store(command, tag, arguments[arguments.index("--clobber") + 1:])
+        elif command == "download":
+            directory = Path(arguments[arguments.index("--dir") + 1])
+            for argument in arguments:
+                if argument.startswith("--pattern="):
+                    name = argument.removeprefix("--pattern=")
+                    (directory / name).write_bytes(assets[name])
+        elif command == "edit":
+            self.releases[tag]["draft"] = "--draft=false" not in arguments
+        return ""
+
+
+class ReleaseFiles(unittest.TestCase):
+    """Follow one set of built files from the build jobs to each destination."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.incoming = self.root / "incoming"
+        self.built = self.root / "release"
+        self.wanted = release.expected("1.2.3", ["entailkit", "entailkit-core"])
+        for destination, names in self.wanted.items():
+            (self.incoming / destination).mkdir(parents=True)
+            for name in names:
+                (self.incoming / destination / name).write_text(name, encoding="utf-8")
+
+    def collect(self):
+        release.collect(self.wanted, self.incoming, self.built)
+
+    def registry(self, registry, names):
+        """Return a registry that holds the named files as built, in its own format."""
+        digests = {name: release.digest(self.built / name, registry) for name in names}
+
+        def get(url):
+            if registry == "rust":
+                crate = url.rsplit("/", 1)[1]
+                entries = [{"vers": "1.2.2", "cksum": "00"}]
+                if f"{crate}-1.2.3.crate" in digests:
+                    entries.append({"vers": "1.2.3", "cksum": digests[f"{crate}-1.2.3.crate"]})
+                return "".join(json.dumps(entry) + "\n" for entry in entries)
+            if not digests:
+                return ""
+            if registry == "npm":
+                return json.dumps({"dist": {"integrity": digests["entailkit-1.2.3.tgz"]}})
+            return json.dumps({"urls": [{"filename": name, "digests": {"sha256": value}}
+                                        for name, value in digests.items()]})
+        return get
+
+    def pending(self, registry, get):
+        return release.pending(registry, self.wanted[registry], "1.2.3", self.built, get)
+
+    def test_a_missing_unexpected_or_repeated_file_stops_the_collection(self):
+        missing = "entailkit-1.2.3-wasm32-wasip1.tar.gz"
+        binary = self.incoming / "github" / missing
+        binary.unlink()
+        with self.assertRaisesRegex(SystemExit, "lacks .*" + missing):
+            self.collect()
+        binary.touch()
+        for name in ("entailkit-1.2.2.tgz", "entailkit-1.2.3.tgz"):
+            extra = self.incoming / "github" / name
+            extra.touch()
+            with self.subTest(name=name), \
+                    self.assertRaisesRegex(SystemExit, "not expect .*" + name):
+                self.collect()
+            extra.unlink()
+        self.collect()
+        release.check_files(self.wanted, self.built)
+
+    def test_a_file_that_differs_from_the_attested_list_is_not_uploaded(self):
+        self.collect()
+        (self.built / "entailkit-1.2.3.tgz").write_text("other", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "not the ones that SHA256SUMS lists"):
+            release.check_files(self.wanted, self.built)
+
+    def test_a_consistent_list_of_other_files_is_not_uploaded(self):
+        self.collect()
+        wanted = self.wanted | {"npm": ["entailkit-1.2.4.tgz"]}
+        with self.assertRaisesRegex(SystemExit, "not the ones that SHA256SUMS lists"):
+            release.check_files(wanted, self.built)
+
+    def test_a_repeated_upload_sends_only_the_files_a_registry_lacks(self):
+        self.collect()
+        for registry in release.REGISTRIES:
+            names = list(self.wanted[registry])
+            for count in range(len(names) + 1):
+                with self.subTest(registry=registry, held=count):
+                    get = self.registry(registry, names[:count])
+                    self.assertEqual(self.pending(registry, get), names[count:])
+
+    def test_a_registry_that_holds_other_contents_stops_the_run(self):
+        self.collect()
+        for registry in release.REGISTRIES:
+            name = list(self.wanted[registry])[0]
+            get = self.registry(registry, [name])
+            (self.built / name).write_text("other", encoding="utf-8")
+            with self.subTest(registry=registry), \
+                    self.assertRaisesRegex(SystemExit, f"holds {name} with other contents"):
+                self.pending(registry, get)
+
+    def test_a_registry_that_holds_an_unknown_file_stops_the_run(self):
+        self.collect()
+        (self.built / "entailkit-1.2.3-cp311-abi3-any.whl").touch()
+        get = self.registry("pypi", ["entailkit-1.2.3-cp311-abi3-any.whl"])
+        with self.assertRaisesRegex(SystemExit, "abi3-any.whl with other contents"):
+            self.pending("pypi", get)
+
+    def test_the_read_back_waits_for_a_late_file_and_fails_without_it(self):
+        self.collect()
+        files = self.wanted["npm"]
+        absent, present = self.registry("npm", []), self.registry("npm", files)
+        answers = [absent, absent, present]
+        pauses = []
+        release.verify("npm", files, "1.2.3", self.built,
+                       lambda url: answers.pop(0)(url), pauses.append)
+        self.assertEqual((answers, len(pauses)), ([], 2))
+        with self.assertRaisesRegex(SystemExit, "does not serve .*entailkit-1.2.3.tgz"):
+            release.verify("npm", files, "1.2.3", self.built, absent, pauses.append)
+
+    def github(self, draft, assets):
+        github = GitHub()
+        github.releases["v1.2.3"] = {"draft": draft, "assets": assets}
+        return github
+
+    def contents(self):
+        return {path.name: path.read_bytes() for path in self.built.iterdir()}
+
+    def compare(self, get, github):
+        release.compare(self.wanted, "1.2.3", self.built, get, github)
+
+    def test_a_registry_with_other_contents_refuses_every_run(self):
+        self.collect()
+        for registry, host in (("rust", "crates.io"), ("npm", "npmjs.org"), ("pypi", "pypi.org")):
+            name = list(self.wanted[registry])[0]
+            path = self.built / name
+            built = path.read_bytes()
+            path.write_bytes(b"other")
+            stated = self.registry(registry, [name])
+            path.write_bytes(built)
+            with self.subTest(registry=registry), \
+                    self.assertRaisesRegex(SystemExit, f"{registry} registry holds {name}"):
+                self.compare(lambda url: stated(url) if host in url else "", GitHub())
+
+    def test_a_published_github_release_with_other_packages_refuses_every_run(self):
+        self.collect()
+        built = self.contents()
+        for registry in release.REGISTRIES:
+            name = list(self.wanted[registry])[0]
+            with self.subTest(name=name), \
+                    self.assertRaisesRegex(SystemExit, f"contents for {name}; a published"):
+                self.compare(lambda url: "", self.github(False, built | {name: b"other"}))
+        # A draft and the command archives are left to the job that completes the release.
+        archive = "entailkit-1.2.3-wasm32-wasip1.tar.gz"
+        self.compare(lambda url: "", self.github(False, built | {archive: b"other"}))
+        draft = self.github(True, built | {"entailkit-1.2.3.tgz": b"other"})
+        self.compare(lambda url: "", draft)
+
+    def test_two_github_releases_for_one_tag_stop_the_run(self):
+        self.collect()
+        releases = json.dumps([{"tagName": "v1.2.3", "isDraft": draft} for draft in (True, False)])
+        with self.assertRaisesRegex(SystemExit, "holds 2 releases for v1.2.3"):
+            release.publish_github("v1.2.3", self.built, lambda *arguments: releases)
+
+    def test_a_github_draft_that_stays_incomplete_is_not_published(self):
+        self.collect()
+        github = GitHub()
+        github.lost = "entailkit.spdx.json"
+        with self.assertRaisesRegex(SystemExit, "still lacks .*entailkit.spdx.json"):
+            release.publish_github("v1.2.3", self.built, github)
+        self.assertTrue(github.releases["v1.2.3"]["draft"])
+
+    def test_a_new_github_release_is_created_with_every_file(self):
+        self.collect()
+        github = GitHub()
+        release.publish_github("v1.2.3", self.built, github)
+        self.assertEqual(github.releases["v1.2.3"], {"draft": False, "assets": self.contents()})
+        self.assertEqual(github.uploads, [("create", sorted(self.contents()))])
+
+    def test_a_github_draft_is_completed_and_the_published_release_left_alone(self):
+        self.collect()
+        built = self.contents()
+        name = "entailkit.spdx.json"
+        # The upload of one file was interrupted.
+        github = self.github(True, built | {name: None})
+        for _ in range(2):
+            release.publish_github("v1.2.3", self.built, github)
+            self.assertEqual(github.releases["v1.2.3"], {"draft": False, "assets": built})
+            self.assertEqual(github.uploads, [("upload", [name])])
+
+    def test_a_github_draft_with_other_contents_is_not_published(self):
+        self.collect()
+        for name in ("entailkit.spdx.json", "unknown.tar.gz"):
+            github = self.github(True, {name: b"other"})
+            with self.subTest(name=name), \
+                    self.assertRaisesRegex(SystemExit, name + ".*delete the draft"):
+                release.publish_github("v1.2.3", self.built, github)
+            self.assertEqual((github.uploads, github.releases["v1.2.3"]["draft"]), ([], True))
+
+    def test_a_wrong_published_github_release_stops_without_an_upload(self):
+        self.collect()
+        built = self.contents()
+        name = "entailkit.spdx.json"
+        lacking = {key: value for key, value in built.items() if key != name}
+        for assets in (lacking, built | {name: b"other"}, built | {"unknown.tar.gz": b""}):
+            github = self.github(False, assets)
+            with self.subTest(files=len(assets)), \
+                    self.assertRaisesRegex(SystemExit, "a published release cannot change"):
+                release.publish_github("v1.2.3", self.built, github)
+            self.assertEqual(github.uploads, [])
+
+    def test_a_github_file_that_is_served_differently_fails_the_read_back(self):
+        self.collect()
+        github = GitHub()
+        github.corrupt = "entailkit.spdx.json"
+        with self.assertRaisesRegex(SystemExit, "other contents for entailkit.spdx.json"):
+            release.publish_github("v1.2.3", self.built, github)
+        self.assertTrue(github.releases["v1.2.3"]["draft"])
