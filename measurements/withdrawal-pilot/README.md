@@ -12,8 +12,8 @@ It is a package outside the workspace. No gate, hook or routine test
 builds it. It is the pilot of the
 [registered protocol](../../architecture/research/protocol.md) for the
 [first case record](../../architecture/research/case-signed-atom.json).
-The procedure and every rule on this page are fixed before the first
-run. The pilot reads the tuning split alone and decides no comparison.
+The procedure and every rule on this page are fixed before the
+published run. The pilot reads the tuning split alone and decides no comparison.
 
 ## Operation
 
@@ -79,7 +79,7 @@ two attempts state, which leaves out preparation.
    fault is discarded and run again. After five discarded attempts at
    one pair the cell is reported as not measured.
 
-## Rules fixed before the first run
+## Rules fixed before the published run
 
 - **Grid.** For each family and size the grid runs from the least power
   of two at which either arm settles a judgment to the least at which
@@ -117,6 +117,16 @@ ninja
 ctest -j $(nproc) --output-on-failure
 ninja install
 ```
+
+The installed build differs from those commands in four options: its
+own prefix, the system GCC 16.2.1 named by path, `SWIPL_PACKAGES_GUI=OFF`
+and `SWIPL_PACKAGES_JAVA=OFF`. It uses GMP. Its source archive has the
+SHA-256 digest
+`d25db049f58846c5c3faed19501c0c004d13c568ac5b6e1798357efac6690bb6`. Of
+the 100 tests of its `ctest` run, 97 passed at first. One test of an HTTP
+connection passed when repeated, and two tests of the Python interface
+passed once the folder of Python was named. All three are in optional
+packages that the arm does not load.
 
 The set-up test has two parts. `swipl --version` reports 11.0.4, and
 every test of that `ctest` run for the core system and for tabling
@@ -186,11 +196,16 @@ kB.
 Both arms settle the first judgment at the same ceiling and the second
 at the same ceiling in every cell, so on a grid of doubling ceilings the
 arms settle the same judgments at every point. In every cell the
-maintain arm spends more steps than the rebuild arm. After the scope is
-withdrawn nothing that the first attempt derived remains, and the rebuild
-from the empty scope has little to do. These two families therefore do
-not show the case the technique is for, which is a withdrawal that
-leaves most of the derived facts in place.
+maintain arm spends more steps than the rebuild arm.
+
+**Both families are the wrong case for the technique.** After the scope
+is withdrawn nothing that the first attempt derived remains, so the
+maintain arm has no fact to keep. The second attempt of the rebuild arm
+is not free. It spends 46% to 48% of the steps of the first attempt on
+the chain at every size, and 39%, 17%, 3% and 0.4% on the fanout as the
+size grows. The second attempt of the maintain arm spends more than that
+in every cell. The technique is for a withdrawal that leaves most of the
+derived facts in place, and no source here has one.
 
 ### Spread
 
@@ -223,10 +238,16 @@ leaves most of the derived facts in place.
 
 Measure of the time endpoint: retired instructions, greatest spread 0.01%. The margin is 10%.
 
-Elapsed time and processor time vary between pairs by 30% to 200% of
-their median on this host, at every size. Neither can carry a margin of
-10%. Retired instructions vary by at most 0.15%, and by at most 0.01% at
+The ratio of the two arms in elapsed time and in processor time varies
+between pairs by 31% to 199% of its median on this host, over the cells
+of every size. Neither measure can carry a margin of 10%. The ratio in
+retired instructions varies by at most 0.15%, and by at most 0.01% at
 the two largest sizes.
+
+Retired instructions do not show memory traffic or waiting. A change
+that trades instructions for cache misses, page faults or blocked time
+is invisible to them. Elapsed time is therefore published beside them
+for every run, with its spread, and is read as context.
 
 ### What the pilot fixes
 
@@ -243,7 +264,21 @@ the two largest sizes.
 
 ### Limits
 
-- The pilot ran once, on one host, in one session.
+- The published run is one run on one host. A trial of the driver ran
+  before the procedure was committed, on sizes 8 and 64 with two pairs
+  for each cell. It showed the same order of spread: under 0.1% for
+  retired instructions and 10% to 67% for the two times. The way the
+  program reads elapsed time, peak size and page faults changed after
+  that trial. The rule for the measure reads sizes 512 and 4096, which
+  the trial did not run.
+- Instructions are counted over the whole process. On the fanout at
+  size 4096 the second attempt is 0.4% of the steps, so no saving in it
+  could reach the margin there.
+- The registered protocol defines the time statistic on elapsed time.
+  Reading it on retired instructions needs a change to the protocol and
+  to the scoring tool, which this measurement does not make.
+- The driver records the commit of the checkout. It does not check that
+  the program was built from that commit.
 - A run at the largest size lasts under a second. The spread of a longer
   run is not measured.
 - The grid and the operating point depend on the size of the source.
