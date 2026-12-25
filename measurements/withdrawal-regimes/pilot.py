@@ -247,22 +247,23 @@ def tabling_tests(swipl):
 
 # Runs.
 
-def counters(report):
-    """The counts that `perf stat -x,` wrote."""
+def counters(report, events=None):
+    """The counts of these events that `perf stat -x,` wrote."""
+    events = EVENTS if events is None else events
     found = {}
     for line in report.splitlines():
         fields = line.split(",")
         if len(fields) < 3 or line.startswith("#"):
             continue
         event = fields[2]
-        key = EVENTS.get(event.split(":")[0])
+        key = events.get(event.split(":")[0])
         if key is None:
             continue
         try:
             found[key] = float(fields[0])
         except ValueError as error:
             raise PilotError(f"perf counted no {event}: {line}") from error
-    missing = sorted(set(EVENTS.values()) - set(found))
+    missing = sorted(set(events.values()) - set(found))
     if missing:
         raise PilotError(f"perf counted no {', '.join(missing)}:\n{report}")
     found["instructions"] = int(found["instructions"])

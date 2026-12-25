@@ -334,7 +334,8 @@ the ratios above are no result of the protocol.
 The [case record](../../architecture/research/case-signed-atom.json)
 takes its tuning sources and its evaluation sources from this package.
 `python3 -B sources.py --evaluation 80 DIR` writes the evaluation
-sources. No run of this package reads them.
+sources. The pilot reads none of them. The
+[evaluation](#the-evaluation) runs them.
 
 - **Layered.** Eighty sources of each of the shares 1, 4, 6, 8 and 16
   sixteenths, with the seeds from 101 upward in order. The record takes
@@ -384,6 +385,163 @@ number of the two. The simulation draws from four sources a share, so
 it shows the behaviour of the interval and not the spread of a larger
 population. It uses 1000 resamples where the scoring tool uses ten
 thousand.
+
+## The evaluation
+
+`evaluate.py` makes the one evaluation of the
+[case record](../../architecture/research/case-signed-atom.json). The
+fields `run_order`, `costs` and `endpoints` of the record govern the
+order, the runs that are discarded and the verdict of each stratum, and
+[`tools/score.py`](../../tools/score.py) scores and compares the runs.
+
+```sh
+cargo build --release --locked
+python3 -B sources.py --evaluation 80 SOURCES
+python3 -B evaluate.py run --published --program PROGRAM --sources SOURCES --swipl SWIPL evaluation.jsonl
+python3 -B evaluate.py validate evaluation.jsonl
+python3 -B evaluate.py report evaluation.jsonl
+python3 -B evaluate.py extend --published --program PROGRAM --sources SOURCES --swipl SWIPL evaluation.jsonl STRATUM ...
+```
+
+`PROGRAM` is a copy of `target/release/withdrawal-regimes` outside the
+target folder, because another build in that folder replaces the program
+while the evaluation runs. `SOURCES` is a folder outside the checkout,
+because a new file beside the harness counts as an uncommitted change.
+The results file does not.
+
+- **`run`** runs the five layered strata and the stratum `answers`, and
+  then once more the sources that were set aside. The option `--published`
+  states that the commit of the build is published, and no evaluation
+  source is run without it. The build is the commit of the checkout, and
+  `--build COMMIT` refuses any other. The command refuses uncommitted
+  changes to the program or the harness, a host or a release of the
+  outside method that the record does not name, and a source whose digest
+  is not that of the record. It does not check that `PROGRAM` was built
+  from the commit. It writes the digest of the program into the results.
+- **Continuation.** The same command continues a file that a stop left
+  unfinished. It refuses another build, program or host.
+- **`validate`** checks every run line with the scoring tool.
+- **`report`** prints for each stratum the comparison of settled
+  judgments, the comparison of work and the verdict of the record. It
+  refuses a file whose sources are not all run.
+- **`extend`** runs the forty further sources of the named strata. It
+  accepts exactly the strata that the rule of the record calls for, which
+  the report lists.
+
+### One evaluation
+
+The record admits one evaluation, and it is the results file of its first
+run. The harness cannot see another file. `run` writes
+`evaluation-begun.json` beside the sources, with the path of the results
+file, and it refuses a new results file while that marker stands. The
+marker guards against a mistake alone: another copy of the sources has
+none. A file that the marker names is continued and not begun again.
+
+### Load runs
+
+With the word `load` in place of the ceiling, the program reads and
+prepares the source as a run does, makes no attempt and prints its costs
+alone. Both arms prepare one theory in one way, so the load does not
+depend on the arm. The load run of the outside method consults the same
+program without a goal. A load run is made directly before each run. The
+member `load_run` of a run holds its elapsed time, peak resident bytes,
+major page faults and status. The engine reads the first two of itself.
+For the outside method they are the time of the process under `perf` and
+the greater peak of the two programs.
+
+### Sources stated in words
+
+The four sources of the stratum `answers` have no file.
+`PROGRAM answers SOURCE CEILING` states the theory of one, asks each of
+its judgments under signed rules by one investigation, and prints one
+response for each. One total ceiling binds the investigations of a run.
+The program also states the small tuning sources `chain` and `fanout`,
+on which this form is tried.
+
+### Results file
+
+The file is a journal that is only appended to. A run that delivered its
+line is one line in the schema `entailkit.run.v2`, with the further
+member `harness`: its number, round, pair, attempt and position, and the
+line of the program. Every other line is an event in the schema
+`entailkit.evaluation.v1`. The event `discarded-run` holds a run that the
+harness could not use, with what it saw. A figure that it could not read
+is null. The member `runs` of an event
+lists runs that are discarded after they were written: the partner of
+such a run, or the runs of a system on a source that is set aside or was
+running at a stop. A rejected run is in no such list, and the reader
+refuses a file that lists one.
+
+The seconds of a run of the outside method count from its first goal, as
+the record states its costs. The program writes one line to its error
+stream at that moment, before it reads its clock. Major page faults are
+those that a program reads of itself and those that `perf` counts in
+user mode. One of either discards the pair, unless the run is rejected.
+
+### Where the record is silent
+
+The harness fixes these readings before the first run of the evaluation.
+
+- **Ceiling of the outside method.** Its seconds count from the first
+  goal, as `costs` states them, and the harness ends a run that is still
+  running that long after the goal.
+- **An ended run with a page fault.** An outside run that the harness
+  ends and that reports a major page fault discards its pair for the
+  fault.
+- **Load runs.** A load run is limited to 600 seconds. A load whose count
+  is above the count of its run is read as no count.
+- **A rejected run without a count.** When the load run of a rejected
+  run fails, the rejection stands, and the report states its verdict
+  without a comparison for that stratum.
+- **The partner of a rejected run.** It is made again alone, in the
+  second round as in the first. It shares the five attempts of its pair,
+  so the attempts before the rejection count.
+- **A line of another run.** A line that names another source, arm, form
+  or ceiling than the harness asked for counts as no line of result.
+- **An ended run without a peak.** An outside run that the harness ends
+  and whose peak resident size it cannot read has no readable count, so
+  its pair is discarded.
+- **A rejected run and a source that is not measured in one stratum.**
+  The report states the verdict rejected, or void for the baseline, and
+  names the source that is not measured.
+- **A second round that fails at one point.** That point is not measured
+  for the system, and the other points are run.
+- **A stop.** An interrupt, a termination or a hangup takes effect once
+  the run at hand and its load run have ended and are written, so no
+  line that a program delivered is lost. That can take the limits of both
+  runs. A stop that no program can hold back, as of the host, can lose
+  the run at hand. A stop between the runs of two systems on a source repeats
+  nothing. A stop in the second round begins that round again for the
+  system.
+- **The stratum `answers`.** A run of it has no partner, and the rules of
+  a discarded pair read it as a pair of one run. The sources `diamond`
+  and `cycle` declare the empty scope `c` for all their judgments, and
+  `conflict` and `growth` have no such scope.
+- **The name of the processor.** The harness reads the host's name with
+  `w/` as the record's `with`.
+
+### Rehearsal
+
+```sh
+python3 -B sources.py TUNING
+python3 -B evaluate.py rehearse --pairs 2 --program PROGRAM --sources TUNING --swipl SWIPL rehearsal.jsonl layered-1of4-1 fanout
+```
+
+A rehearsal runs tuning sources through the same code with a stated
+number of pairs. It refuses every evaluation source. Each of its lines
+has the member `rehearsal`, and its runs have the schema
+`entailkit.rehearsal.v1`, which the scoring tool refuses. The commands
+`run`, `extend` and `report` refuse its file.
+
+### Tests
+
+```sh
+python3 -B -m unittest measurements/withdrawal-regimes/test_evaluate.py
+```
+
+The harness starts every process of a system through one function, and
+the tests put another in its place, so they start no process. They run
+from the root of the repository. No gate runs them.
 
 ## Run it
 
