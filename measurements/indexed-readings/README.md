@@ -411,6 +411,155 @@ No arm runs on one before the evaluation of the record.
   tuning sources is no result. The record compares its techniques on the
   evaluation sources with the harness of the protocol.
 
+## Results
+
+The qualification passes. The oracle states each of the 72 judgments of
+`cases.expect`. On `cases.txt` and the 7168 tiny theories, each of the
+four arms gives 100383 judgments under each policy, and none is wrong,
+foreign or an added mark. Every judgment agrees under `least-t`, `fde`,
+`fde-t`, `k3` and `k3-weak`. Under `least` four are not evaluated, those
+of the theory with default negation, and the rest agree. Under `lp`
+42143 stay open and under `classical` 28254, the judgments that the
+least valuation does not decide. The comparison rejects each control
+under every policy but `fde-t`, which no shortcut can change. Under a
+ceiling of 40 steps no arm decides a judgment wrongly.
+
+[results.jsonl](results.jsonl) holds every run of the pilot on the 36
+tuning sources. `study.py summary` prints the tables below from it. A
+cell of a ratio states the median over the sources and the least and the
+greatest ratio.
+
+Judgments settled as the oracle states, by ceiling.
+
+| Arm | Policy | 1048576 | 4194304 | 16777216 | 134217728 | Faults |
+|---|---|---|---|---|---|---|
+| column | least | 132 of 624 | 263 of 624 | 446 of 624 | 624 of 624 | 0 |
+| column | k3 | 134 of 624 | 240 of 624 | 402 of 624 | 624 of 624 | 0 |
+| partition | least | 619 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
+| partition | k3 | 592 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
+| encoded | least | 111 of 624 | 252 of 624 | 444 of 624 | 624 of 624 | 0 |
+| encoded | k3 | 119 of 624 | 240 of 624 | 401 of 624 | 624 of 624 | 0 |
+| separate | least | 622 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
+| separate | k3 | 602 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
+
+Steps of an arm over those of the separate arm at 134217728 steps, by readings.
+
+| Policy | Arm | 2 | 4 | 8 |
+|---|---|---|---|---|
+| least | column | 4.105 (3.710 to 4.635) | 16.566 (15.302 to 18.904) | 64.579 (61.307 to 68.018) |
+| least | partition | 1.049 (1.003 to 1.226) | 1.047 (1.011 to 1.148) | 1.061 (1.031 to 1.117) |
+| least | encoded | 5.478 (4.264 to 7.162) | 20.566 (16.788 to 26.516) | 81.391 (64.656 to 97.708) |
+| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+| k3 | column | 4.623 (0.700 to 14.262) | 19.186 (15.453 to 38.192) | 70.697 (64.735 to 111.160) |
+| k3 | partition | 1.006 (0.405 to 1.252) | 1.025 (0.909 to 1.298) | 1.052 (0.985 to 1.146) |
+| k3 | encoded | 5.291 (0.700 to 16.334) | 21.307 (15.704 to 42.338) | 75.656 (67.660 to 117.872) |
+| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+
+Work of an arm over those of the separate arm at 134217728 steps, by readings.
+
+| Policy | Arm | 2 | 4 | 8 |
+|---|---|---|---|---|
+| least | column | 1.560 (1.406 to 1.792) | 3.787 (3.335 to 4.159) | 11.187 (9.767 to 12.245) |
+| least | partition | 0.929 (0.871 to 1.006) | 0.896 (0.838 to 0.942) | 0.878 (0.840 to 0.910) |
+| least | encoded | 2.061 (1.730 to 2.290) | 5.132 (4.037 to 5.634) | 15.062 (11.301 to 16.146) |
+| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+| k3 | column | 1.509 (0.851 to 2.353) | 4.259 (2.350 to 4.820) | 12.322 (9.171 to 14.283) |
+| k3 | partition | 0.836 (0.763 to 1.060) | 0.859 (0.779 to 0.991) | 0.860 (0.799 to 0.965) |
+| k3 | encoded | 1.695 (0.857 to 2.696) | 4.929 (2.529 to 5.971) | 13.841 (9.731 to 15.963) |
+| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+
+Preparations of an arm over those of the separate arm at 134217728 steps, by readings.
+
+| Policy | Arm | 2 | 4 | 8 |
+|---|---|---|---|---|
+| least | column | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
+| least | partition | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
+| least | encoded | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
+| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+| k3 | column | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
+| k3 | partition | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
+| k3 | encoded | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
+| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+
+Work under `k3` over work under `least`, by arm.
+
+| Arm | Median | Sources |
+|---|---|---|
+| column | 0.889 | 36 |
+| partition | 0.863 | 36 |
+| encoded | 0.763 | 36 |
+| separate | 0.899 | 36 |
+
+Share of the steps that a resume of each completed attempt repeats, by readings.
+
+| Arm | 2 | 4 | 8 |
+|---|---|---|---|
+| column | 0.927 | 0.966 | 0.983 |
+| partition | 0.851 | 0.861 | 0.867 |
+| encoded | 0.901 | 0.953 | 0.976 |
+| separate | 0.853 | 0.856 | 0.860 |
+
+### What the pilot shows
+
+- **No arm is unsound.** No run at any ceiling gives a wrong judgment, a
+  foreign judgment or an added mark, and every arm settles every
+  judgment at the greatest ceiling. A disagreement between two readings
+  is not reported as a contradiction in either under any layout.
+- **The layout sets the cost.** The partition arm has a median of work
+  below that of the separate arm at every number of readings, with one
+  preparation in place of several. The
+  column arm takes about as many times the steps of the separate arm as
+  the square of the number of readings, and about 11 times its work at
+  eight readings. The encoded arm costs more again.
+- **The truth contract moves the cost less than the layout does.** The
+  median of the work under `k3` over the work under `least` lies between
+  0.763 and 0.899 by arm. Over single sources it runs from 0.313 to
+  1.557.
+
+### What the pilot shows of its own method
+
+The cost of the column arm is a fact about this engine and not about
+the layout. Two parts of the engine produce it, and an index led by the
+reading removes neither.
+
+- The engine selects the rules of a request by relation. In the column
+  layout every reading shares one relation, so a request about one
+  reading keeps the rules and the rows of all of them. In the partition
+  layout it keeps those of one reading and of the readings that a bridge
+  reaches.
+- A judgment of absence rests on an interpretation, and the kernel
+  checks a rule against an interpretation by loops over every row of
+  each relation of its body. It does not seek by a bound operand. The
+  reading is the first operand of the column layout, where the join of
+  the search does seek by it, so the search is not the cost. The split
+  runs state this: evidence and checking take 0.983 of the steps of the
+  column arm at eight readings and 0.860 of those of the separate arm.
+
+A kernel that seeks by the bound operands of a body atom, or a selection
+by the reading of the request, would change the ratio of the column arm.
+The pilot measures neither. The steps of an arm therefore rank layouts
+on this engine alone, and the record does not present them as the cost
+of a shared relation in general.
+
+The ratio of steps of the column arm is about six times its ratio of
+work at eight readings. Steps and work therefore rank the arms alike
+and size the difference differently. The record reads the time endpoint
+on work.
+
+### What the pilot proposes for the record
+
+- **Grid.** The four ceilings. The coverage of the column arm under
+  `least` runs from 132 of 624 judgments at the least of them to 624 at
+  the greatest.
+- **Operating point.** 4194304 steps, the least of the four at which the
+  separate arm settles every judgment of every tuning source.
+- **Minimum of sources.** The ratios of work of the partition arm lie
+  between 0.763 and 1.060 over the tuning sources. The record takes its
+  minimum number of sources from a simulation over the ratios of each
+  source, which the harness of the protocol runs.
+
+The record keeps these fields open until that harness reads them.
+
 ## Run it
 
 ```sh
