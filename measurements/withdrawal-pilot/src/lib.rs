@@ -43,8 +43,8 @@ pub struct Judged {
     pub steps: u64,
 }
 
-/// One report as the run keeps it: the judgment, the continuation and the
-/// steps of the chain it belongs to. The evidence is dropped here.
+/// One report as the run keeps it: the judgment and the continuation. The
+/// evidence is dropped here.
 #[derive(Debug)]
 pub struct Taken {
     /// What the attempt established.
@@ -127,7 +127,8 @@ pub fn object(judged: Judged) -> String {
 }
 
 /// The costs the process reads of itself: the time since `started`, its
-/// peak resident size and its major page faults.
+/// peak resident size and its major page faults. The text is the tail of a
+/// JSON object: a comma, the three members and the closing brace.
 ///
 /// # Errors
 ///

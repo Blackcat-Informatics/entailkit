@@ -95,10 +95,10 @@ variable at most.
   instrument. This source was fixed before any result of a subtree
   source was read.
 
-  The evaluation slice of the record has a root that
-  is neither above nor below the root of these two. A class can have two parents, so
-  the record states every class and every rule that the two slices have
-  in common.
+  A record that takes an evaluation slice of Wikidata must take one
+  whose root is neither above nor below the root of these two. A class
+  can have two parents, so it must also state every class and every
+  rule that its slice has in common with them.
 
 A family of our own making shows that a case exists. The slice shows one
 shape that people hold. Neither shows how often a shape occurs.
@@ -131,7 +131,8 @@ program asserts every claim, asks the question, retracts the claims of
 Its answers carry no evidence that a checker accepts, so each is raw
 output. Of the 100 tests of the build's `ctest` run, exactly three
 failed in the first run: `http:http`, `swipy:janus` and
-`swipy:xsb_janus`. All three passed when run again, and no other test
+`swipy:xsb_janus`. All three passed when run again, the two of the
+Python interface once the folder of Python was named, and no other test
 failed. The record of the build does not show which of the 100 tests
 exercise tabling. One separate trial passed: a tabled incremental
 predicate over a dynamic fact answered `[a]`, then `[a,b]` after an
@@ -178,7 +179,9 @@ waiting, so elapsed time is published beside them.
   endpoint is read at equal coverage.
 - **Ceiling in seconds of a family.** It is the least power of two, in
   seconds, that is at least ten times the greatest elapsed time of
-  either form of the outside method on its tuning sources.
+  either form of the outside method on its tuning sources. A discarded
+  run is not read. A family with a source that is not measured has no
+  such ceiling.
 - **Spread between sources.** For each family and share, the pilot
   states the ratio of every source. The record takes its minimum number
   of sources from a simulation over these ratios.
@@ -236,9 +239,13 @@ outside method reached its limit.
 - **Instructions.** The ratio of a source moves by under 0.01% between
   its pairs. It lies between 0.9991 and 1.0007 on every layered source
   at every share, at 1.0025 on the chain and at 1.0020 on the second
-  slice. On the first slice it is 0.9451. The fall of the remaining
-  share near 0.38 does not show in the ratio: the sources on either
-  side of it differ by 0.0016 at most.
+  slice. On the first slice it is 0.9451. The layered range includes
+  `layered-1of4-1.txt`, which the rule leaves as not measured, by the
+  six pairs it completed. The fall of the remaining share near 0.38
+  shows in the ratio and is small. The layered sources whose answer
+  stays supported have a ratio of 1.0001 at most, and the 17 whose
+  answer falls to neither have 1.0002 at least. The two groups differ by
+  0.0016 at most, against a margin of 0.1.
 - **Elapsed time.** The median ratio of elapsed time lies between 0.92
   and 1.31 over the layered sources. Between the pairs of one source it
   moves by 19% of the median at least and by more than ten times the
@@ -253,17 +260,26 @@ outside method reached its limit.
 - **Outside method.** The incremental form uses 1.2% to 1.5% fewer
   instructions than the abolished form where the answer stays supported,
   0.8% to 0.9% more where it falls to neither on layered sources, and
-  92% more on the chain, where it makes twice the inferences. On the
-  slices the two forms differ by under 0.5%. The greatest elapsed time
-  of a kept run is 0.461 seconds.
+  92% more on the chain. On the slices the two forms differ by under
+  0.5%. These counts include the start of the system and the reading of
+  the program, which this pilot does not measure apart, so they are
+  drawn toward one as those of the engine are. The inferences and the
+  elapsed time that the program reads of itself leave that out. On the
+  measured layered sources whose answer stays supported, the
+  incremental form makes 0.52 to 0.63 of the inferences of the abolished
+  form in 0.54 to 0.70 of its elapsed time. Where the answer falls to
+  neither it makes 1.24 to 1.26 of the inferences. On the chain it makes
+  twice the inferences in 3.5 times the elapsed time. On the slices it
+  makes 0.995 and 0.965 of the inferences. The greatest elapsed time of
+  a kept run is 0.461 seconds.
 
 ### What the pilot shows of its own method
 
 - **The load.** A run reads its source and prepares the theory before
   the first attempt, in both arms alike. The run of each source at a
   ceiling of 2 steps shows what that costs: 55% of the instructions of a
-  pair run on the chain, 60% to 65% on layered, 69% on the first slice
-  and 83% on the second. The ratio above is therefore drawn toward one.
+  pair run on the chain, 60% to 65% on layered, 83% on the second slice,
+  and on the first slice 69% of a rebuild and 73% of a maintained run. The ratio above is therefore drawn toward one.
   This reading was not among the rules fixed before the run. With the
   instructions of the run at a ceiling of 2 taken from each arm, the
   ratio lies between 0.998 and 1.002 on layered, at 1.006 on the chain,
@@ -273,14 +289,18 @@ outside method reached its limit.
   method. After five discarded attempts at one pair, the engine is not
   measured on `layered-1of4-1.txt`, and the outside method is not
   measured on `layered-1of4-2.txt`, `layered-3of8-4.txt`,
-  `layered-5of16-1.txt` and `layered-5of16-3.txt`. The tables use the
-  pairs that those sources completed before. Three families therefore
-  have no ceiling in seconds. A major page fault of the outside method
+  `layered-5of16-1.txt` and `layered-5of16-3.txt`. The tables leave
+  those sources out of the method that is not measured, and the three
+  families of the last four have no ceiling in seconds. A major page fault of the outside method
   can also come from the saved state that it maps at its start, and the
   count does not tell that from a page that was swapped.
-- **The steps and the instructions disagree.** The arms differ by 4% to
-  19% in steps and by under 0.3% in instructions on every source but the
-  first slice. A step is not a unit of work that the two arms share.
+- **The steps and the instructions disagree.** On every source but the
+  first slice the arms differ by 4.4% to 12.2% in steps and by 1.2% at
+  most in instructions net of the load. On the first slice the two
+  nearly agree: 19.2% fewer steps and 17.9% fewer instructions net of
+  the load. A step is not a unit of work that the two arms share.
+- **The build.** The driver records the commit of the checkout. It does
+  not check that the program was built from that commit.
 
 ### What the pilot fixes for the record
 
@@ -294,9 +314,16 @@ outside method reached its limit.
 - The ratio differs between the sources of one layered share by 0.0004
   at most, and between the two slices by 0.057.
 - The question of a source must depend on the withdrawn scope. The
-  record requires that the answer before the withdrawal is supported.
+  record requires that the answer before the withdrawal is supported
+  and that a derivation of it uses a claim of the withdrawn scope.
 - A step ceiling binds the two arms unequally where the maintained arm
   spends more steps for the same instructions.
+
+The [protocol](../../architecture/research/protocol.md) reads elapsed
+time, charges preparation to a run and calls a loss a ratio that lies
+wholly above one plus the margin. This page reads instructions, proposes
+to take the load out and calls a loss a ratio wholly above one. The
+protocol governs a comparison until it is changed.
 
 The pilot decides no comparison. Every source is a tuning source, and
 the ratios above are no result of the protocol.
