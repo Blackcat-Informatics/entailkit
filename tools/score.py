@@ -49,6 +49,8 @@ SEED = 0x9E3779B97F4A7C15
 MASK = (1 << 64) - 1
 # No quantity of a record reaches this bound.
 LIMIT = 1 << 63
+# What every run of one side of a comparison shares.
+CELL = ("system", "arm", "policy", "techniques")
 
 
 class RecordError(ValueError):
@@ -133,8 +135,8 @@ def _check_fixed(case):
         if not set(answered) <= set(contracts):
             raise RecordError(f"the policy {policy} names an unknown contract")
     for cell in typed(case, "missing_cells", list, what):
-        if not isinstance(cell, dict) or not isinstance(cell.get("reason"), str):
-            raise RecordError("a missing cell states its reason")
+        if not isinstance(cell, dict) or not isinstance(cell.get("reason"), str) or len(cell) < 2:
+            raise RecordError("a missing cell names what is missing and states its reason")
         known = {"policy": case["policies"], "technique": techniques, "arm": ARMS, "system": None}
         for field, value in cell.items():
             if field != "reason" and (field not in known or not isinstance(value, str)):
@@ -157,7 +159,8 @@ def _check_fixed(case):
             raise RecordError(f"the judgment {identity} names an unknown contract")
         if judgment["kind"] not in DEFINITIVE:
             raise RecordError(f"the judgment {identity} is settled by one of {', '.join(DEFINITIVE)}")
-        if not all((member,) in allowed for member in canonical(judgment["answer"])):
+        expected = canonical(judgment["answer"])
+        if not expected or not all((member,) in allowed for member in expected):
             raise RecordError(f"the answer of {identity} is not among the answers of the record")
     for source in tuning + evaluation:
         if not any(judgment["source"] == source for judgment in case["judgments"]):
@@ -174,7 +177,8 @@ def _check_pilot(case):
     systems = []
     for method in typed(case, "outside_methods", list, what):
         for field in OUTSIDE_FIELDS:
-            typed(method, field, str, "an outside method")
+            if not typed(method, field, str, "an outside method"):
+                raise RecordError(f"an outside method states its {field}")
         systems.append(method["system"])
     if ENGINE in names(systems, "the outside methods"):
         raise RecordError(f"{ENGINE} is no outside method")
@@ -258,8 +262,9 @@ def check_run(case, run):
             if field != "reason"
         ):
             raise RecordError(f"the record lists this cell as missing: {cell['reason']}")
-    quantity(run, "spent", what)
     quantity(run, "peak_bytes", what)
+    if (quantity(run, "spent", what) != quantity(run, "time", what)) and system != ENGINE:
+        raise RecordError("the spend of an outside system is its elapsed time")
     quantity(run, "ceiling", what)
     if run["deadline"] is not None:
         quantity(run, "deadline", what)
@@ -275,6 +280,8 @@ def check_run(case, run):
             raise RecordError("a response is delivered within the elapsed time of its run")
         if response["kind"] not in DEFINITIVE + PARTIAL:
             raise RecordError("a response has an unknown kind")
+        if response["kind"] in ("refusal", "invalid", "unfinished") and response["answer"] is not None:
+            raise RecordError(f"a response of the kind {response['kind']} asserts no answer")
         typed(response, "checked", bool, "a response")
 
 
@@ -310,7 +317,7 @@ def score(case, run):
         reached = kind
         if kind in DEFINITIVE:
             answer = canonical(response["answer"])
-            if not all((member,) in allowed for member in answer):
+            if not answer or not all((member,) in allowed for member in answer):
                 # The response asserts nothing that the record can read.
                 reached = "invalid"
             elif answer != canonical(judgments[identity]["answer"]):
@@ -355,7 +362,7 @@ def score(case, run):
         "settled": 0 if rejected else len(verified),
         "fraction": [0 if rejected else len(verified), len(judgments)],
         "settled_judgments": [] if rejected else verified,
-        "settled_by_kind": settled_by_kind,
+        "settled_by_kind": {kind: 0 for kind in DEFINITIVE} if rejected else settled_by_kind,
         "wrong_by_kind": wrong_by_kind,
         "counts": counts,
         "time": run["time"],
@@ -442,8 +449,10 @@ def _side(case, runs, name):
     for repeats in runs.values():
         if not isinstance(repeats, list) or len(repeats) != case["replications"]:
             raise RecordError(f"the {name} holds {case['replications']} runs of each source")
+        if not all(isinstance(run, dict) for run in repeats):
+            raise RecordError("a run record is an object")
     cells = {
-        json.dumps([run.get(field) for field in ("system", "arm", "policy", "techniques")], sort_keys=True)
+        json.dumps([run.get(field) for field in CELL], sort_keys=True)
         for repeats in runs.values()
         for run in repeats
         if isinstance(run, dict)
@@ -453,16 +462,25 @@ def _side(case, runs, name):
     return runs
 
 
+def _cell(runs):
+    """Return the system, arm, policy and techniques that one side's runs share."""
+    return dict(zip(CELL, json.loads(next(iter(
+        json.dumps([run.get(field) for field in CELL], sort_keys=True)
+        for repeats in runs.values()
+        for run in repeats
+    )))))
+
+
 def _paired(case, baseline_runs, candidate_runs):
     """Score every repeat of both arms at the operating point on every evaluation source."""
     check_case(case)
     if case["open"]:
         raise RecordError(f"nothing is compared while these fields are open: {', '.join(case['open'])}")
     sides = (_side(case, baseline_runs, "baseline"), _side(case, candidate_runs, "candidate"))
-    policies = {run.get("policy") for runs in sides for repeats in runs.values() for run in repeats if isinstance(run, dict)}
-    if len(policies) != 1 or not all(isinstance(policy, str) and policy in case["policies"] for policy in policies):
+    policies = [typed(run, "policy", str, "a run") for runs in sides for repeats in runs.values() for run in repeats]
+    if len(set(policies)) != 1 or policies[0] not in case["policies"]:
         raise RecordError("every run of a comparison is under one truth policy of the record")
-    contracts = case["policies"][policies.pop()]
+    contracts = case["policies"][policies[0]]
     sources = [
         source
         for source in case["splits"]["evaluation"]
@@ -470,12 +488,12 @@ def _paired(case, baseline_runs, candidate_runs):
     ]
     if len(sources) < case["minimum_sources"]:
         raise RecordError(f"the policy has fewer than {case['minimum_sources']} sources in the evaluation split")
+    if any(sorted(runs) != sorted(sources) for runs in sides):
+        raise RecordError("each arm holds runs of exactly the evaluation sources of the policy")
     scores = {}
     for source in sources:
         pair = []
         for runs in sides:
-            if source not in runs:
-                raise RecordError(f"an arm has no run on the source {source}")
             results = [score(case, run) for run in runs[source]]
             if any((result["source"], result["point"]) != (source, case["operating_point"]) for result in results):
                 raise RecordError(f"the runs for {source} are read on that source at the operating point")
@@ -484,7 +502,7 @@ def _paired(case, baseline_runs, candidate_runs):
     return scores
 
 
-def _report(scores, low, point, high, verdict):
+def _report(case, sides, scores, low, point, high, verdict):
     """Return a comparison with exact and rounded bounds and both arms' rejections."""
     rejected = {
         name: sorted(source for source, pair in scores.items() if any(result["rejected"] for result in pair[index]))
@@ -495,6 +513,10 @@ def _report(scores, low, point, high, verdict):
     elif rejected["baseline"]:
         verdict = "void"
     return {
+        "case": case["id"],
+        "version": case["version"],
+        "baseline": _cell(sides[0]),
+        "candidate": _cell(sides[1]),
         "low": float(low), "point": float(point), "high": float(high),
         "exact": [str(low), str(point), str(high)],
         "verdict": verdict,
@@ -526,7 +548,8 @@ def compare(case, baseline_runs, candidate_runs):
     regressions = sorted(source for source, (baseline, candidate) in pairs.items() if candidate < baseline)
     if verdict == "gain" and len(regressions) > case["tolerated_regressions"]:
         verdict = "inconclusive"
-    return dict(_report(scores, low, point, high, verdict), regressions=regressions)
+    sides = (baseline_runs, candidate_runs)
+    return dict(_report(case, sides, scores, low, point, high, verdict), regressions=regressions)
 
 
 def compare_time(case, baseline_runs, candidate_runs):
@@ -534,28 +557,35 @@ def compare_time(case, baseline_runs, candidate_runs):
 
     The time of a source is the median over its repeats. The verdict is
     `unequal-coverage` unless every repeat of both arms settles the same
-    judgments on every source, and `no-coverage` when they settle none.
+    judgments on every source. Time is read only on the sources where
+    they settle at least one, and the verdict is `no-coverage` when
+    those are fewer than the minimum number of sources.
     """
     scores = _paired(case, baseline_runs, candidate_runs)
-    pairs = {
-        source: tuple(_median([result["time"] for result in results]) for results in pair)
-        for source, pair in scores.items()
-    }
+    sides = (baseline_runs, candidate_runs)
     settled = {
         source: {tuple(result["settled_judgments"]) for results in pair for result in results}
         for source, pair in scores.items()
     }
+    covered = sorted(source for source, sets in settled.items() if len(sets) == 1 and next(iter(sets)))
+    pairs = {
+        source: tuple(_median([result["time"] for result in results]) for results in scores[source])
+        for source in covered
+    }
     if any(len(sets) != 1 for sets in settled.values()):
         coverage = "unequal-coverage"
-    elif not any(next(iter(sets)) for sets in settled.values()):
+    elif len(covered) < case["minimum_sources"]:
         coverage = "no-coverage"
     else:
         coverage = None
+    if coverage:
+        return dict(_report(case, sides, scores, 1, 1, 1, coverage), sources=covered)
     if any(baseline <= 0 for baseline, _ in pairs.values()):
         raise RecordError("a ratio of times needs a positive baseline time on every source")
     low, point, high = interval(pairs, ratio=True)
     margin = rational(case["endpoints"]["time_margin"], "the margin of the time endpoint")
-    return _report(scores, low, point, high, coverage or decide(low, high, margin, ratio=True))
+    verdict = decide(low, high, margin, ratio=True)
+    return dict(_report(case, sides, scores, low, point, high, verdict), sources=covered)
 
 
 def combine(case, runs, exchange):
@@ -581,10 +611,14 @@ def combine(case, runs, exchange):
                     raise RecordError(f"the runs of {name} are of the {arm} arm")
                 if arm == "cooperating" and typed(run, "techniques", dict, "a run").get(exchange) is not (name != "removed"):
                     raise RecordError(f"the cooperating arm has {exchange} enabled, and its removed form disabled")
-    verdicts = {arm: compare(case, runs[arm], runs["cooperating"])["verdict"] for arm in ARMS[:3]}
-    verdicts["removed"] = compare(case, runs["cooperating"], runs["removed"])["verdict"]
+    kept, removed = _cell(runs["cooperating"])["techniques"], _cell(runs["removed"])["techniques"]
+    if dict(kept, **{exchange: False}) != removed:
+        raise RecordError(f"the removed form differs from the cooperating arm in {exchange} alone")
+    comparisons = {arm: compare(case, runs[arm], runs["cooperating"]) for arm in ARMS[:3]}
+    comparisons["removed"] = compare(case, runs["cooperating"], runs["removed"])
+    verdicts = {name: result["verdict"] for name, result in comparisons.items()}
     expected = {"single": "gain", "small": "gain", "independent": "gain", "removed": "loss"}
-    return {"supported": verdicts == expected, "verdicts": verdicts}
+    return {"supported": verdicts == expected, "verdicts": verdicts, "comparisons": comparisons}
 
 
 def main(arguments):

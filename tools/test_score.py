@@ -175,7 +175,7 @@ class Scoring(unittest.TestCase):
     def test_an_overrun_rejects_the_run(self):
         result = score.score(TWO, run([("first", "decision", "supported", 5, True)], spent=101))
         self.assertEqual(result["rejections"], ["overrun: spent 101 under a ceiling of 100"])
-        self.assertEqual((result["verified"], result["settled"]), (1, 0))
+        self.assertEqual((result["verified"], result["settled"], result["settled_by_kind"]["decision"]), (1, 0, 0))
 
     def test_lost_evidence_rejects_the_run(self):
         for violation in score.VIOLATIONS:
@@ -185,7 +185,8 @@ class Scoring(unittest.TestCase):
     def test_an_answer_the_record_cannot_read_is_invalid(self):
         unknown = score.score(TWO, run([("first", "decision", "perhaps", 5, True)]))
         misfit = score.score(TWO, run([("first", "optimum", "supported", 5, True)]))
-        for result in (unknown, misfit):
+        empty = score.score(TWO, run([("first", "decision", [], 5, True)]))
+        for result in (unknown, misfit, empty):
             self.assertEqual((result["counts"]["invalid"], result["raw"], result["rejected"]), (1, 0, False))
 
     def test_a_false_answer_of_another_kind_still_rejects(self):
@@ -197,11 +198,11 @@ class Scoring(unittest.TestCase):
         self.assertEqual(result["wrong_by_kind"]["counterexample"], 1)
 
     def test_an_outside_system_is_scored_by_the_same_rules(self):
-        outside = {"arm": score.OUTSIDE, "system": "other", "ceiling": 80}
+        outside = {"arm": score.OUTSIDE, "system": "other", "ceiling": 80, "spent": 60}
         result = score.score(TWO, run([("first", "decision", "supported", 5, False)], **outside))
         self.assertEqual((result["raw"], result["settled"]), (1, 0))
-        self.assertTrue(score.score(TWO, run([], **dict(outside, spent=81)))["rejected"])
-        for stray in ({"ceiling": 100}, {"system": "unpinned"}):
+        self.assertTrue(score.score(TWO, run([], **dict(outside, spent=81, time=81)))["rejected"])
+        for stray in ({"ceiling": 100}, {"system": "unpinned"}, {"spent": 5}):
             with self.assertRaises(score.RecordError):
                 score.score(TWO, run([], **dict(outside, **stray)))
         with self.assertRaisesRegex(score.RecordError, "names one arm"):
@@ -219,7 +220,10 @@ class Scoring(unittest.TestCase):
         shapes = [dict(run([]), **{field: value}) for field, value in (
             ("spent", float("nan")), ("spent", 10 ** 400), ("ceiling", 200), ("version", 2), ("responses", None),
             ("responses", [None]), ("techniques", ["maintain"]), ("policy", ["plain"]), ("violations", ""),
+            ("time", None), ("time", "abc"),
         )]
+        shapes += [run([("first", kind, "opposed", 5, True)]) for kind in ("refusal", "invalid", "unfinished")]
+
         for broken in [lacking, after] + shapes:
             with self.assertRaises(score.RecordError):
                 score.score(TWO, broken)
@@ -299,8 +303,13 @@ class Comparison(unittest.TestCase):
         low = {source: [dict(repeats[0], ceiling=50, spent=40)] for source, repeats in EVERY.items()}
         with self.assertRaisesRegex(score.RecordError, "operating point"):
             score.compare(wide, low, EVERY)
-        with self.assertRaisesRegex(score.RecordError, "no run on the source west"):
-            score.compare(EACH, {"east": EVERY["east"]}, EVERY)
+        stray = dict(EVERY, other=[run([("first", "decision", "opposed", 5, True)])])
+        for side in ({"east": EVERY["east"]}, stray):
+            with self.assertRaisesRegex(score.RecordError, "exactly the evaluation sources"):
+                score.compare(EACH, NONE, side)
+        unhashable = {source: [dict(repeats[0], policy=["plain"])] for source, repeats in EVERY.items()}
+        with self.assertRaises(score.RecordError):
+            score.compare(EACH, NONE, unhashable)
         for margin in ("-0.05", "0", "nan"):
             with self.assertRaisesRegex(score.RecordError, "margin"):
                 score.check_case(dict(EACH, endpoints={"primary_margin": margin, "time_margin": "0.10"}))
@@ -331,6 +340,18 @@ class Comparison(unittest.TestCase):
             run([("second", "refusal", None, 1, False)], source="west", time=1),
         )
         self.assertEqual(score.compare_time(EACH, slow, quick)["verdict"], "no-coverage")
+        sources = [f"s{index}" for index in range(12)]
+        many = case([(source, source, "supported") for source in sources], evaluation=sources)
+        steady = once(*(
+            settles(source, source, arm="single", time=10) if index < 6 else run([], source=source, arm="single", time=10)
+            for index, source in enumerate(sources)
+        ))
+        mixed = once(*(
+            settles(source, source, time=10) if index < 6 else run([(source, "refusal", None, 1, False)], source=source, time=1)
+            for index, source in enumerate(sources)
+        ))
+        result = score.compare_time(many, steady, mixed)
+        self.assertEqual((result["verdict"], result["sources"]), ("inconclusive", sources[:6]))
 
     def test_the_combination_claim_needs_three_gains_and_a_loss_without_exchange(self):
         def arm(name, settle, **fields):
@@ -342,7 +363,14 @@ class Comparison(unittest.TestCase):
             "single": arm("single", False), "small": arm("small", False), "independent": arm("independent", False),
             "cooperating": arm("cooperating", True), "removed": arm("cooperating", False, **off),
         }
-        self.assertTrue(score.combine(EACH, runs, "maintain")["supported"])
+        whole = score.combine(EACH, runs, "maintain")
+        self.assertTrue(whole["supported"])
+        self.assertEqual(whole["comparisons"]["single"]["baseline"]["arm"], "single")
+        two = dict(EACH, techniques={"maintain": "stated", "share": "stated"})
+        both = {name: {source: [dict(repeats[0], techniques={"maintain": name != "removed", "share": name != "removed"})]
+                       for source, repeats in side.items()} for name, side in runs.items()}
+        with self.assertRaisesRegex(score.RecordError, "in maintain alone"):
+            score.combine(two, both, "maintain")
         kept = dict(runs, removed=arm("cooperating", True, **off))
         result = score.combine(EACH, kept, "maintain")
         self.assertEqual((result["supported"], result["verdicts"]["removed"]), (False, "equivalent"))
@@ -359,7 +387,8 @@ class Comparison(unittest.TestCase):
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(score.main(["compare", str(record), str(runs)]), 0)
-            self.assertEqual(json.loads(output.getvalue())["verdict"], "gain")
+                printed = json.loads(output.getvalue())
+            self.assertEqual((printed["verdict"], printed["case"], printed["candidate"]["arm"]), ("gain", "hand", "cooperating"))
             runs.write_text(json.dumps({"baseline": NONE}), encoding="utf-8")
             with self.assertRaisesRegex(score.RecordError, "baseline and candidate"):
                 score.main(["compare", str(record), str(runs)])
@@ -394,6 +423,8 @@ class Registered(unittest.TestCase):
             (dict(TWO, splits={"tuning": ["east"], "evaluation": ["east"]}), "both splits: east"),
             (dict(TWO, judgments=stray), "unknown contract"),
             (dict(TWO, answers=["supported"]), "not among the answers"),
+            (dict(TWO, judgments=[dict(TWO["judgments"][0], answer=[])] + TWO["judgments"][1:]), "not among the answers"),
+            (dict(TWO, missing_cells=[{"reason": "stated"}]), "names what is missing"),
             (lacking, "lacks oracle"),
         ):
             with self.assertRaisesRegex(score.RecordError, message):

@@ -5,7 +5,7 @@ published and its answer can be checked. This chapter records what each
 opponent and data set named by the [experiments](experiments.md) and the
 [catalogue tests](logic-families.md) allows. The terms, releases and
 fragments come from each project's own pages. Nothing here was built or
-run. One figure is counted from a published prediction file, and its
+run. The figures of one item are counted from published files, and the
 item says so. The [source register](sources.json) holds the pages read in its
 survey `comparators-and-data`.
 
@@ -125,8 +125,9 @@ a limit of the pages read and proves no absence.
 12. **Published detector.** No published detector for the Diplomacy
     corpus can be run as published. The search behind that statement
     covered the corpus paper and seven later works and was not
-    exhaustive. None of them releases a trained model, or predictions on
-    the corpus's own test split. The
+    exhaustive. None of them releases predictions on the corpus's own
+    test split, and no trained model could be fetched. The model of the
+    later detector below sits behind a sign-in page. The
     [corpus paper](https://aclanthology.org/2020.acl-main.353/) releases
     code, settings and data, and no trained model and no predictions. Its
     best model on the sender's label, a context LSTM with power features,
