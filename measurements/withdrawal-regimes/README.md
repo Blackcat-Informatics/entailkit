@@ -420,6 +420,9 @@ The results file does not.
   from the commit. It writes the digest of the program into the results.
 - **Continuation.** The same command continues a file that a stop left
   unfinished. It refuses another build, program or host.
+- **A long run.** Started as `nohup python3 -B evaluate.py run ... &`, the
+  command outlives its terminal. The harness keeps ignoring a signal that
+  it was started to ignore. Without `nohup`, a closed terminal stops it.
 - **`validate`** checks every run line with the scoring tool.
 - **`report`** prints for each stratum the comparison of settled
   judgments, the comparison of work and the verdict of the record. It
@@ -433,9 +436,11 @@ The results file does not.
 The record admits one evaluation, and it is the results file of its first
 run. The harness cannot see another file. `run` writes
 `evaluation-begun.json` beside the sources, with the path of the results
-file, and it refuses a new results file while that marker stands. The
-marker guards against a mistake alone: another copy of the sources has
-none. A file that the marker names is continued and not begun again.
+file. While that marker stands, `run` and `extend` refuse every results
+file at another path, new or begun before, and they refuse to begin the
+named file again when it is missing. They continue the file that the
+marker names. The marker guards against a mistake alone: another copy of
+the sources has none.
 
 ### Load runs
 
@@ -484,15 +489,20 @@ The harness fixes these readings before the first run of the evaluation.
 
 - **Ceiling of the outside method.** Its seconds count from the first
   goal, as `costs` states them, and the harness ends a run that is still
-  running that long after the goal.
+  running that long after the goal. The published `time` and `spent` of
+  such a run are its ceiling.
+- **An outside run without a first goal.** A run that does not reach its
+  first goal in 600 seconds is ended, and its pair is discarded as for
+  any run without a line of result.
 - **An ended run with a page fault.** An outside run that the harness
   ends and that reports a major page fault discards its pair for the
   fault.
 - **Load runs.** A load run is limited to 600 seconds. A load whose count
   is above the count of its run is read as no count.
-- **A rejected run without a count.** When the load run of a rejected
-  run fails, the rejection stands, and the report states its verdict
-  without a comparison for that stratum.
+- **A rejected run without a count.** The rejection stands when the load
+  run of a rejected run fails, when its count cannot be read, and when
+  its count is above the count of the run. The report then states the
+  verdict without a comparison for that stratum.
 - **The partner of a rejected run.** It is made again alone, in the
   second round as in the first. It shares the five attempts of its pair,
   so the attempts before the rejection count.
@@ -506,7 +516,7 @@ The harness fixes these readings before the first run of the evaluation.
   names the source that is not measured.
 - **A second round that fails at one point.** That point is not measured
   for the system, and the other points are run.
-- **A stop.** An interrupt, a termination or a hangup takes effect once
+- **A stop.** An interrupt, a quit, a termination or a hangup takes effect once
   the run at hand and its load run have ended and are written, so no
   line that a program delivered is lost. That can take the limits of both
   runs. A stop that no program can hold back, as of the host, can lose

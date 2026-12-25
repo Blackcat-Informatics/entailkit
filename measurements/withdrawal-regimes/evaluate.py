@@ -83,7 +83,7 @@ REHEARSED_SCHEMA = "entailkit.rehearsal.v1"
 FIRST_GOAL = "first goal"
 # The file beside the sources that says which results file they began.
 MARKER = "evaluation-begun.json"
-STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 COUNTED = {"instructions": "instructions", "major-faults": "faults"}
 
 
@@ -96,10 +96,11 @@ def deferred_stops():
     """Holds a stop back until the block has ended, and then stops.
 
     A line that a program delivered is in the journal before the harness
-    stops, so no stop takes back a rejection."""
+    stops, so no stop takes back a rejection. A signal that is ignored
+    stays ignored."""
     asked = []
     before = {name: signal.signal(name, lambda *_: asked.append(True))
-              for name in STOPS}
+              for name in STOPS if signal.getsignal(name) != signal.SIG_IGN}
     try:
         yield
     finally:
@@ -1010,12 +1011,19 @@ def begin(journal, head):
     journal.event("continued")
 
 
-def refuse_second(journal, directory):
-    """Refuses a new results file for sources that began another."""
-    if journal.head is None and (directory / MARKER).exists():
+def refuse_second(journal, directory, results):
+    """Refuses a results file other than the one that the sources began."""
+    marker = directory / MARKER
+    if not marker.exists():
+        return
+    try:
+        named = json.loads(marker.read_text(encoding="utf-8"))["results"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise EvaluationError(f"{marker} names no results file") from error
+    if journal.head is None or named != str(results.resolve()):
         raise EvaluationError(
-            f"{directory / MARKER} names the file of an evaluation that these "
-            "sources began, and the record admits one")
+            f"these sources began the evaluation {named}, as {marker} says, "
+            "and the record admits one")
 
 
 def mark(directory, results):
@@ -1064,7 +1072,7 @@ def execute(case, options):
             chosen = sources if rehearsal else first_sources(case)
         harness.admit(chosen)
         if not rehearsal:
-            refuse_second(journal, directory)
+            refuse_second(journal, directory, path)
         begin(journal, head_of(case, facts, program, build, pairs, sources))
         if not rehearsal:
             mark(directory, path)
@@ -1100,9 +1108,11 @@ def main(arguments):
     """Runs the command line and returns its status."""
     options = arguments_of(arguments)
     # Every stop is alike: the run at hand is written, and the same command
-    # continues the journal.
+    # continues the journal. A signal that the caller has the harness ignore,
+    # as `nohup` does with a hangup, is no stop.
     for name in STOPS:
-        signal.signal(name, signal.default_int_handler)
+        if signal.getsignal(name) != signal.SIG_IGN:
+            signal.signal(name, signal.default_int_handler)
     try:
         case = json.loads(RECORD.read_text(encoding="utf-8"))
         score.check_case(case)

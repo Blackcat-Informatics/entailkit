@@ -6,8 +6,10 @@
     python3 -B -m unittest measurements/withdrawal-regimes/test_evaluate.py
 """
 
+import contextlib
 import dataclasses
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -26,21 +28,22 @@ ENGINE = score.ENGINE
 TEXT = "# {}\nclaim withdrawn p\nclaim kept q\nrule g p\nask g\n"
 # Two sources a stratum, and one more in each extended stratum.
 FIRST = [f"{name}-{seed}" for name in LAYERED for seed in (101, 102)]
-FURTHER = [f"{name}-103" for name in LAYERED]
 TUNING = "layered-all-1"
 POINTS = {ENGINE: (100, 200), OUTSIDE: (2, 4)}
 OPERATING = 200
 
 
-def record(pairs=2):
+def record(pairs=2, further=(103,)):
     """A small record with the strata of the registered one."""
-    files = [*FIRST, *FURTHER, TUNING]
+    added = [f"{name}-{seed}" for name in LAYERED for seed in further]
+    files = [*FIRST, *added, TUNING]
     asked = [(f"{source}.{which}", source, answer) for source in files
              for which, answer in (("before", "supported"),
                                    ("after", "neither"))]
     asked.append(("diamond.both", "diamond", "supported"))
     strata = {name: [f"{name}-101", f"{name}-102"] for name in LAYERED}
-    strata |= {name + EXTENDED: [*strata[name], f"{name}-103"]
+    strata |= {name + EXTENDED: [
+        *strata[name], *(f"{name}-{seed}" for seed in further)]
                for name in LAYERED}
     case = {field: "stated" for field in score.CASE_FIELDS}
     case.update(
@@ -49,7 +52,7 @@ def record(pairs=2):
         policies={"signed-rules": ["signed-rules"]}, arms=list(score.ARMS),
         techniques={"maintain": "stated"},
         splits={"tuning": [TUNING],
-                "evaluation": ["diamond", *FIRST, *FURTHER],
+                "evaluation": ["diamond", *FIRST, *added],
                 "strata": {**strata, ANSWERS: ["diamond"], "held": []}},
         answers=["supported", "opposed", "both", "neither"],
         judgments=[{"id": name, "source": source, "contract": "signed-rules",
@@ -202,12 +205,16 @@ class Fixture(unittest.TestCase):
         waits = mock.patch.object(evaluate.os, "fsync")
         waits.start()
         self.addCleanup(waits.stop)
-        self.case = record()
         self.systems = Systems()
+        self.use(record())
+        self.path = self.directory / "results.jsonl"
+
+    def use(self, case):
+        """Takes a record and writes its sources."""
+        self.case = case
         for source in self.case["source_files"]["sha256"]:
             (self.directory / f"{source}.txt").write_text(
                 TEXT.format(source), encoding="utf-8")
-        self.path = self.directory / "results.jsonl"
 
     def run_all(self, sources=None, published=True, rehearsal=False):
         """Runs or continues the file and returns what stands by it."""
@@ -314,7 +321,8 @@ class Evaluation(Fixture):
         """The line is delivered, and the harness is told to stop before it
         has read it."""
         source = FIRST[0]
-        for name in evaluate.STOPS:
+        for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP,
+                     signal.SIGQUIT):
             with self.subTest(signal=name):
                 self.setUp()
                 self.addCleanup(signal.signal, name, signal.signal(
@@ -333,6 +341,30 @@ class Evaluation(Fixture):
                 # Two pairs, of which the rejected run is one repeat.
                 self.assertEqual(len(self.made(
                     system=ENGINE, ceiling=100, state=False)), 2)
+
+    def test_an_ignored_signal_stops_nothing(self):
+        """A hangup reaches a harness that `nohup` started."""
+        self.addCleanup(signal.signal, signal.SIGHUP,
+                        signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        for name in set(evaluate.STOPS) - {signal.SIGHUP}:
+            self.addCleanup(signal.signal, name, signal.getsignal(name))
+        # There is no file yet, so the command ends once it is set up.
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(evaluate.main(["validate", str(self.path)]), 1)
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+        self.systems.change(signalled(signal.SIGHUP), load=False)
+        journal = self.run_all([FIRST[0]])
+        self.assertTrue(evaluate.finished(self.case, journal, FIRST[:1]))
+
+    def test_the_reader_refuses_a_rejected_run_listed_as_discarded(self):
+        self.systems.change(FALSE, system=ENGINE, load=False)
+        number, = self.run_all([FIRST[0]]).rejected
+        with open(self.path, "a", encoding="utf-8") as results:
+            results.write(json.dumps({
+                "schema": evaluate.EVENT_SCHEMA, "event": "discarded-pair",
+                "runs": [number]}) + "\n")
+        with self.assertRaisesRegex(evaluate.EvaluationError, "rejected"):
+            self.read()
 
     def test_a_rejection_without_a_count_gives_the_verdict_alone(self):
         for state, text in ((True, "rejected"), (False, "void")):
@@ -681,6 +713,50 @@ class Evaluation(Fixture):
                 self.assertEqual(found["outcome"], outcome)
                 self.assertEqual(found["extend"], text == "not decided")
 
+    def test_a_rejection_is_read_before_a_source_not_measured(self):
+        for state, text in ((True, "rejected"), (False, "void")):
+            with self.subTest(state=state):
+                self.setUp()
+                self.systems.change(FALSE, system=ENGINE, source=FIRST[0],
+                                    ceiling=OPERATING, state=state)
+                self.systems.change(NO_LINE, times=1000, system=ENGINE,
+                                    source=FIRST[1], ceiling=OPERATING)
+                found = evaluate.verdict(
+                    self.case, self.run_all(), LAYERED[0])
+                self.assertTrue(found["verdict"].startswith(text))
+                self.assertEqual(found["not_measured"], [FIRST[1]])
+
+    def works(self, stratum, works):
+        """Gives the candidate this work on each seed of a stratum. That of
+        the baseline is 2000."""
+        for seed, work in works.items():
+            self.systems.change(
+                seen(instructions=1000 + work), times=1000, system=ENGINE,
+                source=f"{stratum}-{seed}", state=True, load=False)
+
+    def test_the_lower_bound_is_read_against_the_margin(self):
+        """The ratio is 0.925 and its interval starts at 0.85."""
+        self.works(LAYERED[0], {101: 1700, 102: 2000})
+        found = evaluate.verdict(self.case, self.run_all(), LAYERED[0])
+        self.assertGreater(found["work"]["point"], 0.9)
+        self.assertTrue(found["verdict"].startswith("not decided"))
+        self.assertTrue(found["extend"])
+
+    def test_the_second_look_is_read_in_the_result(self):
+        """The first look decides nothing, and the extended one is a gain."""
+        further = range(103, 113)
+        self.use(record(further=further))
+        self.works(LAYERED[0], {101: 1790, 102: 1810,
+                                **dict.fromkeys(further, 1600)})
+        self.run_all()
+        journal = self.run_all(
+            evaluate.further_sources(self.case, [LAYERED[0]]))
+        found = evaluate.report(self.case, journal)
+        self.assertIsNone(found["strata"][LAYERED[0]]["outcome"])
+        self.assertEqual(
+            found["strata"][LAYERED[0] + EXTENDED]["outcome"], "kept")
+        self.assertTrue(found["result"].startswith("bracketed"))
+
     def test_no_stratum_is_judged_before_every_source_is_run(self):
         journal = self.run_all(FIRST)
         with self.assertRaisesRegex(evaluate.EvaluationError, "judged"):
@@ -772,6 +848,16 @@ class Command(Fixture):
         self.refused("admits one", "run", "--published",
                      results=self.directory / "second.jsonl")
         self.assertFalse((self.directory / "second.jsonl").exists())
+
+    def test_a_file_begun_elsewhere_is_not_continued(self):
+        """The marker names one file, and another one was begun before."""
+        self.command("run", "--published")
+        other = self.directory / "other.jsonl"
+        other.write_bytes(self.path.read_bytes())
+        self.refused("admits one", "run", "--published", results=other)
+        # The file that the marker names is no longer there.
+        self.path.unlink()
+        self.refused("admits one", "run", "--published")
 
     def test_extend_runs_the_strata_that_the_rule_calls_for(self):
         self.refused("not extended", "extend", LAYERED[0])
