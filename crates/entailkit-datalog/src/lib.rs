@@ -21,14 +21,24 @@
 //! an evaluation therefore follow the content of the theory and not the
 //! order in which it was declared.
 //!
-//! The evaluator is a plain one. It reads one row at a time and joins by
-//! nested loops, and it is the baseline that other evaluators are measured
-//! against.
+//! The evaluator works by stratum and reads only the newest facts in each
+//! round. It names each constant by an id in the order of the digests,
+//! keeps the rows of a relation as sorted runs of ids, and extends every
+//! way the first literals of a rule body hold by the next literal in one
+//! step of the store. One row can follow in several ways: the derivation
+//! kept is the least by the order of the rules, then by the place of the
+//! literal that reads the newest facts, then by the rows the body literals
+//! read in body order.
+//!
+//! A step of work is a term, a claim or a rule read, a part of a fact
+//! built, or a line of 64 bytes of a run, of solutions or of candidate
+//! rows read or written.
 
 #![no_std]
 
 extern crate alloc;
 
+mod commit;
 mod maintain;
 mod program;
 mod propose;
@@ -129,12 +139,14 @@ pub fn evaluate(
     reader.meter.reserve(premises.len() as u64)?;
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
     if state.nodes.is_empty() {
-        state.begin(&program.nodes, &selected);
+        let dictionary = reader.constants(&program)?;
+        state.begin(&program.nodes, &selected, dictionary);
     } else if state.nodes == program.nodes {
         maintain::rebase(&program, state, &mut reader, &selected)?;
     } else {
         return Err(Halt::Failed(Mismatch::Foreign));
     }
-    rounds::run(&program, state, &mut reader, &selected)?;
+    let lowered = rounds::lower(&program, state, &mut reader)?;
+    rounds::run(&program, &lowered, state, &mut reader, &selected)?;
     propose::propose(&program, state, &mut reader, &selected)
 }

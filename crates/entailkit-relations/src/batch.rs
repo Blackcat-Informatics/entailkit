@@ -64,6 +64,13 @@ impl Batch {
         self.changes.is_empty()
     }
 
+    /// The changed row under a key, with its weight.
+    #[must_use]
+    pub fn get(&self, key: &[Digest]) -> Option<(&[TermId], Weight)> {
+        let (row, weight) = self.changes.get(key)?;
+        Some((row, *weight))
+    }
+
     /// The changed rows in the order of their keys, each with its weight.
     /// No weight is zero.
     pub fn changes(&self) -> impl Iterator<Item = (&[Digest], &[TermId], Weight)> {
@@ -106,10 +113,37 @@ impl fmt::Display for Underflow {
 impl core::error::Error for Underflow {}
 
 impl Relation<u64> {
-    /// Moves the support counts of the relation by a batch.
+    /// The rows whose support a batch would create or end. The relation
+    /// does not change.
     ///
-    /// The annotation of a row is its support: how often it is held. A row
-    /// whose support reaches zero leaves the relation, and a row the
+    /// The annotation of a row is its support: how often it is held.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Underflow`] for the first row, in key order, that the
+    /// batch withdraws more often than the relation holds it.
+    pub fn change(&self, batch: &Batch) -> Result<Change, Underflow> {
+        let mut change = Change::default();
+        for (key, row, weight) in batch.changes() {
+            let held = self.get(key).map_or(0, |(_, support)| *support);
+            if weight < 0 && weight.unsigned_abs() > held {
+                let row = row.into();
+                return Err(Underflow { row, held, weight });
+            }
+            let support = held.saturating_add_signed(weight);
+            if held == 0 && support > 0 {
+                change.appeared.push(key.into());
+            } else if held > 0 && support == 0 {
+                change.vanished.push(key.into());
+            }
+        }
+        Ok(change)
+    }
+
+    /// Moves the support counts of the relation by a batch and returns
+    /// what [`Relation::change`] returns for it.
+    ///
+    /// A row whose support reaches zero leaves the relation, and a row the
     /// relation did not hold enters it with the weight of the batch.
     ///
     /// # Errors
@@ -118,24 +152,12 @@ impl Relation<u64> {
     /// batch withdraws more often than the relation holds it. The relation
     /// is then unchanged.
     pub fn apply(&mut self, batch: &Batch) -> Result<Change, Underflow> {
-        for (key, row, weight) in batch.changes() {
-            let held = self.get(key).map_or(0, |(_, support)| *support);
-            if weight < 0 && weight.unsigned_abs() > held {
-                let row = row.into();
-                return Err(Underflow { row, held, weight });
-            }
-        }
-        let mut change = Change::default();
+        let change = self.change(batch)?;
         for (key, row, weight) in batch.changes() {
             let held = self.remove(key).map_or(0, |(_, support)| support);
             let support = held.saturating_add_signed(weight);
             if support > 0 {
                 self.insert(key.into(), row.into(), support);
-            }
-            if held == 0 && support > 0 {
-                change.appeared.push(key.into());
-            } else if held > 0 && support == 0 {
-                change.vanished.push(key.into());
             }
         }
         Ok(change)
