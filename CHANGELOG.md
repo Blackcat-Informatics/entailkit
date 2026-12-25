@@ -51,6 +51,7 @@
   build provenance and of the bill of materials for every file.
 - The documentation and the architecture book are published at
   <https://blackcat-informatics.github.io/entailkit/>.
+- The minimum supported Rust version of every crate is 1.101.0.
 
 ## 0.1.0
 

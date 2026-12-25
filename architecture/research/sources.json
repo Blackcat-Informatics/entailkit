@@ -4893,117 +4893,117 @@
           {
             "feature": "Fixed-width SIMD",
             "status": "Wasm 2.0, all engines",
-            "from_stable_rust_1.98": "`simd128` (S)"
+            "from_stable_rust_1.101": "`simd128` (S)"
           },
           {
             "feature": "Relaxed SIMD",
             "status": "Wasm 3.0",
-            "from_stable_rust_1.98": "intrinsics stable since 1.82; engine-dependent results"
+            "from_stable_rust_1.101": "intrinsics stable since 1.82; engine-dependent results"
           },
           {
             "feature": "Tail call",
             "status": "Wasm 3.0, all engines",
-            "from_stable_rust_1.98": "target feature since 1.84; `become` nightly"
+            "from_stable_rust_1.101": "target feature since 1.84; `become` nightly"
           },
           {
             "feature": "Exception handling",
             "status": "Wasm 3.0",
-            "from_stable_rust_1.98": "needs build-std (target)"
+            "from_stable_rust_1.101": "needs build-std (target)"
           },
           {
             "feature": "64-bit memories",
             "status": "Wasm 3.0",
-            "from_stable_rust_1.98": "`wasm64` is Tier 3 (target)"
+            "from_stable_rust_1.101": "`wasm64` is Tier 3 (target)"
           },
           {
             "feature": "Multiple memories",
             "status": "Wasm 3.0, not Safari",
-            "from_stable_rust_1.98": "no Rust access (target)"
+            "from_stable_rust_1.101": "no Rust access (target)"
           },
           {
             "feature": "Branch hinting",
             "status": "Wasm 3.0",
-            "from_stable_rust_1.98": "not in Rust's feature list"
+            "from_stable_rust_1.101": "not in Rust's feature list"
           },
           {
             "feature": "Threads",
             "status": "Phase 4",
-            "from_stable_rust_1.98": "WASI threads target (S); the browser target needs build-std"
+            "from_stable_rust_1.101": "WASI threads target (S); the browser target needs build-std"
           },
           {
             "feature": "Wide arithmetic",
             "status": "Phase 4, behind browser flags",
-            "from_stable_rust_1.98": "stable from 1.101 (seam)"
+            "from_stable_rust_1.101": "target feature since 1.101 (seam)"
           },
           {
             "feature": "Stack switching, custom page sizes",
             "status": "Phase 3",
-            "from_stable_rust_1.98": "no"
+            "from_stable_rust_1.101": "no"
           },
           {
             "feature": "Memory control, shared-everything threads",
             "status": "Phase 1",
-            "from_stable_rust_1.98": "no"
+            "from_stable_rust_1.101": "no"
           },
           {
             "feature": "Portable SIMD",
             "status": "nightly, no timeline",
-            "from_stable_rust_1.98": "seam"
+            "from_stable_rust_1.101": "seam"
           },
           {
             "feature": "Explicit tail calls",
             "status": "nightly, targeted 2027",
-            "from_stable_rust_1.98": "seam"
+            "from_stable_rust_1.101": "seam"
           },
           {
             "feature": "`loop_match`",
             "status": "experimental",
-            "from_stable_rust_1.98": "seam"
+            "from_stable_rust_1.101": "seam"
           },
           {
             "feature": "Allocator interface",
             "status": "stable 1.100, unsafe trait",
-            "from_stable_rust_1.98": "blocked"
+            "from_stable_rust_1.101": "blocked"
           },
           {
             "feature": "Safe target-feature functions",
             "status": "stable 1.86 and 1.87",
-            "from_stable_rust_1.98": "calls across features need unsafe, except on Wasm"
+            "from_stable_rust_1.101": "calls across features need unsafe, except on Wasm"
           },
           {
             "feature": "`as_chunks`, `select_unpredictable`",
             "status": "stable 1.88",
-            "from_stable_rust_1.98": "S"
+            "from_stable_rust_1.101": "S"
           },
           {
             "feature": "`array_windows`",
             "status": "stable 1.94",
-            "from_stable_rust_1.98": "S"
+            "from_stable_rust_1.101": "S"
           },
           {
             "feature": "`cold_path`",
             "status": "stable 1.95",
-            "from_stable_rust_1.98": "S"
+            "from_stable_rust_1.101": "S"
           },
           {
             "feature": "`likely`, `unlikely`, prefetch",
             "status": "unstable",
-            "from_stable_rust_1.98": "seam"
+            "from_stable_rust_1.101": "seam"
           },
           {
             "feature": "build-std, immediate abort",
             "status": "nightly",
-            "from_stable_rust_1.98": "seam"
+            "from_stable_rust_1.101": "seam"
           },
           {
             "feature": "`profile.trim-paths`",
             "status": "stable 1.101",
-            "from_stable_rust_1.98": "seam"
+            "from_stable_rust_1.101": "seam"
           },
           {
             "feature": "WebGPU",
             "status": "Candidate Recommendation Draft",
-            "from_stable_rust_1.98": "host capability"
+            "from_stable_rust_1.101": "host capability"
           }
         ]
       },

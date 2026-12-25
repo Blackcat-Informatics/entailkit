@@ -5,7 +5,7 @@
 name = "derivation-forms"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.101.0"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
 description = "Measures an ordered derivation against a proof tree and an unordered graph"
 publish = false

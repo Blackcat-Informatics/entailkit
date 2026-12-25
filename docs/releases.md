@@ -56,8 +56,9 @@ attests or uploads anything.
 - **Published GitHub release** – If the tag has one, no crate, npm or
   Python file in it differs from the built file.
 
-Each publishing job then waits for approval in the `release` environment.
-It repeats the last two checks before it uploads, because a rerun job can
+Each registry job then waits for approval in the `release` environment.
+The GitHub job waits there only where GitHub is the one target. Each
+job repeats the last two checks before it uploads, because a rerun job can
 follow another run.
 
 Only the `github` job reads a draft release, and only it compares the
@@ -165,10 +166,16 @@ alone has no effect.
 gh workflow run release.yml --ref v0.1.1 -f publish=true -f target=pypi
 ```
 
-Select `all`, `rust`, `npm`, `pypi` or `github` as the target. Each publication job
-waits for approval in the `release` environment. Before approving, read
-that the run belongs to the tag and that its `packages` and `attest` jobs
-passed. Never move a release tag or replace a published version.
+Select `all`, `rust`, `npm`, `pypi` or `github` as the target. A release
+asks for one approval. The registry jobs of the target wait together in
+the `release` environment, and one approval covers every job that waits
+at that moment. With the target `all`, wait until the `crates-io`, `npm`
+and `pypi` jobs all wait before approving, because a job that begins to
+wait later asks again. The GitHub job follows them without a second
+approval, and it asks itself only where `github` is the target. A
+rejected approval publishes nothing at any destination. Before approving,
+read that the run belongs to the tag and that its `packages` and `attest`
+jobs passed. Never move a release tag or replace a published version.
 
 ## After the upload
 
