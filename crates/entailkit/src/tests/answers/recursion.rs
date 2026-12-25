@@ -364,7 +364,7 @@ fn the_derivation_kept_reads_the_least_rows_whatever_runs_hold_them() {
         let digests = [c, d].map(|item| theory.terms().digest(item).unwrap());
         if digests[0] < digests[1] { c } else { d }
     };
-    let last = |theory: &PreparedTheory, query: QueryRef| {
+    let ending = |theory: &PreparedTheory, query: QueryRef| {
         let request = asked(query, &["survey"], WIDE.steps);
         let Some(Body::Derivation(proof)) =
             investigate(theory, &request).proof.map(|found| found.body)
@@ -381,13 +381,13 @@ fn the_derivation_kept_reads_the_least_rows_whatever_runs_hold_them() {
     };
     let (theory, queries) = generated(&laws, &stated, &FIVE);
     for from in [0, 1] {
-        let found = last(&theory, queries[from * FIVE.items + 4]);
+        let found = ending(&theory, queries[from * FIVE.items + 4]);
         assert_eq!(found, (2, least(&theory)));
     }
     laws.extend(chosen(&RULES, 0b10));
     stated.push(&ALSO);
     let (theory, queries) = generated(&laws, &stated, &FIVE);
-    assert_eq!(last(&theory, queries[4]), (2, least(&theory)));
+    assert_eq!(ending(&theory, queries[4]), (2, least(&theory)));
 }
 
 /// INVARIANT: an attempt that stops at its ceiling decides nothing and
