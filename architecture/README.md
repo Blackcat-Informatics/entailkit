@@ -108,6 +108,7 @@ extensions and the qualification chapters to establish executable support.
 - [Experiments across logics](research/experiments.md)
 - [Research by logic family](research/logic-families.md)
 - [Admitting experimental techniques](research/experimental-admission.md)
+- [Comparators and data](research/comparators.md)
 - [Engineering comparisons by consumer](research/engineering-comparisons.md)
 - [Algorithm comparisons](research/algorithm-comparisons.md)
 - [Research and standards register](research/bibliography.md)

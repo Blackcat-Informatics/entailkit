@@ -19,7 +19,8 @@ semantics have [different meanings](../contracts/results-and-alternatives.md).
 1. Give PurRDF competitive Rust entailment. Preserve its [regimes](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/book/src/entailment.md)
    for Simple, RDF, RDFS, bounded D, OWL RL, OWL Direct and RIF-Core.
    Use the [SPARQL entailment and OWL consistency and entailment suites](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/CONFORMANCE.md).
-   Compare PurRDF, RDFox and Nemo on matching fragments.
+   Compare PurRDF and Nemo on matching fragments. RDFox is a
+   [missing comparison](comparators.md).
 2. Go beyond Datalog and Prolog for GMEOW. Keep support and opposition by
    world, standpoint, time and path. Start with [truth and its limits](foundations.md),
    especially revision with gaps or contradictions, probability over stable
@@ -49,7 +50,7 @@ semantics have [different meanings](../contracts/results-and-alternatives.md).
 Give each investigation [one budget](experimental-admission.md) for every
 branch, solver, model call and proof check. Measure useful checked answers
 as that budget grows, including the cost of deciding where to spend it.
-Challenge LogiKEy on Isabelle/HOL for combined reasoning and the strongest
+Challenge a shallow embedding in Isabelle/HOL after LogiKEy for combined reasoning and the strongest
 qualifying specialists for each part. Keep simpler methods wherever they win.
 The [experiments](experiments.md) and [catalogue tests](logic-families.md)
 specify what could disprove each claim.

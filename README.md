@@ -51,8 +51,9 @@ parser and no query language exist.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
-`terms`, `contract`, `ir`, `evidence`, `kernel` and `session` packages
-that the library is built from and the `rdf` package.
+`terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`
+and `datalog` packages that the library is built from and the `rdf`
+package.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.

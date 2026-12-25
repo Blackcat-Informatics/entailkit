@@ -78,13 +78,13 @@ neglected a method.
 
 | Method and source | What the method fixes | What to try and what can break |
 |---|---|---|
-| [Four-valued deductive databases](https://arxiv.org/abs/2108.02587) | Explicit conflict can survive monotone information growth | Split positive and negative relations per context. Apply semi-naive joins to positive rules over those relations. Measure extra fanout and provenance. Default negation and defeat still need completion. |
+| [Four-valued deductive databases](https://arxiv.org/abs/2108.02587) | The rule operator of one fixed database is monotone in the knowledge order. A rule body with both signs gives both to its head. A stored fact disables every rule with that head, so adding a stored fact can remove a conclusion | Split positive and negative relations per context and apply semi-naive joins. To compare the same semantics, carry both signs through a rule and block rules by stored facts. Otherwise name the encoding a different semantics. Measure extra fanout and provenance. Default negation and defeat still need completion. |
 | [Assumption labels](https://dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf) | Labels describe minimal consistent environments. A forbidden environment excludes its supersets | Preserve a glut unless integrity forbids it. Prove upward closure before pruning. A proof of local inconsistency may be a useful explanation of conflict. |
 | [Paraconsistent abduction](https://arxiv.org/abs/2408.07287), definition 5 | Two expansions of Belnap–Dunn logic allow inconsistent information while still requiring a nontrivial explanatory theory | Test the exact language and minimality relation before adding indexed readings. Classical consistency would discard every extension of an already inconsistent base. |
 | [Standpoint EL](https://www.ijcai.org/proceedings/2023/0363.pdf) and [nonclassical supervaluations](https://arxiv.org/abs/2503.15007) | The former quantifies over precisifications with local interpretations. The latter studies a truth construction over intuitionistic logic | Neither aggregation automatically specifies two independent signs per reading. Keep correlation and check designation at the requested level. |
 | [Belnapian dynamic logic](https://arxiv.org/abs/1608.06084) | Positive and negative satisfaction at states can coexist or both fail. Opposition to a box has an existential witness | Compare universal opposition with opposition somewhere. They differ even with two successors. |
-| [DL-Lite explanations](https://arxiv.org/abs/1402.0575) and [Datalog causality](https://arxiv.org/abs/1611.01711) | Certain answers, explanation and view updates already intersect under specific consistency and query assumptions | Test a common candidate set with explicit opposition, directed mappings and an open complement. Recheck the laws when changing semantics. |
-| [LogiKEy](https://arxiv.org/abs/1903.10187) and [reactive multi-context systems](https://arxiv.org/abs/1609.03438) | Shallow embeddings in HOL make the object logic explicit. Bridge rules support different local formalisms | Encode two satisfaction predicates over indices in HOL. Compare checked composition and the cost of maintaining bridges. Classical reasoning in the host gives no permission to use explosion in the object logic. |
+| [DL-Lite explanations](https://arxiv.org/abs/1402.0575) and [Datalog causality](https://arxiv.org/abs/1611.01711) | The first explains a missing certain answer by consistent additions to the data. The second relates the causes of an answer to abduction and to deletions through a view, for monotone queries. Neither joins all three | Test a common candidate set with explicit opposition, directed mappings and an open complement. Recheck the laws when changing semantics. |
+| [LogiKEy](https://arxiv.org/abs/1903.10187) and [reactive multi-context systems](https://arxiv.org/abs/1609.03438) | Shallow embeddings in HOL make the object logic explicit. Contexts keep different local formalisms and bridge rules pass information between them | Encode two satisfaction predicates over indices in HOL. Compare checked composition and the cost of maintaining bridges. Classical reasoning in the host gives no permission to use explosion in the object logic. |
 
 For example, in FDE let P have both signs and Q neither. Then P or Q
 and the strong negation of P have positive support, while Q lacks it.
@@ -93,6 +93,36 @@ cannot establish Q. Use a conflict core to explain failure of a named
 integrity constraint. Never discard an entire context on that basis alone.
 A checked positive witness can survive an addition in a monotone fragment.
 A claim of absence or uncontested support generally cannot.
+
+## What each technique assumes
+
+The table records how the original texts treat truth, a gap, a
+contradiction and context, and the stated result that depends on those
+choices. A known result is proved for its whole language. A restricted
+result holds under the conditions named. A refuted shortcut is a
+simplification that the source shows to fail. An open question is stated
+as open by the source.
+
+| Technique and source | Truth, gaps and contradictions | Context | Result, and what fails when the assumptions change |
+|---|---|---|---|
+| Signed evidence in rules. [Four-valued deductive databases](https://arxiv.org/abs/2108.02587) | Four values with true and both designated. An unstored fact is a gap. Both is stored or derived, and does not explode | None | **Known** for its rule language. Monotonicity needs rule bodies without default negation and a fixed set of stored facts. **Refuted shortcut:** one rule with a disjunctive body and two rules with the same head give different values |
+| Signed evidence in modality. [Belnapian dynamic logic](https://arxiv.org/abs/1608.06084) | Independent positive and negative satisfaction at each state. Gaps and gluts are both admitted | States and program relations. The relations themselves are two-valued | **Known** for its language: decidability and weak completeness. Compactness fails. Replacement of equivalents fails under strong negation |
+| [Paraconsistent abduction](https://arxiv.org/abs/2408.07287) | Propositional four-valued logic with one added operator. A solution must not make the theory trivial. A contradictory theory can still be explained | None. The source excludes sources and agents | **Restricted** to propositional theories and solutions that are terms. **Refuted shortcut:** the plain language without either operator is too weak for abduction. The classical translation for one operator preserves solutions, proper solutions and theory-minimal solutions, and loses entailment-minimal ones. **Open:** the complexity of recognizing theory-minimal solutions |
+| Supervaluation. [Standpoint EL](https://www.ijcai.org/proceedings/2023/0363.pdf) | Each precisification is classical. A contradiction inside one is unsatisfiable. Standpoints may disagree | Standpoints as nonempty sets of precisifications over one domain | **Restricted:** polynomial time for this fragment. **Refuted shortcut:** tractability is lost with empty standpoints, rigid roles or nominals |
+| Supervaluation. [Supervaluational truth](https://arxiv.org/abs/2503.15007) | Intuitionistic forcing for a truth predicate over arithmetic. Instances of the excluded middle can fail. The compositional scheme admits no contradiction | Worlds ordered by information | **Restricted** to its arithmetic language. It concerns self-applicable truth and no conflicting readings. **Open:** the source states two questions it could not settle |
+| View updates. [Tree lenses](https://www.cis.upenn.edu/~bcpierce/papers/lenses-toplas-final.pdf) and [relational lenses](https://www.cis.upenn.edu/~bcpierce/papers/dblenses-pods.pdf) | Functions over classical data. No truth value for a gap or a contradiction. A database must satisfy its schema | None | **Known** laws for a pair of get and put functions. **Restricted** for relations to functional dependencies in tree form. An update picks one source using the prior source. It does not enumerate every source of a view. **Refuted shortcut:** the plain two-way join breaks both laws |
+| View updates. [Query causes](https://arxiv.org/abs/1611.01711) | Classical closed database. An absent tuple is false | None | **Restricted** to monotone queries. View updates are deletions. **Refuted shortcut:** causes found from the query alone can change under constraints such as inclusion dependencies. Denial constraints leave them unchanged. **Open:** the abductive treatment of a missing answer |
+| Diagnosis. [Assumption labels](https://dekleer.org/Publications/An%20Assumption-Based%20TMS.pdf) | Propositional Horn justifications. A datum with no derivation is absent, which differs from belief in its negation. An environment that derives falsity is removed from every label | Sets of assumptions | **Restricted** to finitely many assumptions. Upward closure of forbidden environments rests on monotone derivation. Retaining a glut or adding default rules breaks the pruning |
+| Diagnosis. [Sequential diagnosis](https://arxiv.org/abs/1711.05508) | Any monotone logic with a consistency test. Inconsistency is the fault to repair | None | **Restricted:** guarantees hold for the leading diagnoses computed so far. A query must exclude at least one of them. It need not separate every pair |
+| [LogiKEy](https://arxiv.org/abs/1903.10187) | Classical higher-order host under Henkin semantics. The embedded logic sets its own treatment of gaps and conflict | Worlds and relations encoded as terms | **Restricted:** a proof transfers when the embedding has a faithfulness theorem. Model finding covers finite models |
+
+The [historical supervaluation paper](https://doi.org/10.1007/BF00485047)
+was not read, so no definition here rests on it. Belnapian dynamic logic keeps
+two signs at each state. The standpoint, intuitionistic, assumption and
+embedding sources index a judgment by context and keep one sign. No
+source in the table indexes a judgment by its source. Two signs indexed
+together by world, standpoint, time and path are a proposal that these
+sources do not test.
 
 ## Assessment of the four proposals
 
@@ -114,6 +144,9 @@ as negative controls. Each proposed variant needs its own contract.
 1. **Gaps or gluts with entrenchment revision.** [Paraconsistent
    entrenchment](https://arxiv.org/abs/2412.06117) and [paraconsistent
    conditionals](https://arxiv.org/abs/2311.02361) give related constructions.
+   The first builds contraction from entrenchment in a logic that keeps the
+   excluded middle, so it admits gluts and no gaps. The second is a logic
+   of conditionals with no revision operator.
    Neither supplies a unique closest four-valued world for this policy.
    Compare finite orders on admissible signed changes, keeping ties. A
    request for a unique revision stays undetermined on a tie. Quantify over

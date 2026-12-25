@@ -52,10 +52,12 @@ reduction and its validity obligations visible.
   Disable table reuse and incremental propagation separately. Preserve
   ordered Prolog effects. Exercise the last remaining support in a cycle.
 - **Induction.** Can failure constraints from [Popper](https://arxiv.org/abs/2005.02259)
-  and [ILASP](https://arxiv.org/abs/2005.00904) tasks help search a
-  declared symbolic rule grammar over disputed examples? Compare each
-  system on its own supported tasks and exhaustive enumeration on tiny
-  grammars. Withhold selected histories. Check covered, missed, disputed
+  tasks help search a declared symbolic rule grammar over disputed
+  examples? Popper has no class for a disputed example, so state its
+  encoding. [ILASP](https://arxiv.org/abs/2005.00904) is a
+  [missing comparison](comparators.md#comparisons-that-cannot-be-matched-as-written).
+  Compare Popper on its own supported tasks and exhaustive enumeration
+  on tiny grammars. Withhold selected histories. Check covered, missed, disputed
   and unseen examples separately. Remove the shared counterexamples.
   Require an inductive proof for mathematical generality. No model
   parameters change.
@@ -65,21 +67,23 @@ reduction and its validity obligations visible.
   and the [multiplicative net checker](../calculi/structural-and-linear.md)
   on their common fragment. Use tiny switchings, resource-sensitive
   variants of evidence disclosure and the [LLTP problems](https://github.com/meta-logic/lltp)
-  admitted by each discipline. Use the Maude linear logic prover on
+  admitted by each discipline. The library is under GPL-3.0, so read its
+  problems in certification and copy none into this repository. Use the Maude linear logic prover on
   matching inputs. Remove proof sharing. Include contractions and permutations
   that change validity. Tolerating contradictions alone supplies no
   justification for unrestricted self-reference or comprehension.
 - **Revision and argumentation.** Can shared conflict and support graphs
   reduce the cost of reevaluating extensions? Compare clingo, qualifying
-  [ICCMA](https://iccma2023.github.io/) solvers and explicit selection
+  [ICCMA](https://argumentationcompetition.org/) solvers and explicit selection
   on finite defaults, amendments and linked reports. Vary attacks on
   premises, warrants and conclusions. Remove the attack-to-revision
   bridge. Test the [three refused combinations](foundations.md#three-refused-combinations)
   under separate proposed semantics. Charge all repairs and record ties.
 - **Modality and strategy.** Does sharing a typed frame improve checked
   predictions of a selective disclosure? Use finite lying actions,
-  withheld facts and competing duties. Compare LogiKEy, EFP and explicit
-  successor evaluation. Vary the audience's knowledge, the discloser's
+  withheld facts and competing duties. Compare a shallow embedding in
+  Isabelle/HOL after LogiKEy and explicit successor evaluation. EFP is a
+  [missing comparison](comparators.md#comparisons-that-cannot-be-matched-as-written). Vary the audience's knowledge, the discloser's
   access and the order of events. Disable cross-context imports. Evaluate
   which permitted disclosure changes an audience's conclusion under each
   declared opponent model. Avoid inferring a strategy from silence.
