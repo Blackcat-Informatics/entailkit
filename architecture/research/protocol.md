@@ -136,8 +136,9 @@ work leaves reading and preparation out, because a
 they are more than half of the instructions of a run and are the same
 in every arm. The engine counts the steps of preparation against the
 grant of its host and not against the investigation, so its step
-ceiling does not bind them. Retired instructions do not show memory traffic or waiting, so the
-elapsed time of every run is published beside its work.
+ceiling does not bind them. Retired instructions do not show memory
+traffic or waiting, so the elapsed time of every run is published
+beside its work.
 
 A point of the grid may also set a deadline in elapsed seconds. A
 response delivered after it is late. The spend of a run is compared with
