@@ -26,7 +26,7 @@ result names the version it was scored against.
 | `oracle` | The independent source of each expected answer. No system under test supplies one |
 | `transfers` | The judgments one logic may import from another |
 | `permissions` | The sources, clocks and transport a run may use |
-| `splits` | The independent sources used for tuning and for evaluation. No source is in both. Two sources are independent when no fact, rule or generator seed of one is drawn from the other |
+| `splits` | The independent sources used for tuning and for evaluation. No source is in both. Two sources are independent when no fact, rule or generator seed of one is drawn from the other. The split may name strata, each a list of evaluation sources fixed before the run |
 | `costs` | What is charged, and in which units |
 | `stop_rules` | When a run stops and what a stop means |
 | `arms`, `techniques` | The four arms, and each technique that a run states as enabled or disabled |
@@ -35,19 +35,21 @@ result names the version it was scored against.
 | `answers` | The answers a response may assert. A list of answers always states a tie |
 | `judgments` | Each requested judgment with its source, contract, kind, question and oracle answer |
 | `proposals` | Values proposed for the open fields. The tool reads none of them |
+| `source_files` | The SHA-256 digest of each source that is a file, and the program that writes it. The tool reads none of them |
+| `notes` | How each pilot field follows from the pilots, and each departure from a rule of a pilot or of experimental admission. The tool reads none of them |
 | `open` | The fields below that are not yet fixed |
 
 A pilot measurement on the tuning split fixes the remaining fields.
 
 | Field | Content |
 |---|---|
-| `host`, `versions` | The machine, its limits, the builds and the accounting edition |
+| `host`, `versions` | The machine, its limits, the builds and the accounting edition. A run names the build of its system, and both sides of a comparison run one build of a system |
 | `grid` | The points at which every run is made. Each has a ceiling in engine steps, a ceiling in elapsed seconds for outside systems, and may have a deadline |
+| `endpoints` | The margin of the primary endpoint, the margin of the time endpoint, the equivalence band, and the rule by which a technique is kept or dropped |
 | `operating_point` | The ceiling of the grid at which the endpoints are read |
-| `endpoints` | The margin of the primary endpoint, the margin of the time endpoint and the equivalence band |
 | `minimum_sources` | The least number of evaluation sources that a comparison needs |
 | `replications` | The number of times each run is repeated |
-| `run_order` | The order in which arms, sources and repeats are run |
+| `run_order` | The order in which arms, sources and repeats are run, which runs are discarded and run again, and how a source that cannot be measured counts |
 | `tolerated_regressions` | The number of sources on which a gaining arm may settle less than its baseline |
 | `outside_methods` | Each outside system with its release or commit, flags, preprocessing, translation losses, and the test that shows it is set up as its authors intend |
 
@@ -68,24 +70,75 @@ Its small, independent and cooperating arms would run the procedure of
 the single arm, so they are recorded as missing and the record supports
 no comparison between arms.
 
-Every pilot field of the first record is open. The record proposes a
-margin of five percentage points more settled judgments, a margin of ten
-percent less time at equal verified coverage, and a minimum of thirty
-sources. Its evaluation split holds four sources. They fix answers and
-support no comparison, so a later version adds independent sources
-before a comparison is read.
+No pilot field of the record is open. Two pilots on the tuning split
+fixed them: the [first](../../measurements/withdrawal-pilot/README.md)
+chose retired instructions as the measure, and the
+[second](../../measurements/withdrawal-regimes/README.md) fixed the
+grid, the operating point, the ceilings in seconds and the minimum
+number of sources. The margins are five percentage points more settled
+judgments and ten percent less work at equal verified coverage. The
+minimum is forty sources in a stratum, the more cautious of two numbers
+that the simulation does not tell apart.
+
+The evaluation split holds the four sources of the first version, which
+fix answers, and five strata of a layered family that is written for
+the test. The strata differ in the share of the claims that the
+withdrawal removes: a sixteenth, a quarter, three eighths, a half and
+all. Each holds forty sources and has an extended stratum of eighty. A
+last stratum is registered for one slice of Wikidata, which has the
+shape of data that people hold. It is empty in this version, and its
+source and its rule are fixed in the record, so a later version adds
+the file and changes no rule. One slice supports no comparison,
+and until it is added the record concludes nothing about data that
+people hold. Every question of a layered stratum depends on the
+withdrawn scope: its answer before the withdrawal is supported, and one
+derivation of it uses a withdrawn claim.
+
+The record states beforehand how the technique that maintains an
+attempt through a withdrawal is judged. In each layered stratum it is
+kept on a gain in work, dropped when the whole interval of the ratio
+lies above one less the margin, and not decided when the interval
+contains that bound. The record also states what each other verdict of
+the tool means for the technique. A stratum that is not decided is read
+once more on its extended stratum, and both intervals are published.
+The record measures the boundary between the shares at which the
+technique is kept and those at which it is dropped, and gives each
+pattern of kept, dropped and undecided shares exactly one form of
+result. The stratum in which everything is withdrawn is the case in
+which a rebuild should win. The version has one evaluation, whose build
+is published before its first run. The outside method enters no
+comparison, and its runs are published.
+
+A family of our own making shows that a case exists, and one slice
+shows one shape that people hold. Neither shows how often a shape
+occurs. A comparison between logics needs a second logic with a
+transfer, which no version of this record has.
 
 ## Budget
 
-One total ceiling binds an investigation. It covers preparation,
-admission, dispatch, every branch, abandoned work, evidence, checking,
-replay on resume and delivery, under the
-[resource envelope](../contracts/envelopes.md). The ceiling of a run of
+One total ceiling binds an investigation. It covers dispatch, every
+branch, abandoned work, evidence, checking and replay on resume, under
+the [resource envelope](../contracts/envelopes.md). A record states
+whether the ceiling of each of its systems also binds reading,
+preparation, admission and delivery. The ceiling of a run of
 this engine is in engine steps within one accounting edition. The
 ceiling of a run of an outside system is in elapsed seconds. A point of
 the grid states both, and a run is held to the one in the unit of its
 system. Every run reports its elapsed time and its peak live bytes on
 the one host.
+
+The time endpoint reads **work**. The work of a run is its retired
+instructions in user mode less its **load**. The load is the retired
+instructions of a load run: the same program on the same source in the
+same arm, which reads and prepares the source and makes no attempt. The
+work leaves reading and preparation out, because a
+[pilot](../../measurements/withdrawal-regimes/README.md) found that
+they are more than half of the instructions of a run and are the same
+in every arm. The engine counts the steps of preparation against the
+grant of its host and not against the investigation, so its step
+ceiling does not bind them. Retired instructions do not show memory
+traffic or waiting, so the elapsed time of every run is published
+beside its work.
 
 A point of the grid may also set a deadline in elapsed seconds. A
 response delivered after it is late. The spend of a run is compared with
@@ -95,19 +148,21 @@ delivered after the elapsed time of its run, and the spend of an outside
 system is its elapsed time.
 
 The grid runs from the first ceiling at which any arm settles a judgment
-on the tuning split to the ceiling at which the best arm settles no more,
-or to a hard cap. Each ceiling doubles the one before. The operating
+on the tuning sources that the record names for the grid, to the
+ceiling at which the best arm settles no more, or to a hard cap. Each
+ceiling doubles the one before. The operating
 point is one ceiling of the grid, chosen on the tuning split before the
 evaluation split is run. Every point of the grid is run and reported.
 
 ## Score
 
 A run is the output of one system on one source under one truth policy at
-one point of the grid, in the schema `entailkit.run.v1`. It names the
-case and its version, the system, the arm, the source, the policy, the
+one point of the grid, in the schema `entailkit.run.v2`. It names the
+case and its version, the system and its build, the arm, the source,
+the policy, the
 state of each technique, the ceiling, the deadline, the spend, the
-elapsed time, the peak live bytes and the violations that the harness
-observed. A run of this
+elapsed time, the retired instructions, the load, the peak live bytes
+and the violations that the harness observed. A run of this
 engine names one of the four arms. A run of any other system names the
 arm `outside`, is pinned in `outside_methods` and is scored by the same
 rules.
@@ -219,15 +274,28 @@ another point, a side that mixes arms, or fewer sources than the
 minimum. Each result names the case, its version, and the system, arm,
 policy and techniques of both sides. The minimum is never below two, and the pilot fixes it
 as the least number at which a simulation from the tuning split shows
-that the interval covers the true difference within two percentage
-points of its stated level.
+that the interval covers the true value of its statistic within two
+percentage points of its stated level.
+
+A record may divide its evaluation split into strata, each a set of
+sources of one shape, fixed before the run. A comparison is then read
+within one stratum, on exactly its sources, and the minimum binds
+within it. The tool refuses a comparison of such a record that names no
+stratum. A stratum with fewer sources than the minimum supports no
+comparison, and its runs are published source by source. Every stratum
+is published.
+
+A source that cannot be measured counts by the rule that the record
+states in `run_order` before the run. No comparison is read with a
+source or a repeat missing.
 
 The interval is a paired 95% percentile interval over those sources. The
 sources are resampled with replacement ten thousand times by a fixed
 generator in exact arithmetic, so one set of records gives one interval
 on every host. The primary statistic is the mean over sources of the
 candidate's settled fraction less the baseline's. The time statistic is
-the candidate's total elapsed time over the baseline's.
+the candidate's total work over the baseline's, where the work of a
+source is the median over its repeats.
 
 - **Gain** on the primary endpoint: the whole interval of the difference
   lies above the margin, and the candidate settles less than the baseline
@@ -237,7 +305,9 @@ the candidate's total elapsed time over the baseline's.
   settles the same judgments on every source. Otherwise the result is
   unequal coverage. Time is read only on the sources where they settle
   at least one judgment, so a refusal never measures speed. Where those
-  sources are fewer than the minimum, the result is no coverage. The peak live bytes of each run are published beside it.
+  sources are fewer than the minimum, the result is no coverage. The
+  elapsed time and the peak live bytes of each run are published beside
+  it.
 - **Loss**: the mirror image of a gain. The whole interval lies below
   the negated margin, or the whole ratio above one plus the margin.
 - **Equivalence** on the primary endpoint: the whole interval of the
@@ -278,8 +348,19 @@ report, and the tool does not check them.
   tuning split.
 - Each technique is run enabled and disabled within each policy.
 - Outside systems run only inside the certification boundary.
-- The peak live bytes of each run are published beside a comparison of
-  time.
+- The load of a run is measured by a load run as the budget section
+  states.
+- A run is discarded and run again, and a source that cannot be
+  measured counts, as the record states.
+- The elapsed time and the peak live bytes of each run are published
+  beside a comparison of time.
+- Every stratum of a record is published.
+- A technique is kept or dropped by the rule that the record states in
+  `endpoints`. The tool reports the interval and its own verdict, and
+  the report applies the rule of the record to them.
+- An extended stratum is read only as the record states.
+- One evaluation is made of a version, on the registered host with one
+  build.
 - The effect of a policy is published as the difference between the two
   gains of a technique.
 - Every planned comparison is published, with its losses, ties,

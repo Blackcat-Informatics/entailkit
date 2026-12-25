@@ -5,11 +5,23 @@
 
     python3 -B sources.py DIR
     python3 -B sources.py --smoke DIR
+    python3 -B sources.py --evaluation COUNT DIR
 
 The first writes the layered and chain sources, copies the subtree
 source after checking its digest and cuts the second subtree source from
 it. The second writes three small sources that
-are not tuning sources, to try the programs on.
+are not tuning sources, to try the programs on. The third writes the
+evaluation sources of a case record: COUNT layered sources of each
+evaluation share, and the evaluation slice once it is fetched.
+
+An evaluation source is admitted when its question depends on the
+withdrawn scope: the answer that reads both scopes is supported, and one
+derivation of it uses a claim of `withdrawn`. A layered evaluation source
+takes the seeds from 101 upward in order, and a seed whose source is not
+admitted is passed over and printed. The evaluation slice withdraws the
+instance statements of the first class, in falling order of their number
+and then in rising order of identifier, that holds under a quarter of
+all and whose least item gives an admitted question.
 
 The definition of a layered source, with the seed and the share:
 
@@ -44,6 +56,13 @@ CHAIN = 4096
 SUBTREE = "subtree-Q34379.txt"
 SUBTREE_SHA256 = "31766523d42a4d96b83fa041c0bc9fd76203735cca97e3ed2951fd35c10fd596"
 SUBTREE_SECOND = "subtree-Q34379-second.txt"
+# The shares of the evaluation sources, by their index in SHARES.
+EVALUATION_SHARES = (0, 1, 6, 2, 4)
+EVALUATION_SEED = 101
+# The evaluation slice is the subtree below cheese, Q10943. It has no digest
+# until the file is fetched, and no evaluation source is written of it then.
+EVALUATION_SUBTREE = "subtree-Q10943.txt"
+EVALUATION_SUBTREE_SHA256 = None
 
 
 class SourceError(Exception):
@@ -97,15 +116,60 @@ def chain(length):
     return "\n".join(lines) + "\n"
 
 
-def subtree():
-    """The text of the committed slice, whose digest must be the recorded
+def subtree(name=SUBTREE, digest=SUBTREE_SHA256):
+    """The text of a committed slice, whose digest must be the recorded
     one."""
-    data = (Path(__file__).resolve().parent / SUBTREE).read_bytes()
+    data = (Path(__file__).resolve().parent / name).read_bytes()
     found = hashlib.sha256(data).hexdigest()
-    if found != SUBTREE_SHA256:
-        raise SourceError(
-            f"{SUBTREE} has digest {found}, expected {SUBTREE_SHA256}")
+    if found != digest:
+        raise SourceError(f"{name} has digest {found}, expected {digest}")
     return data.decode()
+
+
+def depends(rules, kept, withdrawn, goal):
+    """Whether a ground question depends on the withdrawn scope.
+
+    `rules` are pairs of a head and its body atoms. The question depends
+    when `goal` is in the least model of the rules over both sets of
+    claims, and one derivation of it uses a claim of `withdrawn`.
+    """
+    derived = set(kept) | set(withdrawn)
+    using = set(withdrawn)
+    changed = True
+    while changed:
+        changed = False
+        for head, body in rules:
+            if not all(atom in derived for atom in body):
+                continue
+            if head not in derived:
+                derived.add(head)
+                changed = True
+            if head not in using and any(atom in using for atom in body):
+                using.add(head)
+                changed = True
+    return goal in using
+
+
+def lines_of(text):
+    """The words of each line that is no comment."""
+    for line in text.splitlines():
+        words = line.split()
+        if words and not words[0].startswith("#"):
+            yield words
+
+
+def layered_depends(text):
+    """Whether the question of a layered source depends on the withdrawn
+    scope."""
+    rules, claims, goal = [], {"kept": [], "withdrawn": []}, None
+    for words in lines_of(text):
+        if words[0] == "rule":
+            rules.append((words[1], words[2:]))
+        elif words[0] == "claim":
+            claims[words[1]].append(words[2])
+        else:
+            goal = words[1]
+    return depends(rules, claims["kept"], claims["withdrawn"], goal)
 
 
 def item_number(item):
@@ -168,6 +232,73 @@ def second_subtree(text):
     return "\n".join(lines) + "\n"
 
 
+def evaluation_subtree(text):
+    """The evaluation slice with the class withdrawn that the rule names."""
+    rules, claims, root = [], [], None
+    for words in lines_of(text):
+        if words[0] == "rule" and len(words) == 3:
+            rules.append((words[1], words[2]))
+        elif words[0] == "claim" and len(words) == 4:
+            claims.append((words[2], words[3]))
+        elif words[0] == "ask" and len(words) == 3 and root is None:
+            root = words[1]
+        else:
+            raise SourceError(f"{EVALUATION_SUBTREE} has the line {words!r}")
+    if root is None:
+        raise SourceError(f"{EVALUATION_SUBTREE} has no question")
+    counts = {}
+    for relation, _ in claims:
+        counts[relation] = counts.get(relation, 0) + 1
+    ground = [(head, [body]) for head, body in rules]
+    for chosen in sorted(
+            counts, key=lambda name: (-counts[name], item_number(name))):
+        if counts[chosen] * 4 >= len(claims):
+            continue
+        asked = min((item for relation, item in claims if relation == chosen),
+                    key=item_number)
+        # The rules have one variable, so the question is ground in the
+        # classes that are claimed of the asked item.
+        kept = [relation for relation, item in claims
+                if item == asked and relation != chosen]
+        if depends(ground, kept, [chosen], root):
+            break
+    else:
+        raise SourceError(f"{EVALUATION_SUBTREE} has no admitted question")
+    lines = [
+        "# SPDX-License-Identifier: CC0-1.0",
+        f"# The slice of {EVALUATION_SUBTREE} with the class withdrawn that",
+        "# the rule of sources.py names.",
+        f"# withdrawn class: {chosen} with {counts[chosen]} statements",
+        f"# asked item: {asked}",
+        *(f"rule {head} {body}" for head, body in rules),
+    ]
+    lines += [
+        f"claim {'withdrawn' if relation == chosen else 'kept'} "
+        f"{relation} {item}"
+        for relation, item in claims
+    ]
+    lines.append(f"ask {root} {asked}")
+    return "\n".join(lines) + "\n"
+
+
+def evaluation(count):
+    """Each evaluation source by name."""
+    for share_index in EVALUATION_SHARES:
+        share = SHARES[share_index][0]
+        seed, admitted = EVALUATION_SEED, 0
+        while admitted < count:
+            text = layered(seed, share_index, LAYERS, WIDTH)
+            if layered_depends(text):
+                admitted += 1
+                yield f"layered-{share}-{seed}.txt", text
+            else:
+                print(f"passed over: layered-{share}-{seed}")
+            seed += 1
+    if EVALUATION_SUBTREE_SHA256 is not None:
+        yield ("evaluation-" + EVALUATION_SUBTREE, evaluation_subtree(
+            subtree(EVALUATION_SUBTREE, EVALUATION_SUBTREE_SHA256)))
+
+
 def tuning():
     """Each tuning source by name."""
     for share_index, (share, _) in enumerate(SHARES):
@@ -208,8 +339,13 @@ def main(arguments):
     chosen = tuning
     if arguments[:1] == ["--smoke"]:
         chosen, arguments = smoke, arguments[1:]
+    elif arguments[:1] == ["--evaluation"] and arguments[1:2] and (
+            arguments[1].isdigit()):
+        count = int(arguments[1])
+        chosen, arguments = (lambda: evaluation(count)), arguments[2:]
     if len(arguments) != 1:
-        print("usage: sources.py [--smoke] DIR", file=sys.stderr)
+        print("usage: sources.py [--smoke | --evaluation COUNT] DIR",
+              file=sys.stderr)
         return 2
     try:
         write(Path(arguments[0]), chosen())

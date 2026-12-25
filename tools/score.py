@@ -6,7 +6,9 @@
 The rules are those of architecture/research/protocol.md. A case record
 fixes the requested judgments and the answer of the independent oracle
 for each. A run record holds the responses of one system on one source
-under one point of the grid.
+under one point of the grid, with its elapsed time, its peak live bytes,
+its retired instructions and those of its load run. The load run is the
+same program reading and preparing the same source and making no attempt.
 """
 
 from fractions import Fraction
@@ -16,7 +18,7 @@ from pathlib import Path
 import sys
 
 CASE_SCHEMA = "entailkit.case.v1"
-RUN_SCHEMA = "entailkit.run.v1"
+RUN_SCHEMA = "entailkit.run.v2"
 # A field that a pilot fixes. It is null exactly while the record lists it as open.
 PILOT_FIELDS = (
     "host", "versions", "grid", "operating_point", "endpoints", "minimum_sources",
@@ -28,8 +30,8 @@ CASE_FIELDS = (
     "techniques", "encodings", "missing_cells", "answers", "judgments", "open",
 ) + PILOT_FIELDS
 RUN_FIELDS = (
-    "schema", "case", "version", "system", "arm", "source", "policy", "techniques", "ceiling",
-    "deadline", "spent", "time", "peak_bytes", "violations", "responses",
+    "schema", "case", "version", "system", "build", "arm", "source", "policy", "techniques", "ceiling",
+    "deadline", "spent", "time", "peak_bytes", "instructions", "load", "violations", "responses",
 )
 RESPONSE_FIELDS = ("judgment", "kind", "answer", "at", "checked")
 JUDGMENT_FIELDS = ("id", "source", "contract", "kind", "question", "answer")
@@ -50,7 +52,7 @@ MASK = (1 << 64) - 1
 # No quantity of a record reaches this bound.
 LIMIT = 1 << 63
 # What every run of one side of a comparison shares.
-CELL = ("system", "arm", "policy", "techniques")
+CELL = ("system", "build", "arm", "policy", "techniques")
 
 
 class RecordError(ValueError):
@@ -129,6 +131,12 @@ def _check_fixed(case):
     evaluation = names(splits.get("evaluation"), "the evaluation split")
     if set(tuning) & set(evaluation):
         raise RecordError(f"a source is in both splits: {', '.join(sorted(set(tuning) & set(evaluation)))}")
+    if "strata" in splits:
+        for stratum, members in typed(splits, "strata", dict, "the splits").items():
+            # A stratum may be registered before its sources exist. It is then empty and supports no comparison.
+            names(members, f"the stratum {stratum}")
+            if not set(members) <= set(evaluation):
+                raise RecordError(f"the stratum {stratum} names a source outside the evaluation split")
     for policy, answered in typed(case, "policies", dict, what).items():
         if not names(answered, f"the policy {policy}"):
             raise RecordError(f"the policy {policy} names at least one contract")
@@ -262,7 +270,14 @@ def check_run(case, run):
             if field != "reason"
         ):
             raise RecordError(f"the record lists this cell as missing: {cell['reason']}")
+    if not typed(run, "build", str, what):
+        raise RecordError("a run names the build of its system")
     quantity(run, "peak_bytes", what)
+    for field in ("instructions", "load"):
+        whole(run, field, 0, what)
+        quantity(run, field, what)
+    if run["load"] > run["instructions"]:
+        raise RecordError("the load of a run is part of its instructions and does not exceed them")
     if (quantity(run, "spent", what) != quantity(run, "time", what)) and system != ENGINE:
         raise RecordError("the spend of an outside system is its elapsed time")
     quantity(run, "ceiling", what)
@@ -293,7 +308,8 @@ def score(case, run):
     with no settling response stays in the denominator. A run is rejected
     when it spends more than its ceiling, gives a definitive answer of
     any kind that the oracle contradicts, checked or not and late or not,
-    loses required evidence or makes an unsound transfer.
+    loses required evidence or makes an unsound transfer. The work of a
+    run is its retired instructions less those of its load run.
     """
     check_run(case, run)
     judgments = {
@@ -352,6 +368,7 @@ def score(case, run):
         "system": run["system"],
         "arm": run["arm"],
         "source": run["source"],
+        "build": run["build"],
         "policy": run["policy"],
         "techniques": run["techniques"],
         "point": _point(case, run)["ceiling"],
@@ -367,6 +384,9 @@ def score(case, run):
         "counts": counts,
         "time": run["time"],
         "peak_bytes": run["peak_bytes"],
+        "instructions": run["instructions"],
+        "load": run["load"],
+        "work": run["instructions"] - run["load"],
         "rejected": rejected,
         "rejections": rejections,
     }
@@ -419,7 +439,7 @@ def decide(low, high, margin, band=None, ratio=False):
 
     A gain needs the whole interval beyond the margin: above it for a
     difference in settled judgments, below one minus it for a ratio of
-    times. A loss is the mirror image. Equivalence needs the whole
+    work. A loss is the mirror image. Equivalence needs the whole
     interval inside the band. Every other interval is inconclusive and
     keeps the baseline.
     """
@@ -458,12 +478,12 @@ def _side(case, runs, name):
         if isinstance(run, dict)
     }
     if len(cells) != 1:
-        raise RecordError(f"every run of the {name} is of one system, arm, policy and state of each technique")
+        raise RecordError(f"every run of the {name} is of one system, build, arm, policy and state of each technique")
     return runs
 
 
 def _cell(runs):
-    """Return the system, arm, policy and techniques that one side's runs share."""
+    """Return the system, build, arm, policy and techniques that one side's runs share."""
     return dict(zip(CELL, json.loads(next(iter(
         json.dumps([run.get(field) for field in CELL], sort_keys=True)
         for repeats in runs.values()
@@ -471,12 +491,29 @@ def _cell(runs):
     )))))
 
 
-def _paired(case, baseline_runs, candidate_runs):
-    """Score every repeat of both arms at the operating point on every evaluation source."""
+def _paired(case, baseline_runs, candidate_runs, stratum):
+    """Score every repeat of both arms at the operating point on every source of a comparison.
+
+    The sources are those of the evaluation split, or of the named stratum,
+    that request a judgment under the policy of the runs.
+    """
     check_case(case)
     if case["open"]:
         raise RecordError(f"nothing is compared while these fields are open: {', '.join(case['open'])}")
+    members, place = case["splits"]["evaluation"], "the evaluation split"
+    strata = case["splits"].get("strata", {})
+    if stratum is None and strata:
+        raise RecordError("a record with strata is compared within one stratum")
+    if stratum is not None:
+        if stratum not in strata:
+            raise RecordError(f"the record names no stratum {stratum}")
+        members, place = strata[stratum], f"the stratum {stratum}"
+        if len(members) < case["minimum_sources"]:
+            raise RecordError(f"the stratum {stratum} holds fewer than {case['minimum_sources']} sources")
     sides = (_side(case, baseline_runs, "baseline"), _side(case, candidate_runs, "candidate"))
+    cells = [_cell(runs) for runs in sides if runs]
+    if len(cells) == 2 and cells[0]["system"] == cells[1]["system"] and cells[0]["build"] != cells[1]["build"]:
+        raise RecordError("both sides of a comparison run one build of a system")
     policies = [typed(run, "policy", str, "a run") for runs in sides for repeats in runs.values() for run in repeats]
     if len(set(policies)) != 1 or policies[0] not in case["policies"]:
         raise RecordError("every run of a comparison is under one truth policy of the record")
@@ -484,12 +521,13 @@ def _paired(case, baseline_runs, candidate_runs):
     sources = [
         source
         for source in case["splits"]["evaluation"]
-        if any(judgment["source"] == source and judgment["contract"] in contracts for judgment in case["judgments"])
+        if source in members and any(judgment["source"] == source and judgment["contract"] in contracts for judgment in case["judgments"])
     ]
     if len(sources) < case["minimum_sources"]:
-        raise RecordError(f"the policy has fewer than {case['minimum_sources']} sources in the evaluation split")
+        raise RecordError(f"the policy has fewer than {case['minimum_sources']} sources in {place}")
     if any(sorted(runs) != sorted(sources) for runs in sides):
-        raise RecordError("each arm holds runs of exactly the evaluation sources of the policy")
+        held = "the evaluation sources of the policy" if stratum is None else f"the sources of {place} under the policy"
+        raise RecordError(f"each arm holds runs of exactly {held}")
     scores = {}
     for source in sources:
         pair = []
@@ -502,7 +540,7 @@ def _paired(case, baseline_runs, candidate_runs):
     return scores
 
 
-def _report(case, sides, scores, low, point, high, verdict):
+def _report(case, sides, scores, stratum, low, point, high, verdict):
     """Return a comparison with exact and rounded bounds and both arms' rejections."""
     rejected = {
         name: sorted(source for source, pair in scores.items() if any(result["rejected"] for result in pair[index]))
@@ -515,6 +553,7 @@ def _report(case, sides, scores, low, point, high, verdict):
     return {
         "case": case["id"],
         "version": case["version"],
+        "stratum": stratum,
         "baseline": _cell(sides[0]),
         "candidate": _cell(sides[1]),
         "low": float(low), "point": float(point), "high": float(high),
@@ -524,18 +563,21 @@ def _report(case, sides, scores, low, point, high, verdict):
     }
 
 
-def compare(case, baseline_runs, candidate_runs):
-    """Compare two arms on the primary endpoint over the evaluation split.
+def compare(case, baseline_runs, candidate_runs, stratum=None):
+    """Compare two arms on the primary endpoint over the evaluation split or one stratum.
 
-    Each argument maps a source of the evaluation split to the list of
-    that arm's repeated runs at the operating point. The settled fraction
+    Each run argument maps a source of the comparison to the list of that
+    arm's repeated runs at the operating point. The sources are those of
+    the evaluation split, or of the named stratum, that request a judgment
+    under the policy, and the minimum number of sources applies to them.
+    An unknown stratum raises a RecordError. The settled fraction
     of a source is the least over its repeats. The margin and the band
     are those of the record. A candidate with a rejected run forfeits,
     and a comparison against a rejected baseline is void. A gain stands
     only while the candidate settles less than the baseline on no more
     sources than the record tolerates.
     """
-    scores = _paired(case, baseline_runs, candidate_runs)
+    scores = _paired(case, baseline_runs, candidate_runs, stratum)
     pairs = {
         source: tuple(min(Fraction(*result["fraction"]) for result in results) for results in pair)
         for source, pair in scores.items()
@@ -549,29 +591,36 @@ def compare(case, baseline_runs, candidate_runs):
     if verdict == "gain" and len(regressions) > case["tolerated_regressions"]:
         verdict = "inconclusive"
     sides = (baseline_runs, candidate_runs)
-    return dict(_report(case, sides, scores, low, point, high, verdict), regressions=regressions)
+    return dict(_report(case, sides, scores, stratum, low, point, high, verdict), regressions=regressions)
 
 
-def compare_time(case, baseline_runs, candidate_runs):
-    """Compare the elapsed time of two arms at equal verified coverage.
+def compare_time(case, baseline_runs, candidate_runs, stratum=None):
+    """Compare the work of two arms at equal verified coverage.
 
-    The time of a source is the median over its repeats. The verdict is
-    `unequal-coverage` unless every repeat of both arms settles the same
-    judgments on every source. Time is read only on the sources where
-    they settle at least one, and the verdict is `no-coverage` when
-    those are fewer than the minimum number of sources.
+    The sources are chosen as for `compare`. The work of a source is the
+    median over its repeats of retired instructions less load, and the
+    statistic is the candidate's total work over the baseline's. The
+    verdict is `unequal-coverage` unless every repeat of both arms settles
+    the same judgments on every source. Work is read only on the sources
+    where they settle at least one, and the verdict is `no-coverage` when
+    those are fewer than the minimum number of sources. A ratio is read
+    only when the baseline's work is positive on every covered source,
+    and a RecordError is raised otherwise. `elapsed` gives the median
+    elapsed times of the baseline and the candidate on each covered
+    source, for publication; no verdict reads it.
     """
-    scores = _paired(case, baseline_runs, candidate_runs)
+    scores = _paired(case, baseline_runs, candidate_runs, stratum)
     sides = (baseline_runs, candidate_runs)
     settled = {
         source: {tuple(result["settled_judgments"]) for results in pair for result in results}
         for source, pair in scores.items()
     }
     covered = sorted(source for source, sets in settled.items() if len(sets) == 1 and next(iter(sets)))
-    pairs = {
-        source: tuple(_median([result["time"] for result in results]) for results in scores[source])
-        for source in covered
-    }
+    pairs, elapsed = (
+        {source: tuple(_median([result[field] for result in results]) for results in scores[source]) for source in covered}
+        for field in ("work", "time")
+    )
+    read = {"sources": covered, "elapsed": {source: [float(value) for value in pair] for source, pair in elapsed.items()}}
     if any(len(sets) != 1 for sets in settled.values()):
         coverage = "unequal-coverage"
     elif len(covered) < case["minimum_sources"]:
@@ -579,16 +628,16 @@ def compare_time(case, baseline_runs, candidate_runs):
     else:
         coverage = None
     if coverage:
-        return dict(_report(case, sides, scores, 1, 1, 1, coverage), sources=covered)
-    if any(baseline <= 0 for baseline, _ in pairs.values()):
-        raise RecordError("a ratio of times needs a positive baseline time on every source")
+        return dict(_report(case, sides, scores, stratum, 1, 1, 1, coverage), **read)
+    if any(work <= 0 for pair in pairs.values() for work in pair):
+        raise RecordError("a ratio of work needs positive work of both arms on every covered source")
     low, point, high = interval(pairs, ratio=True)
     margin = rational(case["endpoints"]["time_margin"], "the margin of the time endpoint")
     verdict = decide(low, high, margin, ratio=True)
-    return dict(_report(case, sides, scores, low, point, high, verdict), sources=covered)
+    return dict(_report(case, sides, scores, stratum, low, point, high, verdict), **read)
 
 
-def combine(case, runs, exchange):
+def combine(case, runs, exchange, stratum=None):
     """Test the claim that exchange between logics helps.
 
     `runs` maps each of the four arms, and `removed`, to that arm's runs.
@@ -614,8 +663,8 @@ def combine(case, runs, exchange):
     kept, removed = _cell(runs["cooperating"])["techniques"], _cell(runs["removed"])["techniques"]
     if dict(kept, **{exchange: False}) != removed:
         raise RecordError(f"the removed form differs from the cooperating arm in {exchange} alone")
-    comparisons = {arm: compare(case, runs[arm], runs["cooperating"]) for arm in ARMS[:3]}
-    comparisons["removed"] = compare(case, runs["cooperating"], runs["removed"])
+    comparisons = {arm: compare(case, runs[arm], runs["cooperating"], stratum) for arm in ARMS[:3]}
+    comparisons["removed"] = compare(case, runs["cooperating"], runs["removed"], stratum)
     verdicts = {name: result["verdict"] for name, result in comparisons.items()}
     expected = {"single": "gain", "small": "gain", "independent": "gain", "removed": "loss"}
     return {"supported": verdicts == expected, "verdicts": verdicts, "comparisons": comparisons}
@@ -640,17 +689,17 @@ def main(arguments):
         return 0
     if len(arguments) == 3 and arguments[0] == "run":
         result = score(load(arguments[1]), load(arguments[2]))
-    elif len(arguments) == 3 and arguments[0] == "compare":
-        result = compare(load(arguments[1]), *sides(arguments[2]))
-    elif len(arguments) == 3 and arguments[0] == "compare-time":
-        result = compare_time(load(arguments[1]), *sides(arguments[2]))
-    elif len(arguments) == 4 and arguments[0] == "combine":
-        result = combine(load(arguments[1]), load(arguments[2]), arguments[3])
+    elif len(arguments) in (3, 4) and arguments[0] == "compare":
+        result = compare(load(arguments[1]), *sides(arguments[2]), *arguments[3:])
+    elif len(arguments) in (3, 4) and arguments[0] == "compare-time":
+        result = compare_time(load(arguments[1]), *sides(arguments[2]), *arguments[3:])
+    elif len(arguments) in (4, 5) and arguments[0] == "combine":
+        result = combine(load(arguments[1]), load(arguments[2]), *arguments[3:])
     else:
         raise SystemExit(
             "usage: score.py check CASE.json | score.py run CASE.json RUN.json | "
-            "score.py compare CASE.json RUNS.json | score.py compare-time CASE.json RUNS.json | "
-            "score.py combine CASE.json RUNS.json TECHNIQUE"
+            "score.py compare CASE.json RUNS.json [STRATUM] | score.py compare-time CASE.json RUNS.json [STRATUM] | "
+            "score.py combine CASE.json RUNS.json TECHNIQUE [STRATUM]"
         )
     print(json.dumps(result, indent=2))
     return 0

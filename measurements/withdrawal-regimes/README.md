@@ -308,9 +308,8 @@ outside method reached its limit.
   takes the cost of the load out of it, by a rule fixed before its run.
 - The grid and the operating point of each family are those of the
   table. The ceiling in seconds of a family is that of the table where
-  it has one. The record fixes the others from a run on a host that
-  does not swap, or states a rule that tells a swapped page from a
-  mapped one.
+  it has one. The record takes one grid and one ceiling in seconds for
+  all families and states how they follow from the table.
 - The ratio differs between the sources of one layered share by 0.0004
   at most, and between the two slices by 0.057.
 - The question of a source must depend on the withdrawn scope. The
@@ -319,14 +318,72 @@ outside method reached its limit.
 - A step ceiling binds the two arms unequally where the maintained arm
   spends more steps for the same instructions.
 
-The [protocol](../../architecture/research/protocol.md) reads elapsed
-time, charges preparation to a run and calls a loss a ratio that lies
-wholly above one plus the margin. This page reads instructions, proposes
-to take the load out and calls a loss a ratio wholly above one. The
-protocol governs a comparison until it is changed.
+The [protocol](../../architecture/research/protocol.md) reads work, the
+retired instructions of a run less its load, and calls a loss a ratio
+that lies wholly above one plus the margin. The rule of this page for
+the result that drops the technique calls a loss a ratio wholly above
+one, and it states the boundary as the share at which the ratio crosses
+one. The protocol and the case record govern a comparison, and the
+record states its own rule for both.
 
 The pilot decides no comparison. Every source is a tuning source, and
 the ratios above are no result of the protocol.
+
+## Sources of the record
+
+The [case record](../../architecture/research/case-signed-atom.json)
+takes its tuning sources and its evaluation sources from this package.
+`python3 -B sources.py --evaluation 80 DIR` writes the evaluation
+sources. No run of this package reads them.
+
+- **Layered.** Eighty sources of each of the shares 1, 4, 6, 8 and 16
+  sixteenths, with the seeds from 101 upward in order. The record takes
+  the first forty of a share as its stratum and all eighty as the
+  extended stratum.
+- **Slice.** One slice of Wikidata below cheese (Q10943), which is
+  neither above nor below musical instrument. `fetch_subtree.py` fetches
+  it with that root, and cuts it to 1024 classes and 4096 instance
+  statements as it cuts the tuning slice. The file is not yet in the
+  package: the public services refused the requests for their rate, so
+  the record registers the stratum as empty. The root was chosen for the
+  small cost of its queries, after the service refused those of a
+  larger subtree for its budget, and before any answer about either
+  subtree was read. The first fetch that completes is the one used.
+- **Admission.** A source is admitted when its question depends on the
+  withdrawn scope: the answer that reads both scopes is supported, and
+  one derivation of it uses a claim of `withdrawn`. A seed whose layered
+  source is not admitted is passed over and printed. The slice withdraws
+  the instance statements of the first class, in falling order of their
+  number, that holds under a quarter of all and whose least item gives
+  an admitted question.
+
+`python3 -B minimum.py results.jsonl` simulates the least number of
+sources at which the interval of the protocol covers the true ratio of
+work. For each layered share, the population is its four tuning
+sources with the work of both arms, net of the load. A trial draws a
+number of sources with replacement and computes the 95% percentile
+interval from 1000 resamples, and 2000 trials give the share of
+intervals that contain the ratio of the population. The share 1of4 is
+left out, because the engine is not measured on one of its sources.
+
+| Share | Sources | 10 | 20 | 30 | 40 | 60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1of16 | 4 | 0.913 | 0.935 | 0.925 | 0.942 | 0.946 |
+| 1of2 | 4 | 0.910 | 0.929 | 0.942 | 0.935 | 0.942 |
+| 3of4 | 4 | 0.913 | 0.930 | 0.926 | 0.932 | 0.941 |
+| 3of8 | 4 | 0.889 | 0.922 | 0.940 | 0.951 | 0.942 |
+| 5of16 | 4 | 0.908 | 0.928 | 0.941 | 0.938 | 0.934 |
+| 7of16 | 4 | 0.899 | 0.934 | 0.942 | 0.941 | 0.948 |
+| all | 4 | 0.913 | 0.929 | 0.935 | 0.941 | 0.943 |
+
+The coverage of every share is at least 93% at forty and at sixty, and
+92.5% and 92.6% for two shares at thirty. With 2000 trials the standard
+error of a coverage is near 0.55 percentage points, so the simulation
+does not tell thirty from forty. The record takes forty as the cautious
+number of the two. The simulation draws from four sources a share, so
+it shows the behaviour of the interval and not the spread of a larger
+population. It uses 1000 resamples where the scoring tool uses ten
+thousand.
 
 ## Run it
 
