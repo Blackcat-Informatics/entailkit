@@ -1,9 +1,13 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-"""Fetch the subtree source of README.md from a public mirror of Wikidata.
+"""Fetch a subtree source of README.md from a public mirror of Wikidata.
 
-    python3 -B fetch_subtree.py OUT
+    python3 -B fetch_subtree.py OUT [ROOT [ENDPOINT]]
+
+`ROOT` is the number of the item at the root of the subtree. Without it
+the root is musical instrument, Q34379. `ENDPOINT` is the address of a
+SPARQL service of Wikidata. Without it the service is a public mirror.
 
 The data of Wikidata is under CC0. The output states the query texts, the
 day of the run and the counts before and after the cut. An existing file is
@@ -28,8 +32,11 @@ AGENT = "withdrawal-regimes-measurement/0.0"
 ROOT = 34379
 CLASSES = 1024
 STATEMENTS = 4096
-# The seconds between two requests.
-PAUSE = 2
+# The seconds between two requests. The query service of Wikidata admits
+# one request in a minute while it limits its clients.
+PAUSE = 65
+# The times a request is made before a refusal for its rate ends the run.
+ATTEMPTS = 8
 # The service declares no prefix of its own, so every query states both.
 PREFIXES = (
     "PREFIX wd: <http://www.wikidata.org/entity/>\n"
@@ -37,46 +44,57 @@ PREFIXES = (
 )
 ITEM = re.compile(r"http://www\.wikidata\.org/entity/Q([1-9][0-9]*)")
 
-QUERIES = {
-    "classes": (
-        PREFIXES + "SELECT DISTINCT ?class WHERE {\n"
-        f"  ?class wdt:P279* wd:Q{ROOT} .\n"
-        "}"
-    ),
-    # A direct subclass of a class below the root is itself below the root,
-    # so the lower end needs no path of its own.
-    "subclasses": (
-        PREFIXES + "SELECT DISTINCT ?sub ?super WHERE {\n"
-        f"  ?super wdt:P279* wd:Q{ROOT} .\n"
-        "  ?sub wdt:P279 ?super .\n"
-        "}"
-    ),
-    "instances": (
-        PREFIXES + "SELECT DISTINCT ?item ?class WHERE {\n"
-        f"  ?class wdt:P279* wd:Q{ROOT} .\n"
-        "  ?item wdt:P31 ?class .\n"
-        "}"
-    ),
-}
+
+
+def queries(root):
+    """The three queries of the subtree below the item numbered `root`."""
+    return {
+        "classes": (
+            PREFIXES + "SELECT DISTINCT ?class WHERE {\n"
+            f"  ?class wdt:P279* wd:Q{root} .\n"
+            "}"
+        ),
+        # A direct subclass of a class below the root is itself below the
+        # root, so the lower end needs no path of its own.
+        "subclasses": (
+            PREFIXES + "SELECT DISTINCT ?sub ?super WHERE {\n"
+            f"  ?super wdt:P279* wd:Q{root} .\n"
+            "  ?sub wdt:P279 ?super .\n"
+            "}"
+        ),
+        "instances": (
+            PREFIXES + "SELECT DISTINCT ?item ?class WHERE {\n"
+            f"  ?class wdt:P279* wd:Q{root} .\n"
+            "  ?item wdt:P31 ?class .\n"
+            "}"
+        ),
+    }
 
 
 class FetchError(Exception):
     """An answer that cannot be used."""
 
 
-def ask(name, variables):
+def ask(endpoint, name, query, variables):
     """The rows of one query as tuples of item numbers, and the count of
     rows dropped because an end is not an item."""
-    url = ENDPOINT + "?" + urllib.parse.urlencode({"query": QUERIES[name]})
+    url = endpoint + "?" + urllib.parse.urlencode({"query": query})
     request = urllib.request.Request(url, headers={
         "User-Agent": AGENT,
         "Accept": "application/sparql-results+json",
     })
-    try:
-        with urllib.request.urlopen(request, timeout=300) as response:
-            body = response.read()
-    except urllib.error.URLError as error:
-        raise FetchError(f"{name}: {error}") from error
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                body = response.read()
+            break
+        except urllib.error.HTTPError as error:
+            # The service asks a client that it limits to come again later.
+            if error.code != 429 or attempt == ATTEMPTS - 1:
+                raise FetchError(f"{name}: {error}") from error
+            time.sleep(PAUSE)
+        except urllib.error.URLError as error:
+            raise FetchError(f"{name}: {error}") from error
     try:
         bindings = json.loads(body)["results"]["bindings"]
     except (ValueError, KeyError) as error:
@@ -96,18 +114,22 @@ def ask(name, variables):
     return rows, other
 
 
-def source():
+def source(root, endpoint):
     """The text of the source file and its counts."""
     day = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-    class_rows, other_classes = ask("classes", ("class",))
+    texts = queries(root)
+    class_rows, other_classes = ask(
+        endpoint, "classes", texts["classes"], ("class",))
     time.sleep(PAUSE)
-    subclass_rows, other_subclasses = ask("subclasses", ("sub", "super"))
+    subclass_rows, other_subclasses = ask(
+        endpoint, "subclasses", texts["subclasses"], ("sub", "super"))
     time.sleep(PAUSE)
-    instance_rows, other_instances = ask("instances", ("item", "class"))
+    instance_rows, other_instances = ask(
+        endpoint, "instances", texts["instances"], ("item", "class"))
     classes = sorted(number for (number,) in class_rows)
-    if ROOT not in classes:
+    if root not in classes:
         raise FetchError("the classes do not hold the root")
-    kept = [ROOT] + [number for number in classes if number != ROOT]
+    kept = [root] + [number for number in classes if number != root]
     kept = set(kept[:CLASSES])
     # Statements with an end outside the classes of the first query would
     # show that the three answers do not describe one graph.
@@ -141,10 +163,10 @@ def source():
     header = [
         "SPDX-License-Identifier: CC0-1.0",
         "A slice of Wikidata, which is under CC0.",
-        f"Endpoint: {ENDPOINT}",
+        f"Endpoint: {endpoint}",
         f"Day of the run (UTC): {day}",
     ]
-    for name, text in QUERIES.items():
+    for name, text in texts.items():
         header.append(f"Query for the {name}:")
         header.extend(text.splitlines())
     header.append("Counts before and after the cut:")
@@ -160,20 +182,23 @@ def source():
         f"Q{number} Q{item}"
         for item, number in instances
     ]
-    lines.append(f"ask Q{ROOT} Q{asked}")
+    lines.append(f"ask Q{root} Q{asked}")
     return "\n".join(lines) + "\n", header
 
 
 def main(arguments):
     """Runs the command line and returns its status."""
-    if len(arguments) != 1:
-        print("usage: fetch_subtree.py OUT", file=sys.stderr)
+    if len(arguments) not in (1, 2, 3) or not all(
+            number.isdigit() for number in arguments[1:2]):
+        print("usage: fetch_subtree.py OUT [ROOT [ENDPOINT]]", file=sys.stderr)
         return 2
     path = Path(arguments[0])
+    root = int(arguments[1]) if len(arguments) > 1 else ROOT
+    endpoint = arguments[2] if len(arguments) > 2 else ENDPOINT
     try:
         if path.exists():
             raise FetchError(f"{path} exists")
-        text, header = source()
+        text, header = source(root, endpoint)
         with open(path, "x", encoding="utf-8") as out:
             out.write(text)
     except (FetchError, OSError) as error:

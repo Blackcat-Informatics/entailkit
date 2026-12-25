@@ -69,6 +69,8 @@ def run(responses, source="east", arm="cooperating", system=score.ENGINE, **fiel
         "spent": 60,
         "time": 60,
         "peak_bytes": 4096,
+        "instructions": 1000,
+        "load": 100,
         "violations": [],
         "responses": [
             {"judgment": judgment, "kind": kind, "answer": answer, "at": at, "checked": checked}
@@ -86,6 +88,11 @@ EACH = case([("first", "east", "supported"), ("second", "west", "supported")])
 def settles(identity, source, **fields):
     """Return a run that settles its one judgment."""
     return run([(identity, "decision", "supported", 5, True)], source=source, **fields)
+
+
+def work(amount, load=100):
+    """Return the instruction counts of a run that does `amount` of work beyond its load."""
+    return {"instructions": load + amount, "load": load}
 
 
 def once(*runs):
@@ -325,29 +332,81 @@ class Comparison(unittest.TestCase):
         self.assertEqual(score.compare(dict(many, tolerated_regressions=1), baseline, candidate)["verdict"], "gain")
 
     def test_time_is_compared_only_where_both_arms_settle_the_same_judgments(self):
-        slow = once(settles("first", "east", arm="single", time=10), settles("second", "west", arm="single", time=20))
-        fast = once(settles("first", "east", time=5), settles("second", "west", time=10))
+        slow = once(settles("first", "east", arm="single", **work(10)), settles("second", "west", arm="single", **work(20)))
+        fast = once(settles("first", "east", **work(5)), settles("second", "west", **work(10)))
         result = score.compare_time(EACH, slow, fast)
         self.assertEqual((result["verdict"], result["exact"]), ("gain", ["1/2", "1/2", "1/2"]))
         self.assertEqual(score.compare_time(EACH, fast, slow)["verdict"], "loss")
-        fewer = dict(fast, west=[run([], source="west", time=1)])
+        fewer = dict(fast, west=[run([], source="west", **work(1))])
         self.assertEqual(score.compare_time(EACH, slow, fewer)["verdict"], "unequal-coverage")
 
+    def test_time_is_decided_by_work_and_not_by_elapsed_time(self):
+        brisk = once(*(
+            settles(identity, source, arm="single", time=10, **work(1000))
+            for identity, source in (("first", "east"), ("second", "west"))
+        ))
+        lean = once(*(
+            settles(identity, source, time=40, **work(500))
+            for identity, source in (("first", "east"), ("second", "west"))
+        ))
+        result = score.compare_time(EACH, brisk, lean)
+        self.assertEqual((result["verdict"], result["exact"][1]), ("gain", "1/2"))
+        self.assertEqual(result["elapsed"], {"east": [10.0, 40.0], "west": [10.0, 40.0]})
+        self.assertEqual(score.compare_time(EACH, lean, brisk)["verdict"], "loss")
+
+    def test_the_load_is_taken_out_of_the_instructions(self):
+        light = once(*(
+            settles(identity, source, arm="single", instructions=1100, load=100)
+            for identity, source in (("first", "east"), ("second", "west"))
+        ))
+        heavy = once(*(
+            settles(identity, source, instructions=1100, load=600)
+            for identity, source in (("first", "east"), ("second", "west"))
+        ))
+        result = score.compare_time(EACH, light, heavy)
+        self.assertEqual((result["verdict"], result["exact"][1]), ("gain", "1/2"))
+
+    def test_a_load_beyond_the_instructions_is_refused(self):
+        self.assertEqual(score.score(TWO, run([], instructions=100, load=100))["work"], 0)
+        with self.assertRaisesRegex(score.RecordError, "does not exceed them"):
+            score.score(TWO, run([], instructions=100, load=101))
+        for broken in ({"load": -1}, {"load": 1.5}, {"instructions": 1 << 63}):
+            with self.assertRaises(score.RecordError):
+                score.score(TWO, run([], **broken))
+
+    def test_a_comparison_within_a_stratum_reads_only_its_sources(self):
+        sources = ["east", "west", "north"]
+        split = case(
+            [("first", "east", "supported"), ("second", "west", "supported"), ("third", "north", "supported")],
+            splits={"tuning": ["pilot"], "evaluation": sources, "strata": {"pair": ["east", "west"], "lone": ["north"]}},
+        )
+        result = score.compare(split, NONE, EVERY, "pair")
+        self.assertEqual((result["verdict"], result["stratum"]), ("gain", "pair"))
+        self.assertEqual(score.compare_time(split, EVERY, EVERY, "pair")["sources"], ["east", "west"])
+        north = dict(EVERY, north=[settles("third", "north")])
+        for comparison in (score.compare, score.compare_time):
+            with self.assertRaisesRegex(score.RecordError, "exactly the sources of the stratum pair"):
+                comparison(split, north, north, "pair")
+            with self.assertRaisesRegex(score.RecordError, "names no stratum other"):
+                comparison(split, EVERY, EVERY, "other")
+            with self.assertRaisesRegex(score.RecordError, "fewer than 2 sources in the stratum lone"):
+                comparison(split, once(north["north"][0]), once(north["north"][0]), "lone")
+
     def test_refusing_everything_gains_no_time(self):
-        slow = once(run([], arm="single", time=10), run([], source="west", arm="single", time=10))
+        slow = once(run([], arm="single", **work(10)), run([], source="west", arm="single", **work(10)))
         quick = once(
-            run([("first", "refusal", None, 1, False)], time=1),
-            run([("second", "refusal", None, 1, False)], source="west", time=1),
+            run([("first", "refusal", None, 1, False)], **work(1)),
+            run([("second", "refusal", None, 1, False)], source="west", **work(1)),
         )
         self.assertEqual(score.compare_time(EACH, slow, quick)["verdict"], "no-coverage")
         sources = [f"s{index}" for index in range(12)]
         many = case([(source, source, "supported") for source in sources], evaluation=sources)
         steady = once(*(
-            settles(source, source, arm="single", time=10) if index < 6 else run([], source=source, arm="single", time=10)
+            settles(source, source, arm="single", **work(10)) if index < 6 else run([], source=source, arm="single", **work(10))
             for index, source in enumerate(sources)
         ))
         mixed = once(*(
-            settles(source, source, time=10) if index < 6 else run([(source, "refusal", None, 1, False)], source=source, time=1)
+            settles(source, source, **work(10)) if index < 6 else run([(source, "refusal", None, 1, False)], source=source, **work(1))
             for index, source in enumerate(sources)
         ))
         result = score.compare_time(many, steady, mixed)
@@ -398,17 +457,47 @@ class Comparison(unittest.TestCase):
 
 
 class Registered(unittest.TestCase):
-    def test_the_registered_case_record_is_complete_and_still_open(self):
+    def test_the_registered_case_record_is_fixed_and_scores_a_run(self):
         registered = json.loads(REGISTERED.read_text(encoding="utf-8"))
         score.check_case(registered)
-        with self.assertRaisesRegex(score.RecordError, "nothing is scored"):
-            score.score(registered, run([]))
+        self.assertEqual(registered["open"], [])
+        strata, minimum = registered["splits"]["strata"], registered["minimum_sources"]
+        for name, members in strata.items():
+            if name.startswith("layered-") and not name.endswith("-extended"):
+                self.assertEqual(len(members), minimum, name)
+                self.assertEqual(strata[name + "-extended"][:minimum], members, name)
+                self.assertEqual(len(strata[name + "-extended"]), 2 * minimum, name)
+        source = strata["layered-all"][0]
+        answers = [
+            (judgment["id"], "decision", judgment["answer"], 1, True)
+            for judgment in registered["judgments"] if judgment["source"] == source
+        ]
+        fixed = dict(
+            case=registered["id"], version=registered["version"], arm="single", policy="signed-rules",
+            ceiling=registered["operating_point"], deadline=None, spent=400000,
+        )
+        self.assertEqual(score.score(registered, run(answers, source=source, **fixed))["fraction"], [2, 2])
+        # The outside method is pinned, and its answers carry no accepted evidence.
+        raw = [(judgment, kind, answer, at, False) for judgment, kind, answer, at, _ in answers]
+        outside = dict(fixed, system="swi-prolog", arm=score.OUTSIDE, ceiling=8, spent=2, time=2)
+        result = score.score(registered, run(raw, source=source, **outside))
+        self.assertEqual((result["raw"], result["fraction"]), (2, [0, 2]))
 
     def test_a_field_is_null_exactly_while_it_is_open(self):
         with self.assertRaisesRegex(score.RecordError, "grid is null exactly"):
             score.check_case(dict(TWO, grid=None))
         with self.assertRaisesRegex(score.RecordError, "host is null exactly"):
             score.check_case(dict(TWO, open=["host"]))
+
+    def test_a_stratum_holds_only_evaluation_sources(self):
+        with self.assertRaisesRegex(score.RecordError, "outside the evaluation split"):
+            score.check_case(dict(EACH, splits=dict(EACH["splits"], strata={"part": ["east", "pilot"]})))
+
+    def test_an_empty_stratum_is_registered_and_supports_no_comparison(self):
+        later = dict(EACH, splits=dict(EACH["splits"], strata={"later": []}))
+        score.check_case(later)
+        with self.assertRaises(score.RecordError):
+            score.compare(later, {}, {}, "later")
 
     def test_an_inconsistent_record_is_refused(self):
         stray = [dict(judgment, contract="other") for judgment in TWO["judgments"]]
