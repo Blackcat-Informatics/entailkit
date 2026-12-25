@@ -128,6 +128,128 @@ known and before any run of the arm. Each case states the
 tabling mode it used. The two families here need no negation and use
 variant incremental tables.
 
+## Results
+
+The run is [`results.jsonl`](results.jsonl) `739b1f65ebba38bd7327da40c2b1d4e33ad115af8ade185a4e288da303dc25d3`,
+one line for each run. The program ran at the commit the table names.
+The name of the host and the build string of its kernel stood in the
+first line of the file and were removed from it after the run, and the
+driver no longer records them. Nothing else
+in the file was changed. `python3 -B pilot.py --summary results.jsonl`
+prints every table below.
+
+| Host fact | Value |
+| --- | --- |
+| uname | Linux 7.3.8-1-cachyos x86_64 |
+| cpu | AMD RYZEN AI MAX+ 395 w/ Radeon 8060S |
+| memory | 98487696 kB |
+| rustc | rustc 1.103.0-nightly (47a8f579a 2026-12-20) |
+| commit | 23a5bccb8dac3b88308e391e3953846757236772 |
+
+The accounting edition is that of the commit. Every size was admitted.
+No run gave a wrong answer, no run reported a major page fault and no
+pair was discarded. The greatest peak resident size of a run was 15996
+kB.
+
+### Grid and operating point
+
+| Family | Size | Grid | Operating point |
+| --- | --- | --- | --- |
+| chain | 8 | 256 to 512 | 512 |
+| chain | 64 | 2048 to 4096 | 4096 |
+| chain | 512 | 16384 to 32768 | 32768 |
+| chain | 4096 | 131072 to 262144 | 262144 |
+| fanout | 8 | 512 to 1024 | 1024 |
+| fanout | 64 | 8192 to 8192 | 8192 |
+| fanout | 512 | 524288 to 524288 | 524288 |
+| fanout | 4096 | 33554432 to 33554432 | 33554432 |
+
+| Family | Size | Arm | Least ceiling for one | Least ceiling for both | Spread ceiling | Steps spent there |
+| --- | --- | --- | --- | --- | --- | --- |
+| chain | 8 | rebuild | 256 | 512 | 512 | 369 |
+| chain | 8 | maintain | 256 | 512 | 512 | 416 |
+| chain | 64 | rebuild | 2048 | 4096 | 4096 | 2665 |
+| chain | 64 | maintain | 2048 | 4096 | 4096 | 2992 |
+| chain | 512 | rebuild | 16384 | 32768 | 32768 | 21033 |
+| chain | 512 | maintain | 16384 | 32768 | 32768 | 23600 |
+| chain | 4096 | rebuild | 131072 | 262144 | 262144 | 167977 |
+| chain | 4096 | maintain | 131072 | 262144 | 262144 | 188464 |
+| fanout | 8 | rebuild | 512 | 1024 | 1024 | 571 |
+| fanout | 8 | maintain | 512 | 1024 | 1024 | 630 |
+| fanout | 64 | rebuild | 8192 | 8192 | 8192 | 7683 |
+| fanout | 64 | maintain | 8192 | 8192 | 8192 | 8078 |
+| fanout | 512 | rebuild | 524288 | 524288 | 524288 | 290371 |
+| fanout | 512 | maintain | 524288 | 524288 | 524288 | 293454 |
+| fanout | 4096 | rebuild | 33554432 | 33554432 | 33554432 | 17002563 |
+| fanout | 4096 | maintain | 33554432 | 33554432 | 33554432 | 17027150 |
+
+Both arms settle the first judgment at the same ceiling and the second
+at the same ceiling in every cell, so on a grid of doubling ceilings the
+arms settle the same judgments at every point. In every cell the
+maintain arm spends more steps than the rebuild arm. After the scope is
+withdrawn nothing that the first attempt derived remains, and the rebuild
+from the empty scope has little to do. These two families therefore do
+not show the case the technique is for, which is a withdrawal that
+leaves most of the derived facts in place.
+
+### Spread
+
+| Family | Size | Measure | Median ratio maintain/rebuild | Spread |
+| --- | --- | --- | --- | --- |
+| chain | 8 | elapsed time | 0.9677 | 156.40% (10 pairs) |
+| chain | 8 | processor time | 0.9227 | 144.33% (10 pairs) |
+| chain | 8 | retired instructions | 1.0055 | 0.15% (10 pairs) |
+| chain | 64 | elapsed time | 0.9720 | 105.17% (10 pairs) |
+| chain | 64 | processor time | 0.9450 | 69.29% (10 pairs) |
+| chain | 64 | retired instructions | 1.0029 | 0.04% (10 pairs) |
+| chain | 512 | elapsed time | 1.0069 | 136.91% (10 pairs) |
+| chain | 512 | processor time | 1.0085 | 106.00% (10 pairs) |
+| chain | 512 | retired instructions | 1.0018 | 0.01% (10 pairs) |
+| chain | 4096 | elapsed time | 1.0562 | 53.53% (10 pairs) |
+| chain | 4096 | processor time | 1.0529 | 51.86% (10 pairs) |
+| chain | 4096 | retired instructions | 1.0002 | 0.00% (10 pairs) |
+| fanout | 8 | elapsed time | 1.0712 | 167.46% (10 pairs) |
+| fanout | 8 | processor time | 1.1085 | 199.20% (10 pairs) |
+| fanout | 8 | retired instructions | 1.0038 | 0.11% (10 pairs) |
+| fanout | 64 | elapsed time | 0.9444 | 31.41% (10 pairs) |
+| fanout | 64 | processor time | 0.9636 | 39.94% (10 pairs) |
+| fanout | 64 | retired instructions | 1.0020 | 0.02% (10 pairs) |
+| fanout | 512 | elapsed time | 0.9682 | 41.25% (10 pairs) |
+| fanout | 512 | processor time | 0.9760 | 32.35% (10 pairs) |
+| fanout | 512 | retired instructions | 1.0011 | 0.00% (10 pairs) |
+| fanout | 4096 | elapsed time | 0.9239 | 67.59% (10 pairs) |
+| fanout | 4096 | processor time | 0.9283 | 67.60% (10 pairs) |
+| fanout | 4096 | retired instructions | 1.0002 | 0.00% (10 pairs) |
+
+Measure of the time endpoint: retired instructions, greatest spread 0.01%. The margin is 10%.
+
+Elapsed time and processor time vary between pairs by 30% to 200% of
+their median on this host, at every size. Neither can carry a margin of
+10%. Retired instructions vary by at most 0.15%, and by at most 0.01% at
+the two largest sizes.
+
+### What the pilot fixes
+
+- **Host and versions:** the table above.
+- **Grid:** powers of two, from the least ceiling at which either arm
+  settles a judgment of a source to the least at which both arms settle
+  all of its judgments. The tables give both for each family and size.
+- **Operating point:** the least ceiling of the grid at which either arm
+  settles every judgment of the source.
+- **Measure of the time endpoint:** retired instructions in user mode,
+  with the margin of 10%.
+- **Repeats:** ten pairs in alternating order, with the rule for swapped
+  pairs above.
+
+### Limits
+
+- The pilot ran once, on one host, in one session.
+- A run at the largest size lasts under a second. The spread of a longer
+  run is not measured.
+- The grid and the operating point depend on the size of the source.
+  One ceiling for a whole split is not fixed here.
+- No outside method was run.
+
 ## Run it
 
 ```sh

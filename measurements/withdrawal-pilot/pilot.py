@@ -205,7 +205,8 @@ def host():
     """The facts of the host and of the checkout."""
     return {
         "phase": "host",
-        "uname": " ".join(platform.uname()),
+        # The name of the host is left out: it identifies a machine and no cost.
+        "uname": " ".join([platform.system(), platform.release(), platform.machine()]),
         "cpu": field("/proc/cpuinfo", "model name"),
         "memory": field("/proc/meminfo", "MemTotal"),
         "rustc": output(["rustc", "--version"]),
