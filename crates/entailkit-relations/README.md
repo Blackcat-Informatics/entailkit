@@ -8,22 +8,40 @@ a Rust logic engine in early development. Most programs use the
 [`entailkit`](https://crates.io/crates/entailkit) library, which reaches
 this crate through its evaluator.
 
-It provides the rows an evaluator derives and reads. A relation holds
-rows of any arity with one annotation each, and reads them in the order
-of the digests of their terms. That order follows the content of the rows
-and never the order in which a theory was declared. `bind` is the step of
-a join: it reads one row through a pattern of constants and variables and
-extends a binding. A batch states additions and withdrawals of rows as
-signed weights. The weights of one row add up, so an addition and a
-withdrawal cancel. Applied to the support counts of a relation, a batch
-names the rows that appeared and the rows that vanished, and a batch that
-withdraws more than is held changes nothing.
+It provides the rows an evaluator derives and reads. A run holds sorted,
+distinct rows of any arity as dense ids, with one column for each
+position of a row and one column of annotations. A column is stored in
+blocks of at most 4096 values, each block at the narrowest width that
+holds its greatest value: one, two, four or eight bytes a value. Counts
+and positions are 64-bit, and the stored form is the same on every
+target. The runs of one relation are kept by size and merged in one pass,
+and a search finds the rows of a run that begin with a key.
 
-The storage is a plain ordered map with one row for each entry. It is the
-baseline that later storage is measured against.
+No public name, signature or documented contract states a column, a
+block or a width. The layout is a measured candidate: the [storage comparison](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/execution/physical-engine.md#storage-comparison)
+of the architecture book has not promoted it over rows of full-width
+ids, and the choice of store stays open.
 
-The crate knows no rule and derives nothing. It charges no meter: a
-caller that accounts for its work reserves before each row it reads.
+The step of a join extends every way the earlier literals of a rule body
+hold by the rows a pattern reads, for all of those ways at once. It
+counts its result, reports the work and then writes columns of exactly
+that size. Candidate rows are sorted by a radix sort that skips the bytes
+all candidates share, and the candidates a relation does not hold become
+its next run.
+
+A relation of terms holds rows under the digests of their terms and reads
+them in the order of those digests. That order follows the content of the
+rows and never the order in which a theory was declared. A batch states
+additions and withdrawals of rows as signed weights. The weights of one
+row add up, so an addition and a withdrawal cancel. Applied to the support
+counts of a relation, a batch names the rows that appeared and the rows
+that vanished, and a batch that withdraws more than is held changes
+nothing.
+
+The crate knows no rule and derives nothing. An operator over runs
+reports its work to its caller in steps, where a step is one line of 64
+bytes of memory brought in. The count follows the stored sizes and not
+the machine, so it is the same on every target.
 
 The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
 the EntailKit workspace it takes only first-party foundation packages of

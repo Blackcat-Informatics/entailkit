@@ -200,6 +200,14 @@ function bodies and forwarding wrappers. It is empty. New duplicates fail
 the check. After removing recorded duplicates, run `make census-shrink`
 and review the removed rows.
 
+### Measurements
+
+A measurement is a package under `measurements/`, outside the workspace
+and named for the question it answers. No gate, hook or routine test
+builds one. Its README fixes the comparison before anything is measured
+and gives the command that runs it. A result that settles a design is
+recorded in the document that owns the design.
+
 ## Packages
 
 The `entailkit` names on crates.io, npm and PyPI belong to this project.

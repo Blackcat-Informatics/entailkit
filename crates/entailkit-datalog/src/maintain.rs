@@ -10,28 +10,56 @@
 //! states its row, and a derived fact while every fact it rests on stays.
 //! The rounds then run again from the lowest stratum whose stated rows
 //! changed, so the state reaches the least model of the new selection.
+//!
+//! The move is computed whole from the state as it is and then applied,
+//! so a refused reservation leaves the state as the call found it.
 
 use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_evidence::Mismatch;
 use entailkit_ir::ScopeId;
-use entailkit_relations::Weight;
+use entailkit_relations::{Batch, Change, Run, Weight, merged};
 
 use crate::Halt;
+use crate::commit;
 use crate::program::{Program, Reader};
-use crate::state::{Entry, Materialization, Origin, SETTLED, rests_on};
+use crate::state::{Entry, Materialization, Origin, rests_on};
 
-/// Moves a state to another selection of scopes. The steps of the move are
-/// reserved before the state changes: two for each stated row that changes
-/// its weight, three for each recorded fact and one for each premise a
-/// fact names.
+/// What a change of the stated rows does to the facts.
+struct Loss {
+    /// Whether each recorded fact is removed.
+    gone: Vec<bool>,
+    /// The facts that lose their derivation and stay as stated facts.
+    restated: Vec<usize>,
+    /// The number of facts each relation loses.
+    lost: Vec<u64>,
+}
+
+/// What a move does to the facts and the runs of the relations.
+struct Move {
+    loss: Loss,
+    /// The stated facts the move adds, in the order of their numbers.
+    entries: Vec<Entry>,
+    /// The one run of each relation the move rewrites.
+    runs: Vec<(usize, Run)>,
+    /// The lowest stratum whose stated rows change.
+    lowest: usize,
+}
+
+/// Moves a state to another selection of scopes.
+///
+/// Before the state changes, the move reserves two steps for each stated
+/// row that changes its weight, three for each recorded fact and one for
+/// each premise a fact names, and spends the work of the runs it builds.
 pub(crate) fn rebase(
     program: &Program<'_>,
     state: &mut Materialization,
     reader: &mut Reader<'_>,
     selected: &BTreeSet<ScopeId>,
 ) -> Result<(), Halt> {
+    let fault = Halt::Failed(Mismatch::Foreign);
     let scopes = (state.selection.len() as u64).saturating_add(selected.len() as u64);
     reader.meter.reserve(scopes)?;
     if state.selection.iter().eq(selected) {
@@ -41,15 +69,16 @@ pub(crate) fn rebase(
     let weight = |scope: ScopeId| {
         Weight::from(selected.contains(&scope)) - Weight::from(held.contains(&scope))
     };
-    let mut batches = Vec::new();
+    let mut batches: Vec<Option<Batch>> = Vec::with_capacity(program.nodes.len());
     let mut rows = 0_u64;
-    for node in 0..program.nodes.len() {
-        let extent = state.extents.get(node);
-        if extent.is_some_and(|extent| extent.seeded) {
+    for (node, extent) in state.extents.iter().enumerate() {
+        batches.push(if extent.seeded {
             let batch = reader.weigh(program, node, &weight)?;
             rows = rows.saturating_add(batch.len() as u64);
-            batches.push((node, batch));
-        }
+            Some(batch)
+        } else {
+            None
+        });
     }
     let facts = state.facts.len() as u64;
     let passes = rows
@@ -61,42 +90,107 @@ pub(crate) fn rebase(
     reader
         .meter
         .reserve(recorded.map(named).fold(0, u64::saturating_add))?;
-    let mut appeared = Vec::new();
+    let mut changes: Vec<Option<Change>> = Vec::with_capacity(batches.len());
     let mut lowest: Option<usize> = None;
-    for (node, batch) in &batches {
-        let change = state.support(*node, batch)?;
+    for ((node, batch), extent) in batches.iter().enumerate().zip(&state.extents) {
+        let Some(batch) = batch else {
+            changes.push(None);
+            continue;
+        };
+        let change = extent.base.change(batch).map_err(|_underflow| fault)?;
         if !(change.appeared.is_empty() && change.vanished.is_empty()) {
-            let home = program.home.get(*node).copied().unwrap_or(0);
+            let home = program.home.get(node).copied().unwrap_or(0);
             lowest = Some(lowest.map_or(home, |low| low.min(home)));
         }
-        appeared.push((*node, change.appeared));
+        changes.push(Some(change));
     }
-    if let Some(lowest) = lowest {
-        retract(state);
-        for (node, rows) in &appeared {
-            state.state(*node, rows);
+    let moved = match lowest {
+        Some(lowest) => Some(plan(program, state, reader, &batches, &changes, lowest)?),
+        None => None,
+    };
+    for (batch, extent) in batches.iter().zip(&mut state.extents) {
+        if let Some(batch) = batch {
+            extent.base.apply(batch).map_err(|_underflow| fault)?;
         }
-        settle(program, state, lowest);
+    }
+    if let Some(moved) = moved {
+        install(state, moved);
     }
     state.selection = selected.iter().copied().collect();
     Ok(())
 }
 
-/// Removes every fact whose justification no longer stands.
+/// Computes what a change of the stated rows does and changes nothing.
+///
+/// A relation of a stratum from the lowest changed one on gets one run:
+/// the rows it keeps and the stated rows it gains. The first commit of
+/// each of those strata then reads every row the stratum kept as new. A
+/// relation that loses no fact, gains no row and has no settled run is
+/// left as it is.
+fn plan(
+    program: &Program<'_>,
+    state: &Materialization,
+    reader: &mut Reader<'_>,
+    batches: &[Option<Batch>],
+    changes: &[Option<Change>],
+    lowest: usize,
+) -> Result<Move, Halt> {
+    let loss = retract(state, changes);
+    let mut spend = reader.spend();
+    let mut first = state.facts.len() as u64;
+    let mut entries = Vec::new();
+    let mut runs = Vec::new();
+    let moves = batches.iter().zip(changes).zip(&state.extents).enumerate();
+    for (node, ((batch, change), extent)) in moves {
+        let (Some(batch), Some(change)) = (batch, change) else {
+            continue;
+        };
+        if program.home.get(node).is_none_or(|&home| home < lowest) {
+            continue;
+        }
+        let (fresh, added) =
+            commit::stated(state, node, batch, &change.appeared, first, &mut spend)?;
+        first = first.saturating_add(added.len() as u64);
+        entries.extend(added);
+        let whole = loss.lost.get(node) == Some(&0);
+        if whole && fresh.is_empty() && extent.rows.settled().is_empty() {
+            continue;
+        }
+        let mut sources: Vec<&Run> = extent.rows.runs().collect();
+        sources.push(&fresh);
+        let mut stays = |fact: u64| {
+            let place = usize::try_from(fact).ok();
+            place.and_then(|at| loss.gone.get(at)) != Some(&true)
+        };
+        runs.push((node, merged(&sources, &mut stays, &mut spend)?));
+    }
+    Ok(Move {
+        loss,
+        entries,
+        runs,
+        lowest,
+    })
+}
+
+/// Finds every fact whose justification no longer stands once the batches
+/// are applied.
 ///
 /// A fact is recorded after the facts it rests on, so one pass in that
 /// order finds every fact that rests on a removed one. A fact that loses
 /// its justification and whose row a claim in force states becomes a
 /// stated fact and stays.
-fn retract(state: &mut Materialization) {
-    let mut gone = vec![false; state.facts.len()];
-    for fact in 0..state.facts.len() {
-        let Some(Some(entry)) = state.facts.get(fact) else {
+fn retract(state: &Materialization, changes: &[Option<Change>]) -> Loss {
+    let mut loss = Loss {
+        gone: vec![false; state.facts.len()],
+        restated: Vec::new(),
+        lost: vec![0; state.extents.len()],
+    };
+    for (fact, entry) in state.facts.iter().enumerate() {
+        let Some(entry) = entry else {
             continue;
         };
-        let extent = state.extents.get(entry.node);
-        let stated = extent.is_some_and(|extent| extent.base.get(&entry.key).is_some());
-        let stays = |premise: &usize| gone.get(*premise) == Some(&false);
+        let stated = stated(state, changes, entry);
+        let stays = |premise: &usize| loss.gone.get(*premise) == Some(&false);
         let stands = match &entry.origin {
             Origin::Stated => stated,
             Origin::Rule { premises, .. } => premises.iter().all(stays),
@@ -104,40 +198,53 @@ fn retract(state: &mut Materialization) {
         if stands {
             continue;
         }
-        let slot = state.facts.get_mut(fact);
         if stated {
-            if let Some(Some(entry)) = slot {
-                entry.origin = Origin::Stated;
-            }
-        } else if let Some(entry) = slot.and_then(Option::take) {
-            if let Some(extent) = state.extents.get_mut(entry.node) {
-                extent.rows.remove(&entry.key);
-            }
-            if let Some(flag) = gone.get_mut(fact) {
-                *flag = true;
-            }
+            loss.restated.push(fact);
+            continue;
+        }
+        if let Some(flag) = loss.gone.get_mut(fact) {
+            *flag = true;
+        }
+        if let Some(count) = loss.lost.get_mut(entry.node) {
+            *count += 1;
         }
     }
+    loss
 }
 
-/// Gives every fact of the strata from `lowest` on the stamp of a seeded
-/// fact, and takes the rounds back to that stratum when they had reached
-/// it. The first commit of each of those strata then reads every fact the
-/// stratum kept.
-fn settle(program: &Program<'_>, state: &mut Materialization, lowest: usize) {
-    for stratum in program.strata.iter().skip(lowest) {
-        for &node in &stratum.nodes {
-            let extent = state.extents.get_mut(node);
-            for mark in extent
-                .into_iter()
-                .flat_map(|extent| extent.rows.annotations_mut())
-            {
-                mark.stamp = SETTLED;
-            }
+/// Whether a claim in force states the row of a fact once the batches are
+/// applied.
+fn stated(state: &Materialization, changes: &[Option<Change>], entry: &Entry) -> bool {
+    let extent = state.extents.get(entry.node);
+    let held = extent.is_some_and(|extent| extent.base.get(&entry.key).is_some());
+    let Some(Some(change)) = changes.get(entry.node) else {
+        return held;
+    };
+    let appears = change.appeared.binary_search(&entry.key).is_ok();
+    appears || (held && change.vanished.binary_search(&entry.key).is_err())
+}
+
+/// Applies a computed move, and takes the rounds back to the lowest
+/// changed stratum when they had reached it.
+fn install(state: &mut Materialization, moved: Move) {
+    for fact in moved.loss.restated {
+        if let Some(Some(entry)) = state.facts.get_mut(fact) {
+            entry.origin = Origin::Stated;
         }
     }
-    if lowest <= state.stratum {
-        state.stratum = lowest;
+    for (slot, gone) in state.facts.iter_mut().zip(moved.loss.gone) {
+        if gone {
+            *slot = None;
+        }
+    }
+    state.facts.extend(moved.entries.into_iter().map(Some));
+    for (node, run) in moved.runs {
+        if let Some(extent) = state.extents.get_mut(node) {
+            extent.rows.replace(run);
+        }
+    }
+    if moved.lowest <= state.stratum {
+        state.stratum = moved.lowest;
         state.commit = 0;
     }
 }

@@ -2,6 +2,7 @@
 /.worktrees/
 
 /target/
+/measurements/*/target/
 /site/
 
 /tools/__pycache__/
