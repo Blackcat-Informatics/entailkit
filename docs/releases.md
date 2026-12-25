@@ -39,6 +39,40 @@ Each archive is named `entailkit-<version>-<target>.tar.gz` and holds the
 program, the three license texts and a README. The macOS programs are
 unsigned.
 
+## What a release requires
+
+Whatever the target, a run that publishes meets these conditions before it
+attests or uploads anything.
+
+- **Source** – The run starts from the tag `v<version>`, and the tagged
+  commit is on `main`.
+- **CI** – The latest [Rust workflow](../.github/workflows/rust.yml) run
+  for the push of that commit to `main` succeeded. A pull request run does
+  not count, because a pull request can change the workflow that checks
+  it. GitHub runs CI only for the last commit of a push, so tag that
+  commit.
+- **Files** – The build jobs produce exactly the expected files, each
+  once. `tools/release.py` names them. A missing or unexpected file stops
+  the run.
+- **Registries** – No file that crates.io, npm or PyPI holds at this
+  version differs from the built file.
+- **Published GitHub release** – If the tag has one, no crate, npm or
+  Python file in it differs from the built file.
+
+Each publishing job then waits for approval in the `release` environment.
+It repeats the last two checks before it uploads, because a rerun job can
+follow another run.
+
+Only the `github` job reads a draft release, and only it compares the
+command archives and the bill of materials with an existing release. It
+runs last, after every registry job that the target selects has succeeded.
+A fault that only this job finds stops the GitHub release and no registry
+upload.
+
+The files that pass form one set with their digests in `SHA256SUMS`.
+Every destination receives its files from that set, and each publishing
+job first checks the set against `SHA256SUMS`.
+
 ## Configure trusted publishing
 
 Create the GitHub environment `release`. Restrict deployments to tags
@@ -67,22 +101,24 @@ exact values.
   Settings. The package must exist before configuration, so its first
   version needs a separate authorized upload.
 
-Only publication jobs request OpenID Connect tokens. Keep registry
-credentials out of GitHub secrets.
+Only the `attest` job and the jobs that publish to a registry request
+OpenID Connect tokens. Keep registry credentials out of GitHub secrets.
 
 ## Rehearse
 
 Set the same three-part version in the root workspace, each internal
 entry of its dependency table, `bindings/js/package.json`,
-`bindings/js/index.js`, `bindings/python/pyproject.toml` and the Python
-module. `make policy` runs `python3 -B tools/release.py`, which fails
-when they differ, when a crate does not inherit the version, when the
-library depends on a package the registry would not receive, when the
-workspace table states a foundation package by more than its version
-without default features, or when the allow list of `deny.toml` differs
-from the workspace packages and the foundation packages that the
-workspace table states, whether it holds another name or lacks one, as an
-emptied list does. Dispatch the rehearsal on the merged commit.
+`bindings/js/index.js`, `bindings/python/pyproject.toml`, the Python
+module and `CITATION.cff`. Make it the first second-level heading of
+`CHANGELOG.md`, as in `## 0.1.1`. `make policy` runs
+`python3 -B tools/release.py`, which fails when they differ, when a crate
+does not inherit the version, when the library depends on a package the
+registry would not receive, when the workspace table states a foundation
+package by more than its version without default features, or when the
+allow list of `deny.toml` differs from the workspace packages and the
+foundation packages that the workspace table states, whether it holds
+another name or lacks one, as an emptied list does. Dispatch the
+rehearsal on the merged commit.
 
 ```sh
 gh workflow run release.yml --ref main -f publish=false
@@ -91,31 +127,35 @@ gh workflow run release.yml --ref main -f publish=false
 The rehearsal verifies the crates with `cargo publish --dry-run`, builds
 the npm archive and the Python distributions, installs both and compares
 their versions, and rehearses both uploads. It builds the command for
-every target and runs it where the runner can. It then attests and
-verifies every file. A rehearsal never tests live publisher credentials.
+every target and runs it where the runner can. It then collects the
+expected files. Whatever the target, it stops when a registry or a
+published GitHub release holds one of the packages at this version with
+other contents. A rehearsal on a branch records no attestation. A
+rehearsal never tests live publisher credentials.
 
 ## Bill of materials and attestations
 
 The workflow describes the source tree in an SPDX 2.3 document,
-`entailkit.spdx.json`. It records two GitHub attestations for every
-release file: build provenance, and the bill of materials. The files are
-the crate archives, the npm archive, the Python distributions, the command
-archives and the bill of materials. `SHA256SUMS` lists their digests.
-A rehearsal records attestations too, for the commit it ran on.
+`entailkit.spdx.json`. A run from the release tag records two GitHub
+attestations for every release file: build provenance, and the bill of
+materials. The files are the crate archives, the npm archive, the Python
+distributions, the command archives and the bill of materials.
+`SHA256SUMS` lists their digests. Only a run that passes the source
+and CI conditions attests, with or without `publish`.
 
-The crates.io job packages the crates again and publishes only when
-every digest is in `SHA256SUMS`. It uploads the crates the registry lacks
-at this version, each after the crates it depends on. A crate the
-registry already holds at this version must be the attested file, or the
-job stops. npm adds its own provenance statement and PyPI its own
-attestations.
+Cargo uploads only what it packages itself, so the crates.io job packages
+the crates again and publishes only when every digest is in `SHA256SUMS`.
+npm adds its own provenance statement and PyPI its own attestations.
 
-Verify a downloaded file with the GitHub CLI.
+Verify a downloaded file with the GitHub CLI. Name both the workflow and
+the tag, because a run of another workflow or on a branch can attest any
+file.
 
 ```sh
 gh attestation verify entailkit-0.1.1-x86_64-unknown-linux-musl.tar.gz \
   --repo Blackcat-Informatics/entailkit \
-  --signer-workflow Blackcat-Informatics/entailkit/.github/workflows/release.yml
+  --signer-workflow Blackcat-Informatics/entailkit/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.1.1
 ```
 
 Add `--predicate-type https://spdx.dev/Document/v2.3` to verify the bill
@@ -133,6 +173,40 @@ gh workflow run release.yml --ref v0.1.1 -f publish=true -f target=pypi
 ```
 
 Select `all`, `rust`, `npm`, `pypi` or `github` as the target. Each publication job
-waits for approval in the `release` environment. If a job fails, fix the
-cause and rerun that job on the same run. Never move a release tag or
-replace a published version.
+waits for approval in the `release` environment. Before approving, read
+that the run belongs to the tag and that its `packages` and `attest` jobs
+passed. Never move a release tag or replace a published version.
+
+## After the upload
+
+Each publishing job ends by comparing what its destination serves with
+what was built.
+
+- **crates.io, npm and PyPI** – The digest that the registry states for
+  each file equals the digest of the built file. A registry can list an
+  upload late, so the job asks again for ten minutes before it fails.
+- **GitHub** – The job downloads every file of the release and compares
+  the contents. The release stays a draft until this comparison passes,
+  and the job repeats it on the published release.
+
+A published GitHub release and its files cannot change.
+
+## Finish a stopped release
+
+Fix the cause and rerun the failed jobs of the same run, which use the
+files that run built. Do not rerun all jobs, because that builds the files
+again. A repeated job uploads only what its destination lacks. It stops at
+a file with other contents, and at a file the release does not expect.
+
+On GitHub, a run completes only a draft, where it also replaces an
+incomplete upload. If the draft holds other contents, rerun the run that
+made it. If that run can no longer complete it, delete the draft and run
+again. The `github` job accepts a published release that serves every built
+file, and stops at any other. A new run builds the command archives again,
+and their contents differ, so it stops at a release that an earlier run
+completed. Keep that release. Answer a wrong published release with a new
+version. Release a new version too if the source must change.
+
+A second run for another destination also builds the files again, and
+stops if a package differs from one already published. Select `all` to
+send the files of one run everywhere.
