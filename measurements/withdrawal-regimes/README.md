@@ -198,6 +198,109 @@ waiting, so elapsed time is published beside them.
 - **What the pilot does not decide.** A difference between the arms on
   tuning sources is no result.
 
+## Results
+
+The results are [`results.jsonl`](results.jsonl) `66f69b78102e4cc15509b250984963c38ccc1dd1c31199f35584c22cf25364c4`,
+one record for each run, with the host, the versions and the digest of
+every source. `python3 -B pilot.py --summary results.jsonl` prints every
+table, of which the last follows. The run read 35 sources on an AMD
+Ryzen AI Max+ 395 with 98,487,696 kB of memory under Linux 7.3.8, with
+rustc 1.103.0-nightly (47a8f579a 2026-12-20). No answer of the engine or
+of the outside method differed from the oracle, and no run of the
+outside method reached its limit.
+
+| Family | Grid | Operating point | Ceiling in seconds | Instruction ratio maintain/rebuild by source |
+| --- | --- | --- | --- | --- |
+| chain | 131072 to 262144 | 262144 | 2^1 = 2 | chain-4096.txt: 1.0025 |
+| layered 1of16 | 262144 to 524288 | 524288 | 2^-1 = 0.5 | layered-1of16-1.txt: 0.9994; layered-1of16-2.txt: 0.9995; layered-1of16-3.txt: 0.9991; layered-1of16-4.txt: 0.9992 |
+| layered 1of2 | 262144 to 524288 | 524288 | 2^3 = 8 | layered-1of2-1.txt: 1.0003; layered-1of2-2.txt: 1.0003; layered-1of2-3.txt: 1.0003; layered-1of2-4.txt: 1.0003 |
+| layered 1of4 | 262144 to 524288 | 524288 | none: layered-1of4-2.txt not measured | layered-1of4-1.txt: not measured: major page faults; layered-1of4-2.txt: 0.9999; layered-1of4-3.txt: 0.9999; layered-1of4-4.txt: 0.9999 |
+| layered 3of4 | 262144 to 524288 | 524288 | 2^1 = 2 | layered-3of4-1.txt: 1.0005; layered-3of4-2.txt: 1.0005; layered-3of4-3.txt: 1.0005; layered-3of4-4.txt: 1.0006 |
+| layered 3of8 | 262144 to 524288 | 524288 | none: layered-3of8-4.txt not measured | layered-3of8-1.txt: 1.0000; layered-3of8-2.txt: 1.0002; layered-3of8-3.txt: 1.0001; layered-3of8-4.txt: 1.0001 |
+| layered 5of16 | 262144 to 524288 | 524288 | none: layered-5of16-1.txt, layered-5of16-3.txt not measured | layered-5of16-1.txt: 1.0001; layered-5of16-2.txt: 1.0000; layered-5of16-3.txt: 1.0000; layered-5of16-4.txt: 0.9999 |
+| layered 7of16 | 262144 to 524288 | 524288 | 2^-1 = 0.5 | layered-7of16-1.txt: 1.0002; layered-7of16-2.txt: 1.0002; layered-7of16-3.txt: 1.0002; layered-7of16-4.txt: 1.0003 |
+| layered all | 262144 to 524288 | 524288 | 2^-1 = 0.5 | layered-all-1.txt: 1.0007; layered-all-2.txt: 1.0007; layered-all-3.txt: 1.0007; layered-all-4.txt: 1.0007 |
+| subtree second | 131072 to 262144 | 262144 | 2^-3 = 0.125 | subtree-Q34379-second.txt: 1.0020 |
+| subtree | 131072 to 262144 | 262144 | 2^-2 = 0.25 | subtree-Q34379.txt: 0.9451 |
+
+### What the pilot shows
+
+- **Ceilings.** Both arms settle the first judgment at the same ceiling
+  and both judgments at the next power of two, on every source: 131,072
+  and 262,144 steps on the chain and on both slices, 262,144 and 524,288
+  on every layered source.
+- **Steps.** On the chain and on every layered source the maintained
+  arm spends more steps than the rebuild, by 4.4% to 6.6% on layered
+  and by 12.2% on the chain. On the slices it spends fewer: 8.6% fewer on
+  the second slice and 19.2% fewer on the first.
+- **Instructions.** The ratio of a source moves by under 0.01% between
+  its pairs. It lies between 0.9991 and 1.0007 on every layered source
+  at every share, at 1.0025 on the chain and at 1.0020 on the second
+  slice. On the first slice it is 0.9451. The fall of the remaining
+  share near 0.38 does not show in the ratio: the sources on either
+  side of it differ by 0.0016 at most.
+- **Elapsed time.** The median ratio of elapsed time lies between 0.92
+  and 1.31 over the layered sources. Between the pairs of one source it
+  moves by 19% of the median at least and by more than ten times the
+  median at most. It is 0.88 on the first slice
+  and 1.03 on the second.
+- **The first slice.** The withdrawn class of the first slice reaches
+  the root by no rule that the cut kept, so the question has the answer
+  neither before the withdrawal and after it. The source measures a
+  withdrawal that the question does not depend on. The maintained arm
+  spends 79,461 steps on its second attempt, against 128,999 for the
+  rebuild.
+- **Outside method.** The incremental form uses 1.2% to 1.5% fewer
+  instructions than the abolished form where the answer stays supported,
+  0.8% to 0.9% more where it falls to neither on layered sources, and
+  92% more on the chain, where it makes twice the inferences. On the
+  slices the two forms differ by under 0.5%. The greatest elapsed time
+  of a kept run is 0.461 seconds.
+
+### What the pilot shows of its own method
+
+- **The load.** A run reads its source and prepares the theory before
+  the first attempt, in both arms alike. The run of each source at a
+  ceiling of 2 steps shows what that costs: 55% of the instructions of a
+  pair run on the chain, 60% to 65% on layered, 69% on the first slice
+  and 83% on the second. The ratio above is therefore drawn toward one.
+  This reading was not among the rules fixed before the run. With the
+  instructions of the run at a ceiling of 2 taken from each arm, the
+  ratio lies between 0.998 and 1.002 on layered, at 1.006 on the chain,
+  at 1.012 on the second slice and at 0.821 on the first.
+- **Major page faults.** The host was short of memory during the run.
+  The rule discarded 136 runs, 36 of the engine and 100 of the outside
+  method. After five discarded attempts at one pair, the engine is not
+  measured on `layered-1of4-1.txt`, and the outside method is not
+  measured on `layered-1of4-2.txt`, `layered-3of8-4.txt`,
+  `layered-5of16-1.txt` and `layered-5of16-3.txt`. The tables use the
+  pairs that those sources completed before. Three families therefore
+  have no ceiling in seconds. A major page fault of the outside method
+  can also come from the saved state that it maps at its start, and the
+  count does not tell that from a page that was swapped.
+- **The steps and the instructions disagree.** The arms differ by 4% to
+  19% in steps and by under 0.3% in instructions on every source but the
+  first slice. A step is not a unit of work that the two arms share.
+
+### What the pilot fixes for the record
+
+- The measure of the time endpoint is retired instructions. The record
+  takes the cost of the load out of it, by a rule fixed before its run.
+- The grid and the operating point of each family are those of the
+  table. The ceiling in seconds of a family is that of the table where
+  it has one. The record fixes the others from a run on a host that
+  does not swap, or states a rule that tells a swapped page from a
+  mapped one.
+- The ratio differs between the sources of one layered share by 0.0004
+  at most, and between the two slices by 0.057.
+- The question of a source must depend on the withdrawn scope. The
+  record requires that the answer before the withdrawal is supported.
+- A step ceiling binds the two arms unequally where the maintained arm
+  spends more steps for the same instructions.
+
+The pilot decides no comparison. Every source is a tuning source, and
+the ratios above are no result of the protocol.
+
 ## Run it
 
 ```sh
