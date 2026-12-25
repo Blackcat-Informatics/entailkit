@@ -270,9 +270,6 @@ impl Drop for Lease {
 mod tests {
     extern crate std;
 
-    use std::sync::Barrier;
-    use std::thread;
-
     use super::{Budget, Lease, exhausted};
     use crate::Cancellation;
     use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
@@ -350,6 +347,9 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn threads_that_compete_never_receive_a_step_twice() {
+        use std::sync::Barrier;
+        use std::thread;
+
         let ceiling = 20_001;
         let budget = Budget::open(ceiling, 0).unwrap();
         let start = Barrier::new(3);

@@ -43,7 +43,7 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 - Every other step is replay as far as an earlier attempt from the same facts under the selection went.
 - Once an attempt has built evidence under a selection, the facts of the selection are complete, and all reading, maintenance and search under it are replay.
 
-Over the attempts of one selection that start from nothing or continue each other, and whose first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
+Where every attempt under one selection starts from nothing or continues another attempt under it, and the first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
 
 Two repetitions are not recognized. Work repeated under another selection is not replay, except the reading of an attempt that continues from facts. Attempts that reach one selection by different routes, from nothing or from the facts of another selection, are not compared before the facts of the selection are complete, and evidence built again on another route is not replay.
 
