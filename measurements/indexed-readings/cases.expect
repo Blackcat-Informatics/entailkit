@@ -1,0 +1,93 @@
+# The judgments of cases.txt, worked by hand from the README.
+# A line states a theory, a request, a policy and a status, then support
+# and opposition of a judgment in a reading or the four universal
+# judgments of a family, where the status has them.
+
+# A glut is a contradiction inside one reading. It is reported as both
+# marks, or as a reading with no valuation, and it supports nothing else.
+local_contradiction ask.1 least both yes yes
+local_contradiction ask.1 least-t neither no no
+local_contradiction ask.1 fde both yes yes
+local_contradiction ask.1 fde-t neither no no
+local_contradiction ask.1 k3 no-valuation
+local_contradiction ask.1 k3-weak no-valuation
+local_contradiction ask.1 lp both yes yes
+local_contradiction ask.1 classical no-valuation
+local_contradiction ask.2 least neither no no
+local_contradiction ask.2 fde neither no no
+local_contradiction ask.2 k3 no-valuation
+local_contradiction ask.2 lp neither no no
+local_contradiction ask.2 classical no-valuation
+
+# Two readings that disagree hold no contradiction.
+disagreeing_accounts ask.1 least supported yes no
+disagreeing_accounts ask.1 k3 supported yes no
+disagreeing_accounts ask.1 lp supported yes no
+disagreeing_accounts ask.1 classical supported yes no
+disagreeing_accounts ask.2 least opposed no yes
+disagreeing_accounts ask.2 classical opposed no yes
+disagreeing_accounts every.1 least judged no no no no
+disagreeing_accounts every.1 classical judged no no no no
+disagreeing_accounts every.1 fde-t judged no no no no
+disagreeing_accounts every.2 least judged yes no yes no
+disagreeing_accounts every.2 least-t judged yes no yes no
+disagreeing_accounts every.2 k3 judged yes no yes no
+disagreeing_accounts every.2 lp judged yes no yes no
+disagreeing_accounts every.2 classical judged yes no yes no
+disagreeing_accounts every.3 least judged no yes no yes
+disagreeing_accounts every.3 classical judged no yes no yes
+
+empty_family every.1 least empty-family
+empty_family every.1 classical empty-family
+
+# A gap, and the two algebras and the valuations without gaps on it.
+gap ask.1 least neither no no
+gap ask.1 k3 neither no no
+gap ask.1 lp neither no no
+gap ask.1 classical neither no no
+gap ask.2 least neither no no
+gap ask.2 k3 neither no no
+gap ask.2 lp supported yes no
+gap ask.2 classical supported yes no
+gap ask.3 least supported yes no
+gap ask.3 k3 supported yes no
+gap ask.3 k3-weak neither no no
+gap ask.3 lp supported yes no
+
+excluded_middle ask.1 least neither no no
+excluded_middle ask.1 fde neither no no
+excluded_middle ask.1 k3 neither no no
+excluded_middle ask.1 lp supported yes no
+excluded_middle ask.1 classical supported yes no
+
+no_classical_valuation ask.1 least neither no no
+no_classical_valuation ask.1 k3 neither no no
+no_classical_valuation ask.1 lp both yes yes
+no_classical_valuation ask.1 classical no-valuation
+
+# A bridge carries the one atom and the marks it names.
+bridge_carries_support ask.1 least supported yes no
+bridge_carries_support ask.1 classical supported yes no
+bridge_carries_support ask.2 least neither no no
+bridge_carries_support ask.3 least neither no no
+bridge_carries_support ask.3 lp neither no no
+bridge_cycle ask.1 least opposed no yes
+bridge_cycle ask.2 least supported yes no
+
+unbound_bridge refused unbound-index
+
+unspecified_is_not_universal ask.1 least neither no no
+unspecified_is_not_universal ask.2 least supported yes no
+
+# A withdrawal removes a reason and adds no denial.
+withdrawal ask.1 least supported yes no
+withdrawal ask.1.after least neither no no
+withdrawal ask.2.after least supported yes no
+withdrawal ask.3 least opposed no yes
+withdrawal ask.3.after least neither no no
+
+default_negation ask.1 least supported yes no
+default_negation ask.2 least neither no no
+default_negation ask.1.after least neither no no
+default_negation ask.2.after least supported yes no
+default_negation ask.1 fde not-evaluated

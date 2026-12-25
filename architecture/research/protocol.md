@@ -114,6 +114,19 @@ shows one shape that people hold. Neither shows how often a shape
 occurs. A comparison between logics needs a second logic with a
 transfer, which no version of this record has.
 
+The second record is
+[case-indexed-readings.json](case-indexed-readings.json). Its operation
+judges a formula in a reading that is indexed by world, standpoint, time
+and path, and over a family of readings, under eight truth contracts.
+Its sources are theories written by hand and generated sources of
+accounts that agree in part, each with and without a bridge between two
+readings. Its three techniques are three layouts of the readings in what
+the engine reads, and its oracle is a program written from the
+definitions that shares no code with them. The
+[study](../../measurements/indexed-readings/README.md) states the
+meaning, the layouts and the comparison. The record has no pilot values
+and no evaluation.
+
 ## Budget
 
 One total ceiling binds an investigation. It covers dispatch, every
@@ -134,7 +147,9 @@ same arm, which reads and prepares the source and makes no attempt. The
 work leaves reading and preparation out, because a
 [pilot](../../measurements/withdrawal-regimes/README.md) found that
 they are more than half of the instructions of a run and are the same
-in every arm. The engine counts the steps of preparation against the
+in every arm. A record whose arms prepare different theories states a
+load run that prepares nothing, so that preparation is part of the work.
+The engine counts the steps of preparation against the
 grant of its host and not against the investigation, so its step
 ceiling does not bind them. Retired instructions do not show memory
 traffic or waiting, so the elapsed time of every run is published
