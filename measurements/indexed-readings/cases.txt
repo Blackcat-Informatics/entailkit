@@ -1,0 +1,104 @@
+# Hand cases of the study of indexed readings. The file cases.expect
+# states the judgment that each request has under each policy.
+
+== local_contradiction
+reading r1 w0 alice t0 h0
+claim r1 a +p
+claim r1 b -p
+ask r1 p
+ask r1 q
+
+== disagreeing_accounts
+reading r1 w0 alice t0 h0
+reading r2 w0 bob t0 h0
+claim r1 a +p
+claim r2 b -p
+family both r1 r2
+ask r1 p
+ask r2 p
+every both p
+every both p|!p
+every both p&!p
+
+== empty_family
+reading r1 w0 alice t0 h0
+claim r1 a +p
+family none
+every none p
+
+== gap
+reading r1 w0 alice t0 h0
+claim r1 a +p
+ask r1 q
+ask r1 q|!q
+ask r1 p|q
+
+== excluded_middle
+reading r1 w0 alice t0 h0
+rule each +q :- +p
+rule each +q :- -p
+ask r1 q
+
+== no_classical_valuation
+reading r1 w0 alice t0 h0
+rule each +q :- +p
+rule each -q :- +p
+rule each +q :- -p
+rule each -q :- -p
+ask r1 q
+
+== bridge_carries_support
+reading r1 w0 alice t0 h0
+reading r2 w0 bob t0 h0
+rule each +q :- +p
+claim r1 a +p
+claim r1 a -s
+bridge b1 w0 alice t0 h0 -> w0 bob t0 h0 + q signed-rules
+bridge b2 w0 alice t0 h0 -> w0 bob t0 h0 + s signed-rules
+ask r2 q
+ask r2 p
+ask r2 s
+
+== bridge_cycle
+reading r1 w0 alice t0 h0
+reading r2 w0 bob t0 h0
+rule r2 +q :- +p
+rule r1 -s :- +q
+claim r2 a +p
+bridge there w0 bob t0 h0 -> w0 alice t0 h0 +- q signed-rules
+bridge back w0 alice t0 h0 -> w0 bob t0 h0 +- s signed-rules
+ask r2 s
+ask r1 q
+
+== unbound_bridge
+reading r1 w0 alice t0 h0
+reading r2 w0 ? t0 h0
+claim r1 a +p
+bridge b1 w0 alice t0 h0 -> w0 ? t0 h0 + p signed-rules
+ask r2 p
+
+== unspecified_is_not_universal
+reading r1 w0 alice t0 h0
+reading r2 w0 ? t0 h0
+claim r2 a +p
+ask r1 p
+ask r2 p
+
+== withdrawal
+reading r1 w0 alice t0 h0
+rule each +q :- +p
+claim r1 a +p
+claim r1 b +q
+claim r1 a -s
+withdraw a
+ask r1 p
+ask r1 q
+ask r1 s
+
+== default_negation
+reading r1 w0 alice t0 h0
+rule each +q :- ~p
+claim r1 a +p
+withdraw a
+ask r1 p
+ask r1 q
