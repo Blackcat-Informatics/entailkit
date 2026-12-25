@@ -2,39 +2,72 @@
   "schema": "entailkit.case.v1",
   "id": "signed-atom-withdrawal",
   "version": 1,
-  "operation": "Report whether the scopes a request reads support a ground atom, oppose it, do both or do neither, before and after a scope is withdrawn.",
+  "operation": "Report whether the scopes a request reads support a ground atom, oppose it, do both or do neither, before and after a scope is withdrawn and before and after a scope with an opposing claim is read.",
   "truth_contract": {
-    "signed-rules": "Signed rules over constants, evaluated to their least model. Support and opposition are independent. The scopes a request selects form one shared evidence scope. A withdrawn scope removes its claims and every fact that rested only on them, and adds no denial. No default negation.",
-    "stored-priority": "The four-valued rule operator in which a stored fact disables every rule with the same head, so a stored opposition replaces a derived support."
+    "signed-rules": "Algebra: a ground atom carries two independent marks, support and opposition, which give the four values supported, opposed, both and neither. Admissible valuations: one, the least model of the signed rules over constants and the claims of the scopes that the request selects, which form one shared evidence scope. Designation: an answer names the value of the atom in that model, and no value is preferred. Closure: a withdrawn scope removes its claims and every fact that rested only on them, and adds no denial. Negation: opposition is a mark of its own. The contract has no default negation.",
+    "stored-priority": "Algebra: the four values of the signed-rules contract. Admissible valuations: one, the least fixed point of the four-valued rule operator over one database of stored facts, in which a stored fact about an atom removes every rule instance with that atom as its head. Designation: an answer names the value of the atom at the fixed point. Closure: a stored opposition replaces a derived support. The contract has no scopes and defines no withdrawal. Negation: opposition is a stored or derived value. The contract has no default negation."
+  },
+  "policies": {
+    "signed-rules": [
+      "signed-rules"
+    ],
+    "stored-priority": [
+      "stored-priority"
+    ]
   },
   "evidence_grade": "A derivation or an interpretation that the independent kernel accepts on the CPU from the admitted inputs.",
   "oracle": "Exhaustive enumeration of the least model of each tiny theory by hand, stated as the answer of each judgment. No engine under test produces an oracle answer.",
   "transfers": "None. Each judgment is answered inside its own selection of scopes.",
   "permissions": "Read the selected scopes of the stated theory. No source outside the theory, no clock beyond the stop source and no transport.",
   "splits": {
-    "tuning": ["chain", "fanout"],
-    "evaluation": ["diamond", "cycle", "conflict", "growth"]
+    "tuning": [
+      "chain",
+      "fanout"
+    ],
+    "evaluation": [
+      "diamond",
+      "cycle",
+      "conflict",
+      "growth"
+    ]
   },
-  "host": null,
-  "versions": null,
-  "costs": "Engine steps under one accounting edition for arms of this engine. Elapsed time, peak live bytes and external spend on one host for every arm. Preparation, admission, search, evidence, checking, replay on resume and delivery are charged to the one ceiling of the investigation.",
-  "stop_rules": "An arm stops at its total ceiling, on cancellation or when every requested judgment is settled. A stop decides nothing. A response delivered after the ceiling is late.",
-  "grid": null,
-  "operating_point": null,
-  "endpoints": {
-    "primary": "Requested judgments settled, as a fraction of those requested, at the operating point.",
-    "cost": "Total cost to the same verified coverage under the same memory ceiling.",
-    "proposed_margins": {"primary": 0.05, "cost": 0.10},
-    "interval": "Paired 95% interval over the independent sources of the evaluation split."
+  "costs": "The ceiling of a run is in engine steps under one accounting edition for a run of this engine, and in elapsed seconds for a run of an outside system. Every run also reports elapsed time and peak live bytes on the one host. Preparation, admission, search, evidence, checking, replay on resume and delivery are charged to the one ceiling of the investigation.",
+  "stop_rules": "A run stops at its ceiling, on cancellation or when every requested judgment is answered. A stop decides nothing. A response delivered after the deadline of the grid point is late.",
+  "proposals": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "minimum_sources": 30,
+    "note": "A pilot on the tuning split fixes each open field. The evaluation split holds four sources, which fix answers and support no comparison. A later version of the record adds generated sources of each family until the split holds the minimum."
   },
-  "arms": ["single", "small", "independent", "cooperating"],
-  "techniques": ["Maintain the completed attempt through the withdrawal instead of rebuilding it."],
-  "comparators": "A rebuild from the remaining scopes by this engine is the baseline. Outside systems enter under the comparator record, with raw output and verified yield reported separately.",
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "maintain": "Carry the completed attempt through the withdrawal. Disabled, the engine rebuilds from the remaining scopes."
+  },
+  "encodings": "The stored-priority contract has no scopes. Its faithful explicit encoding of a selection is one database that holds the claims of the selected scopes as stored facts.",
+  "missing_cells": [
+    {
+      "policy": "stored-priority",
+      "technique": "maintain",
+      "reason": "The contract defines no withdrawal, so no attempt is carried through one."
+    }
+  ],
+  "answers": [
+    "supported",
+    "opposed",
+    "both",
+    "neither"
+  ],
   "judgments": [
     {
       "id": "chain.before",
       "source": "chain",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "Scope a claims p0. Rules derive each p(i+1) from p(i) up to p8. Reading a, what holds of p8?",
       "answer": "supported"
     },
@@ -42,6 +75,7 @@
       "id": "chain.after",
       "source": "chain",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory with an empty scope c. After the request withdraws a and reads c, what holds of p8?",
       "answer": "neither"
     },
@@ -49,6 +83,7 @@
       "id": "fanout.before",
       "source": "fanout",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "Scope a claims p. Eight rules derive q1 to q8 from p, and one rule derives r from q1 to q8 together. Reading a, what holds of r?",
       "answer": "supported"
     },
@@ -56,6 +91,7 @@
       "id": "fanout.after",
       "source": "fanout",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory with an empty scope c. After the request withdraws a and reads c, what holds of r?",
       "answer": "neither"
     },
@@ -63,6 +99,7 @@
       "id": "diamond.both",
       "source": "diamond",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "Scopes a and b each claim p. A rule derives q from p. Reading a and b, what holds of q?",
       "answer": "supported"
     },
@@ -70,6 +107,7 @@
       "id": "diamond.one-left",
       "source": "diamond",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory. After the request withdraws a and reads b, what holds of q?",
       "answer": "supported"
     },
@@ -77,6 +115,7 @@
       "id": "diamond.none-left",
       "source": "diamond",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory with an empty scope c. After the request withdraws a and b and reads c, what holds of q?",
       "answer": "neither"
     },
@@ -84,6 +123,7 @@
       "id": "cycle.before",
       "source": "cycle",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "Scope a claims p. Rules derive q from p, q from r and r from q. Reading a, what holds of r?",
       "answer": "supported"
     },
@@ -91,6 +131,7 @@
       "id": "cycle.after",
       "source": "cycle",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory with an empty scope c. After the request withdraws a and reads c, what holds of r?",
       "answer": "neither"
     },
@@ -98,6 +139,7 @@
       "id": "conflict.both",
       "source": "conflict",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "Scope a claims p and scope b claims the opposite of q. A rule derives q from p. Reading a and b, what holds of q?",
       "answer": "both"
     },
@@ -105,6 +147,7 @@
       "id": "conflict.support-left",
       "source": "conflict",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory. After the request withdraws b and reads a, what holds of q?",
       "answer": "supported"
     },
@@ -112,6 +155,7 @@
       "id": "conflict.opposition-left",
       "source": "conflict",
       "contract": "signed-rules",
+      "kind": "decision",
       "question": "The same theory. After the request withdraws a and reads b, what holds of q?",
       "answer": "opposed"
     },
@@ -119,16 +163,39 @@
       "id": "growth.conflict-survives",
       "source": "growth",
       "contract": "signed-rules",
-      "question": "A fact p and a rule that derives q from p support q. A new fact states the opposite of q. What holds of q?",
+      "kind": "decision",
+      "question": "Scope a claims p and a rule derives q from p. Scope b claims the opposite of q. The request reads a, and then reads a and b together. What holds of q once b is read?",
       "answer": "both"
     },
     {
       "id": "growth.conflict-replaced",
       "source": "growth",
       "contract": "stored-priority",
-      "question": "The same facts and rule under the contract in which a stored fact disables every rule with the same head. What holds of q after the new fact?",
+      "kind": "decision",
+      "question": "The claims of a and b as the stored facts of one database, with the same rule, under the contract in which a stored fact disables every rule with the same head. What holds of q?",
       "answer": "opposed"
     }
   ],
-  "open": ["host", "versions", "grid", "operating_point", "endpoints"]
+  "host": null,
+  "versions": null,
+  "grid": null,
+  "operating_point": null,
+  "endpoints": null,
+  "minimum_sources": null,
+  "replications": null,
+  "run_order": null,
+  "tolerated_regressions": null,
+  "outside_methods": null,
+  "open": [
+    "host",
+    "versions",
+    "grid",
+    "operating_point",
+    "endpoints",
+    "minimum_sources",
+    "replications",
+    "run_order",
+    "tolerated_regressions",
+    "outside_methods"
+  ]
 }

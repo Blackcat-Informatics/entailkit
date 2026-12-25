@@ -5,7 +5,8 @@ published and its answer can be checked. This chapter records what each
 opponent and data set named by the [experiments](experiments.md) and the
 [catalogue tests](logic-families.md) allows. The terms, releases and
 fragments come from each project's own pages. Nothing here was built or
-run. The [source register](sources.json) holds the pages read in its
+run. One figure is counted from a published prediction file, and its
+item says so. The [source register](sources.json) holds the pages read in its
 survey `comparators-and-data`.
 
 ## Rules
@@ -45,6 +46,8 @@ survey `comparators-and-data`.
 | [Certified compilation toolchain](https://github.com/rebryant/cpog) | MIT | 1.2.0 | A separate generator turns the D4 graph into a proof of equivalence | A proof that a formally verified checker accepts. The published times for the whole toolchain use a prototype checker, and the verified checker is timed separately |
 | [Popper](https://github.com/logic-and-learning-lab/Popper) | MIT | 5.0.1 | Logic programs learned from positive and negative examples | None. A hypothesis can be tested again on the examples. The release documents a mode for noisy examples |
 | [ILASP](https://www.ilasp.com/) | Proprietary. Free for research and education only | 4.4.1 | Answer-set programs learned from examples | None |
+| [SWI-Prolog](https://www.swi-prolog.org) | Simplified BSD | 11.0.4 | Tabled resolution with well-founded negation, variant and subsumptive tables and answer subsumption. Incremental tabling marks a table invalid after a change and evaluates it again from the start on demand. A shared table has no well-founded negation | None. A candidate for tabled resolution that is not yet run |
+| [XSB](https://xsb.sourceforge.net) | GNU Library General Public License 2 | 5.1 | Tabled resolution, with well-founded negation under variant tabling. Incremental tabling excludes call subsumption, answer subsumption and the multi-threaded engine | A justification package that its manual does not recommend for general use. A candidate for tabled resolution that is not yet run |
 | [Maude linear logic prover](https://github.com/carlosolarte/Linear-Logic-Prover-in-Maude) | No licence | No release | Focused propositional intuitionistic and classical linear logic | Proof terms. No checker |
 
 Apart from PurRDF, no page read for these systems documents RDF 1.2
@@ -109,11 +112,43 @@ a limit of the pages read and proves no absence.
    logic, and the Maude prover returns no proof net.
 10. **Agent memory.** The three sets score reference answers. None scores
     a judgment about disagreement.
-11. **Unnamed opponents.** The experiments and catalogue tests name no
-    system for tabled resolution, no published detector for the public
-    messages, no separate constraint solver, no separate tools for the
-    combined task, no solver for the live guidance arm and no
-    argumentation solver. Each is a missing comparison until a system is
-    named and its terms, release and evidence are recorded here.
+11. **Tabled resolution.** SWI-Prolog and XSB are the candidates. Neither
+    is installed or run, and the registered protocol freezes one only
+    when a run is possible. Neither emits a proof that an independent
+    checker accepts, so each answer is raw output until one check, timed
+    apart, is applied to the answers of every opponent. SWI-Prolog
+    evaluates an invalid table again from the start, so the comparison
+    measures its rebuild of that table and no maintained withdrawal. Its
+    shared tables have no well-founded negation, and the incremental
+    tabling of XSB excludes subsumption, so a case with negation runs on
+    private variant tables in both.
+12. **Published detector.** No published detector for the Diplomacy
+    corpus can be run as published. The
+    [corpus paper](https://aclanthology.org/2020.acl-main.353/) releases
+    code, settings and data, and no trained model and no predictions. Its
+    best model, a context LSTM with power features, reports a macro F1 of
+    57.2 and a lie F1 of 27.0 on the sender's label, and 53.3 and 13.0 on
+    the receiver's. Its bag of words model with power features reports
+    54.9 and 20.2, and 51.6 and 13.9. Each figure is reached only by
+    training again, with libraries the repository does not pin. A
+    [later detector](https://aclanthology.org/2025.findings-acl.1287/)
+    reports a precision of 0.950, a recall of 0.238 and an F1 of 0.380
+    on 1,000 messages of its own choosing, and states that it mispredicts
+    once. Its
+    [released prediction file](https://github.com/ALLAN-DIP/diplomacy_cicero/blob/ac4a9e517010a8a322dfa31802c85d1e4b8eb5d4/fairdiplomacy_external/friction/results/peskov_test_1K_messages_prediction.json)
+    holds four lists: 19 true positives, 4 false positives, 61 false
+    negatives and 916 true negatives. Counting the members of each list
+    gives a precision of 19 in 23, or 0.826, a recall of 19 in 80, or
+    0.238, and an F1 of 38 in 103, or 0.369. The reported precision and
+    F1 fit one false positive, and the file holds four. The file was
+    read at the commit in its link and has the SHA-256 digest
+    `c029f6107cb04d367a473b2a3aeb889e45565a3a11c1422e02a3f1d5fb26f272`.
+    No detector was run. A published score for this corpus is context
+    for a result and no opponent of it.
+13. **Unnamed opponents.** The experiments and catalogue tests name no
+    separate constraint solver, no separate tools for the combined task,
+    no solver for the live guidance arm and no argumentation solver. Each
+    is a missing comparison until a system is named and its terms,
+    release and evidence are recorded here.
 
 [Experiments across logics](experiments.md) · [Admitting experimental techniques](experimental-admission.md)
