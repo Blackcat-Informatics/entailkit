@@ -23,13 +23,29 @@ pub(crate) enum Outcome {
     },
 }
 
+/// The engine of every run. The grant of the host binds no preparation.
+pub(crate) fn host() -> Engine {
+    Engine::new(HostGrant {
+        resource: resource(u64::MAX),
+        scopes: ScopeGrant::Any,
+    })
+}
+
+/// States and prepares the theory as a run does, and makes no attempt.
+///
+/// Both arms prepare one theory in one way. They part at the second
+/// attempt, so the load of an arm does not depend on the arm.
+pub(crate) fn load(source: &Source<'_>) -> Result<(), String> {
+    let stated = Stated::new(source)?;
+    // A refused theory is as much a load as an admitted one.
+    drop(stated.prepare(&host()));
+    Ok(())
+}
+
 /// Prepares the theory and makes both attempts under one total ceiling.
 pub(crate) fn run(source: &Source<'_>, arm: Arm, ceiling: u64) -> Result<Outcome, String> {
     let stated = Stated::new(source)?;
-    let engine = Engine::new(HostGrant {
-        resource: resource(u64::MAX),
-        scopes: ScopeGrant::Any,
-    });
+    let engine = host();
     let theory = match stated.prepare(&engine) {
         Ok(theory) => theory,
         Err(rejection) => return Ok(Outcome::Refused(rejection.to_string())),
@@ -46,9 +62,9 @@ pub(crate) fn run(source: &Source<'_>, arm: Arm, ceiling: u64) -> Result<Outcome
         Arm::Rebuild => {
             // The baseline keeps nothing of the first attempt.
             drop(first.continuation);
-            let left = ceiling
-                .checked_sub(before.steps)
-                .ok_or("the first attempt passed the ceiling")?;
+            // An attempt that passed the ceiling leaves nothing. The run
+            // delivers its line, so that the overrun is seen.
+            let left = ceiling.saturating_sub(before.steps);
             let request = stated.request(&[KEPT], left);
             engine.investigate(&theory, &request, &cancellation)
         }

@@ -126,6 +126,11 @@ fn rules(
 }
 
 impl Stated {
+    /// A theory that is stated already, and its question.
+    pub(crate) const fn of(draft: TheoryDraft, question: QueryRef) -> Self {
+        Self { draft, question }
+    }
+
     /// States the theory of a source.
     pub(crate) fn new(source: &Source<'_>) -> Result<Self, String> {
         let mut draft = TheoryDraft::new();
@@ -152,10 +157,11 @@ impl Stated {
     }
 
     /// The question asked while reading these scopes under a step ceiling.
+    /// The first of them is the scope of the request.
     pub(crate) fn request(&self, scopes: &[&str], steps: u64) -> Request {
         Request {
             question: self.question,
-            scope: KEPT.into(),
+            scope: scopes.first().copied().unwrap_or_default().into(),
             contract: Selection::signed_rules(),
             envelopes: Envelopes {
                 resource: resource(steps),
