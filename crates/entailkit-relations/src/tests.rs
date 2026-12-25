@@ -359,10 +359,12 @@ fn a_probe_spends_a_step_only_for_a_new_line() {
 
 /// Tiers hold every pushed row, keep the last push apart as the newest run
 /// and merge settled runs until each has more than twice the rows of the
-/// next.
+/// next. A settled run of three rows stays apart from a run of one row and
+/// merges with two, which defeats tiers that merge every run at each push.
 #[test]
 fn tiers_merge_settled_runs_that_are_close_in_size() {
     let mut tiers = Tiers::default();
+    let mut shapes = Vec::new();
     for at in 0..6_u32 {
         let run = run_of(1, &[&[at * 5 % 6]], u64::from(at));
         let push = tiers.push(run.clone(), &mut free()).unwrap();
@@ -375,7 +377,10 @@ fn tiers_merge_settled_runs_that_are_close_in_size() {
                 .all(|pair| pair[0].rows() > 2 * pair[1].rows())
         );
         assert_eq!(tiers.rows(), u64::from(at) + 1);
+        shapes.push(settled.iter().map(Run::rows).collect::<Vec<_>>());
     }
+    let expected = [vec![], vec![1], vec![2], vec![3], vec![3, 1], vec![5]];
+    assert_eq!(shapes, expected);
     // Five single rows have settled into one run beside the newest.
     assert_eq!(tiers.settled().len(), 1);
     assert_eq!(tiers.sole(), None);
