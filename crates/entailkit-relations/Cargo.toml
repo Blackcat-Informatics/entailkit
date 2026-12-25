@@ -3,7 +3,7 @@
 
 [package]
 name = "entailkit-relations"
-description = "Rows, pattern matching and signed batches for the EntailKit logic engine"
+description = "Sorted runs of dense ids, the batch step of a join and signed batches for the EntailKit logic engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

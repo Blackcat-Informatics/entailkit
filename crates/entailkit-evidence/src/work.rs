@@ -11,7 +11,8 @@ use entailkit_core::Bound;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Work {
     /// The steps taken. A step is one term node, one row or one list entry
-    /// read or built.
+    /// read or built, or one line of 64 bytes of stored rows read or
+    /// written.
     pub steps: u64,
 }
 

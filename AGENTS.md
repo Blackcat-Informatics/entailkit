@@ -17,6 +17,8 @@ workspace manifest, the lint table, the toolchain file and the Census
 records. The intended design lives in `architecture/`, and the artwork
 and its guide live in `docs/`. The npm and Python packages that register
 the names live in `bindings/`, and `docs/releases.md` governs releases.
+Measurements live in `measurements/`. Each is a package outside the
+workspace, named for the question it answers, and no gate builds it.
 
 ## Architecture
 

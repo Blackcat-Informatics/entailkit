@@ -93,9 +93,4 @@ impl<A> Relation<A> {
         let rows = self.rows.iter();
         rows.map(|(key, (row, annotation))| (&**key, &**row, annotation))
     }
-
-    /// The annotations in the order of the keys of their rows.
-    pub fn annotations_mut(&mut self) -> impl Iterator<Item = &mut A> {
-        self.rows.values_mut().map(|(_, annotation)| annotation)
-    }
 }

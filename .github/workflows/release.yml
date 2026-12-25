@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+# Policy: release 1
 
 name: Release
 
@@ -25,6 +26,9 @@ concurrency:
 
 jobs:
   packages:
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,9 +36,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: python3 -B -m unittest discover -s tools -p test_release.py
-      - if: ${{ !inputs.publish }}
-        run: python3 -B tools/release.py
-      - if: inputs.publish
+      - run: python3 -B tools/release.py
+      # A run from a tag attests its files, so it passes the source check even as a rehearsal.
+      - name: Require the release tag of a commit on main that passed CI
+        if: inputs.publish || startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/release.py --publish
       - name: Describe the source tree
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -44,11 +51,11 @@ jobs:
           output-file: ${{ runner.temp }}/entailkit.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           version: '0.11.28'
           enable-cache: false
@@ -77,8 +84,10 @@ jobs:
           test "$(node --input-type=module -e 'import { version } from "entailkit"; console.log(version)')" = "$version"
           test "$(uv run --no-project --with "$GITHUB_WORKSPACE"/dist/python/*.whl python -c 'import entailkit; print(entailkit.__version__)')" = "$version"
       - name: Rehearse the uploads
+        # npm refuses a version that it already holds, even in a dry run, unless forced. The
+        # attest job allows such a version only with the same contents.
         run: |
-          npm publish --dry-run --ignore-scripts --access public ./dist/npm/*.tgz
+          npm publish --dry-run --force --ignore-scripts --access public ./dist/npm/*.tgz
           uv publish --dry-run --trusted-publishing never dist/python/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -128,6 +137,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # The `release` artifact is the one set of files that every later job uploads.
   attest:
     needs: [packages, binaries]
     permissions:
@@ -136,36 +146,48 @@ jobs:
       attestations: write
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: incoming
-      - name: Collect the release files
-        run: |
-          mkdir release
-          find incoming -type f -exec cp {} release/ \;
-          cd release
-          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
-          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
-          cat SHA256SUMS
+          name: packages
+          path: incoming/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: incoming/binaries
+      - name: Collect exactly the expected files
+        run: python3 -B tools/release.py --collect incoming
+      # Whatever the target, so that two runs never put different packages under one version.
+      - name: Require that no destination holds the version with other packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/release.py --compare
+      # A rehearsal on a branch attests nothing, so every attestation names a release tag.
       - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: release/SHA256SUMS
       - name: Attest the bill of materials
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: release/SHA256SUMS
           sbom-path: release/entailkit.spdx.json
       - name: Verify the attestations
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for file in release/*; do
             [ "$file" = release/SHA256SUMS ] && continue
-            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" > /dev/null
-            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
-              --predicate-type https://spdx.dev/Document/v2.3 > /dev/null
+            for predicate in https://slsa.dev/provenance/v1 https://spdx.dev/Document/v2.3; do
+              gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+                --source-ref "$GITHUB_REF" --predicate-type "$predicate" > /dev/null
+            done
             echo "verified $file"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -199,17 +221,23 @@ jobs:
           for crate in target/package/*.crate; do
             grep -qxF "$(sha256sum "$crate" | cut -d' ' -f1)  ${crate##*/}" release/SHA256SUMS
           done
+      - name: Require again that no destination holds the version with other packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/release.py --compare
       - uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
         id: auth
       - name: Publish the crates the registry lacks
         run: |
-          python3 -B tools/release.py --pending release/SHA256SUMS > "$RUNNER_TEMP/pending"
+          python3 -B tools/release.py --pending rust > "$RUNNER_TEMP/pending"
           mapfile -t crates < "$RUNNER_TEMP/pending"
           if [ "${#crates[@]}" -gt 0 ]; then
             cargo publish --locked "${crates[@]/#/--package=}"
           fi
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      - name: Compare what crates.io serves with what was built
+        run: python3 -B tools/release.py --verify rust
 
   npm:
     if: inputs.publish && (inputs.target == 'all' || inputs.target == 'npm')
@@ -220,45 +248,90 @@ jobs:
       id-token: write
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+          name: release
+          path: release
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: npm publish --ignore-scripts --access public --provenance ./npm/*.tgz
+      - name: Require again that no destination holds the version with other packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/release.py --compare
+      - name: Publish the package if the registry lacks it
+        run: |
+          python3 -B tools/release.py --pending npm > "$RUNNER_TEMP/pending"
+          mapfile -t files < "$RUNNER_TEMP/pending"
+          for file in "${files[@]}"; do
+            npm publish --ignore-scripts --access public --provenance "./release/$file"
+          done
+      - name: Compare what npm serves with what was built
+        run: python3 -B tools/release.py --verify npm
 
   pypi:
     if: inputs.publish && (inputs.target == 'all' || inputs.target == 'pypi')
     needs: attest
     environment: release
     permissions:
+      contents: read
       id-token: write
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+          name: release
+          path: release
+      - name: Require again that no destination holds the version with other packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/release.py --compare
+      - name: Select the files that the registry lacks
+        id: pending
+        run: |
+          python3 -B tools/release.py --pending pypi > "$RUNNER_TEMP/pending"
+          mapfile -t files < "$RUNNER_TEMP/pending"
+          mkdir upload
+          for file in "${files[@]}"; do cp "release/$file" upload/; done
+          echo "count=${#files[@]}" >> "$GITHUB_OUTPUT"
+      - if: steps.pending.outputs.count != '0'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
-          packages-dir: python/
+          packages-dir: upload/
+      - name: Compare what PyPI serves with what was built
+        run: python3 -B tools/release.py --verify pypi
 
+  # Last, so that a permanent release never announces a package that a registry refused.
+  # A needed job that ended as cancelled stops this job too, whatever ended it.
   github:
-    if: inputs.publish && (inputs.target == 'all' || inputs.target == 'github')
-    needs: attest
+    if: >-
+      !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') &&
+      inputs.publish && (inputs.target == 'all' || inputs.target == 'github')
+    needs: [attest, crates-io, npm, pypi]
     environment: release
     permissions:
       contents: write
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
-      - name: Create the GitHub release
+      - name: Require again that no destination holds the version with other packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "EntailKit ${GITHUB_REF_NAME#v}" --generate-notes release/*
+        run: python3 -B tools/release.py --compare
+      - name: Complete the GitHub release and compare what it serves with what was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/release.py --github

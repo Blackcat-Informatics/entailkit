@@ -32,12 +32,19 @@ The derived facts live in a `Materialization` that the caller keeps.
   loss of its only stated support. The facts then equal those of an
   evaluation from nothing.
 
-The evaluator is a plain one. It works by stratum and reads only the
-newest facts in each round, one row at a time, with nested-loop joins. It
-is the baseline that other evaluators are measured against. Rules and
-claims are read in the order of their identities and rows in the order of
-the digests of their terms, so the proposals do not depend on the order
-in which a theory was declared.
+The evaluator works by stratum and reads only the newest facts in each
+round. It names each constant by an id in the order of the digests, keeps
+the rows of a relation as sorted runs of ids in the store of
+[`entailkit-relations`](https://crates.io/crates/entailkit-relations),
+and extends every way the first literals of a rule body hold by the next
+literal in one step of that store. Rules and claims are read in the order
+of their identities and rows in the order of the digests of their terms,
+so the proposals do not depend on the order in which a theory was
+declared.
+
+One row can follow in several ways. The derivation kept is the least: by
+the order of the rules, then by the place of the literal that reads the
+newest facts, then by the rows the body literals read in body order.
 
 The crate checks no proof, and it covers no negation as failure, no
 aggregate and no existential rule.

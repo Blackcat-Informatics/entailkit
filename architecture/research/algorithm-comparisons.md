@@ -33,6 +33,14 @@ Where the donor engine implements the problem, the reference is that implementat
 
 Stratify by cold and warm use, skew, degree, graph density, interpretation coupling and evidence volume. Record where each candidate wins or loses. Use the simplest qualified strategy when workload data cannot discriminate. No device, solver or learned strategy becomes mandatory without a separate capability justification.
 
+## Comparisons run
+
+A comparison that has run stays in the table above until its result promotes or refuses the candidate.
+
+| Problem | Result | Record |
+|---|---|---|
+| Relation storage | Keep the baseline. The batch store takes fewer steps and fewer bytes for a row on every input. Its median elapsed time is lower on nine inputs and 0.25 percent higher on the deep input at arity 5, and its advantage on the deep inputs does not repeat from one invocation to the next. The evaluator reads the batch store, and the choice of store stays open. | [Storage comparison](../execution/physical-engine.md#storage-comparison) |
+
 ## Published evidence
 
 Each row is a published measurement that motivates a strategy. It is a hypothesis about this engine until an experiment in the [research programme](research-programme.md) confirms it. A row marked read was read in the source's own text. A row marked lead rests on an abstract, a snippet or a secondary report, and the [source register](sources.json) records which.
