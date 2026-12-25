@@ -315,7 +315,9 @@ jobs:
       !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') &&
       inputs.publish && (inputs.target == 'all' || inputs.target == 'github')
     needs: [attest, crates-io, npm, pypi]
-    environment: release
+    # The registry jobs ask for the approval of a release with several
+    # destinations. This job asks only where it is the one destination.
+    environment: ${{ inputs.target == 'github' && 'release' || '' }}
     permissions:
       contents: write
     runs-on: ubuntu-24.04
