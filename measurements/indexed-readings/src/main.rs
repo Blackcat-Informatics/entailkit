@@ -51,8 +51,9 @@ const SPLIT: &str = "split";
 
 /// The arms and the controls: the name, the layout and the shortcut. The
 /// separate arm has no one layout.
-const ARMS: [(&str, Option<Layout>, Shortcut); 7] = [
+const ARMS: [(&str, Option<Layout>, Shortcut); 8] = [
     ("column", Some(Layout::Column), Shortcut::None),
+    ("wide", Some(Layout::Wide), Shortcut::None),
     ("partition", Some(Layout::Partition), Shortcut::None),
     ("encoded", Some(Layout::Encoded), Shortcut::None),
     ("separate", None, Shortcut::None),
@@ -177,12 +178,19 @@ fn head(theory: &Theory, id: &str, family: bool, asked: &Asked, policy: Policy) 
     if family {
         let family = theory.families.get(asked.place);
         let names = family.into_iter().flat_map(|family| &family.members);
-        let names = names.filter_map(|&member| theory.readings.get(member));
+        let members: Vec<_> = names
+            .filter_map(|&member| theory.readings.get(member))
+            .collect();
+        let indexes: Vec<String> = members
+            .iter()
+            .map(|reading| array(reading.index.iter().map(String::as_str)))
+            .collect();
         let _ = write!(
             line,
-            ",\"kind\":\"family\",\"family\":{},\"members\":{}",
+            ",\"kind\":\"family\",\"family\":{},\"members\":{},\"indexes\":[{}]",
             quoted(family.map_or("", |family| family.name.as_str())),
-            array(names.map(|reading| reading.name.as_str()))
+            array(members.iter().map(|reading| reading.name.as_str())),
+            indexes.join(",")
         );
     } else if let Some(reading) = theory.readings.get(asked.place) {
         let _ = write!(

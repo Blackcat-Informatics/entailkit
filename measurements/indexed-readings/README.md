@@ -21,9 +21,11 @@ is a name or the mark `?`, which states that the coordinate is
 unspecified. An unspecified coordinate is a value of its own. It does
 not stand for every value and it does not match any other reading.
 
-Every claim holds in one reading and names its source. Every judgment
-names the reading it is made in and carries the four coordinates of
-that reading, the claims it rests on and the bridges it crossed.
+Every claim holds in one reading and names its source. A judgment in a
+reading names the reading and carries its four coordinates. A judgment
+over a family names each member and carries the four coordinates of
+each. Every judgment carries the claims it rests on and the bridges it
+crossed.
 Nothing passes from one reading to another except through a bridge.
 
 ## Theory
@@ -246,14 +248,15 @@ a reading has no gap by asking for every ground atom of the reading.
 ## Arms
 
 An arm is a layout of the readings in what the engine reads, with the
-policy above it. A claim is stated in the engine scope of its source, a
-request reads every source, and a withdrawal reads every source but one.
-An engine scope therefore selects evidence, and it never stands for a
-reading.
+policy above it. A claim is stated in an engine scope that names its
+source, a request reads every source, and a withdrawal reads every
+source but one. An engine scope selects evidence. It gives no claim a
+reading: the layout does that, and a request that leaves a scope out
+only leaves out claims that no judgment of the request can rest on.
 
 | Arm | Layout |
 |---|---|
-| `column` | One signed relation for all readings, with the reading as its first operand. A rule of each reading is one rule with a variable for the reading |
+| `column` | One signed relation for all readings, with the reading as its first operand. A rule of each reading is one rule with a variable for the reading. A claim is stated in the scope of its source and its reading, and a request selects the readings that reach its own backwards through the bridges |
 | `partition` | One signed relation for each reading in one theory. A rule of each reading is stated once for each reading |
 | `encoded` | The column layout with two relations for each relation, one for each mark, and no literal that opposes. It is the two-predicate encoding, and the marks of an atom take two questions |
 | `separate` | One theory for each reading, prepared alone. A bridge is carried by asking its origin and stating the answer as a claim in its target, and the readings are stated again until no bridge carries anything new |
@@ -266,7 +269,26 @@ the answer at the origin rested on.
 
 A judgment states the claims that the checked derivations of its marks
 use, each with its reading, its source and its sign, and the bridges they
-cross. A judgment of absence rests on no claim.
+cross. An atom without a mark adds no claim, so a judgment whose atoms
+have no mark rests on none. A judgment of `neither` over several atoms
+can rest on the claims of the atoms that have a mark.
+
+The column arm is the strongest statement of a shared relation that
+this study knows inside the interface of the engine. The engine selects
+the rules of a request by relation, so a shared relation keeps the rules
+of every reading, and the kernel checks a rule against an interpretation
+by loops over every row of each relation of its body. The selection by
+reading removes the rows of the readings that cannot matter before
+either happens. A guard on each rule that reads a demand for the reading
+of the request cuts the same rows later and costs a join, so it adds
+nothing to the selection. The arm `wide` is the column layout without
+the selection: every claim is stated in the scope of its source alone.
+It is checked as the arms are and measured once for each source.
+
+The separate arm prepares only the readings that a request can rest on.
+It prepares a reading again only when a bridge carries a new claim into
+it, and one prepared reading serves a request before and after the
+withdrawal.
 
 A theory with default negation has no layout. The engine names negation
 by failure as a choice that it does not evaluate, and every arm reports
@@ -304,6 +326,8 @@ reading without a gap, and stops otherwise.
 - It is **wrong** in every other case.
 - It is **foreign** when it rests on a claim of a reading that is neither
   its own nor reached from it backwards through the bridges it names.
+- It is **missing** when the oracle states it and the arm does not
+  print it.
 - A withdrawal **adds a mark** when support or opposition in a reading,
   or universal support or opposition over a family, is `no` before it
   and `yes` after it. Under `least-t` and `fde-t` this is not read,
@@ -311,8 +335,13 @@ reading without a gap, and stops otherwise.
   claim goes. The uncontested judgments are not read for the same
   reason. For a theory with default negation, opposition alone is read.
 
-An arm fails on a wrong judgment, a foreign judgment or an added mark. A
-control passes when one of the three rejects it under some policy.
+An arm fails on a wrong judgment, a foreign judgment, a missing judgment
+or an added mark. In the exhaustive comparison it also fails on a
+judgment that it leaves open under a policy that the least valuation
+decides, and on a judgment that it does not evaluate in a theory without
+default negation. A control passes when one of the faults rejects it
+under some policy. No control adds a mark by a withdrawal, so the rule
+of the added mark is held by the arms alone.
 
 ## Sources
 
@@ -330,8 +359,8 @@ That is 7168 theories. Each requests four judgments in a reading and
 three over the family of both readings, before and after the withdrawal
 of the source that supports the atoms of the first reading.
 
-`sources.py tuning` and `sources.py evaluation` write sources of
-accounts. Each reading is an account of 48 classes and 24 things: a class
+`sources.py development`, `sources.py tuning` and
+`sources.py evaluation` write sources of accounts. Each reading is an account of 48 classes and 24 things: a class
 above each class, a class of each thing, and six pairs of classes that
 are apart. Three rules hold in each reading. A thing in a class is in the
 class above it. A thing in one class of a pair that is apart is not in
@@ -341,8 +370,10 @@ and draws it anew otherwise. A source has 2, 4 or 8 readings, a share of
 0, 50 or 100 hundredths, and a seed. Under an odd seed the last reading
 denies what it derives. Each source exists with and without one bridge,
 which carries one supported atom into a reading that cannot derive it.
-The tuning sources have the seeds 1 and 2, and the evaluation sources
-the seeds 101 and 102.
+The development sources have the seeds 1 and 2, the tuning sources the
+seeds 11 and 12, and the evaluation sources the seeds 101 and 102. The
+arms were written and changed against the development sources, which
+are no sources of the record.
 
 A source of accounts requests one atom in every reading, one atom in
 each of the first two readings, and two judgments over the family of all
@@ -364,35 +395,44 @@ prepares nothing and asks nothing. The work of a run is its instructions
 less those of the load run.
 
 A split run resumes each attempt that runs to its end once, under the
-same request. The resume derives nothing new. It proposes the evidence
-of the answer again and has the kernel check it again, and the program
-prints its steps as `again`. They are charged to no ceiling. Their share
-of the steps of a run is the share that evidence and checking take, and
-the rest is search.
+same request. The resume derives nothing new. It reads the rules and the
+claims again, proposes the evidence of the answer again and has the
+kernel check it again, and the program prints its steps as `again`.
+They are charged to no ceiling. Their share of the steps of a run bounds
+from above the share that evidence and checking take.
 
 ## Procedure
 
 1. **Qualification.** `study.py expect` compares the oracle with
-   `cases.expect`. `study.py check exhaustive 1000000` compares every arm
-   and every control with the oracle on `cases.txt` and on the 7168 tiny
-   theories. `study.py stop 40` runs the arms on `cases.txt` under a
-   ceiling that is too low.
+   `cases.expect`. `study.py check exhaustive 1000000` compares every
+   arm, the arm `wide` and every control with the oracle on `cases.txt`
+   and on the 7168 tiny theories. `study.py stop 40` runs the arms on
+   `cases.txt` under a ceiling that is too low.
 2. **Answers.** `study.py answers least` writes the judgments of the
    oracle on each tuning source.
 3. **Pilot.** `study.py pilot` runs each arm under the policies `least`
    and `k3` on each tuning source: once at each of the ceilings 2 to the
-   power 20, 22 and 24, and five times at 2 to the power 27, with a load
-   run beside each of the five. It then runs each arm once more at that
-   ceiling as a split run.
+   power 17, 18, 19, 20 and 21, and five times at 2 to the power 22,
+   with a load run beside each of the five. It then runs each arm once
+   more at that ceiling as a split run, and the arm `wide` once under
+   `least` at 2 to the power 27.
 
-The tuning sources were run while the arms were written, and those runs
-chose the four ceilings. The oracle alone reads the evaluation sources.
-No arm runs on one before the evaluation of the record.
+The development sources chose the six ceilings. No arm runs on a tuning
+source before the pilot, and the oracle alone reads the evaluation
+sources before the evaluation of the record.
+
+A first pilot ran on the development sources with the column and
+encoded arms in the layout of the arm `wide`. It reported that the
+column arm takes about 65 times the steps of the separate arm at eight
+readings and about 11 times its work. That figure is withdrawn. It
+measured a request that selects the claims of every reading, which the
+interface of the engine does not require, and not a shared relation.
 
 ## Rules fixed before the published run
 
 - **Fault.** The pilot fails when a run gives a wrong judgment, a
-  foreign judgment or an added mark at any ceiling.
+  foreign judgment or an added mark, or omits a judgment of the oracle,
+  at any ceiling.
 - **Coverage.** A run settles a judgment when the judgment agrees with
   the oracle. A judgment left open at a ceiling counts against the
   coverage of the run and is no fault.
@@ -401,164 +441,21 @@ No arm runs on one before the evaluation of the record.
   that stops there has no cost on that source, and the tables count it.
   The ratio of a source is the cost of an arm over that of the separate
   arm.
-- **Grid.** The pilot proposes the four ceilings as the grid of the
+- **Bridge.** The effect of a bridge on an arm is its cost on a source
+  with the bridge over its cost on the same source without it.
+- **Policy.** The effect of the richer contract on an arm is its cost
+  under `k3` over its cost under `least`. The gain of a layout changes
+  with the contract when the ratio of an arm to the separate arm under
+  `k3` lies outside the range of its ratios under `least`.
+- **Grid.** The pilot proposes the six ceilings as the grid of the
   record when the coverage of some arm differs between the least and the
   greatest of them.
-- **Operating point.** The pilot proposes the least of the four ceilings
+- **Operating point.** The pilot proposes the least of the six ceilings
   at which the separate arm settles every judgment of every tuning
   source.
 - **What the pilot does not decide.** A difference between the arms on
   tuning sources is no result. The record compares its techniques on the
   evaluation sources with the harness of the protocol.
-
-## Results
-
-The qualification passes. The oracle states each of the 72 judgments of
-`cases.expect`. On `cases.txt` and the 7168 tiny theories, each of the
-four arms gives 100383 judgments under each policy, and none is wrong,
-foreign or an added mark. Every judgment agrees under `least-t`, `fde`,
-`fde-t`, `k3` and `k3-weak`. Under `least` four are not evaluated, those
-of the theory with default negation, and the rest agree. Under `lp`
-42143 stay open and under `classical` 28254, the judgments that the
-least valuation does not decide. The comparison rejects each control
-under every policy but `fde-t`, which no shortcut can change. Under a
-ceiling of 40 steps no arm decides a judgment wrongly.
-
-[results.jsonl](results.jsonl) holds every run of the pilot on the 36
-tuning sources. `study.py summary` prints the tables below from it. A
-cell of a ratio states the median over the sources and the least and the
-greatest ratio.
-
-Judgments settled as the oracle states, by ceiling.
-
-| Arm | Policy | 1048576 | 4194304 | 16777216 | 134217728 | Faults |
-|---|---|---|---|---|---|---|
-| column | least | 132 of 624 | 263 of 624 | 446 of 624 | 624 of 624 | 0 |
-| column | k3 | 134 of 624 | 240 of 624 | 402 of 624 | 624 of 624 | 0 |
-| partition | least | 619 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| partition | k3 | 592 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| encoded | least | 111 of 624 | 252 of 624 | 444 of 624 | 624 of 624 | 0 |
-| encoded | k3 | 119 of 624 | 240 of 624 | 401 of 624 | 624 of 624 | 0 |
-| separate | least | 622 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| separate | k3 | 602 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-
-Steps of an arm over those of the separate arm at 134217728 steps, by readings.
-
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 4.105 (3.710 to 4.635) | 16.566 (15.302 to 18.904) | 64.579 (61.307 to 68.018) |
-| least | partition | 1.049 (1.003 to 1.226) | 1.047 (1.011 to 1.148) | 1.061 (1.031 to 1.117) |
-| least | encoded | 5.478 (4.264 to 7.162) | 20.566 (16.788 to 26.516) | 81.391 (64.656 to 97.708) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 4.623 (0.700 to 14.262) | 19.186 (15.453 to 38.192) | 70.697 (64.735 to 111.160) |
-| k3 | partition | 1.006 (0.405 to 1.252) | 1.025 (0.909 to 1.298) | 1.052 (0.985 to 1.146) |
-| k3 | encoded | 5.291 (0.700 to 16.334) | 21.307 (15.704 to 42.338) | 75.656 (67.660 to 117.872) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Work of an arm over those of the separate arm at 134217728 steps, by readings.
-
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 1.560 (1.406 to 1.792) | 3.787 (3.335 to 4.159) | 11.187 (9.767 to 12.245) |
-| least | partition | 0.929 (0.871 to 1.006) | 0.896 (0.838 to 0.942) | 0.878 (0.840 to 0.910) |
-| least | encoded | 2.061 (1.730 to 2.290) | 5.132 (4.037 to 5.634) | 15.062 (11.301 to 16.146) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 1.509 (0.851 to 2.353) | 4.259 (2.350 to 4.820) | 12.322 (9.171 to 14.283) |
-| k3 | partition | 0.836 (0.763 to 1.060) | 0.859 (0.779 to 0.991) | 0.860 (0.799 to 0.965) |
-| k3 | encoded | 1.695 (0.857 to 2.696) | 4.929 (2.529 to 5.971) | 13.841 (9.731 to 15.963) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Preparations of an arm over those of the separate arm at 134217728 steps, by readings.
-
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
-| least | partition | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
-| least | encoded | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
-| k3 | partition | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
-| k3 | encoded | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) | 0.062 (0.062 to 0.062) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Work under `k3` over work under `least`, by arm.
-
-| Arm | Median | Sources |
-|---|---|---|
-| column | 0.889 | 36 |
-| partition | 0.863 | 36 |
-| encoded | 0.763 | 36 |
-| separate | 0.899 | 36 |
-
-Share of the steps that a resume of each completed attempt repeats, by readings.
-
-| Arm | 2 | 4 | 8 |
-|---|---|---|---|
-| column | 0.927 | 0.966 | 0.983 |
-| partition | 0.851 | 0.861 | 0.867 |
-| encoded | 0.901 | 0.953 | 0.976 |
-| separate | 0.853 | 0.856 | 0.860 |
-
-### What the pilot shows
-
-- **No arm is unsound.** No run at any ceiling gives a wrong judgment, a
-  foreign judgment or an added mark, and every arm settles every
-  judgment at the greatest ceiling. A disagreement between two readings
-  is not reported as a contradiction in either under any layout.
-- **The layout sets the cost.** The partition arm has a median of work
-  below that of the separate arm at every number of readings, with one
-  preparation in place of several. The
-  column arm takes about as many times the steps of the separate arm as
-  the square of the number of readings, and about 11 times its work at
-  eight readings. The encoded arm costs more again.
-- **The truth contract moves the cost less than the layout does.** The
-  median of the work under `k3` over the work under `least` lies between
-  0.763 and 0.899 by arm. Over single sources it runs from 0.313 to
-  1.557.
-
-### What the pilot shows of its own method
-
-The cost of the column arm is a fact about this engine and not about
-the layout. Two parts of the engine produce it, and an index led by the
-reading removes neither.
-
-- The engine selects the rules of a request by relation. In the column
-  layout every reading shares one relation, so a request about one
-  reading keeps the rules and the rows of all of them. In the partition
-  layout it keeps those of one reading and of the readings that a bridge
-  reaches.
-- A judgment of absence rests on an interpretation, and the kernel
-  checks a rule against an interpretation by loops over every row of
-  each relation of its body. It does not seek by a bound operand. The
-  reading is the first operand of the column layout, where the join of
-  the search does seek by it, so the search is not the cost. The split
-  runs state this: evidence and checking take 0.983 of the steps of the
-  column arm at eight readings and 0.860 of those of the separate arm.
-
-A kernel that seeks by the bound operands of a body atom, or a selection
-by the reading of the request, would change the ratio of the column arm.
-The pilot measures neither. The steps of an arm therefore rank layouts
-on this engine alone, and the record does not present them as the cost
-of a shared relation in general.
-
-The ratio of steps of the column arm is about six times its ratio of
-work at eight readings. Steps and work therefore rank the arms alike
-and size the difference differently. The record reads the time endpoint
-on work.
-
-### What the pilot proposes for the record
-
-- **Grid.** The four ceilings. The coverage of the column arm under
-  `least` runs from 132 of 624 judgments at the least of them to 624 at
-  the greatest.
-- **Operating point.** 4194304 steps, the least of the four at which the
-  separate arm settles every judgment of every tuning source.
-- **Minimum of sources.** The ratios of work of the partition arm lie
-  between 0.763 and 1.060 over the tuning sources. The record takes its
-  minimum number of sources from a simulation over the ratios of each
-  source, which the harness of the protocol runs.
-
-The record keeps these fields open until that harness reads them.
 
 ## Run it
 
@@ -570,7 +467,7 @@ python3 -B study.py check exhaustive 1000000 cases.txt tiny/*.txt
 python3 -B study.py stop 40 cases.txt
 python3 -B sources.py tuning tuning
 python3 -B study.py answers least answers tuning/*.txt
-python3 -B study.py pilot 5 1048576,4194304,16777216,134217728 answers results.jsonl tuning/*.txt
+python3 -B study.py pilot 5 131072,262144,524288,1048576,2097152,4194304 answers results.jsonl tuning/*.txt
 python3 -B study.py summary results.jsonl
 ```
 

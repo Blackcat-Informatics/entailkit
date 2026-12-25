@@ -4,14 +4,16 @@
 """Write the theories of the study of indexed readings.
 
     sources.py exhaustive DIR
+    sources.py development DIR
     sources.py tuning DIR
     sources.py evaluation DIR
 
 `exhaustive` writes every tiny theory of a stated space, one file for each
 set of rules. The space has two readings, two atoms without operands, each
 claim state of each atom in each reading, seven sets of rules and four
-sets of bridges. `tuning` and `evaluation` write the sources of accounts,
-one file for each source, from two sets of seeds that share no seed. The
+sets of bridges. `development`, `tuning` and `evaluation` write the
+sources of accounts, one file for each source, from three sets of seeds
+that share no seed. The
 README states the space and the accounts. The program runs no engine and
 computes no answer.
 """
@@ -101,7 +103,7 @@ APART = 6
 # keeps of the common account, in hundredths, and the seeds of each split.
 READINGS = (2, 4, 8)
 SHARES = (0, 50, 100)
-SEEDS = {"tuning": (1, 2), "evaluation": (101, 102)}
+SEEDS = {"development": (1, 2), "tuning": (11, 12), "evaluation": (101, 102)}
 
 
 def drawn(common, own, share, rng):

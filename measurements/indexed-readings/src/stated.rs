@@ -23,8 +23,12 @@ const ASK: &str = "ask";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Layout {
     /// One signed relation for all readings, with the reading as its
-    /// first operand.
+    /// first operand. A claim is stated in the scope of its source and
+    /// its reading, and a request selects the readings that reach its
+    /// own through the bridges.
     Column,
+    /// The column layout in which a request selects every reading.
+    Wide,
     /// The column layout with two relations for each relation, one for
     /// each mark, and no literal that opposes.
     Encoded,
@@ -54,6 +58,14 @@ impl Probe {
     }
 }
 
+/// The name of the scope of a source, or of a source and a reading.
+fn scoped(key: &(String, Option<usize>)) -> String {
+    match key {
+        (source, None) => format!("s:{source}"),
+        (source, Some(reading)) => format!("s:{source}:{reading}"),
+    }
+}
+
 /// A fault of the draft as a message.
 fn fault(error: HandleError) -> String {
     format!("draft: {error:?}")
@@ -76,7 +88,9 @@ struct Builder<'theory> {
     place: TypeRef,
     prop: TypeRef,
     symbols: BTreeMap<String, TermRef>,
-    scopes: BTreeMap<String, ScopeRef>,
+    /// The scope of each source, and of each source and reading where
+    /// the layout selects by reading.
+    scopes: BTreeMap<(String, Option<usize>), ScopeRef>,
     ask: ScopeRef,
 }
 
@@ -105,7 +119,7 @@ impl<'theory> Builder<'theory> {
 
     /// Whether the layout gives a relation the reading as an operand.
     const fn indexed(&self) -> bool {
-        matches!(self.layout, Layout::Column | Layout::Encoded)
+        matches!(self.layout, Layout::Column | Layout::Wide | Layout::Encoded)
     }
 
     /// The constant of a symbol, declared at its first use.
@@ -223,8 +237,11 @@ impl<'theory> Builder<'theory> {
     fn places(&mut self, held: Option<usize>) -> Result<Vec<(Place, Vec<VariableRef>)>, String> {
         let fixed = |reading| vec![(Place::Reading(reading), Vec::new())];
         Ok(match (self.layout, held) {
-            (Layout::Column | Layout::Encoded | Layout::Partition, Some(reading)) => fixed(reading),
-            (Layout::Column | Layout::Encoded, None) => {
+            (
+                Layout::Column | Layout::Wide | Layout::Encoded | Layout::Partition,
+                Some(reading),
+            ) => fixed(reading),
+            (Layout::Column | Layout::Wide | Layout::Encoded, None) => {
                 let variable = self.draft.variable("R", self.place).map_err(fault)?;
                 let term = self.draft.reference(variable).map_err(fault)?;
                 vec![(Place::Variable(term), vec![variable])]
@@ -346,7 +363,13 @@ impl<'theory> Builder<'theory> {
         Ok(())
     }
 
-    /// States the claims, each in the scope of its source.
+    /// Whether a request of the layout selects claims by their reading.
+    const fn selects(layout: Layout) -> bool {
+        matches!(layout, Layout::Column | Layout::Encoded)
+    }
+
+    /// States the claims, each in the scope of its source, or of its
+    /// source and its reading where the layout selects by reading.
     fn claims(&mut self) -> Result<(), String> {
         let theory = self.theory;
         for claim in &theory.claims {
@@ -354,12 +377,15 @@ impl<'theory> Builder<'theory> {
                 continue;
             }
             let content = self.ground(claim.mark, &claim.atom, claim.reading)?;
-            let scope = if let Some(&scope) = self.scopes.get(&claim.source) {
+            let key = (
+                claim.source.clone(),
+                Self::selects(self.layout).then_some(claim.reading),
+            );
+            let scope = if let Some(&scope) = self.scopes.get(&key) {
                 scope
             } else {
-                let name = format!("s:{}", claim.source);
-                let scope = self.draft.scope(&name).map_err(fault)?;
-                self.scopes.insert(claim.source.clone(), scope);
+                let scope = self.draft.scope(&scoped(&key)).map_err(fault)?;
+                self.scopes.insert(key, scope);
                 scope
             };
             let reading = theory
@@ -426,8 +452,36 @@ pub(crate) struct Bench {
     engine: Engine,
     prepared: PreparedTheory,
     queries: BTreeMap<(Probe, Option<Mark>), QueryRef>,
-    /// The sources that claim something in this layout.
-    sources: Vec<String>,
+    /// The scopes that hold a claim in this layout: the source, and the
+    /// reading where the layout selects by reading.
+    sources: Vec<(String, Option<usize>)>,
+    /// For each reading, the readings that reach it through the bridges,
+    /// itself included.
+    reach: Vec<BTreeSet<usize>>,
+}
+
+/// For each reading, the readings whose claims a judgment in it can rest
+/// on: itself and every origin of a chain of bridges into it.
+fn reach(theory: &Theory) -> Vec<BTreeSet<usize>> {
+    (0..theory.readings.len())
+        .map(|reading| {
+            let mut reached = BTreeSet::from([reading]);
+            loop {
+                let more: Vec<usize> = theory
+                    .bridges
+                    .iter()
+                    .filter(|bridge| {
+                        reached.contains(&bridge.to) && !reached.contains(&bridge.from)
+                    })
+                    .map(|bridge| bridge.from)
+                    .collect();
+                if more.is_empty() {
+                    break reached;
+                }
+                reached.extend(more);
+            }
+        })
+        .collect()
 }
 
 impl Bench {
@@ -448,7 +502,9 @@ impl Bench {
         match layout {
             Layout::Separate(reading) => builder.imports(reading, carried)?,
             Layout::Merged => {}
-            Layout::Column | Layout::Encoded | Layout::Partition => builder.bridges()?,
+            Layout::Column | Layout::Wide | Layout::Encoded | Layout::Partition => {
+                builder.bridges()?;
+            }
         }
         builder.claims()?;
         let mut queries = BTreeMap::new();
@@ -472,11 +528,14 @@ impl Bench {
             prepared,
             queries,
             sources: builder.scopes.into_keys().collect(),
+            reach: reach(theory),
         })
     }
 
     /// Asks one query of a probe while reading every source but the
-    /// withdrawn one, under a step ceiling.
+    /// withdrawn one, under a step ceiling. Where the layout selects by
+    /// reading, it reads the claims of the readings that reach the
+    /// reading of the probe.
     pub(crate) fn run(
         &self,
         probe: &Probe,
@@ -489,11 +548,15 @@ impl Bench {
             .queries
             .get(&(probe.clone(), mark))
             .ok_or("the layout holds no query of the probe")?;
+        let reached = self.reach.get(probe.reading());
         let mut scopes: BTreeSet<Box<str>> = self
             .sources
             .iter()
-            .filter(|source| Some(source.as_str()) != withdrawn)
-            .map(|source| format!("s:{source}").into())
+            .filter(|(source, _)| Some(source.as_str()) != withdrawn)
+            .filter(|(_, reading)| {
+                reading.is_none_or(|reading| reached.is_some_and(|set| set.contains(&reading)))
+            })
+            .map(|key| scoped(key).into())
             .collect();
         scopes.insert(ASK.into());
         let request = Request {

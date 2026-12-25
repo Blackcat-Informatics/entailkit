@@ -27,7 +27,8 @@ under the policies `least` and `k3` on each file, once at each ceiling of
 the list and REPEATS times at the greatest, with a load run beside each
 repeat, compares each run with the answers of FOLDER in the mode `least`,
 and appends one JSON line for each run to OUT. At the greatest ceiling it
-also runs each arm once with the word `split`. It needs `perf`. `summary`
+also runs each arm once with the word `split` and the arm `wide` once
+under a ceiling of 2 to the power 27. It needs `perf`. `summary`
 prints the tables of the README from such a file.
 
 The README states the arms, the controls and the rules of the comparison.
@@ -44,6 +45,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 BINARY = HERE / "target" / "release" / "indexed-readings"
 ORACLE = HERE / "oracle.py"
 ARMS = ("column", "partition", "encoded", "separate")
+# The column layout in which a request selects every reading. It is
+# checked as an arm and measured once for each source.
+WIDE = "wide"
+WIDE_CEILING = 2**27
 CONTROLS = ("merged", "explode", "decorrelate")
 POLICIES = ("least", "least-t", "fde", "fde-t", "k3", "k3-weak", "lp", "classical")
 # The policies under which the oracle in the mode least answers every theory.
@@ -59,13 +64,14 @@ COUNTS = (
     "wrong",
     "foreign",
     "added",
+    "missing",
     "steps",
     "requests",
     "prepares",
     "again",
     "stopped",
 )
-FAULTS = ("wrong", "foreign", "added")
+FAULTS = ("wrong", "foreign", "added", "missing")
 # The policies whose designated values have no opposition.
 EXACT = ("least-t", "fde-t")
 SIDES = {
@@ -200,6 +206,7 @@ def compare(path, mode, arm, policy, ceiling, expected, got=None):
     count = {name: 0 for name in COUNTS}
     first = None
     seen = {}
+    printed = set()
     for line in got:
         kind = line.get("kind")
         if kind == "process":
@@ -210,10 +217,13 @@ def compare(path, mode, arm, policy, ceiling, expected, got=None):
             count["stopped"] += line["stopped"]
             continue
         count["judgments"] += 1
+        printed.add(key(line))
         want = expected.get(key(line))
         if want is None and mode == "least":
             raise StudyError(f"the oracle has no judgment {key(line)}")
         result = verdict(want, line)
+        if result == "unevaluated" and line["theory"] not in defaults:
+            result = "wrong"
         if "refused" not in line:
             seen[key(line)] = line
             if foreign(line, declared.get(line["theory"], {})):
@@ -225,6 +235,11 @@ def compare(path, mode, arm, policy, ceiling, expected, got=None):
         count[result] += 1
         if result in FAULTS and first is None:
             first = {"result": result, "got": line, "expected": want}
+    # A judgment of the oracle that the arm does not print.
+    for name in sorted(expected, key=str):
+        if name[2] in (policy, None) and name not in printed:
+            count["missing"] += 1
+            first = first or {"result": "missing", "expected": expected[name]}
     return count, first
 
 
@@ -245,7 +260,7 @@ def check(mode, ceiling, paths):
     totals, firsts = {}, {}
     for path in paths:
         expected = oracle(mode, path, policies)
-        for arm in ARMS + CONTROLS:
+        for arm in (*ARMS, WIDE, *CONTROLS):
             for policy in policies:
                 count, first = compare(path, mode, arm, policy, ceiling, expected)
                 total = totals.setdefault((arm, policy), {name: 0 for name in COUNTS})
@@ -256,10 +271,15 @@ def check(mode, ceiling, paths):
     failed = False
     for (arm, policy), total in totals.items():
         print(json.dumps({"arm": arm, "policy": policy, **total}))
-        if arm in ARMS and any(total[fault] for fault in FAULTS):
+        if arm in CONTROLS:
+            continue
+        if any(total[fault] for fault in FAULTS):
             failed = True
             first = firsts[arm, policy]
             print(json.dumps({"arm": arm, "policy": policy, "first": first}), file=sys.stderr)
+        if policy in DECIDED and total["open"]:
+            failed = True
+            print(f"the arm {arm} leaves a judgment open under {policy}", file=sys.stderr)
     for control in CONTROLS:
         rejected = sum(
             total[fault] for (arm, _), total in totals.items() if arm == control for fault in FAULTS
@@ -310,7 +330,7 @@ def stop(ceiling, paths):
                 count, _ = compare(path, "exhaustive", arm, policy, ceiling, expected)
                 for field in total:
                     total[field] += count[field]
-                total["wrong"] += count["foreign"] + count["added"]
+                total["wrong"] += count["foreign"] + count["added"] + count["missing"]
         print(json.dumps({"arm": arm, "ceiling": ceiling, **total}))
         failed |= bool(total["wrong"]) or not total["open"] or not total["stopped"]
     return int(failed)
@@ -374,6 +394,11 @@ def pilot(repeats, ceilings, folder, out, paths):
                         failed |= any(count[fault] for fault in FAULTS)
                         run = {"source": path.stem, "kind": "split", "arm": arm, "policy": PILOT[0]}
                         write({**run, "ceiling": ceiling, **count})
+                    got, counts = measured([BINARY, path, WIDE, PILOT[0], str(WIDE_CEILING)])
+                    count, _ = compare(path, "least", WIDE, PILOT[0], WIDE_CEILING, expected, got)
+                    failed |= any(count[fault] for fault in FAULTS)
+                    run = {"source": path.stem, "kind": "wide", "arm": WIDE, "policy": PILOT[0]}
+                    write({**run, "ceiling": WIDE_CEILING, **count, **counts})
     return int(failed)
 
 
@@ -464,6 +489,37 @@ def summary(out):
         rows.append(row)
     print("\nShare of the steps that a resume of each completed attempt repeats, by readings.\n")
     print(table(["Arm", *counts], rows))
+    rows = []
+    wide = {r["source"]: r for r in records if r["kind"] == "wide" and not r["stopped"]}
+    for field, title in (("steps", "Steps"), ("instructions", "Work")):
+        row = [title]
+        for readings in counts:
+            ratios = []
+            for source, record in wide.items():
+                base = cost(source, "column", PILOT[0], field)
+                mine = record[field] - (load[source] if field == "instructions" else 0)
+                if int(source.split("_")[1]) == readings and base:
+                    ratios.append(mine / base)
+            row.append(f"{middle(ratios)} ({min(ratios):.3f} to {max(ratios):.3f})" if ratios else "none")
+        rows.append(row)
+    print("\nOne run that selects every reading over the column arm under `least`, by readings.\n")
+    print(table(["Cost", *counts], rows))
+    rows = []
+    for policy in PILOT:
+        for arm in ARMS:
+            ratios = []
+            for source in sources:
+                kind, readings, share, bridge, seed = source.split("_")
+                if bridge != "1":
+                    continue
+                plain = "_".join((kind, readings, share, "0", seed))
+                mine, base = cost(source, arm, policy, "instructions"), cost(plain, arm, policy, "instructions")
+                if mine is not None and base:
+                    ratios.append(mine / base)
+            cell = f"{middle(ratios)} ({min(ratios):.3f} to {max(ratios):.3f})" if ratios else "none"
+            rows.append([policy, arm, cell, len(ratios)])
+    print("\nWork on a source with its bridge over work on the same source without it.\n")
+    print(table(["Policy", "Arm", "Ratio", "Pairs"], rows))
     return 0
 
 

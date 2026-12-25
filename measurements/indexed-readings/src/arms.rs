@@ -189,13 +189,12 @@ impl Arm for Whole<'_> {
     }
 }
 
-/// One state of the separate arm: what the bridges carried, and each
-/// reading prepared with what was carried into it.
+/// One state of the separate arm: what the bridges carried and what is
+/// known under it.
 #[derive(Debug, Default)]
 struct Apart {
     /// What each bridge carried, with the sources it rests on.
     carried: BTreeMap<(usize, Mark), BTreeSet<String>>,
-    benches: BTreeMap<usize, Bench>,
     known: BTreeMap<Probe, Found>,
     settled: bool,
 }
@@ -208,6 +207,10 @@ pub(crate) struct Separate<'theory> {
     probes: BTreeSet<Probe>,
     /// The readings that a requested judgment can depend on.
     needed: BTreeSet<usize>,
+    /// Each reading prepared with what was carried into it. A withdrawal
+    /// is a selection of sources, so one prepared reading serves both
+    /// states while the same claims are carried into it.
+    benches: BTreeMap<(usize, Vec<(usize, Mark)>), Bench>,
     states: [Apart; 2],
     spend: Spend,
 }
@@ -239,6 +242,7 @@ impl<'theory> Separate<'theory> {
             theory,
             probes,
             needed,
+            benches: BTreeMap::new(),
             states: [Apart::default(), Apart::default()],
             spend,
         }
@@ -256,21 +260,22 @@ impl<'theory> Separate<'theory> {
             return Ok(found.clone());
         }
         let reading = probe.reading();
-        if !state.benches.contains_key(&reading) {
-            let carried: Vec<(usize, Mark)> = state
-                .carried
-                .keys()
-                .filter(|(bridge, _)| {
-                    theory.bridges.get(*bridge).map(|bridge| bridge.to) == Some(reading)
-                })
-                .copied()
-                .collect();
+        let carried: Vec<(usize, Mark)> = state
+            .carried
+            .keys()
+            .filter(|(bridge, _)| {
+                theory.bridges.get(*bridge).map(|bridge| bridge.to) == Some(reading)
+            })
+            .copied()
+            .collect();
+        let key = (reading, carried);
+        if !self.benches.contains_key(&key) {
             let layout = Layout::Separate(reading);
-            let bench = Bench::new(theory, layout, &self.probes, &carried)?;
+            let bench = Bench::new(theory, layout, &self.probes, &key.1)?;
             self.spend.prepares += 1;
-            state.benches.insert(reading, bench);
+            self.benches.insert(key.clone(), bench);
         }
-        let bench = state.benches.get(&reading).ok_or("no bench")?;
+        let bench = self.benches.get(&key).ok_or("no bench")?;
         let withdrawn = theory.withdraw.as_deref().filter(|_| after);
         let layout = Layout::Separate(reading);
         let mut found = read(&mut self.spend, bench, layout, probe, withdrawn)?;
@@ -337,7 +342,6 @@ impl<'theory> Separate<'theory> {
                             .carried
                             .insert((position, mark), found.depends.clone());
                         // The target is stated again with the new claim.
-                        state.benches.remove(&bridge.to);
                         state.known.retain(|known, _| known.reading() != bridge.to);
                         grew = true;
                     }
