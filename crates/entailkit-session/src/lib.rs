@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The step ledger and the cancellation of one attempt.
+//! The step ledger and the cancellation of one attempt, and the budget
+//! that several attempts share.
 //!
 //! A [`Ledger`] is the account of one attempt: it holds the step ceiling of
 //! the request and the steps taken so far, and it is the
@@ -9,6 +10,11 @@
 //! A host stops an attempt through a [`Cancellation`], which it may share
 //! and set from anywhere. The ledger reads it before every reservation, so a
 //! cancelled attempt takes no step after the one in progress.
+//!
+//! A [`Budget`] is the account of one investigation. It grants a [`Lease`]
+//! before an attempt runs, and the attempt charges the lease and cannot
+//! pass it. The steps a lease leaves return to the budget when it is
+//! dropped. A [`Balance`] states what is spent, reserved and left.
 //!
 //! The package holds no state outside the values a caller owns.
 
@@ -20,7 +26,11 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use entailkit_core::Bound;
-use entailkit_evidence::{Meter, Stop, Work};
+use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
+
+mod budget;
+
+pub use budget::{Balance, Budget, Lease, STOP};
 
 /// A flag a host sets to stop an attempt.
 ///
@@ -48,10 +58,18 @@ impl Cancellation {
 }
 
 /// The account of the steps of one attempt.
+///
+/// Steps are charged to [`Charge::Admission`] until an operation states
+/// another charge with [`Meter::attribute`].
 #[derive(Debug)]
 pub struct Ledger {
     ceiling: u64,
     consumed: u64,
+    charge: Charge,
+    spend: Spend,
+    /// The steps outside admission and reading when a step was last
+    /// applied, or `None` when none was.
+    applied: Option<u64>,
     cancellation: Cancellation,
 }
 
@@ -70,6 +88,9 @@ impl Ledger {
         Self {
             ceiling,
             consumed: carried.steps,
+            charge: Charge::Admission,
+            spend: Spend::default(),
+            applied: None,
             cancellation: cancellation.clone(),
         }
     }
@@ -80,6 +101,40 @@ impl Ledger {
         Work {
             steps: self.consumed,
         }
+    }
+
+    /// The step ceiling, which bounds carried work and new steps together.
+    #[must_use]
+    pub const fn ceiling(&self) -> u64 {
+        self.ceiling
+    }
+
+    /// The steps this account granted, by charge. Work carried from an
+    /// earlier account is not among them.
+    #[must_use]
+    pub const fn spend(&self) -> Spend {
+        self.spend
+    }
+
+    /// Whether an operation applied a step to the state it keeps.
+    #[must_use]
+    pub const fn advanced(&self) -> bool {
+        self.applied.is_some()
+    }
+
+    /// The steps outside admission and reading that were taken after the
+    /// last applied step. An operation that continues from the same state
+    /// takes them again.
+    #[must_use]
+    pub fn unapplied(&self) -> u64 {
+        self.derived().saturating_sub(self.applied.unwrap_or(0))
+    }
+
+    /// The steps outside admission and reading.
+    #[must_use]
+    pub fn derived(&self) -> u64 {
+        let read = self.spend.admission.saturating_add(self.spend.reading);
+        self.spend.total().saturating_sub(read)
     }
 }
 
@@ -97,7 +152,16 @@ impl Meter for Ledger {
             }));
         }
         self.consumed = observed;
+        self.spend.add(self.charge, steps);
         Ok(())
+    }
+
+    fn attribute(&mut self, charge: Charge) {
+        self.charge = charge;
+    }
+
+    fn applied(&mut self) {
+        self.applied = Some(self.derived());
     }
 }
 

@@ -94,6 +94,7 @@ pub(crate) fn run(
             let lowered = lowered.ok_or(Halt::Failed(Mismatch::Length))?;
             advance(stratum, lowered, state, reader)?;
         }
+        reader.meter.applied();
     }
     Ok(())
 }

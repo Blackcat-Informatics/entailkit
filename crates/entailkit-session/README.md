@@ -16,6 +16,12 @@ through a cancellation flag it may share and set from anywhere. The ledger
 reads the flag before every reservation, so a cancelled attempt takes no
 step after the one in progress.
 
+The ledger keeps its steps by what they paid for. A budget is the account
+that several attempts share. It grants a lease before an attempt runs, so
+two attempts never hold the same step, and it takes back what a settled
+lease did not spend. The budget holds one step back to state a refused
+lease, and each lease holds one back to state how its attempt ended.
+
 The crate holds no state outside the values a caller owns. It runs no
 search and no check, and it opens no file, clock or thread.
 

@@ -1,0 +1,613 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The attempts of one question under one budget.
+
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::fmt;
+
+use entailkit_contract::EpistemicEnvelope;
+use entailkit_core::{Bound, Diagnostic, Digest, Generation, Kind, SourcePath};
+use entailkit_datalog::{Halt, Materialization};
+use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop, Work};
+use entailkit_ir::{PreparedTheory, ScopeId};
+use entailkit_kernel::{Judgment, Refusal, check};
+use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger};
+
+use crate::engine::{Delivery, Engine, conclude, inputs, invalid, run};
+use crate::rejection::{Cause, Rejection};
+use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
+use crate::request::{AdmittedRequest, Request, RequestError};
+
+/// Where in an investigation a continuation comes from, and what its
+/// attempts spent beyond the facts it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Origin {
+    investigation: Generation,
+    /// The position of the receipt of the attempt.
+    attempt: usize,
+    /// The steps that an attempt from this state under the scopes of
+    /// `toward` takes again: the reading when the state holds nothing, and
+    /// otherwise the steps outside reading after the last applied one.
+    reach: u64,
+    toward: Box<[ScopeId]>,
+}
+
+/// One question, the budget its attempts share and the receipt of each.
+///
+/// The request an investigation is opened with sets its three limits, and
+/// they stay independent. Its step ceiling is the aggregate that every
+/// attempt, branch and check draws on. Its epistemic envelope is the
+/// permission boundary: an attempt selects scopes inside it, however many
+/// steps are left. Its value envelope and its contract hold for every
+/// attempt. An attempt states only which scopes it reads and how many
+/// steps it may take.
+///
+/// Every attempt runs under a lease that is granted before it starts.
+/// [`Investigation::begin`] and [`Investigation::extend`] take the lease
+/// and return a [`Branch`], and [`Investigation::run`] runs it. A branch is
+/// speculative work and is charged whether or not its result is used.
+///
+/// The steps of an investigation are the admission of its request, the
+/// steps of every lease and the statement of a refused lease. Preparation
+/// comes before an investigation and is bounded by the host grant. An
+/// operation of the [`Engine`] called beside an investigation is charged to
+/// its own request. The engine acquires nothing from outside and calls no
+/// model, so no charge exists for either.
+#[derive(Debug)]
+pub struct Investigation<'a> {
+    engine: &'a Engine,
+    theory: &'a PreparedTheory,
+    request: Request,
+    id: Generation,
+    budget: Budget,
+    receipts: Vec<Receipt>,
+}
+
+/// An admitted attempt that holds its lease and has not run.
+///
+/// Dropping a branch returns the unspent steps of its lease to the
+/// investigation. Its admission stays spent.
+#[derive(Debug)]
+pub struct Branch {
+    investigation: Generation,
+    lease: Lease,
+    admitted: AdmittedRequest,
+    selection: EpistemicEnvelope,
+    continuation: Option<Continuation>,
+}
+
+impl Branch {
+    /// The steps reserved for the attempt, its admission and the statement
+    /// of its end included.
+    #[must_use]
+    pub const fn lease(&self) -> u64 {
+        self.lease.steps()
+    }
+
+    /// Gives the lease up without an attempt and returns the continuation
+    /// the branch was made from.
+    #[must_use]
+    pub fn release(self) -> Option<Continuation> {
+        self.continuation
+    }
+}
+
+/// Why no attempt was admitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Denial {
+    /// The budget does not hold the steps asked for, the steps do not cover
+    /// the admission, or the host cancelled. Nothing was decided.
+    Stopped(Stop),
+    /// The continuation or the selected scopes do not belong to the
+    /// investigation.
+    Rejected(Rejection),
+}
+
+impl fmt::Display for Denial {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Stopped(stop) => stop.fmt(formatter),
+            Self::Rejected(rejection) => rejection.fmt(formatter),
+        }
+    }
+}
+
+/// An attempt that was not admitted, with the continuation it was asked
+/// for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// Why no attempt was admitted.
+    pub denial: Denial,
+    /// The continuation, unchanged. It is absent for a first attempt.
+    pub continuation: Option<Continuation>,
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.denial.fmt(formatter)
+    }
+}
+
+impl core::error::Error for Refused {}
+
+/// What one attempt was given, what it spent and what came of it.
+///
+/// A receipt never changes. A later attempt that stops leaves the answer
+/// of an earlier one as it was, under the scopes of that receipt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Receipt {
+    /// The position of the receipt of the attempt this one continued, or
+    /// `None` for an attempt that continued none. Branches from one
+    /// continuation have one parent.
+    pub parent: Option<usize>,
+    /// The scopes the attempt read.
+    pub selection: EpistemicEnvelope,
+    /// The steps reserved for the attempt.
+    pub reserved: u64,
+    /// The steps the attempt spent, by charge. The rest of `reserved` went
+    /// back to the budget.
+    pub spent: Spend,
+    /// The part of `spent` that repeats work an earlier attempt was already
+    /// charged for: the reading of an attempt that continues from facts,
+    /// and the steps taken again because the attempt it continues spent
+    /// them after its last applied step. Work repeated under another
+    /// selection of scopes is not counted.
+    pub replayed: u64,
+    /// Whether the attempt did new useful work: it moved the facts or their
+    /// place in the search forward, or it delivered evidence that no
+    /// attempt it continues had delivered.
+    pub useful: bool,
+    /// How the attempt ended.
+    pub evaluation: Evaluation,
+    /// What the attempt established.
+    pub information: Information,
+    /// The content identity of each piece of evidence the attempt
+    /// delivered.
+    pub evidence: Vec<Digest>,
+}
+
+/// The result of one attempt of an investigation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outcome {
+    /// The report of the attempt. It decides nothing when the attempt
+    /// stopped.
+    pub report: Report,
+    /// The evidence that was checked and paid for before the attempt
+    /// stopped, in the order it was checked. It is empty for an attempt
+    /// that did not stop, whose evidence is in the report.
+    pub surviving: Vec<Checked>,
+    /// What the checked evidence decides about each side of the question,
+    /// and which obligation is still missing.
+    pub obligations: Obligations,
+    /// The receipt of the attempt.
+    pub receipt: Receipt,
+}
+
+/// Whether a quantity was counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Measure {
+    /// Nothing counts the quantity. It is not known to be zero.
+    NotCounted,
+}
+
+/// The aggregate account of an investigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Statement {
+    /// The steps spent, reserved and remaining.
+    pub balance: Balance,
+    /// The sum of the replayed steps of every attempt.
+    pub replayed: u64,
+    /// The number of attempts that continued another and did no new useful
+    /// work.
+    pub idle: usize,
+    /// The greatest memory in use at one time.
+    pub peak_memory: Measure,
+    /// The memory that facts and continuations hold.
+    pub retained_state: Measure,
+}
+
+impl<'a> Investigation<'a> {
+    /// Opens an investigation of the question of a request.
+    ///
+    /// The step ceiling of the request becomes the aggregate ceiling, and
+    /// the scopes it selects become the most that an attempt may select.
+    /// Admission is charged one step for the question, one for each
+    /// selected scope and one for each negation operator and each closure
+    /// assumption of the contract, here and for every attempt.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Rejection`] of [`Engine::admit`], or one with
+    /// [`RequestError::Unfunded`] when the ceiling does not cover the
+    /// admission and a typed stop.
+    pub fn open(
+        engine: &'a Engine,
+        theory: &'a PreparedTheory,
+        request: Request,
+    ) -> Result<Self, Rejection> {
+        engine.admit(theory, &request)?;
+        let price = admission(&request, &request.envelopes.epistemic);
+        let budget = Budget::open(request.envelopes.resource.steps, price).map_err(unfunded)?;
+        Ok(Self {
+            engine,
+            theory,
+            request,
+            id: Generation::fresh(),
+            budget,
+            receipts: Vec::new(),
+        })
+    }
+
+    /// Leases `steps` to a first attempt that reads the selected scopes.
+    ///
+    /// The lease pays for the admission, the attempt, the delivery of its
+    /// evidence and the statement of its end. The attempt stops at the
+    /// first reservation after `cancellation` is set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Refused`] with a stop when the steps are not there or do
+    /// not cover the admission, and with a rejection for a scope outside
+    /// the investigation and for the faults of [`Engine::admit`]. A refused
+    /// lease of the budget holds no step. A rejected attempt is charged its
+    /// admission and the delivery of the rejection.
+    pub fn begin(
+        &self,
+        selection: &EpistemicEnvelope,
+        steps: u64,
+        cancellation: &Cancellation,
+    ) -> Result<Branch, Box<Refused>> {
+        self.branch(None, selection, steps, cancellation)
+    }
+
+    /// Leases `steps` more to an attempt that continues an earlier one.
+    ///
+    /// The attempt starts from the facts of the continuation, as
+    /// [`Engine::resume`] does, and takes at most `steps` new steps. A
+    /// selection other than that of the earlier attempt withdraws the
+    /// claims of the scopes that left. Two branches from clones of one
+    /// continuation are two attempts, and each is charged in full.
+    ///
+    /// Evidence is no part of a continuation. The attempt that delivers it
+    /// builds, checks and delivers it whole, so a chain of extensions ends
+    /// only with a lease that covers the admission, the reading and all of
+    /// that.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Refused`] as [`Investigation::begin`] does, with the
+    /// continuation unchanged. A continuation is rejected with
+    /// [`RequestError::StaleSnapshot`] when its theory has another
+    /// snapshot, with [`RequestError::Continuation`] when it belongs to
+    /// another preparation or another question, and with
+    /// [`RequestError::Unaccounted`] when this investigation did not run
+    /// the attempt that returned it.
+    pub fn extend(
+        &self,
+        continuation: Continuation,
+        selection: &EpistemicEnvelope,
+        steps: u64,
+        cancellation: &Cancellation,
+    ) -> Result<Branch, Box<Refused>> {
+        self.branch(Some(continuation), selection, steps, cancellation)
+    }
+
+    /// Runs the attempt of a branch and records its receipt.
+    ///
+    /// The report is that of [`Engine::investigate`] or
+    /// [`Engine::resume`] under the ceiling the lease sets, with every
+    /// charge of the attempt. Each piece of evidence is paid for right
+    /// after its check, one step for each of its entries. An attempt that
+    /// stops before a piece is checked and paid for does not deliver it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the branch unchanged when another investigation made it.
+    pub fn run(&mut self, branch: Branch) -> Result<Outcome, Box<Branch>> {
+        if branch.investigation != self.id {
+            return Err(Box::new(branch));
+        }
+        let Branch {
+            mut lease,
+            admitted,
+            selection,
+            continuation,
+            ..
+        } = branch;
+        let (carried, state, origin) = match continuation {
+            Some(held) => (held.work, held.state, held.origin),
+            None => (Work::default(), Materialization::default(), None),
+        };
+        let empty = state.is_empty();
+        let ran = run(self.theory, &admitted, state, Delivery::Priced, &mut lease);
+        lease.end(matches!(ran.halt, Some(Halt::Stopped(_))));
+
+        let stands = matches!(ran.halt, None | Some(Halt::Stopped(_)));
+        let checked = if stands {
+            ran.settled.checked.as_slice()
+        } else {
+            &[]
+        };
+        let evidence: Vec<Digest> = checked.iter().map(|checked| checked.identity).collect();
+        let obligations = if stands {
+            ran.settled.obligations()
+        } else {
+            Obligations::OPEN
+        };
+        let parent = origin.as_ref().map(|origin| origin.attempt);
+        let ledger = lease.ledger();
+        let new = |identity: &Digest| !self.delivered(parent, identity);
+        let useful = ledger.advanced() || evidence.iter().any(new);
+        let replayed = replayed(origin.as_ref(), empty, &admitted.premises, ledger);
+        let next = self.origin(origin, ran.state.is_empty(), &admitted.premises, ledger);
+
+        let spent = lease.spend();
+        let (mut report, surviving) = conclude(self.theory, &admitted, carried, ran, spent);
+        if let Some(held) = &mut report.continuation {
+            held.origin = Some(next);
+        }
+        let receipt = Receipt {
+            parent,
+            selection,
+            reserved: lease.steps(),
+            spent,
+            replayed,
+            useful,
+            evaluation: report.evaluation,
+            information: report.information,
+            evidence,
+        };
+        self.receipts.push(receipt.clone());
+        Ok(Outcome {
+            report,
+            surviving,
+            obligations,
+            receipt,
+        })
+    }
+
+    /// Checks one piece of evidence as [`Engine::verify`] does, over the
+    /// selected scopes, and charges the check to the investigation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unverified::Input`] for a scope outside the investigation
+    /// and for the faults of [`Engine::admit`], [`Unverified::Mismatch`]
+    /// with the first obligation the evidence fails, and
+    /// [`Unverified::Stopped`] when the steps are not there or the check
+    /// passes them. A check that stopped neither accepts nor refutes the
+    /// evidence.
+    pub fn verify(
+        &self,
+        evidence: &Evidence,
+        selection: &EpistemicEnvelope,
+        steps: u64,
+        cancellation: &Cancellation,
+    ) -> Result<Judgment, Unverified> {
+        let (mut lease, admitted) =
+            self.admit(None, selection, steps, cancellation)
+                .map_err(|denial| match denial {
+                    Denial::Stopped(stop) => Unverified::Stopped(stop),
+                    Denial::Rejected(rejection) => Unverified::Input(rejection),
+                })?;
+        let found = check(&inputs(self.theory, &admitted), evidence, &mut lease);
+        lease.end(matches!(found, Err(Refusal::Stopped(_))));
+        Ok(found?)
+    }
+
+    /// The receipt of every attempt, in the order they ran.
+    #[must_use]
+    pub fn receipts(&self) -> &[Receipt] {
+        &self.receipts
+    }
+
+    /// The aggregate account so far. The steps of a branch that has not run
+    /// are reserved.
+    #[must_use]
+    pub fn statement(&self) -> Statement {
+        let receipts = self.receipts.iter();
+        let idle = |receipt: &&Receipt| receipt.parent.is_some() && !receipt.useful;
+        Statement {
+            balance: self.budget.balance(),
+            replayed: receipts
+                .clone()
+                .map(|receipt| receipt.replayed)
+                .fold(0, u64::saturating_add),
+            idle: receipts.filter(idle).count(),
+            peak_memory: Measure::NotCounted,
+            retained_state: Measure::NotCounted,
+        }
+    }
+
+    fn branch(
+        &self,
+        continuation: Option<Continuation>,
+        selection: &EpistemicEnvelope,
+        steps: u64,
+        cancellation: &Cancellation,
+    ) -> Result<Branch, Box<Refused>> {
+        match self.admit(continuation.as_ref(), selection, steps, cancellation) {
+            Ok((lease, admitted)) => Ok(Branch {
+                investigation: self.id,
+                lease,
+                admitted,
+                selection: selection.clone(),
+                continuation,
+            }),
+            Err(denial) => Err(Box::new(Refused {
+                denial,
+                continuation,
+            })),
+        }
+    }
+
+    /// Takes a lease, pays the admission from it and checks what the
+    /// attempt asks for against the investigation and then as
+    /// [`Engine::admit`] does. A denial states its end from the lease.
+    fn admit(
+        &self,
+        continuation: Option<&Continuation>,
+        selection: &EpistemicEnvelope,
+        steps: u64,
+        cancellation: &Cancellation,
+    ) -> Result<(Lease, AdmittedRequest), Denial> {
+        let carried = continuation.map_or(Work::default(), |held| held.work);
+        let mut lease = self
+            .budget
+            .grant(steps, carried, cancellation)
+            .map_err(Denial::Stopped)?;
+        if let Err(stop) = lease.reserve(admission(&self.request, selection)) {
+            lease.end(true);
+            return Err(Denial::Stopped(stop));
+        }
+        let mut faults = self.outside(selection);
+        faults.extend(continuation.and_then(|held| self.foreign(held)));
+        let admitted = if faults.is_empty() {
+            let mut request = self.request.clone();
+            request.envelopes.epistemic = selection.clone();
+            request.envelopes.resource.steps = lease.ledger().ceiling();
+            self.engine.admit(self.theory, &request)
+        } else {
+            Err(Rejection::new(faults))
+        };
+        match admitted {
+            Ok(admitted) => Ok((lease, admitted)),
+            Err(rejection) => {
+                lease.end(false);
+                Err(Denial::Rejected(rejection))
+            }
+        }
+    }
+
+    /// One refusal for each selected scope that the investigation was not
+    /// opened with.
+    fn outside(&self, selection: &EpistemicEnvelope) -> Vec<Diagnostic<Cause>> {
+        let permitted = &self.request.envelopes.epistemic.scopes;
+        let path = SourcePath::root()
+            .field("envelopes")
+            .field("epistemic")
+            .field("scopes");
+        (0_u32..)
+            .zip(&selection.scopes)
+            .filter(|(_, scope)| !permitted.contains(*scope))
+            .map(|(position, scope)| {
+                let scope = scope.clone();
+                let cause = Cause::Request(RequestError::OutsideInvestigation { scope });
+                Diagnostic::new(Kind::Refused, path.clone().index(position), cause)
+            })
+            .collect()
+    }
+
+    /// Why a continuation does not belong to the investigation.
+    fn foreign(&self, held: &Continuation) -> Option<Diagnostic<Cause>> {
+        let query = self.theory.query(self.request.question).ok()?;
+        let question = self.theory.terms().digest(query.goal).ok();
+        let expected = self.theory.snapshot();
+        let accounted = held.origin.as_ref().map(|origin| origin.investigation);
+        let error = if held.snapshot != expected {
+            RequestError::StaleSnapshot {
+                expected,
+                found: held.snapshot,
+            }
+        } else if held.preparation != query.goal.generation() || Some(held.question) != question {
+            RequestError::Continuation
+        } else if accounted != Some(self.id) {
+            RequestError::Unaccounted
+        } else {
+            return None;
+        };
+        Some(invalid(SourcePath::root().field("continuation"), error))
+    }
+
+    /// Whether the attempt at a position or one it continues delivered a
+    /// piece of evidence.
+    fn delivered(&self, mut attempt: Option<usize>, identity: &Digest) -> bool {
+        while let Some(receipt) = attempt.and_then(|at| self.receipts.get(at)) {
+            if receipt.evidence.contains(identity) {
+                return true;
+            }
+            attempt = receipt.parent;
+        }
+        false
+    }
+
+    /// The origin of the continuation of the attempt that runs. A later
+    /// attempt repeats the furthest that any attempt got from the state,
+    /// so an attempt that applied nothing leaves the reach it was given
+    /// unless it got further.
+    fn origin(
+        &self,
+        parent: Option<Origin>,
+        empty: bool,
+        toward: &[ScopeId],
+        ledger: &Ledger,
+    ) -> Origin {
+        let own = if empty {
+            ledger.spend().reading
+        } else {
+            ledger.unapplied()
+        };
+        let attempt = self.receipts.len();
+        match parent {
+            Some(parent)
+                if !ledger.advanced()
+                    && (own == 0 || (*parent.toward == *toward && own < parent.reach)) =>
+            {
+                Origin { attempt, ..parent }
+            }
+            _ => Origin {
+                investigation: self.id,
+                attempt,
+                reach: own,
+                toward: toward.into(),
+            },
+        }
+    }
+}
+
+/// The steps of an attempt that repeat work already charged.
+fn replayed(parent: Option<&Origin>, empty: bool, toward: &[ScopeId], ledger: &Ledger) -> u64 {
+    let Some(parent) = parent else {
+        return 0;
+    };
+    let reading = ledger.spend().reading;
+    if empty {
+        return reading.min(parent.reach);
+    }
+    let again = if *parent.toward == *toward {
+        ledger.derived().min(parent.reach)
+    } else {
+        0
+    };
+    reading.saturating_add(again)
+}
+
+/// The steps that checking a request under a selection of scopes takes.
+fn admission(request: &Request, selection: &EpistemicEnvelope) -> u64 {
+    let contract = request.contract.negation.len() + request.contract.closure.len();
+    (selection.scopes.len() as u64)
+        .saturating_add(contract as u64)
+        .saturating_add(1)
+}
+
+/// The rejection of a ceiling that cannot open an investigation.
+fn unfunded(stop: Stop) -> Rejection {
+    let path = SourcePath::root()
+        .field("envelopes")
+        .field("resource")
+        .field("steps");
+    let cause = Cause::Request(RequestError::Unfunded);
+    let fault = Diagnostic::new(Kind::LimitExceeded, path, cause);
+    let bound: Option<Bound> = match stop {
+        Stop::BudgetExhausted(bound) => Some(bound),
+        Stop::Cancelled => None,
+    };
+    Rejection::new(vec![match bound {
+        Some(bound) => fault.with_bound(bound),
+        None => fault,
+    }])
+}

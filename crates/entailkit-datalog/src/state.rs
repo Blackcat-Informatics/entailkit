@@ -94,7 +94,7 @@ pub(crate) struct Extent {
 ///
 /// A value starts empty and is filled by [`evaluate`](crate::evaluate).
 /// It is bound to the question and the theory of the first call that
-/// fills it. Its content is not readable: a caller keeps it to continue a
+/// fills it. Its facts are not readable: a caller keeps it to continue a
 /// stopped evaluation and to maintain a completed one when the selected
 /// scopes change. It lives in one process and has no stored form.
 ///
@@ -125,6 +125,12 @@ pub struct Materialization {
 }
 
 impl Materialization {
+    /// Whether no evaluation has filled the value yet.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
     /// Binds a value that holds nothing to the relations of a question and
     /// to the constants they name.
     pub(crate) fn begin(
