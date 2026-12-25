@@ -8,7 +8,7 @@
 
 The first writes the layered and chain sources, copies the subtree
 source after checking its digest and cuts the second subtree source from
-it. The second writes two small sources that
+it. The second writes three small sources that
 are not tuning sources, to try the programs on.
 
 The definition of a layered source, with the seed and the share:
@@ -184,6 +184,12 @@ def smoke():
     """Each smoke source by name."""
     yield "smoke-layered.txt", layered(999, 1, 8, 8)
     yield "smoke-chain.txt", chain(64)
+    # The shape of a subtree source: a class with rules that are apart and
+    # with statements of its own.
+    yield "smoke-subtree.txt", (
+        "rule Q1 Q2\nrule Q3 Q2\nrule Q1 Q3\n"
+        "claim kept Q1 Q10\nclaim withdrawn Q2 Q11\nclaim kept Q3 Q12\n"
+        "ask Q1 Q11\n")
 
 
 def write(directory, sources):

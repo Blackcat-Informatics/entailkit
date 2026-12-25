@@ -24,6 +24,15 @@ sources was also started before the procedure was committed. It was
 stopped, and its partial output was set aside unread and is no part of
 the results.
 
+The first run of the committed procedure stopped at the outside method
+on the first subtree source. The program that the driver wrote put the
+clauses of one predicate apart, the system warned of it, and a warning
+fails a run. The results that the run had written for the engine and for
+the other sources were read. The driver now writes the clauses of each
+predicate together, and a third small source that is no tuning source
+has that shape. No source, rule or step of the procedure changed. The
+results are those of a whole second run.
+
 ## Operation
 
 One investigation asks what holds of a ground atom while the request

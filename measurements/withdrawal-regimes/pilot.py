@@ -132,6 +132,14 @@ def program(name, form, source):
     def quoted(argument):
         return None if argument is None else f"'{argument}'"
 
+    # The clauses of one predicate stand together: the system warns of a
+    # predicate whose clauses are apart, and a warning fails the run.
+    clauses = {}
+    for head, body in rules:
+        variable = "X" if arity[head] else None
+        goals = ", ".join(term(atom, variable) for atom in body)
+        clauses.setdefault(head, []).append(
+            f"{term(head, variable)} :- {goals}.")
     lines = []
     for atom in used:
         takes = arity[atom]
@@ -145,16 +153,12 @@ def program(name, form, source):
                     f":- dynamic(['claim_{atom}'/{takes}], "
                     "[incremental(true)]).")
                 lines.append(f"{clause} :- {behind}.")
+            lines += clauses[atom]
         else:
             lines.append(
                 f":- dynamic(['r_{atom}'/{takes}], [incremental(true)]).")
-    for head, body in rules:
-        variable = "X" if arity[head] else None
-        goals = ", ".join(term(atom, variable) for atom in body)
-        lines.append(f"{term(head, variable)} :- {goals}.")
     for scope in SCOPES:
         lines.append(f":- dynamic({scope}/1).")
-    # The clauses of one predicate stand together.
     for scope, atom, argument in sorted(claims, key=lambda claim: claim[0]):
         clause = term(atom, quoted(argument))
         if atom in heads:
