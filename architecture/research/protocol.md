@@ -36,7 +36,7 @@ result names the version it was scored against.
 | `judgments` | Each requested judgment with its source, contract, kind, question and oracle answer |
 | `proposals` | Values proposed for the open fields. The tool reads none of them |
 | `source_files` | The SHA-256 digest of each source that is a file, and the program that writes it. The tool reads none of them |
-| `notes` | How each pilot field follows from the pilots, and each departure from a rule of a pilot. The tool reads none of them |
+| `notes` | How each pilot field follows from the pilots, and each departure from a rule of a pilot or of experimental admission. The tool reads none of them |
 | `open` | The fields below that are not yet fixed |
 
 A pilot measurement on the tuning split fixes the remaining fields.
@@ -116,10 +116,11 @@ transfer, which no version of this record has.
 
 ## Budget
 
-One total ceiling binds an investigation. It covers preparation,
-admission, dispatch, every branch, abandoned work, evidence, checking,
-replay on resume and delivery, under the
-[resource envelope](../contracts/envelopes.md). The ceiling of a run of
+One total ceiling binds an investigation. It covers dispatch, every
+branch, abandoned work, evidence, checking and replay on resume, under
+the [resource envelope](../contracts/envelopes.md). A record states
+whether the ceiling of each of its systems also binds reading,
+preparation, admission and delivery. The ceiling of a run of
 this engine is in engine steps within one accounting edition. The
 ceiling of a run of an outside system is in elapsed seconds. A point of
 the grid states both, and a run is held to the one in the unit of its
@@ -133,9 +134,9 @@ same arm, which reads and prepares the source and makes no attempt. The
 work leaves reading and preparation out, because a
 [pilot](../../measurements/withdrawal-regimes/README.md) found that
 they are more than half of the instructions of a run and are the same
-in every arm. A record states which costs its ceiling binds. The step
-count of this engine charges no step to reading and preparing a source,
-so its step ceiling does not bind them. Retired instructions do not show memory traffic or waiting, so the
+in every arm. The engine counts the steps of preparation against the
+grant of its host and not against the investigation, so its step
+ceiling does not bind them. Retired instructions do not show memory traffic or waiting, so the
 elapsed time of every run is published beside its work.
 
 A point of the grid may also set a deadline in elapsed seconds. A
@@ -146,8 +147,9 @@ delivered after the elapsed time of its run, and the spend of an outside
 system is its elapsed time.
 
 The grid runs from the first ceiling at which any arm settles a judgment
-on the tuning sources of the shapes that the record compares, to the
-ceiling at which the best arm settles no more, or to a hard cap. Each ceiling doubles the one before. The operating
+on the tuning sources that the record names for the grid, to the
+ceiling at which the best arm settles no more, or to a hard cap. Each
+ceiling doubles the one before. The operating
 point is one ceiling of the grid, chosen on the tuning split before the
 evaluation split is run. Every point of the grid is run and reported.
 
