@@ -255,7 +255,7 @@ const TERMS: [(&dyn StructuredError, &str); 13] = [
 ];
 
 /// The contract and request errors whose fields a constant fixes.
-const REQUESTS: [(&dyn StructuredError, &str); 7] = [
+const REQUESTS: [(&dyn StructuredError, &str); 9] = [
     (
         &ContractError::Incompatible(Incompatibility::FailureWithoutClosure),
         "contract-incompatible incompatibility=code:failure-without-closure",
