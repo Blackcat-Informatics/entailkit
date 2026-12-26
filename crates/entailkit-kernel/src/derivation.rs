@@ -143,5 +143,5 @@ fn infer(
             return Err(Mismatch::Premise { step, port }.into());
         }
     }
-    reader.instance(&law.head, substitution)
+    reader.instance(crate::head(law, rule)?, substitution)
 }

@@ -6,6 +6,8 @@ The independent portable Rust kernel consumes admitted input, a selected calculu
 
 The trusted path includes input decoding, typing, primitive inference validation, arithmetic used by checks and the final scope comparison. Minimize it and publish its version. Expose a checked judgment only through successful verification. A checker budget stop leaves an unverified candidate. Reject malformed evidence with the first failed obligation and retain its diagnostic.
 
+The kernel covers rules with one head atom and no existential variable. A theory that holds an [existential rule](../calculi/datalog-and-chase.md#rules-and-admission) is unsupported: the kernel refuses every derivation, explanation, interpretation and closure about it, so it accepts no countermodel that violates such a rule.
+
 ## Certificate families
 
 | Family | Reconstruct independently |

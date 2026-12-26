@@ -2,6 +2,26 @@
 
 Use one arbitrary-arity relational evaluator for rules, RDF regimes, supported validation inference and canonical forward programs. Compile argument types, equality policy, declared modes, indexes, never-derive guards and annotation algebra once. Select positive least-model, stratified negation, closed aggregates or a separate well-founded interpretation.
 
+## Rules and admission
+
+A rule holds for all values of its universal variables. Its body is a conjunction of positive atoms, and a literal over a signed relation is a positive atom. Its head is one atom, a conjunction of atoms, or a conjunction with existentially quantified variables. A conjunction with no existential variable means one rule for each of its atoms, and admission lowers it to those rules. An existential head is one rule, because its atoms hold of the same witnesses.
+
+A never-derive declaration names a relation that no rule may conclude, with either sign. A claim about the relation stays admissible. The declarations are part of the identity of the theory.
+
+Admission refuses each of these by name:
+
+| Refusal | Clause |
+|---|---|
+| `DisjunctiveHead` | The head is a disjunction |
+| `EmptyHead` | The head states no atom, so the clause is a denial or says nothing |
+| `NegationAsFailure` | The body negates an atom as failure |
+| `UnboundHeadVariable` | A head variable is neither in the body nor existential |
+| `ExistentialInBody` | The body uses an existential variable |
+| `ExistentialNotInHead` | The head does not use an existential variable |
+| `ForbiddenHead` | The head concludes a relation that is declared never derived |
+
+Existential rules are admitted and not evaluated. A question of a theory that holds one is reported as unsupported, and the checker accepts no evidence about such a theory.
+
 ## Saturation
 
 Compute strongly connected components. For each stratum, seed base facts, evaluate delta variants, consolidate candidates and commit the deterministic set of new derivations. Charge enumeration and memory independently of committed derivations. Negated reads and complete-group aggregates require completed dependencies. Reject an unstratified request under a stratified contract. Track complete provenance or disclose omitted evidence.

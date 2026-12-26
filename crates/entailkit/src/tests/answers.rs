@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod budget;
+mod existential;
 mod explain;
 mod recursion;
 
@@ -534,7 +535,7 @@ fn a_rule_that_names_a_constant_applies_only_to_that_constant() {
     let Some(Body::Interpretation(model)) = report.countermodel.map(|found| found.body) else {
         panic!("a question that does not follow has a countermodel");
     };
-    let chain = (Sign::Positive, theory.rules()[0].head.relation);
+    let chain = (Sign::Positive, theory.rules()[0].head[0].relation);
     let mut tables = model.tables.into_vec();
     for table in &mut tables {
         if (table.sign, table.relation) == chain {
@@ -735,7 +736,7 @@ fn an_interpretation_with_a_malformed_table_is_refused() {
         operand: 1,
     };
     assert_eq!(with_row(&[a, here]), entry);
-    let variable = theory.arguments(theory.rules()[0].head.term).unwrap()[0];
+    let variable = theory.arguments(theory.rules()[0].head[0].term).unwrap()[0];
     assert_eq!(with_row(&[a, variable]), entry);
 
     let other = chained();
@@ -846,7 +847,7 @@ fn a_substitution_that_does_not_fit_its_rule_is_refused() {
         variable: 1,
     };
     assert_eq!(ending(0, &[a, *here, c], &[0, 1]), mistyped);
-    let variable = theory.arguments(theory.rules()[0].head.term).unwrap()[0];
+    let variable = theory.arguments(theory.rules()[0].head[0].term).unwrap()[0];
     let open = Mismatch::Open {
         step: 2,
         variable: 0,
@@ -1044,7 +1045,7 @@ fn a_question_that_depends_on_an_applied_operand_is_not_evaluated() {
     let request = asked(query, &["survey"], GRANTED.steps);
 
     let law = theory.rules().iter().find(|law| law.body.len() == 1);
-    let atom = law.unwrap().head.occurrence;
+    let atom = law.unwrap().head[0].occurrence;
     let part = Unsupported::Operand { atom, position: 0 };
     let report = investigate(&theory, &asked(ruled, &["survey"], GRANTED.steps));
     assert_eq!(report.evaluation, Evaluation::Unsupported(part));
@@ -1079,10 +1080,9 @@ fn a_question_that_depends_on_an_applied_operand_is_not_evaluated() {
     assert_eq!(mismatch, value);
 }
 
-/// INVARIANT: a rule whose body leaves a variable of its head unbound holds
-/// for every value of that variable, which no finite table lists. A
-/// question that depends on such a rule is reported as unsupported, and the
-/// checker refuses an interpretation of the head relation.
+/// INVARIANT: a listed variable that no body literal binds has no value the
+/// evaluator can find. A question that depends on such a rule is reported
+/// as unsupported.
 #[test]
 fn a_rule_whose_body_leaves_a_variable_unbound_is_not_evaluated() {
     let mut world = World::new();
@@ -1090,9 +1090,9 @@ fn a_rule_whose_body_leaves_a_variable_unbound_is_not_evaluated() {
     let reflexive = world.order.less(a, a);
     world.order.assert(reflexive);
     let (x, x_term) = world.order.variable("x");
-    let (y, y_term) = world.order.variable("y");
+    let (y, _) = world.order.variable("y");
     let body = world.order.less(x_term, x_term);
-    let head = world.atom(world.gt, &[x_term, y_term]);
+    let head = world.atom(world.gt, &[x_term, x_term]);
     world.rule(&[x, y], &[Literal::positive(body)], Literal::positive(head));
     let goal = world.atom(world.gt, &[a, a]);
     let query = world.query(goal);
@@ -1106,19 +1106,6 @@ fn a_rule_whose_body_leaves_a_variable_unbound_is_not_evaluated() {
     let report = investigate(&theory, &request);
     assert_eq!(report.evaluation, Evaluation::Unsupported(part));
     assert_eq!(report.information, Information::NotEvaluated);
-
-    let item = operands(&theory, 0)[0];
-    let table = |relation, rows: &[[TermId; 2]]| Table {
-        sign: Sign::Positive,
-        relation,
-        rows: rows.iter().map(|row| row.as_slice().into()).collect(),
-    };
-    let tables = vec![
-        table(theory.claims()[0].content.relation, &[[item, item]]),
-        table(theory.rules()[0].head.relation, &[]),
-    ];
-    let mismatch = refused(&theory, &request, &interpretation(&theory, tables));
-    assert_eq!(mismatch, Mismatch::Unsupported(part));
 }
 
 /// INVARIANT: a request that is not admitted is reported as invalid input

@@ -407,8 +407,8 @@ fn a_closure_holds_every_row_a_relation_rests_on() {
     let survey = [theory.scope("survey").unwrap()];
     let audit = [theory.scope("audit").unwrap()];
     // The head of the rule for `between` and of the one for `not lt`.
-    let between = theory.rules()[5].head.relation;
-    let lt = theory.rules()[6].head.relation;
+    let between = theory.rules()[5].head[0].relation;
+    let lt = theory.rules()[6].head[0].relation;
     let ledger = |steps| Ledger::new(steps, &Cancellation::new());
 
     let mut state = Materialization::default();
@@ -436,7 +436,7 @@ fn a_closure_holds_every_row_a_relation_rests_on() {
         refused,
         Err(Refusal::Mismatch(Mismatch::Scope { .. }))
     ));
-    let top = theory.rules()[4].head.relation;
+    let top = theory.rules()[4].head[0].relation;
     let refused = checked(top, &survey);
     assert_eq!(refused, Err(Refusal::Mismatch(Mismatch::Uncovered)));
 

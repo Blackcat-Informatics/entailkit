@@ -19,7 +19,9 @@
 //! levels, over the claims and over each way a rule body holds in the
 //! levels. It covers atoms whose
 //! arguments are constants or rule variables, reserves every step on the
-//! caller's [`Meter`] before it takes it, and reaches no host service.
+//! caller's [`Meter`] before it takes it, and reaches no host service. It
+//! covers no existential rule: every check of a theory that holds one is
+//! refused as unsupported.
 
 #![no_std]
 
@@ -38,7 +40,7 @@ use core::fmt;
 
 use entailkit_core::Digest;
 use entailkit_evidence::{Body, Charge, Closure, Evidence, Meter, Mismatch, Stop, Unsupported};
-use entailkit_ir::{Operand, PreparedTheory, Query, ScopeId, Sign, SignedAtom};
+use entailkit_ir::{Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
 
 pub use closure::Closed;
@@ -165,6 +167,16 @@ pub fn check_closure(
     closure::check(&mut reader, relation, premises, closure)
 }
 
+/// The refusal of a theory for its existential rule at a position.
+fn existential(rule: u32) -> Refusal {
+    Mismatch::Unsupported(Unsupported::Existential { rule }).into()
+}
+
+/// The head of the rule at a position, which every check of a rule reads.
+fn head(rule: &Rule, position: u32) -> Result<&SignedAtom, Refusal> {
+    rule.definite_head().ok_or_else(|| existential(position))
+}
+
 /// A length or a position as a diagnostic states it.
 fn count(length: usize) -> u32 {
     u32::try_from(length).unwrap_or(u32::MAX)
@@ -196,6 +208,11 @@ impl<'a> Reader<'a> {
         let (expected, found) = (theory.snapshot(), snapshot);
         if found != expected {
             return Err(Mismatch::Snapshot { expected, found }.into());
+        }
+        // No check covers an existential rule, so none accepts evidence
+        // about a theory that holds one.
+        if let Some(rule) = theory.existential_rule() {
+            return Err(existential(rule));
         }
         meter.attribute(Charge::Checking);
         meter.reserve(premises.len() as u64)?;

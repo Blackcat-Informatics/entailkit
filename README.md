@@ -19,8 +19,9 @@ permitted action, with the evidence needed to challenge each result.
 **EntailKit is in early development.** The `entailkit` library admits a
 native typed theory of signed rules and scoped claims, and admits a
 request against it. It checks sorts, arities, variable binding, the order
-of each type in use and the semantic selection. A rule set can read its
-own conclusions. Each admitted theory has a snapshot identity that does
+of each type in use and the semantic selection. A rule head is one atom, a
+conjunction of atoms or a conjunction with existential variables. A rule
+set can read its own conclusions. Each admitted theory has a snapshot identity that does
 not depend on the order of declaration.
 
 The library answers a question about one atom over constants.
@@ -40,7 +41,8 @@ branches on one question under one step ceiling and states what each spent
 and what remains. `Engine::verify` checks evidence that a caller
 presents. A question that depends on an atom with an
 applied operand, or on a rule whose body does not bind every variable of
-the rule, is reported as unsupported. A report carries the content
+the rule, is reported as unsupported, and so is every question of a theory
+that holds an existential rule. A report carries the content
 identity of each piece of evidence it holds, and an answer does not depend
 on the order in which a theory is declared.
 

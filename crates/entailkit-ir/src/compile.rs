@@ -30,7 +30,8 @@ use entailkit_terms::{
 };
 
 use crate::draft::{
-    Force, Literal, Sign, TermDecl, TermRef, TheoryDraft, TypeDecl, TypeRef, VariableRef,
+    Force, Literal, Premise, RuleDecl, Sign, TermDecl, TermRef, TheoryDraft, TypeDecl, TypeRef,
+    VariableRef,
 };
 use crate::error::{Fragment, TheoryError};
 use crate::theory::{
@@ -38,8 +39,13 @@ use crate::theory::{
     Site,
 };
 
-/// The layout version of rule, claim and theory keys.
+/// The layout version of claim and theory keys and of the key of a rule
+/// with no existential variable.
 const VERSION: u8 = 1;
+
+/// The layout version of the key of a rule with an existential variable,
+/// which also states the number of those variables and of head atoms.
+const EXISTENTIAL_VERSION: u8 = 2;
 
 /// The diagnostics of a rejected draft.
 type Diagnostics = Vec<Diagnostic<TheoryError>>;
@@ -82,8 +88,17 @@ enum Fault {
 /// Admission counts the size of the draft against `ceilings.source_units`
 /// before it reads a declaration. A source unit is one declaration, one
 /// entry of a list that a declaration holds (an argument of an application,
-/// a variable or a body literal of a rule) or one byte of a name or a source
-/// reference.
+/// a variable or a body literal of a rule, or a head literal or disjunct
+/// after the first) or one byte of a name or a source reference.
+///
+/// A clause whose head is a conjunction with no existential variable is
+/// admitted as one rule for each atom of the head, each with the whole body
+/// and variable list, at the cost of the same rules stated one by one. A
+/// clause with an existential variable stays one rule. A head of no atom, a
+/// disjunctive head, negation as failure, a head variable that the body does
+/// not use and that is not existential, an existential variable that the
+/// body uses or the head does not, and a head of a relation that is declared
+/// never derived are each refused by their own [`TheoryError`].
 ///
 /// It then lowers the signature and the terms that a rule, a claim or a
 /// query reaches, and closes each rule over its variables. Each of those
@@ -140,6 +155,7 @@ pub fn compile(
         symbols: Vec::new(),
         variables: Vec::new(),
         terms: Vec::new(),
+        forbidden: BTreeSet::new(),
         occurrences: Arena::new(),
         expanded: 0,
         steps: 0,
@@ -162,7 +178,11 @@ pub fn compile(
     let snapshot = compiler
         .snapshot(&scopes, &rules, &claims)
         .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error)])?;
+    let existential = (0_u32..)
+        .zip(&rules)
+        .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
     Ok(PreparedTheory {
+        existential,
         terms: compiler.store,
         scopes,
         scope_names,
@@ -217,6 +237,7 @@ fn source_units(draft: &TheoryDraft) -> u64 {
         draft.terms.len(),
         draft.scopes.len(),
         draft.rules.len(),
+        draft.forbidden.len(),
         draft.claims.len(),
         draft.queries.len(),
     ];
@@ -230,7 +251,19 @@ fn source_units(draft: &TheoryDraft) -> u64 {
         TermDecl::Symbol(_) | TermDecl::Variable(_) | TermDecl::Lambda { .. } => 0,
     });
     let rules = draft.rules.iter();
-    let rules = rules.map(|(_, rule)| rule.variables.len().saturating_add(rule.body.len()));
+    let rules = rules.map(|(_, rule)| {
+        let atoms = rule.head.iter().map(|all| all.len());
+        let head = atoms.fold(rule.head.len(), usize::saturating_add);
+        // A head of one atom is part of the declaration of its rule.
+        let lists = [
+            rule.variables.len(),
+            rule.existentials.len(),
+            rule.body.len(),
+        ];
+        lists
+            .into_iter()
+            .fold(head.saturating_sub(2), usize::saturating_add)
+    });
     let claims = draft.claims.iter();
     let claims = claims.map(|(_, claim)| claim.source.as_str().len());
     let held = sorts
@@ -252,10 +285,24 @@ fn weight(error: &TheoryError) -> u64 {
     let name = match error {
         TheoryError::ConflictingSymbol { name }
         | TheoryError::FreeVariable { name }
-        | TheoryError::RepeatedVariable { name } => name.len(),
+        | TheoryError::RepeatedVariable { name }
+        | TheoryError::UnboundHeadVariable { name }
+        | TheoryError::ExistentialInBody { name }
+        | TheoryError::ExistentialNotInHead { name }
+        | TheoryError::ForbiddenHead { relation: name } => name.len(),
         _ => 0,
     };
     (name as u64).saturating_add(1)
+}
+
+/// The path of the head atom at a place. A head of one atom is the head.
+fn head_path(rule: &SourcePath, head: &[Literal], place: u32) -> SourcePath {
+    let path = rule.clone().field("head");
+    if head.len() == 1 {
+        path
+    } else {
+        path.index(place)
+    }
 }
 
 /// The memo entry at a draft index.
@@ -277,7 +324,10 @@ fn reached(draft: &TheoryDraft) -> Vec<bool> {
         }
     };
     for (_, rule) in draft.rules.iter() {
-        for literal in rule.body.iter().chain([&rule.head]) {
+        let body = rule.body.iter().map(|premise| match premise {
+            Premise::Literal(literal) | Premise::NegationAsFailure(literal) => literal,
+        });
+        for literal in body.chain(rule.head.iter().flatten()) {
             mark(&mut reached, literal.atom);
         }
     }
@@ -392,6 +442,8 @@ struct Compiler<'draft> {
     /// The content of each draft term a declaration reaches, and `None`
     /// for a term nothing reaches.
     terms: Vec<Option<Result<TermId, Fault>>>,
+    /// The relations that no rule may derive.
+    forbidden: BTreeSet<SymbolId>,
     occurrences: Arena<Occurrence>,
     /// The occurrences counted against the ceiling.
     expanded: u64,
@@ -767,65 +819,300 @@ impl Compiler<'_> {
 
     fn lower_rules(&mut self) -> Vec<Rule> {
         let draft = self.draft;
+        self.lower_never_derive();
         let mut rules = Vec::new();
         for (position, (_, rule)) in (0_u32..).zip(draft.rules.iter()) {
             if self.spent() {
                 break;
             }
             let path = SourcePath::root().field("rules").index(position);
-            let Some(telescope) = self.telescope(&rule.variables, &path) else {
-                continue;
-            };
-            let mut body = Vec::with_capacity(rule.body.len());
-            for (index, literal) in (0_u32..).zip(&rule.body) {
-                let site = Site::RuleBody {
-                    rule: position,
-                    literal: index,
-                };
-                let at = path.clone().field("body").index(index);
-                body.push(self.atom(*literal, &telescope, at, site));
-            }
-            let site = Site::RuleHead { rule: position };
-            let head = self.atom(rule.head, &telescope, path.clone().field("head"), site);
-            let body: Option<Vec<SignedAtom>> = body.into_iter().collect();
-            let (Some(body), Some(head)) = (body, head) else {
-                continue;
-            };
-            match self.rule(&telescope, body, head) {
-                Ok(rule) => rules.push(rule),
-                Err(error) => self.report(path, error),
-            }
+            self.lower_rule(rule, &path, &mut rules);
         }
         rules
     }
 
-    /// The store variables of a rule's variable list.
-    fn telescope(
+    /// Reads the relations that are declared never derived.
+    fn lower_never_derive(&mut self) {
+        let draft = self.draft;
+        for (position, (_, &symbol)) in (0_u32..).zip(draft.forbidden.iter()) {
+            if self.reserve(1).is_err() {
+                break;
+            }
+            let path = SourcePath::root().field("never_derive").index(position);
+            if let Err(error) = draft.symbols.get(symbol) {
+                self.report(path, error.into());
+                continue;
+            }
+            let Some(relation) = slot(&self.symbols, symbol.index()).copied().flatten() else {
+                continue;
+            };
+            match self.concludes(relation) {
+                Ok(true) => {
+                    self.forbidden.insert(relation);
+                }
+                Ok(false) => self.report(path, TheoryError::NotProposition),
+                Err(_) => break,
+            }
+        }
+    }
+
+    /// Whether a symbol is a relation: its type ends in the type of
+    /// propositions. Each place the walk passes takes one step.
+    fn concludes(&mut self, symbol: SymbolId) -> Result<bool, Fault> {
+        let stored = |error: TermError| Fault::Here(Step::Whole, error.into());
+        let mut ty = self.store.symbol_type(symbol).map_err(stored)?;
+        while let Ok(Type::Arrow { result, .. }) = self.store.ty(ty) {
+            self.reserve(1)?;
+            ty = result;
+        }
+        Ok(ty == self.prop)
+    }
+
+    /// Lowers one clause into the rules it states.
+    fn lower_rule(&mut self, decl: &RuleDecl, path: &SourcePath, rules: &mut Vec<Rule>) {
+        let Some((body, head)) = self.horn(decl, path) else {
+            return;
+        };
+        let Some(telescope) = self.telescope(decl, path) else {
+            return;
+        };
+        let first = u32::try_from(rules.len()).unwrap_or(u32::MAX);
+        let lowered = self.body(first, &body, &telescope, path);
+        let split = decl.existentials.is_empty();
+        let heads: Vec<Option<SignedAtom>> = (0_u32..)
+            .zip(head)
+            .map(|(place, literal)| {
+                let (rule, literal_place) = if split {
+                    (first.saturating_add(place), 0)
+                } else {
+                    (first, place)
+                };
+                let site = Site::RuleHead {
+                    rule,
+                    literal: literal_place,
+                };
+                let at = head_path(path, head, place);
+                self.atom(*literal, &telescope, at, site)
+            })
+            .collect();
+        self.check_variables(decl, &telescope, &body, head, path);
+        let heads: Option<Vec<SignedAtom>> = heads.into_iter().collect();
+        let (Some(lowered), Some(heads)) = (lowered, heads) else {
+            return;
+        };
+        let existentials = decl.existentials.len();
+        if !split {
+            self.push_rule(&telescope, existentials, lowered, heads, path, rules);
+            return;
+        }
+        // Each rule of a conjunction has the body atoms of its own.
+        let mut lowered = Some(lowered);
+        for (place, head) in (0_u32..).zip(heads) {
+            let rule = first.saturating_add(place);
+            let own = lowered
+                .take()
+                .or_else(|| self.body(rule, &body, &telescope, path));
+            let Some(own) = own else {
+                return;
+            };
+            self.push_rule(&telescope, 0, own, alloc::vec![head], path, rules);
+        }
+    }
+
+    /// The body literals and the conjunction of a clause that is a rule, or
+    /// `None` once each way it is not one is reported.
+    fn horn<'decl>(
         &mut self,
-        variables: &[VariableRef],
+        decl: &'decl RuleDecl,
         path: &SourcePath,
-    ) -> Option<Vec<VariableId>> {
-        let mut telescope = Vec::with_capacity(variables.len());
+    ) -> Option<(Vec<Literal>, &'decl [Literal])> {
+        let mut body = Vec::with_capacity(decl.body.len());
+        for (index, premise) in (0_u32..).zip(&decl.body) {
+            match *premise {
+                Premise::Literal(literal) => body.push(literal),
+                Premise::NegationAsFailure(_) => {
+                    let at = path.clone().field("body").index(index);
+                    self.report(at, TheoryError::NegationAsFailure);
+                }
+            }
+        }
+        let head: &[Literal] = match &*decl.head {
+            [all] => all,
+            [] => &[],
+            _ => {
+                let at = path.clone().field("head");
+                self.report(at, TheoryError::DisjunctiveHead);
+                return None;
+            }
+        };
+        if head.is_empty() {
+            self.report(path.clone().field("head"), TheoryError::EmptyHead);
+            return None;
+        }
+        (body.len() == decl.body.len()).then_some((body, head))
+    }
+
+    /// Lowers the body of one rule.
+    fn body(
+        &mut self,
+        rule: u32,
+        body: &[Literal],
+        telescope: &[VariableId],
+        path: &SourcePath,
+    ) -> Option<Vec<SignedAtom>> {
+        let mut lowered = Vec::with_capacity(body.len());
+        for (index, literal) in (0_u32..).zip(body) {
+            let site = Site::RuleBody {
+                rule,
+                literal: index,
+            };
+            let at = path.clone().field("body").index(index);
+            lowered.push(self.atom(*literal, telescope, at, site));
+        }
+        lowered.into_iter().collect()
+    }
+
+    /// The content of the atom of a literal, when it has one.
+    fn content(&self, literal: Literal) -> Option<TermId> {
+        self.part(literal.atom, Step::Whole).ok()
+    }
+
+    /// The relation an open atom applies, when it applies a symbol.
+    fn applied(&self, atom: TermId) -> Option<SymbolId> {
+        let head = match self.store.term(atom).ok()? {
+            Term::App { head, .. } => *head,
+            _ => atom,
+        };
+        match self.store.term(head).ok()? {
+            Term::Const(relation) => Some(*relation),
+            _ => None,
+        }
+    }
+
+    /// The variables free in an open term. Each shared part is read once,
+    /// and the steps of the atom that holds them were reserved when it was
+    /// lowered.
+    fn free_variables(&self, term: TermId) -> BTreeSet<VariableId> {
+        let mut found = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = alloc::vec![term];
+        while let Some(term) = pending.pop() {
+            let closed = !matches!(self.store.free_variable(term), Ok(Some(_)));
+            if closed || !seen.insert(term) {
+                continue;
+            }
+            match self.store.term(term) {
+                Ok(Term::Free(variable)) => {
+                    found.insert(*variable);
+                }
+                Ok(Term::App { head, arguments }) => {
+                    pending.push(*head);
+                    pending.extend(arguments);
+                }
+                Ok(Term::Lam { body, .. }) => pending.push(*body),
+                Ok(Term::Const(_) | Term::Bound { .. }) | Err(_) => {}
+            }
+        }
+        found
+    }
+
+    /// Checks what a clause may derive and how its head and body share
+    /// variables. A clause with an atom that has no content is not checked:
+    /// that atom is reported already.
+    fn check_variables(
+        &mut self,
+        decl: &RuleDecl,
+        telescope: &[VariableId],
+        body: &[Literal],
+        head: &[Literal],
+        path: &SourcePath,
+    ) {
+        if self.spent() {
+            return;
+        }
+        let read = |literal: &Literal| self.content(*literal);
+        let body: Option<Vec<TermId>> = body.iter().map(read).collect();
+        let atoms: Option<Vec<TermId>> = head.iter().map(read).collect();
+        let (Some(body), Some(atoms)) = (body, atoms) else {
+            return;
+        };
+        let universals = telescope.len().saturating_sub(decl.existentials.len());
+        let (universals, existentials) = telescope.split_at(universals);
+        let mut bound = BTreeSet::new();
+        for (index, &atom) in (0_u32..).zip(&body) {
+            let found = self.free_variables(atom);
+            for &variable in existentials.iter().filter(|held| found.contains(held)) {
+                self.report_named(
+                    path.clone().field("body").index(index),
+                    |store| store.variable_name(variable),
+                    |name| TheoryError::ExistentialInBody { name },
+                );
+            }
+            bound.extend(found);
+        }
+        let mut used = BTreeSet::new();
+        for (place, &atom) in (0_u32..).zip(&atoms) {
+            let at = head_path(path, head, place);
+            let relation = self.applied(atom);
+            if let Some(relation) = relation.filter(|held| self.forbidden.contains(held)) {
+                self.report_named(
+                    at.clone(),
+                    |store| store.symbol_name(relation),
+                    |relation| TheoryError::ForbiddenHead { relation },
+                );
+            }
+            let found = self.free_variables(atom);
+            for &variable in universals {
+                let first = found.contains(&variable) && !used.contains(&variable);
+                if first && !bound.contains(&variable) {
+                    self.report_named(
+                        at.clone(),
+                        |store| store.variable_name(variable),
+                        |name| TheoryError::UnboundHeadVariable { name },
+                    );
+                }
+            }
+            used.extend(found);
+        }
+        for (position, &variable) in (0_u32..).zip(existentials) {
+            if !used.contains(&variable) {
+                self.report_named(
+                    path.clone().field("existentials").index(position),
+                    |store| store.variable_name(variable),
+                    |name| TheoryError::ExistentialNotInHead { name },
+                );
+            }
+        }
+    }
+
+    /// The store variables of the variable lists of a clause, the universal
+    /// variables first.
+    fn telescope(&mut self, decl: &RuleDecl, path: &SourcePath) -> Option<Vec<VariableId>> {
+        let count = decl.variables.len().saturating_add(decl.existentials.len());
+        let mut telescope = Vec::with_capacity(count);
         let mut listed = BTreeSet::new();
         let mut complete = true;
-        for (position, reference) in (0_u32..).zip(variables) {
+        let universals = (0_u32..).zip(&decl.variables);
+        let universals = universals.map(|entry| ("variables", entry));
+        let existentials = (0_u32..).zip(&decl.existentials);
+        let existentials = existentials.map(|entry| ("existentials", entry));
+        for (list, (position, reference)) in universals.chain(existentials) {
             if self.spent() {
                 return None;
             }
+            let at = || path.clone().field(list).index(position);
             match self.variable(*reference, Step::Whole) {
                 Ok(variable) if listed.insert(variable) => telescope.push(variable),
                 Ok(variable) => {
-                    let at = path.clone().field("variables").index(position);
                     self.report_named(
-                        at,
+                        at(),
                         |store| store.variable_name(variable),
                         |name| TheoryError::RepeatedVariable { name },
                     );
                     complete = false;
                 }
                 Err(Fault::Here(_, error)) => {
-                    let at = path.clone().field("variables").index(position);
-                    self.report(at, error);
+                    self.report(at(), error);
                     complete = false;
                 }
                 Err(Fault::Part(..) | Fault::Reported) => complete = false,
@@ -834,14 +1121,36 @@ impl Compiler<'_> {
         complete.then_some(telescope)
     }
 
+    /// Assembles a rule with its identity and adds it.
+    fn push_rule(
+        &mut self,
+        telescope: &[VariableId],
+        existentials: usize,
+        body: Vec<SignedAtom>,
+        head: Vec<SignedAtom>,
+        path: &SourcePath,
+        rules: &mut Vec<Rule>,
+    ) {
+        match self.rule(telescope, existentials, body, head) {
+            Ok(rule) => rules.push(rule),
+            Err(error) => self.report(path.clone(), error),
+        }
+    }
+
     /// Assembles a rule and its identity.
     fn rule(
         &self,
         telescope: &[VariableId],
+        existentials: usize,
         body: Vec<SignedAtom>,
-        head: SignedAtom,
+        head: Vec<SignedAtom>,
     ) -> Result<Rule, TheoryError> {
-        let mut key = KeyWriter::new(Domain::Rule, VERSION);
+        let version = if existentials == 0 {
+            VERSION
+        } else {
+            EXISTENTIAL_VERSION
+        };
+        let mut key = KeyWriter::new(Domain::Rule, version);
         let mut variables = Vec::with_capacity(telescope.len());
         key.uint(telescope.len() as u64);
         for variable in telescope {
@@ -849,15 +1158,20 @@ impl Compiler<'_> {
             key.digest(&self.store.type_digest(ty)?);
             variables.push(ty);
         }
+        if existentials > 0 {
+            key.uint(existentials as u64);
+            key.uint(head.len() as u64);
+        }
         key.uint(body.len() as u64);
-        for literal in body.iter().chain([&head]) {
+        for literal in body.iter().chain(&head) {
             key.uint(u64::from(literal.sign == Sign::Negative));
             key.digest(&self.store.digest(literal.term)?);
         }
         Ok(Rule {
             variables: variables.into(),
             body: body.into(),
-            head,
+            head: head.into(),
+            existentials: u32::try_from(existentials).map_err(|_overflow| HandleError::Full)?,
             identity: key.finish().digest(),
         })
     }
@@ -947,7 +1261,8 @@ impl Compiler<'_> {
     }
 
     /// The identity of the theory's content: its sorts, symbols, scopes,
-    /// rules and claims, each as a sorted set.
+    /// rules and claims, each as a sorted set, and the set of relations
+    /// that are never derived when it is not empty.
     fn snapshot(
         &self,
         scopes: &Arena<Scope>,
@@ -969,6 +1284,16 @@ impl Compiler<'_> {
         for section in [&sorts, &symbols, &scopes, &rules, &claims] {
             key.uint(section.len() as u64);
             for digest in section {
+                key.digest(digest);
+            }
+        }
+        if !self.forbidden.is_empty() {
+            let mut forbidden = BTreeSet::new();
+            for &relation in &self.forbidden {
+                forbidden.insert(self.store.symbol_digest(relation)?);
+            }
+            key.uint(forbidden.len() as u64);
+            for digest in &forbidden {
                 key.digest(digest);
             }
         }

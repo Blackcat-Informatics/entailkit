@@ -27,6 +27,11 @@ pub enum Unsupported {
         /// The position of the variable in the variable list of the rule.
         variable: u32,
     },
+    /// A rule of the theory has an existential variable.
+    Existential {
+        /// The position of the first such rule.
+        rule: u32,
+    },
 }
 
 impl fmt::Display for Unsupported {
@@ -40,6 +45,9 @@ impl fmt::Display for Unsupported {
                 formatter,
                 "no body literal of rule {rule} binds its variable {variable}"
             ),
+            Self::Existential { rule } => {
+                write!(formatter, "rule {rule} has an existential variable")
+            }
         }
     }
 }

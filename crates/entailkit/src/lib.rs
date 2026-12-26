@@ -19,7 +19,8 @@
 //! piece of evidence again and returns a [`Judgment`] or the [`Mismatch`]
 //! of the first obligation that fails. Both cover signed rules, recursive
 //! rule sets included, whose atoms apply a relation to constants and rule
-//! variables.
+//! variables. An existential rule is admitted and not yet evaluated: a
+//! theory that holds one is reported as unsupported.
 //!
 //! The report of an attempt that ran to its end or stopped holds a
 //! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
@@ -106,9 +107,9 @@ pub use entailkit_evidence::{
     Work,
 };
 pub use entailkit_ir::{
-    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, PreparedTheory,
-    Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef, SymbolRef, TermRef,
-    TheoryDraft, TheoryError, TypeRef, VariableRef,
+    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,
+    PreparedTheory, Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef,
+    SymbolRef, TermRef, TheoryDraft, TheoryError, TypeRef, VariableRef,
 };
 pub use entailkit_kernel::{Closed, Finding, Judgment};
 pub use entailkit_session::{Balance, Cancellation};

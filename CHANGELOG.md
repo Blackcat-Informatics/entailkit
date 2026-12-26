@@ -5,6 +5,16 @@
 
 ## 0.1.1
 
+- A rule head is one atom, a conjunction of atoms or a conjunction with
+  existential variables. `TheoryDraft::clause` states a clause, and a
+  conjunction with no existential variable is admitted as one rule for
+  each atom. `TheoryDraft::never_derive` declares a relation that no rule
+  concludes. Admission refuses by name a disjunctive head, a head of no
+  atom, negation as failure, a head variable that is neither in the body
+  nor existential, an existential variable that is in the body or not in
+  the head, and a head of a never-derived relation. An existential rule is
+  admitted and not evaluated: a theory that holds one is reported as
+  unsupported, and the checker accepts no evidence about it.
 - The `entailkit` library admits a native typed theory of signed rules and
   scoped claims. `Engine::prepare` returns an immutable prepared theory
   with a snapshot identity, or diagnostics that give the kind, source

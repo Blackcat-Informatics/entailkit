@@ -310,7 +310,8 @@ impl<'a> Reader<'a> {
         let mut heads = Heads::new();
         for (position, rule) in (0_u32..).zip(theory.rules()) {
             self.meter.reserve(1)?;
-            let node = (rule.head.sign, rule.head.relation);
+            let head = definite(rule, position)?;
+            let node = (head.sign, head.relation);
             let place = (rule.identity, position);
             heads.entry(node).or_default().insert(place, rule);
         }
@@ -438,7 +439,7 @@ impl<'a> Reader<'a> {
             let variable = u32::try_from(free).unwrap_or(u32::MAX);
             return Err(Unsupported::Variable { rule, variable }.into());
         }
-        let pattern = self.operands(&law.head, &mut bound)?;
+        let pattern = self.operands(definite(law, rule)?, &mut bound)?;
         let holders = held(width, &pattern);
         let unheld = |variable: &u32| {
             let place = usize::try_from(*variable).ok();
@@ -539,6 +540,13 @@ impl<'a> Reader<'a> {
     pub(crate) fn spend(&mut self) -> impl FnMut(u64) -> Result<(), Halt> {
         move |steps| self.meter.reserve(steps).map_err(Halt::from)
     }
+}
+
+/// The head of the rule at a position. Evaluation covers no existential
+/// rule, and the list of every rule refuses a theory that holds one.
+fn definite(rule: &Rule, position: u32) -> Result<&SignedAtom, Halt> {
+    let part = Unsupported::Existential { rule: position };
+    rule.definite_head().ok_or(Halt::Unsupported(part))
 }
 
 /// The constant of a position of a pattern.

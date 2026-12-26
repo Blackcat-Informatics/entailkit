@@ -188,7 +188,8 @@ impl<'a> Law<'a> {
         rule: u32,
         law: &Rule,
     ) -> Result<Option<Self>, Refusal> {
-        let Some(holds) = tables.get(&(law.head.sign, law.head.relation)) else {
+        let head = crate::head(law, rule)?;
+        let Some(holds) = tables.get(&(head.sign, head.relation)) else {
             return Ok(None);
         };
         let width = count(law.variables.len());
@@ -205,7 +206,7 @@ impl<'a> Law<'a> {
             rule,
             variables: law.variables.len(),
             body,
-            head: reader.pattern(&law.head, width)?,
+            head: reader.pattern(head, width)?,
             holds,
         }))
     }

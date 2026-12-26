@@ -627,7 +627,7 @@ fn a_kept_derivation_above_the_least_height_is_refused_as_lowest() {
     for fact in consequences(&laws, &stated, &["survey"], ABOVE.items) {
         let least = usize::try_from(reference.least(&fact)).unwrap();
         let (sign, relation, row) = fact;
-        let heads = |rule: usize| theory.rules()[rule].head.relation;
+        let heads = |rule: usize| theory.rules()[rule].head[0].relation;
         let relation = match relation {
             Relation::Lt => theory.claims()[0].content.relation,
             Relation::Chain => heads(0),
@@ -672,7 +672,7 @@ fn overtaken(
     for &(level, relation) in added {
         let relation = match relation {
             Relation::Lt => theory.rules()[0].body[0].relation,
-            _ => theory.rules()[0].head.relation,
+            _ => theory.rules()[0].head[0].relation,
         };
         let mut tables = posed.levels[level].to_vec();
         tables.push(Table {

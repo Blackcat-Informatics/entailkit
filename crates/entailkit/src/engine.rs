@@ -206,7 +206,8 @@ impl Engine {
     /// variables, in rules whose body binds every variable. A rule set can
     /// read its own conclusions: the search derives its least model. A
     /// question that depends on anything else is reported as unsupported
-    /// and is not evaluated.
+    /// and is not evaluated, and so is every question of a theory that
+    /// holds an existential rule.
     ///
     /// The attempt stops at the first reservation after `cancellation` is
     /// set, and at the first reservation that would pass the step ceiling.

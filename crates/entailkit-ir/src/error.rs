@@ -57,6 +57,32 @@ pub enum TheoryError {
     /// A literal opposes its atom and the contract does not select explicit
     /// negation.
     NegationNotSelected,
+    /// The head of a clause is a disjunction.
+    DisjunctiveHead,
+    /// The head of a clause states no atom.
+    EmptyHead,
+    /// A body uses negation as failure.
+    NegationAsFailure,
+    /// A head uses a universal variable that its body does not.
+    UnboundHeadVariable {
+        /// The name of the variable.
+        name: Box<str>,
+    },
+    /// A body uses an existential variable.
+    ExistentialInBody {
+        /// The name of the variable.
+        name: Box<str>,
+    },
+    /// A head does not use an existential variable of its clause.
+    ExistentialNotInHead {
+        /// The name of the variable.
+        name: Box<str>,
+    },
+    /// A head concludes a relation that is declared never derived.
+    ForbiddenHead {
+        /// The name of the relation.
+        relation: Box<str>,
+    },
     /// The theory uses a part of the language no registered evaluator
     /// covers.
     OutsideFragment(Fragment),
@@ -70,7 +96,12 @@ impl TheoryError {
     pub const fn kind(&self) -> Kind {
         match self {
             Self::Handle(HandleError::Full) | Self::CeilingReached => Kind::LimitExceeded,
-            Self::OrderExceeded { .. } | Self::OutsideFragment(_) => Kind::Unsupported,
+            Self::OrderExceeded { .. }
+            | Self::OutsideFragment(_)
+            | Self::DisjunctiveHead
+            | Self::EmptyHead
+            | Self::NegationAsFailure => Kind::Unsupported,
+            Self::ForbiddenHead { .. } => Kind::Refused,
             Self::Handle(_)
             | Self::ConflictingSymbol { .. }
             | Self::IllSorted
@@ -78,7 +109,10 @@ impl TheoryError {
             | Self::NotProposition
             | Self::FreeVariable { .. }
             | Self::RepeatedVariable { .. }
-            | Self::NegationNotSelected => Kind::InvalidInput,
+            | Self::NegationNotSelected
+            | Self::UnboundHeadVariable { .. }
+            | Self::ExistentialInBody { .. }
+            | Self::ExistentialNotInHead { .. } => Kind::InvalidInput,
         }
     }
 
@@ -120,6 +154,28 @@ impl fmt::Display for TheoryError {
             }
             Self::NegationNotSelected => {
                 formatter.write_str("the contract does not select explicit negation")
+            }
+            Self::DisjunctiveHead => formatter.write_str("the head is a disjunction"),
+            Self::EmptyHead => formatter.write_str("the head states no atom"),
+            Self::NegationAsFailure => formatter.write_str("the body uses negation as failure"),
+            Self::UnboundHeadVariable { name } => write!(
+                formatter,
+                "head variable `{name}` is neither in the body nor existential"
+            ),
+            Self::ExistentialInBody { name } => {
+                write!(
+                    formatter,
+                    "existential variable `{name}` is used in the body"
+                )
+            }
+            Self::ExistentialNotInHead { name } => {
+                write!(
+                    formatter,
+                    "existential variable `{name}` is not in the head"
+                )
+            }
+            Self::ForbiddenHead { relation } => {
+                write!(formatter, "relation `{relation}` is declared never derived")
             }
             Self::OutsideFragment(Fragment::VariableHead) => formatter.write_str(
                 "literal head is not a relation symbol, outside the first-order fragment",

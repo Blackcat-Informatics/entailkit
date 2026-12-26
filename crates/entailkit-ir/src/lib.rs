@@ -27,8 +27,8 @@ mod theory;
 
 pub use compile::compile;
 pub use draft::{
-    Force, Literal, QueryRef, ScopeRef, Sign, SortRef, SymbolRef, TermRef, TheoryDraft, TypeRef,
-    VariableRef,
+    Force, Literal, Premise, QueryRef, ScopeRef, Sign, SortRef, SymbolRef, TermRef, TheoryDraft,
+    TypeRef, VariableRef,
 };
 pub use error::{Fragment, TheoryError};
 pub use theory::{

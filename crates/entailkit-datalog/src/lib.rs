@@ -162,7 +162,8 @@ pub enum Proofs {
 /// Returns [`Halt::Stopped`] when the meter refuses a reservation;
 /// [`Halt::Unsupported`] when a rule or a claim in force that the question
 /// depends on has an argument that is neither a constant nor a rule
-/// variable, or a rule whose body does not bind one of its variables; and
+/// variable, or a rule whose body does not bind one of its variables, or
+/// when any rule of the theory has an existential variable; and
 /// [`Halt::Failed`] for a question of another theory and for a state that
 /// was filled for other relations than those of the question. A call that
 /// fails can leave the state part way through a step, so a caller does
