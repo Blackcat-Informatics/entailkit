@@ -76,8 +76,8 @@ pub(crate) fn explain(
 
 /// The relations of some cone and their rules as one stratum, in which
 /// every body literal reads a relation of the stratum. Each rule keeps its
-/// place among the rules of its head. A rule costs a step, its width and
-/// the length of its patterns.
+/// place among the rules of its head. A rule costs a step, its width, the
+/// length of its patterns and the number of its body literals.
 fn single(
     program: &Program<'_>,
     reader: &mut Reader<'_>,
@@ -89,7 +89,8 @@ fn single(
     for plan in listed.filter(|plan| inside(plan.head)) {
         let body = plan.body.iter().map(|subgoal| subgoal.pattern.len());
         let length = plan.pattern.len() + body.sum::<usize>();
-        let copied = (plan.width as u64).saturating_add(length as u64);
+        let entries = length.saturating_add(plan.body.len());
+        let copied = (plan.width as u64).saturating_add(entries as u64);
         reader.meter.reserve(copied.saturating_add(1))?;
         let mut plan: Plan = plan.clone();
         plan.deltas = (0..plan.body.len()).collect();
