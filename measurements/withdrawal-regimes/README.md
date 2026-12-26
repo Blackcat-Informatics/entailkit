@@ -420,9 +420,12 @@ The results file does not.
   from the commit. It writes the digest of the program into the results.
 - **Continuation.** The same command continues a file that a stop left
   unfinished. It refuses another build, program or host.
-- **A long run.** Started as `nohup python3 -B evaluate.py run ... &`, the
-  command outlives its terminal. The harness keeps ignoring a signal that
-  it was started to ignore. Without `nohup`, a closed terminal stops it.
+- **A long run.** Started as `nohup python3 -B evaluate.py run ... > LOG 2>&1 &`,
+  the command outlives its terminal. `LOG` is a file outside the checkout:
+  without the redirection `nohup` writes `nohup.out` beside the harness,
+  which counts as an uncommitted change. The harness keeps ignoring a
+  signal that it was started to ignore. Without `nohup`, a closed terminal
+  stops it.
 - **`validate`** checks every run line with the scoring tool.
 - **`report`** prints for each stratum the comparison of settled
   judgments, the comparison of work and the verdict of the record. It
@@ -552,6 +555,101 @@ python3 -B -m unittest measurements/withdrawal-regimes/test_evaluate.py
 The harness starts every process of a system through one function, and
 the tests put another in its place, so they start no process. They run
 from the root of the repository. No gate runs them.
+
+### Result
+
+The evaluation is [`evaluation.jsonl`](evaluation.jsonl) `f67d5dc128765f55adf831f32f62e4742c4329fdf0dc6061d0c62129d821f5c9`.
+It ran from the build `fc1f7aa7c437d5347e5cfecb1fa8c8b17af05528` with
+the program of digest
+`72e14379c11469562be6d22b4173affabc1f175e3561ae08b1e340f69a55b268`, on an
+AMD Ryzen AI Max+ 395 with 98,487,696 kB of memory under Linux 7.3.8,
+with rustc 1.103.0-nightly (47a8f579a 2026-12-20) and SWI-Prolog 11.0.4.
+It took 18,160 seconds in one piece: the journal holds no event of a
+stop or a continuation. The journal states no time of day.
+
+**The technique `maintain` is kept on no stratum.** Four strata drop it
+and one is not decided. `python3 -B evaluate.py report evaluation.jsonl`
+prints the reading below. The ratio is the work of the engine with
+`maintain` enabled over its work with it disabled, at the ceiling 524288,
+and the technique is kept only where the whole interval lies below 0.90.
+
+| Stratum | Sources | Low | Ratio | High | Verdict of the record |
+| --- | --- | --- | --- | --- | --- |
+| layered-1of16 | 40 | 0.99813 | 0.99829 | 0.99844 | dropped |
+| layered-1of4 | 39 of 40 | | | | not measured, not decided |
+| layered-3of8 | 40 | 1.00026 | 1.00031 | 1.00036 | dropped |
+| layered-1of2 | 40 | 1.00083 | 1.00086 | 1.00090 | dropped |
+| layered-all | 40 | 1.00199 | 1.00201 | 1.00202 | dropped |
+
+- **Size of the effect.** On every decided stratum the ratio and its
+  whole interval lie within 2.1 parts in a thousand of one. Maintenance
+  is cheaper by 1.7 parts where the withdrawn scope holds a sixteenth of
+  the claims. It is dearer by 0.3 parts at three eighths, by 0.9 at a
+  half and by 2.0 where it holds all of them. No interval reaches the
+  margin, so no extended stratum is called for and none is run.
+- **Verdicts of the tool.** On the four decided strata the tool reports
+  inconclusive for work and for the primary endpoint, whose difference
+  is 0 with the interval 0 to 0. The form of the result under the record
+  is "none kept".
+- **Judgments.** On every decided stratum both states settle the same
+  judgments, and no source regresses. Every run of the engine on a layered
+  source at the ceiling 524288 that delivered its line decides both
+  judgments of the source.
+- **Rejections.** No run of the engine or of the outside method is
+  rejected: no definitive answer contradicts the oracle and no spend is
+  above its ceiling.
+- **The stratum `layered-1of4`.** The engine does not measure
+  `layered-1of4-128` at the ceiling 524288, because its second pair, number 1 in the journal, reports major page
+  faults in each of five attempts in both rounds. The record then reads no comparison for the stratum and no
+  extended stratum in its place. The shape in which the withdrawn scope
+  holds a quarter of the claims is not decided by this version.
+- **The stratum `answers`.** The four sources give the same answers at
+  the three ceilings. `diamond`: supported with both scopes and with one
+  withdrawn, neither with none left. `cycle`: supported before the
+  withdrawal, neither after. `conflict`: both, then supported when the
+  opposition is withdrawn and opposed when the support is. `growth`: the
+  conflict survives as both. They are published and not judged.
+
+**Runs.** The file holds 34,208 lines. 23,730 runs stand, 5,750 runs are
+discarded and published, and none is rejected. Every run that
+the harness could not use reports a major page fault, of itself or of its
+load run: 2,544 runs in 2,041 discarded pairs. The other discarded runs
+are the partners of those and the first round of a source that is set
+aside.
+72 times a source is set aside for a system and run again in the second
+round.
+
+**Not measured.** 21 points on 14 sources are not measured after the
+second round. Three are of the engine, all in `layered-1of4`: source 128
+at 524288, and source 130 at 131072 and 262144. The other 18 are of the
+outside method and do not touch the comparison of the engine:
+
+| Stratum | Source and ceiling in seconds of the outside method |
+| --- | --- |
+| layered-1of16 | 106 at 2, 4 and 8; 107 at 2 |
+| layered-1of4 | 101, 124, 128, 129 and 130 at 8; 138 at 2 |
+| layered-3of8 | 108 at 2 |
+| layered-1of2 | 106 at 2; 109 at 2 and 4; 120 at 4 and 8; 131 at 8 |
+| layered-all | 113 at 2 |
+
+**The outside method.** The journal holds every run of it with its
+answers, work, elapsed time and peak bytes. The report prints none of
+them, because the record judges the technique on the engine alone.
+
+**Empty stratum and missing cells.** The stratum `held` is registered
+for a slice of data that people hold and is empty in this version, so
+the result concludes nothing about such data. The record names these
+cells as missing, and no run fills them: the policy `stored-priority`,
+for the technique, for the engine and for the outside method, and the
+arms `small`, `independent` and `cooperating`, which run the procedure
+of the single arm.
+
+**What the result does not show.** The comparison is of work in user-mode
+instructions less the load, as the record states it. It reads one
+generator of layered theories at one size, and no time under a quiet
+host. The readings of
+[Where the record is silent](#where-the-record-is-silent) govern every
+run of it.
 
 ## Run it
 
