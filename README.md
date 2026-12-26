@@ -33,7 +33,9 @@ cancelled reports the stop and decides nothing. `Engine::resume`
 continues it from the continuation its report carries and ends as an
 attempt that was never interrupted. A resumed request that selects other
 scopes withdraws the claims of the scopes that left, and every fact that
-rested only on them goes. `Engine::verify` checks evidence that a caller
+rested only on them goes. An `Investigation` runs several attempts and
+branches on one question under one step ceiling and states what each spent
+and what remains. `Engine::verify` checks evidence that a caller
 presents. A question that depends on an atom with an
 applied operand, or on a rule whose body does not bind every variable of
 the rule, is reported as unsupported. A report carries the content
@@ -51,8 +53,9 @@ parser and no query language exist.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
-`terms`, `contract`, `ir`, `evidence`, `kernel` and `session` packages
-that the library is built from and the `rdf` package.
+`terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`
+and `datalog` packages that the library is built from and the `rdf`
+package.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.
@@ -86,6 +89,7 @@ engine. Start with these documents.
 
 | Question | Start here |
 | --- | --- |
+| Which techniques work across logics at the same budget? | [Research programme](architecture/research/research-programme.md) |
 | What does a complete investigation do? | [Architecture](architecture/architecture.md) |
 | Which packages are planned, and which may depend on which? | [Dependency graph](architecture/dependency-graph.md) and [packages.json](architecture/packages.json) |
 | What does a caller ask for and receive? | [Investigation API](architecture/contracts/investigation-api.md) and [results and alternatives](architecture/contracts/results-and-alternatives.md) |
@@ -111,7 +115,7 @@ witnesses, alternatives and next actions progressively.
 ### Planned packages
 
 The [dependency graph](architecture/dependency-graph.md) proposes
-43 packages under `crates/` and the allowed direction of each dependency.
+41 packages under `crates/` and the allowed direction of each dependency.
 They fall into these groups.
 
 | Group | Packages |
@@ -123,7 +127,7 @@ They fall into these groups.
 | Domains | `action`, `correspondence`, `language`, `math`, `cognition` |
 | Investigation | `planner`, `investigation` and the public `entailkit` library |
 | RDF | `rdf`, `entailment`, `sparql`, `shacl`, `shex` |
-| Integration and scale | `gmeow`, `isotrip`, `distributed`, `accelerate` |
+| Scale | `distributed`, `accelerate` |
 
 Each short name takes the `entailkit-` prefix except the public
 `entailkit` library.
@@ -141,6 +145,9 @@ project owns.
 | PurRDF | RDF services, term and datatype primitives, storage, and general SPARQL parsing and evaluation |
 | Isotrip | I/O, codecs, physical formats, conversion and interchange |
 | GMEOW | Vocabulary, authored theories, product policy and packaging |
+
+EntailKit takes no crate of the other three projects. Each calls it across
+[the border](architecture/representation/rdf12.md#the-border).
 
 ### Limits
 

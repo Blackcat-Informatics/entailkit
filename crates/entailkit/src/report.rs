@@ -9,11 +9,12 @@ use entailkit_contract::ResourceEnvelope;
 use entailkit_core::{Digest, Generation};
 use entailkit_datalog::Materialization;
 use entailkit_evidence::{
-    Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Stop, Work,
+    Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
-use entailkit_kernel::Refusal;
+use entailkit_kernel::{Judgment, Refusal};
 use thin_rust_error::StructuredError;
 
+use crate::investigation::Origin;
 use crate::rejection::Rejection;
 
 /// Whether a request was admitted.
@@ -42,6 +43,11 @@ pub struct Attempt {
     /// The part of `work` that the attempts this one continues consumed.
     /// It is zero for an attempt that continues none.
     pub carried: Work,
+    /// The steps this attempt took, by charge. Its [`Spend::work`] is
+    /// `work` less `carried`. An attempt of an
+    /// [`Investigation`](crate::Investigation) also pays for its admission
+    /// and its delivery, and no other attempt does.
+    pub spend: Spend,
     /// The procedure that searched for evidence.
     pub strategy: &'static str,
     /// The engine that ran the attempt.
@@ -82,6 +88,9 @@ pub struct Continuation {
     pub(crate) question: Digest,
     pub(crate) work: Work,
     pub(crate) state: Materialization,
+    /// The attempt of an investigation that returned it, or `None` when no
+    /// investigation accounts for its work.
+    pub(crate) origin: Option<Origin>,
 }
 
 impl Continuation {
@@ -102,6 +111,76 @@ impl Continuation {
     #[must_use]
     pub const fn work(&self) -> Work {
         self.work
+    }
+}
+
+/// One piece of evidence that the checker accepted, with the contract it
+/// was accepted under.
+///
+/// The judgment names the theory, the question and the selected scopes. A
+/// stop, a later attempt and another selection of scopes change none of
+/// these, so the evidence holds under them and under nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// The evidence.
+    pub evidence: Evidence,
+    /// The content identity of the evidence.
+    pub identity: Digest,
+    /// What the checker established from it.
+    pub judgment: Judgment,
+    /// The identity of the contract.
+    pub contract: Digest,
+}
+
+/// What checked evidence establishes about one side of a question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The side follows.
+    Holds,
+    /// The side does not follow.
+    Fails,
+    /// No checked evidence decides the side. The obligation is missing: the
+    /// side neither follows nor fails to follow on this record.
+    Open,
+}
+
+impl Side {
+    /// What the judgment of a side leaves of it.
+    const fn of(decided: Option<bool>) -> Self {
+        match decided {
+            Some(true) => Self::Holds,
+            Some(false) => Self::Fails,
+            None => Self::Open,
+        }
+    }
+}
+
+/// The two obligations of a question, each with what discharged it.
+///
+/// Only a judgment of the checker moves a side from [`Side::Open`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Obligations {
+    /// Whether the question follows.
+    pub support: Side,
+    /// Whether the opposite of the question follows.
+    pub opposition: Side,
+}
+
+impl Obligations {
+    /// Neither obligation is discharged.
+    pub(crate) const OPEN: Self = Self {
+        support: Side::Open,
+        opposition: Side::Open,
+    };
+
+    /// The obligations after these judgments.
+    pub(crate) fn after<'a>(judgments: impl Iterator<Item = &'a Judgment> + Clone) -> Self {
+        let mut supported = judgments.clone().filter_map(Judgment::supported);
+        let mut opposed = judgments.filter_map(Judgment::opposed);
+        Self {
+            support: Side::of(supported.next()),
+            opposition: Side::of(opposed.next()),
+        }
     }
 }
 

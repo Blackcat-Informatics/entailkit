@@ -21,7 +21,7 @@ use crate::{
 
 /// Four items and the relations the rules conclude, of one, two and three
 /// operands.
-const LINE: Frame = Frame {
+pub(super) const LINE: Frame = Frame {
     items: 4,
     relations: &[
         (Relation::Lt, 2),
@@ -33,17 +33,17 @@ const LINE: Frame = Frame {
 };
 
 /// Four items and the one relation the two rules of a chain conclude.
-const CHAINS: Frame = Frame {
+pub(super) const CHAINS: Frame = Frame {
     items: 4,
     relations: &[(Relation::Chain, 2)],
 };
 
 /// The positions among the questions of `CHAINS` of `chain(a, d)`, which
 /// follows along the line, and of `chain(d, a)`, which does not.
-const FAR: usize = 3;
-const BACK: usize = 12;
+pub(super) const FAR: usize = 3;
+pub(super) const BACK: usize = 12;
 
-const RULES: [Law; 9] = [
+pub(super) const RULES: [Law; 9] = [
     // chain(X, Y) when lt(X, Y)
     Law {
         variables: 2,
@@ -121,7 +121,7 @@ const MUTUAL: usize = 0b0000_1101;
 /// The survey states the line `a < b < c < d`. The audit closes the line
 /// into a cycle, states one comparison of the survey again, states a
 /// `chain` fact the survey derives, and states a `gt` fact.
-const FACTS: [Statement; 7] = [
+pub(super) const FACTS: [Statement; 7] = [
     (
         (Sign::Positive, Relation::Lt, &[0, 1]),
         false,
@@ -161,7 +161,7 @@ const FACTS: [Statement; 7] = [
 
 /// The line in the survey under the two rules of a chain, with one query
 /// for each pair of items.
-fn line() -> (PreparedTheory, Vec<QueryRef>) {
+pub(super) fn line() -> (PreparedTheory, Vec<QueryRef>) {
     generated(&chosen(&RULES, 0b11), &chosen(&FACTS, 0b111), &CHAINS)
 }
 
@@ -170,7 +170,7 @@ fn resumed(theory: &PreparedTheory, request: &Request, held: Continuation) -> Re
 }
 
 /// The position of an atom among the questions of `LINE`.
-fn place(relation: Relation, items: &[usize]) -> usize {
+pub(super) fn place(relation: Relation, items: &[usize]) -> usize {
     let asked = (relation, items.to_vec());
     let listed = questions(&LINE);
     let found = listed.iter().position(|question| *question == asked);

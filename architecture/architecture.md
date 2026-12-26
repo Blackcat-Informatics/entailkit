@@ -2,7 +2,7 @@
 
 **Design target.** Evaluate what follows, what is possible, what would change the outcome and which further investigation is warranted. Return each judgment within a named theory, context, interpretation and budget. Scale useful information with resources. An incomplete answer can be useful without being decisive.
 
-The existing [workspace](https://github.com/Blackcat-Informatics/entailkit/tree/main/crates) contains the `core`, `terms`, `contract`, `ir`, `evidence`, `kernel`, `session` and `rdf` packages, a library that admits a native typed theory and a request and answers a question about one atom over constants with checked evidence, a reader that states a borrowed RDF 1.2 graph as the same typed theory, build policy and verification tooling. The other packages and interfaces in this book are proposals. Bring them into service through the [delivery sequence](migration/delivery-sequence.md). Register all planned semantic distinctions at the outset, and expose an operation as executable only after a real caller and checker qualify it.
+The existing [workspace](https://github.com/Blackcat-Informatics/entailkit/tree/main/crates) contains the `core`, `terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`, `datalog` and `rdf` packages, a library that admits a native typed theory and a request and answers a question about one atom over constants with checked evidence, a reader that states a borrowed RDF 1.2 graph as the same typed theory, build policy and verification tooling. The other packages and interfaces in this book are proposals. Bring them into service through the [delivery sequence](migration/delivery-sequence.md). Register all planned semantic distinctions at the outset, and expose an operation as executable only after a real caller and checker qualify it.
 
 ## A complete investigation
 
@@ -21,6 +21,8 @@ The existing [workspace](https://github.com/Blackcat-Informatics/entailkit/tree/
 | PurRDF | RDF services, term and datatype primitives, storage, general SPARQL parsing and evaluation | The transferred Datalog, entailment and validation evaluators |
 | Isotrip | I/O, codecs, physical formats, conversion, recovery and interchange operations | Choosing logical truth, authorizing evidence or implementing a second correspondence calculus |
 | GMEOW | Vocabulary, grounding manifests, authored theories, product policy, governance, content and packaging | Maintaining private engines for those theories |
+
+Ownership is no dependency. EntailKit takes no crate of PurRDF, Isotrip or GMEOW, and [the border](representation/rdf12.md#the-border) governs how each of them reaches the engine.
 
 Generic operators belong to the engine. A jurisdiction's definitions, an algebra's axioms, a particular lexicon and a permitted disclosure policy are inputs. A component crosses a repository boundary only with a concrete consumer, a single execution owner and a fidelity test.
 

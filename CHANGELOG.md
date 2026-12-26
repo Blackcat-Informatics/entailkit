@@ -27,6 +27,14 @@
   evidence of an attempt that was never interrupted. A resumed request
   that selects other scopes withdraws the claims of the scopes that left,
   and every fact that rested only on them is removed.
+- An `Investigation` runs several attempts on one question under one step
+  ceiling. Each attempt, branch and check takes a lease before it runs,
+  and one step is held back for each typed stop. The account states what
+  is spent by charge, reserved and remaining, for each attempt and in
+  aggregate, and which steps repeat earlier work. Evidence checked before
+  a stop is delivered with the obligation that stays open. A scope outside
+  the investigation and a continuation from elsewhere are refused. The
+  report of any attempt states its steps by charge.
 - `Engine::verify` checks evidence that a caller presents. It returns a
   judgment, or the first obligation that the evidence fails.
 - Every public error of the libraries reports a stable code for its
@@ -57,6 +65,7 @@
   build provenance and of the bill of materials for every file.
 - The documentation and the architecture book are published at
   <https://blackcat-informatics.github.io/entailkit/>.
+- The minimum supported Rust version of every crate is 1.101.0.
 
 ## 0.1.0
 

@@ -12,7 +12,8 @@
 //! content of the theory, with no handle and no position.
 //!
 //! An operation reserves its steps on a [`Meter`] before it takes them and
-//! stops with a [`Stop`]. [`Information`], [`Evaluation`], [`Completeness`]
+//! stops with a [`Stop`]. It names the [`Charge`] its reservations pay for,
+//! and a [`Spend`] holds the steps by charge. [`Information`], [`Evaluation`], [`Completeness`]
 //! and [`Preservation`] are the values of four independent fields of a
 //! result.
 
@@ -29,4 +30,4 @@ mod work;
 pub use mismatch::Mismatch;
 pub use proof::{Body, Derivation, Evidence, Interpretation, Step, Table};
 pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};
-pub use work::{Meter, Stop, Work};
+pub use work::{Charge, Meter, Spend, Stop, Work};

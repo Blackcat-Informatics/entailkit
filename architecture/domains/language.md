@@ -14,7 +14,7 @@ Store shared alternatives as choice nodes with dependencies. Evaluate common sub
 
 ## Language exchange
 
-Support declared prose, treebank, lexical, grammar and model-notation inputs through Isotrip's format surface. GMEOW retains vocabularies, glyph registries and dictionaries. Check GMN-0 full identity, GMN-1 compact round trips, base direction, self-description, operator disambiguation and repair. Grade GMN-2 compression as a claim with explicit witness or loss. Preserve rendering, transliteration, translation and paraphrase as separate correspondences. Controlled-language verbalization needs an independent parse and comparison against the selected semantic structure.
+Support declared prose, treebank, lexical, grammar and model-notation inputs. The caller reads their formats, through Isotrip's format surface, and fills EntailKit types. GMEOW retains vocabularies, glyph registries and dictionaries. Check GMN-0 full identity, GMN-1 compact round trips, base direction, self-description, operator disambiguation and repair. Grade GMN-2 compression as a claim with explicit witness or loss. Preserve rendering, transliteration, translation and paraphrase as separate correspondences. Controlled-language verbalization needs an independent parse and comparison against the selected semantic structure.
 
 ## Distinguishing case
 

@@ -4,8 +4,8 @@
 //! The check of a derivation.
 //!
 //! One pass over the steps reconstructs the conclusion of each from the
-//! theory. A premise is an earlier step, so the pass looks nothing up and
-//! needs no cycle check.
+//! theory. A premise is an earlier step, read by its position, so the pass
+//! searches for no premise and needs no cycle check.
 
 use alloc::vec::Vec;
 

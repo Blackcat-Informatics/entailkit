@@ -26,6 +26,13 @@
 //! it under a higher ceiling, and maintains a completed one when the
 //! request selects other scopes.
 //!
+//! An [`Investigation`] governs several attempts on one question under one
+//! step ceiling. It leases steps to each [`Branch`] before the attempt
+//! runs, charges admission, delivery and stops beside the work of the
+//! attempt, and keeps a [`Receipt`] of each attempt. An [`Outcome`] holds
+//! the evidence that was checked before a stop and the [`Obligations`]
+//! that are still open.
+//!
 //! A report names each piece of its evidence by a content identity, in its
 //! [`Identities`]. The search reads a theory in the order of its content,
 //! so the same declarations stated in two orders give a completed attempt
@@ -46,6 +53,7 @@
 extern crate alloc;
 
 mod engine;
+mod investigation;
 mod rejection;
 mod report;
 mod request;
@@ -53,8 +61,13 @@ mod request;
 mod tests;
 
 pub use engine::Engine;
+pub use investigation::{
+    Branch, Denial, Investigation, Measure, Outcome, Receipt, Refused, Statement,
+};
 pub use rejection::{Cause, Rejection};
-pub use report::{Attempt, Continuation, Identities, Input, Report, Unverified};
+pub use report::{
+    Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
+};
 pub use request::{AdmittedRequest, Request, RequestError};
 
 pub use entailkit_contract::{
@@ -68,8 +81,8 @@ pub use entailkit_core::{
     SourceRef,
 };
 pub use entailkit_evidence::{
-    Body, Completeness, Derivation, Evaluation, Evidence, Information, Interpretation, Mismatch,
-    Preservation, Step, Stop, Table, Unsupported, Work,
+    Body, Charge, Completeness, Derivation, Evaluation, Evidence, Information, Interpretation,
+    Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported, Work,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, PreparedTheory,
@@ -77,7 +90,7 @@ pub use entailkit_ir::{
     TheoryDraft, TheoryError, TypeRef, VariableRef,
 };
 pub use entailkit_kernel::{Finding, Judgment};
-pub use entailkit_session::Cancellation;
+pub use entailkit_session::{Balance, Cancellation};
 pub use entailkit_terms::{
     MAX_ORDER, SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,
 };

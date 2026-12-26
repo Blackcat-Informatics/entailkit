@@ -47,6 +47,16 @@ with another prepared theory is invalid input, and the report returns it
 unchanged. A second preparation of the same theory is another prepared
 theory.
 
+An `Investigation` governs several attempts on one question under one step
+ceiling. `Investigation::begin` leases steps to a first attempt,
+`Investigation::extend` leases more to an attempt that continues an
+earlier one, and `Investigation::run` runs it. Two branches from one
+continuation compete for what is left, and a branch that finds too few
+steps receives a typed stop. The scopes of the opening request bound every
+attempt. Each attempt has a receipt of the steps reserved, spent by charge
+and replayed. An attempt that stops decides nothing, and its outcome holds
+the evidence that was already checked and the side that is still open.
+
 A report carries the content identity of each piece of evidence it holds.
 An answer follows the content of a theory and not the order of its
 declarations. The same declarations stated in two orders give a completed

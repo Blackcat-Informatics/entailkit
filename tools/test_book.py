@@ -17,7 +17,7 @@ class Links(unittest.TestCase):
 
     def test_links_inside_the_site_stay_relative(self):
         text = '[home](../README.md#use) <img src="logo.svg"> [web](https://example.org) [top](#top)'
-        self.assertEqual(self.rewrite(text), text)
+        self.assertEqual(self.rewrite(text), text.replace("../README.md", "../index.md"))
 
     def test_other_repository_links_point_at_the_forge(self):
         self.assertEqual(

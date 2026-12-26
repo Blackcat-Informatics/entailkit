@@ -8,6 +8,7 @@
 | Assumption | A premise admitted for a particular judgment, including closure and equality choices |
 | Attempt | One authorized execution of a question under a fixed effective contract |
 | Audited primitive | A pure function over slices whose native form may contain unsafe code. It lives in an audited package, a host grants it, and it returns the bytes of its safe definition |
+| Budget | Aggregate resource ceilings shared by the attempts and branches of one investigation |
 | Canon | The selected authored source theory with a disposition for each contributing occurrence |
 | Certificate | A portable object from which a checker can reconstruct a stated judgment |
 | Certified fragment | An explicitly recognized subset with a justified decision or coverage guarantee |
@@ -25,22 +26,30 @@
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
 | Foundation package | A first-party package of `thin-rust` that a library may take from crates.io. `deny.toml` admits each one by name |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
+| Glut | A valuation with both positive and negative support for the same proposition at one index |
 | Henkin model | A typed model whose function domains satisfy the selected interpretation and definability requirements |
 | Information | The state of positive and negative support under a contract, qualified by coverage |
 | Investigation | A question and the authorized tree of attempts, evidence and decisions about further work |
 | Judgment | A scoped assertion about derivability, model satisfaction, a bound, a calculation or a validation finding |
 | Kernel | The independent Rust checks required to admit evidence as establishing a judgment |
+| Lease | Steps of a budget reserved for one attempt before it runs. What the attempt leaves returns to the budget |
 | Occurrence | A particular use of term content, including its role, position, source and resource identity |
 | Precision | A stated numerical error or representational bound. Distinguish it from confidence |
 | Precisification | One admissible way of making a vague interpretation precise |
 | Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
+| Receipt | The immutable record of one attempt of an investigation: the steps reserved and spent, what was replayed, whether it did new useful work and what it established |
+| Replay | Work of an attempt that reaches a point its investigation had already paid to reach under the same selection of scopes, whichever attempt paid. The [step account](contracts/envelopes.md#implemented-step-account) states which repetitions are not recognized |
 | Residual | An obligation that remains to be discharged for a proposed answer |
+| Retroduction | Comparing possible generating mechanisms by the observations or interventions that could distinguish them |
 | Safe definition | The implementation of a primitive in safe Rust. It decides the result, runs on every target and is the oracle for each native form |
 | Snapshot | An immutable selected generation of evidence and dependencies |
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
 | Structured error | A failure as a host reads it: a stable code for its variant and its fields as typed values, with a nested error as a cause. Its message is for people and carries no contract |
+| Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
+| Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |
+| Universal support | Positive support at every admitted reading, possibly accompanied by opposition |
 | Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim |
 
 [Architecture index](README.md)

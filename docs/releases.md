@@ -59,8 +59,10 @@ attests or uploads anything.
 - **Published GitHub release** – If the tag has one, no crate, npm or
   Python file in it differs from the built file.
 
-Each publishing job then waits for approval in the `release` environment.
-It repeats the last two checks before it uploads, because a rerun job can
+Each registry job then runs in the `release` environment. The GitHub
+job runs there only where GitHub is the one target. The environment asks
+for no approval, so a job uploads as soon as its checks pass. Each job
+repeats the last two checks before it uploads, because a rerun job can
 follow another run.
 
 Only the `github` job reads a draft release, and only it compares the
@@ -76,8 +78,8 @@ job first checks the set against `SHA256SUMS`.
 ## Configure trusted publishing
 
 Create the GitHub environment `release`. Restrict deployments to tags
-matching `v*` and require approval. Review the workflow at the selected
-tag before approving a deployment. A dispatch uses the workflow
+matching `v*` and set no required reviewer. Review the workflow at the
+selected tag before dispatching a release. A dispatch uses the workflow
 definition from that ref.
 
 Register GitHub Actions as the publisher for each package using these
@@ -172,10 +174,13 @@ alone has no effect.
 gh workflow run release.yml --ref v0.1.1 -f publish=true -f target=pypi
 ```
 
-Select `all`, `rust`, `npm`, `pypi` or `github` as the target. Each publication job
-waits for approval in the `release` environment. Before approving, read
-that the run belongs to the tag and that its `packages` and `attest` jobs
-passed. Never move a release tag or replace a published version.
+Select `all`, `rust`, `npm`, `pypi` or `github` as the target. A
+dispatched run publishes without a further approval: each registry job
+of the target uploads when the `packages` and `attest` jobs have passed,
+and the GitHub job follows them. The release authorization is therefore
+the one gate. Push no release tag and dispatch no publishing run without
+it, and read before the dispatch that the tag names the reviewed commit.
+Never move a release tag or replace a published version.
 
 ## After the upload
 

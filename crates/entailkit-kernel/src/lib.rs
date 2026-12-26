@@ -27,7 +27,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_evidence::{Body, Evidence, Meter, Mismatch, Stop, Unsupported};
+use entailkit_evidence::{Body, Charge, Evidence, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{Operand, PreparedTheory, Query, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
 use thin_rust_error::StructuredError;
@@ -95,6 +95,8 @@ impl From<TermError> for Refusal {
 
 /// Checks one piece of evidence against the admitted inputs.
 ///
+/// Every reservation of the check is attributed to [`Charge::Checking`].
+///
 /// # Errors
 ///
 /// Returns [`Refusal::Mismatch`] with the first obligation the evidence
@@ -112,6 +114,7 @@ pub fn check(
         }
         .into());
     }
+    meter.attribute(Charge::Checking);
     meter.reserve(inputs.premises.len() as u64)?;
     let mut reader = Reader {
         theory: inputs.theory,

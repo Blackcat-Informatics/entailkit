@@ -278,6 +278,8 @@ const REQUESTS: [(&dyn StructuredError, &str); 7] = [
     ),
     (&RequestError::Continuation, "request-continuation"),
     (&RequestError::CeilingReached, "request-ceiling-reached"),
+    (&RequestError::Unaccounted, "request-unaccounted"),
+    (&RequestError::Unfunded, "request-unfunded"),
 ];
 
 /// The stops and the failed checks whose fields a constant fixes.

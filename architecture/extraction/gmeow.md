@@ -29,6 +29,15 @@ Retain GMEOW's graph roles for instance, class, relation, context and configurat
 
 Source inspection shows bounded atomic-lens operations, finite presentation merge, modality, enactment guards, checkpoint replay and exact arithmetic. Do not generalize these results to every correspondence, frame or mathematical input. Extend disclosed fragments with new capability versions and paired evidence. Read the [fifteen acceptance cases](../qualification/acceptance-scenarios.md) as a minimum delivery surface.
 
-Move canonical compile and evaluate entry points together. Leave the GMEOW adapter responsible for translating vocabulary into registered engine operators and for emitting compatible result records. GMEOW chooses which theories and policies an installed product exposes.
+Move canonical compile and evaluate entry points together.
+
+## GMEOW's adapter
+
+The adapter lives in GMEOW and reaches EntailKit across [the border](../representation/rdf12.md#the-border). It does the following:
+
+- Bind canonical declarations, authored contexts and receipts to native operations over the RDF views, entailment, SHACL, ShEx, correspondence and investigation packages.
+- Translate vocabulary into registered engine operators and emit compatible result records.
+- Own no product policy. GMEOW chooses which theories and policies an installed product exposes.
+- Produce an installed proof that works without a source tree. This accepts the adapter.
 
 [Architecture index](../README.md)

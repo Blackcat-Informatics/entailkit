@@ -1,6 +1,6 @@
 # Coordinated cutover and rollback
 
-This is a proposed coordinated breaking release. Retain the installed public paths until their replacements qualify. Keep the overlap inside the migration exercise. Remove duplicate production implementations at cutover.
+This is a proposed coordinated breaking release. Each consumer's main gives up a reasoning part, part by part, once EntailKit's main holds the part with its checker and the consumer can take it. Only the coordinated breaking release of a consumer waits until every part it needs is covered. Retain its released public paths until their replacements qualify.
 
 ## Prepare
 
@@ -11,12 +11,18 @@ This is a proposed coordinated breaking release. Retain the installed public pat
 
 ## Supplier order
 
-1. Fix the PurRDF foundation and general query versions. Extract independent syntax or view services that would otherwise form a reverse edge. Check published packages without depending on either umbrella.
-2. Build the EntailKit native layers and low-level RDF, reasoning and correspondence libraries against those versions.
-3. Change Isotrip conversion and the PurRDF product consumers to the lower packages. Qualify Isotrip format and reconstruction behavior.
-4. Build the upper Isotrip adapter, public EntailKit products and GMEOW bindings. Move the GMEOW producer, bundle readers and installed tools onto the same supplier set. Adopt the designated pin-group revisions in their coordinated window.
-5. Execute installed CLI, Python, C, browser and Node scenarios. Verify GMEOW outside its source checkout and test independently delivered proof bodies. Confirm the production graph contains no external solver or old evaluation package.
-6. Publish the coordinated revisions and migration guide. Remove superseded owner paths and stale compatibility entries. Recompute versioned derived products where required without relabeling an older proof.
+A part moves in this order, and the order repeats for each part:
+
+1. Publish the `thin-rust` foundation packages that the part takes. Put independent syntax or view services that would otherwise form a reverse edge into those packages or this workspace. Check the published packages with no consumer crate in their graph.
+2. Land the part on EntailKit's main with its checker and qualify it.
+3. Publish the library crates of the workspace as one version when a consumer is ready to switch a part. One version carries every part that is ready, and a part that no consumer is ready to take waits for the next version.
+4. Switch that part in the top crate of each consumer that holds it, through [its adapter](../extraction/consumers.md), and remove the consumer's own implementation of the part from its main. PurRDF and Isotrip switch only to a published version, because each publishes its own crates and the registry takes no crate that depends on a Git revision. GMEOW may pin a revision of EntailKit's main until a version exists. Adopt the designated pin-group revisions in their coordinated window.
+
+The coordinated release of a consumer follows when every part it needs has moved:
+
+1. Qualify Isotrip format and reconstruction behavior. Move the GMEOW producer, bundle readers and installed tools onto the same published version.
+2. Execute installed CLI, Python, C, browser and Node scenarios. Verify GMEOW outside its source checkout and test independently delivered proof bodies. Confirm the production graph contains no external solver or old evaluation package.
+3. Publish the coordinated releases and migration guide. Remove superseded owner paths and stale compatibility entries. Recompute versioned derived products where required without relabeling an older proof.
 
 ## Decision and recovery
 

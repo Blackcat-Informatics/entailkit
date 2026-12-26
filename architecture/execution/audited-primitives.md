@@ -1,6 +1,6 @@
 # Audited primitives
 
-Unsafe code enters the workspace only under this contract. An audited primitive is a pure function over slices whose native form may use run-time CPU dispatch and explicit vector instructions. Its safe definition decides the result. The thresholds below are proposals that the [research programme](../research/research-programme.md) confirms by experiment. The [algorithm comparisons](../research/algorithm-comparisons.md) hold the published measurements.
+Unsafe code enters the workspace only under this contract. An audited primitive is a pure function over slices whose native form may use run-time CPU dispatch and explicit vector instructions. Its safe definition decides the result. The thresholds below are proposals that the [engineering comparisons](../research/engineering-comparisons.md) test. The [algorithm comparisons](../research/algorithm-comparisons.md) hold the published measurements.
 
 ## Shape
 

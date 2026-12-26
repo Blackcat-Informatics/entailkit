@@ -11,11 +11,23 @@
 | `crates/shapes` | SHACL and regime-aware SPARQL | Move target selection, paths, components, expressions, validation plans, recursion, rule execution, inference and findings. Leave product schema generators with their publisher. |
 | `crates/shex` | ShEx | Move executable preparation, matching, shape maps, semantics and proof extraction. Keep independent grammar and exchange support reusable. |
 | `crates/validate` | Adapter over typed outcomes | Replace entailment, rule and shape execution calls. Keep general validation presentation, SARIF and unrelated services in PurRDF. |
-| `sparql-algebra` and `sparql-eval` | PurRDF services under EntailKit's SPARQL integration | Reuse parsing, multiset evaluation, expressions, prepared queries, dataset selection, service boundaries and governed cursors. |
+| `sparql-algebra` and `sparql-eval` | Stay in PurRDF | Keep parsing, multiset evaluation, expressions, prepared queries, dataset selection, service boundaries and governed cursors. |
 
 The donor already exposes `EvaluationSession`, `ChaseSession`, joint and restricted-joint termination evidence, an RDFS session and `ExplanationSession`. Reuse and verify their boundaries. Extend session coverage through the actual consuming path. Avoid duplicating the machinery described by older issue text.
 
+## PurRDF's adapter
+
+PurRDF's code for reasoning moves to EntailKit. The adapter lives in PurRDF and does the following:
+
+- Keep a thin entry that calls EntailKit only for core functions of working with RDF 1.2: SHACL validation, ShEx validation, and RDF and RDFS entailment. Give Datalog no entry.
+- Call EntailKit from the SPARQL evaluator for the answers of a pattern under an entailment regime.
+- Grant the [query capability](#validation) where PurRDF is the host.
+- Reach EntailKit across [the border](../representation/rdf12.md#the-border).
+- Switch [part by part](../migration/coordinated-cutover.md), and only to published crates, because PurRDF's build refuses Git dependencies.
+
 ## Regimes and query behavior
+
+EntailKit holds no general SPARQL evaluator and calls none. It answers a pattern under an entailment regime for the evaluator that calls it.
 
 Separate identity materialization from simple entailment checking. Preserve RDF, RDFS, datatype entailment, OWL RL, OWL Direct and RIF Core as selected regimes. Record finite datatype restrictions. Implement OWL EL classification, RL materialization and DL services without asserting unrestricted OWL Full coverage. Keep clashes as witnessed inconsistencies under the selected semantics.
 
@@ -25,7 +37,7 @@ Pin [SPARQL-RL](https://www.w3.org/TR/2026/WD-sparql12-rl-20261222/) separately 
 
 ## Validation
 
-Pin [SHACL Core](https://www.w3.org/TR/2026/WD-shacl12-core-20261217/), [inference rules](https://www.w3.org/TR/2026/WD-shacl12-inference-rules-20261218/) and [SPARQL features](https://www.w3.org/TR/2026/WD-shacl12-sparql-20261119/) separately. Keep the base graph borrowed and derive an indexed overlay. Preserve focus selection, closed-world cardinalities, recursion policy, rule order and report provenance. A validation failure cannot assert a negative fact.
+Pin [SHACL Core](https://www.w3.org/TR/2026/WD-shacl12-core-20261217/), [inference rules](https://www.w3.org/TR/2026/WD-shacl12-inference-rules-20261218/) and [SPARQL features](https://www.w3.org/TR/2026/WD-shacl12-sparql-20261119/) separately. Keep the base graph borrowed and derive an indexed overlay. Preserve focus selection, closed-world cardinalities, recursion policy, rule order and report provenance. A validation failure cannot assert a negative fact. Evaluate a constraint that embeds a SPARQL query through a query capability that the host grants.
 
 For [ShEx](https://shex.io/shex-semantics/), prepare compact triple expressions once per schema, imports, external declarations and lexical policy. Use bounded explicit continuations for recursive shape checks and neighborhood allocations. Keep invocation-local proof state, exact facets, ordered reasons and semantic-action effects. Test nested negation, repeated references, cancellation and changed resolver identity.
 

@@ -8,6 +8,19 @@ serves these goals. When two goals pull apart, the
 [architecture book](architecture/README.md) records the decision and its
 reason.
 
+## Purpose
+
+Build toward a neurosymbolic engine that can check, challenge and guide a
+language model's reasoning as it happens. Serve existing models without
+training, fine-tuning or adapting them. Preserve the ordinary entailment
+workload of PurRDF and the distinct accounts of truth required by GMEOW.
+
+Test whether those accounts open up better methods across logics, and
+whether exchanging checked results beats using fewer logics at the same
+total budget. The [research programme](architecture/research/research-programme.md)
+defines the comparisons. A wider choice of logics alone establishes neither
+claim.
+
 ## The project is
 
 ### Greenfield first
@@ -18,9 +31,7 @@ systems, and of the evaluators this project replaces. Learn from those
 limits and do not inherit them. No design is chosen because an earlier
 system did it that way.
 
-- Choose each algorithm by measurement against the alternatives, as the
-  [research programme](architecture/research/research-programme.md)
-  describes.
+- Choose each algorithm by [measurement against the alternatives](architecture/research/experimental-admission.md).
 - Design for fourth-order logic under both standard and Henkin semantics
   from the first data structure. Datalog and Prolog are fragments of the
   engine and never a separate engine beside it.

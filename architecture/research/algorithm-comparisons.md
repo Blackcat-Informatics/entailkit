@@ -40,10 +40,11 @@ A comparison that has run stays in the table above until its result promotes or 
 | Problem | Result | Record |
 |---|---|---|
 | Relation storage | Keep the baseline. The batch store takes fewer steps and fewer bytes for a row on every input. Its median elapsed time is lower on nine inputs and 0.25 percent higher on the deep input at arity 5, and its advantage on the deep inputs does not repeat from one invocation to the next. The evaluator reads the batch store, and the choice of store stays open. | [Storage comparison](../execution/physical-engine.md#storage-comparison) |
+| Certificate shape | Keep the baseline. The ordered form checks in at most 0.105 of the evaluation steps with no cycle check. The unordered graph takes more checking steps on every input, and the tree takes more wherever it is built on an input that shares a step. Two clauses fail. The kernel looks the scope of each claim up in the set of the scopes that a request selects, which can grow with the theory. On the inputs that share no step the tree takes fewer bytes, because its bytes leave out the premise numbers. | [Derivation form comparison](../contracts/proof-and-evidence.md#derivation-form-comparison) |
 
 ## Published evidence
 
-Each row is a published measurement that motivates a strategy. It is a hypothesis about this engine until an experiment in the [research programme](research-programme.md) confirms it. A row marked read was read in the source's own text. A row marked lead rests on an abstract, a snippet or a secondary report, and the [source register](sources.json) records which.
+Each row is a published measurement that motivates a strategy. It is a hypothesis about this engine until an [engineering comparison](engineering-comparisons.md) confirms it. A row marked read was read in the source's own text. A row marked lead rests on an abstract, a snippet or a secondary report, and the [source register](sources.json) records which.
 
 | Strategy | Published result | Status |
 |---|---|---|
@@ -76,7 +77,7 @@ Each row is a published measurement that motivates a strategy. It is a hypothesi
 | Conflict-driven search | Logging costs [2.6% to 9.7% at the median](https://drops.dagstuhl.de/storage/00lipics/lipics-vol340-cp2025/html/LIPIcs.CP.2025.21/LIPIcs.CP.2025.21.html), and checking runs from 0.54 to 1.43 times solving at the median and up to 338 times at worst | Read |
 | Conflict-driven search | Choosing a grounding method per rule from a size estimate solves [566 and 710 of 1,000 grounding-heavy instances](https://arxiv.org/abs/2507.17493) where the two standard grounders it builds on solve 218 and 281 | Read |
 | Conflict-driven search | A theory solver whose modules only add clauses is [13,612 lines against 519,367](https://arxiv.org/abs/2611.05668). With proof production it solved 73.7% of one verifier's queries where two reference solvers solved 66.5% and 69.8%, 83.0% of a second set against 91.8% and 88.4%, and 56.7% of a third against 97.7% and 54.9% | Read |
-| Counting | A certified counting pipeline costs a [median of 12.5 times the compile time](https://arxiv.org/abs/2501.12906) and fully verifies 111 of 123 problems | Read |
+| Counting | A certified counting pipeline costs a [median of 12.5 times the compile time](https://arxiv.org/abs/2501.12906) and fully verifies 111 of 123 problems, measured with its prototype checker and not the formally verified one | Read |
 | Proof search | A strategy schedule solves [2,642 of 3,914 problems where the best single strategy solves 2,094](https://easychair.org/publications/preprint/Vg63/open), and fixing clausification at its default loses 102 problems where fixing unification depth loses 20 | Read |
 | Proof search | Deferring first-order unification cuts solved problems [from 430 to 238](https://arxiv.org/abs/2403.04775) | Read |
 | Proof search | Recording minimal data per inference costs [0.6% on average](https://arxiv.org/abs/2503.15541), generating and writing the proof adds 28.0%, and the median proof checks in 0.01 s | Read |

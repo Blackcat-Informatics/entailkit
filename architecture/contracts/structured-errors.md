@@ -87,6 +87,10 @@ A host that handles a failure reads its code and its fields, never its text. Eve
 | `request-scope-not-selected` | `RequestError::ScopeNotSelected` | `scope` identifier |
 | `request-contract-mismatch` | `RequestError::ContractMismatch` | `prepared` bytes; `requested` bytes |
 | `request-ceiling-reached` | `RequestError::CeilingReached` | none |
+| `request-stale-snapshot` | `RequestError::StaleSnapshot` | `expected` bytes; `found` bytes |
+| `request-unaccounted` | `RequestError::Unaccounted` | none |
+| `request-outside-investigation` | `RequestError::OutsideInvestigation` | `scope` identifier |
+| `request-unfunded` | `RequestError::Unfunded` | none |
 
 ## Graphs and relations
 

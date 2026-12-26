@@ -2,11 +2,14 @@
 
 **Design goal** — Make an explicitly bounded investigation useful even when no final proof is available. Provide checked consequences, competing interpretations, the least known gap between states and the most valuable permitted next action. Preserve the evidence a person or another machine would need to challenge the result.
 
-This package specifies the intended architecture. The existing EntailKit library has no engine implementation at the inspected revision. Use this book to plan and qualify the extraction. The package lives in the repository's `architecture/` directory.
+This book specifies the intended architecture. The [library](../README.md)
+already supports signed recursive rules, checked answers and continuation.
+Use the [research programme](research/research-programme.md) to assess
+extensions and the qualification chapters to establish executable support.
 
 ## Start here
 
-1. Read the [architecture](architecture.md), [glossary](glossary.md) and [dependency graph](dependency-graph.md). The graph names 43 proposed packages and their boundaries.
+1. Read the [architecture](architecture.md), [glossary](glossary.md) and [dependency graph](dependency-graph.md). The graph names 41 proposed packages and their boundaries.
 2. Follow an [investigation](contracts/investigation-api.md) from [epistemic truth](contracts/epistemic-truth.md) through [resource, epistemic and value envelopes](contracts/envelopes.md) to [results and alternatives](contracts/results-and-alternatives.md).
 3. Review the [extraction crosswalk](extraction/capability-traceability.md) and [grounding coverage](extraction/grounding.md). Find the original obligations and the distinguishing cases that must survive migration.
 4. Use the [delivery sequence](migration/delivery-sequence.md) and [acceptance scenarios](qualification/acceptance-scenarios.md) to select a complete first implementation unit.
@@ -16,11 +19,11 @@ This package specifies the intended architecture. The existing EntailKit library
 - Support standard and Henkin fourth-order semantics separately. Keep proof checking independent of search.
 - Preserve GMEOW's underdetermination, contradictory evidence, provenance, interpretation choices, attitudes and time. No global perspective wins by default.
 - Use RDF 1.2 as the reference inspectable representation. Accept typed native input without requiring graph construction. Preserve equivalent judgments through registered bindings.
-- Move Datalog, entailment, rule and validation evaluation into EntailKit. Keep general query execution and RDF services in PurRDF. Isotrip supplies I/O and consumes the independent correspondence libraries. GMEOW supplies vocabulary, theory and policy.
+- Move Datalog, entailment, rule and validation evaluation into EntailKit. Keep general query execution and RDF services in PurRDF. Isotrip supplies I/O and consumes the independent correspondence libraries. GMEOW supplies vocabulary, theory and policy. Each consumer reaches EntailKit across [the border](representation/rdf12.md#the-border).
 - Keep production reasoning in portable Rust. Verify decisive distributed and accelerated results on CPU. External reasoning tools run only for independent release verification.
 - Design each procedure's certificate before its search. Judge every strategy by search, logging, certificate bytes and checking together. Native 64-bit hosts set the design point, and every target returns the same results.
 - Use one common investigation API for humans and agents with explicit authorization and distinct receipts for alternate envelopes.
-- Adopt one coordinated breaking cutover with verified data compatibility, existing host capabilities and a tested rollback path.
+- Switch consumers part by part and release them in one coordinated breaking cutover with verified data compatibility, existing host capabilities and a tested rollback path.
 
 ## Machine-readable inputs
 
@@ -101,10 +104,16 @@ This package specifies the intended architecture. The existing EntailKit library
 
 ## Research
 
+- [Research programme](research/research-programme.md)
+- [What can the logics share?](research/foundations.md)
+- [Experiments across logics](research/experiments.md)
+- [Research by logic family](research/logic-families.md)
+- [Admitting experimental techniques](research/experimental-admission.md)
+- [Registered protocol](research/protocol.md)
+- [Comparators and data](research/comparators.md)
+- [Engineering comparisons by consumer](research/engineering-comparisons.md)
 - [Algorithm comparisons](research/algorithm-comparisons.md)
 - [Research and standards register](research/bibliography.md)
-- [Admitting experimental techniques](research/experimental-admission.md)
-- [Research programme](research/research-programme.md)
 
 ## Migration
 

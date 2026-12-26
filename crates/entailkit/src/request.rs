@@ -54,6 +54,25 @@ pub enum RequestError {
     },
     /// The theory is larger than a ceiling of the resource envelope.
     CeilingReached,
+    /// The continuation was returned for a theory of another snapshot.
+    StaleSnapshot {
+        /// The snapshot of the theory of the investigation.
+        expected: Digest,
+        /// The snapshot the continuation was derived from.
+        found: Digest,
+    },
+    /// The continuation was returned by an attempt that the investigation
+    /// did not run, so its budget does not account for the work carried.
+    Unaccounted,
+    /// A scope is selected that is outside the scopes the investigation was
+    /// opened with.
+    OutsideInvestigation {
+        /// The name of the scope.
+        scope: Box<str>,
+    },
+    /// The step ceiling does not cover the admission of the investigation
+    /// and a typed stop.
+    Unfunded,
 }
 
 impl fmt::Display for RequestError {
@@ -78,6 +97,19 @@ impl fmt::Display for RequestError {
             Self::Continuation => {
                 formatter.write_str("the continuation is of another prepared theory or question")
             }
+            Self::StaleSnapshot { expected, found } => write!(
+                formatter,
+                "the continuation is of snapshot {found} and the theory has snapshot {expected}"
+            ),
+            Self::Unaccounted => {
+                formatter.write_str("the continuation is of an attempt outside the investigation")
+            }
+            Self::OutsideInvestigation { scope } => write!(
+                formatter,
+                "scope `{scope}` is outside the permission of the investigation"
+            ),
+            Self::Unfunded => formatter
+                .write_str("the step ceiling does not cover the admission and a typed stop"),
         }
     }
 }
@@ -99,6 +131,15 @@ impl StructuredError for RequestError {
             "requested" => Bytes(requested.as_bytes()),
         },
         CeilingReached => "request-ceiling-reached" {},
+        StaleSnapshot { expected, found } => "request-stale-snapshot" {
+            "expected" => Bytes(expected.as_bytes()),
+            "found" => Bytes(found.as_bytes()),
+        },
+        Unaccounted => "request-unaccounted" {},
+        OutsideInvestigation { scope } => "request-outside-investigation" {
+            "scope" => Identifier(scope),
+        },
+        Unfunded => "request-unfunded" {},
     }
 }
 

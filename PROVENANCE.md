@@ -12,6 +12,12 @@ The SVGs and rendered PNG retain the source terms, Â© 2026 Blackcat InformaticsÂ
 `MIT OR Apache-2.0 OR MulanPSL-2.0`. See the [licensing guide](LICENSING.md#code)
 for the license texts.
 
+## Imported data
+
+| Material | Origin and revision | Terms |
+| --- | --- | --- |
+| [`subtree-Q34379.txt`](measurements/withdrawal-regimes/subtree-Q34379.txt), a slice of the classes below musical instrument with their subclass and instance statements | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), read from the mirror at `https://qlever.dev/api/wikidata` on 2026-12-25 by the queries that the file states | CC0-1.0 |
+
 ## Other material
 
 All other material in this repository is first-party and follows the
