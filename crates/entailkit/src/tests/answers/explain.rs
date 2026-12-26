@@ -316,13 +316,13 @@ const EXCHANGED: [Statement; 8] = [
 /// Asks every question of `LINE` under every scope selection and compares
 /// each explanation with the reference. Returns the greatest height and how
 /// often each part of the tie rule decided.
-fn compared(mask: usize, stated: &[Statement]) -> (u32, [usize; 3]) {
-    let (laws, stated) = (chosen(&RULES, mask), chosen(stated, usize::MAX));
-    let (theory, queries) = generated(&laws, &stated, &LINE);
+fn compared(laws: &[&Law], stated: &[Statement]) -> (u32, [usize; 3]) {
+    let stated = chosen(stated, usize::MAX);
+    let (theory, queries) = generated(laws, &stated, &LINE);
     let (mut highest, mut ties) = (0, [0; 3]);
     for scopes in SELECTIONS {
-        let known = consequences(&laws, &stated, scopes, LINE.items);
-        let mut reference = Reference::new(&theory, &laws, &stated, scopes, LINE.items);
+        let known = consequences(laws, &stated, scopes, LINE.items);
+        let mut reference = Reference::new(&theory, laws, &stated, scopes, LINE.items);
         for (&query, (relation, items)) in queries.iter().zip(questions(&LINE)) {
             let request = asked(query, scopes, WIDE.steps);
             let report = explain(&theory, &request, None);
@@ -360,9 +360,9 @@ fn compared(mask: usize, stated: &[Statement]) -> (u32, [usize; 3]) {
 /// other's. The others extend a chain by a rule with two `chain` literals,
 /// alone and beside the rule that adds one comparison, over the line and
 /// over two paths of one length. In the last theory two ways differ in
-/// whether the later premise is of the height below too. Each part of the tie rule decides
-/// somewhere: the rule, the place of the premise of the height below and
-/// the rows. A question without a derivation has a countermodel and no
+/// whether the later premise is of the height below too. Each part of the
+/// tie rule decides somewhere: the rule, the place of the premise of the
+/// height below and the rows. A question without a derivation has a countermodel and no
 /// explanation. An evaluator that breaks a tie by the first way it finds,
 /// or by the rows before the place, fails on the step.
 #[test]
@@ -377,7 +377,7 @@ fn every_explanation_has_the_height_and_the_steps_of_an_exhaustive_reference() {
     ];
     let (mut highest, mut ties) = (0, [0; 3]);
     for (mask, stated) in cases {
-        let (most, decided) = compared(mask, stated);
+        let (most, decided) = compared(&chosen(&RULES, mask), stated);
         highest = highest.max(most);
         for (sum, decided) in ties.iter_mut().zip(decided) {
             *sum += decided;
@@ -385,6 +385,30 @@ fn every_explanation_has_the_height_and_the_steps_of_an_exhaustive_reference() {
     }
     assert!(highest >= 4, "the greatest height is {highest}");
     assert!(ties.iter().all(|&decided| decided > 0), "{ties:?}");
+}
+
+/// gt(X, Z) when chain(X, Y) and chain(Y, Z)
+const JOINED: Law = Law {
+    variables: 3,
+    body: &[
+        (Sign::Positive, Relation::Chain, &[0, 1]),
+        (Sign::Positive, Relation::Chain, &[1, 2]),
+    ],
+    head: (Sign::Positive, Relation::Gt, &[0, 2]),
+};
+
+/// INVARIANT: the tie rule holds for a rule whose premises are all of a
+/// lower stratum. `gt(a, d)` follows through `b` from premises of heights
+/// one and zero and through `c` from two of height one, and `gt(d, a)`
+/// follows through the same items with their parts exchanged. The place of
+/// the last premise of the height below decides both, and the order of the
+/// two items decides neither. An evaluation by height that read the facts
+/// of a lower stratum as settled would take both through one item.
+#[test]
+fn a_tie_between_premises_of_a_lower_stratum_follows_the_tie_rule() {
+    let (highest, ties) = compared(&[&RULES[0], &JOINED], &EXCHANGED);
+    assert_eq!(highest, 2);
+    assert!(ties[1] > 0, "{ties:?}");
 }
 
 /// The line `a < b < c < d` in the survey, and `chain(a, c)` in the audit.
@@ -617,6 +641,84 @@ fn a_kept_derivation_above_the_least_height_is_refused_as_lowest() {
     let evidence = presented(&theory, posed);
     let lower = Mismatch::Lower { height: 3 };
     assert_eq!(refused(&theory, &request, &evidence), lower);
+}
+
+/// The mismatch that refuses the survey's explanation of a chain from `a`
+/// under both scopes, where the last statement is one of the audit and
+/// gives the question the height `least`. Each entry of `added` puts the
+/// operands of that statement as a row of a relation at a level, so that
+/// the claim and what follows from it are where closed levels need them.
+fn overtaken(
+    stated: &[Statement],
+    to: usize,
+    (high, least): (u32, u32),
+    added: &[(usize, Relation)],
+) -> Mismatch {
+    let stated = chosen(stated, usize::MAX);
+    let (theory, queries) = generated(&chosen(&RULES, 0b11), &stated, &CHAINS);
+    let survey = asked(queries[to], &["survey"], WIDE.steps);
+    let both = asked(queries[to], &["survey", "audit"], WIDE.steps);
+    let proof = explain(&theory, &survey, None).proof;
+    assert_eq!(height(&theory, &survey, proof.as_ref()), Some(high));
+    let lower = explain(&theory, &both, None).proof;
+    assert_eq!(height(&theory, &both, lower.as_ref()), Some(least));
+
+    let mut posed = explanation(proof);
+    for &(level, relation) in added {
+        let relation = match relation {
+            Relation::Lt => theory.rules()[0].body[0].relation,
+            _ => theory.rules()[0].head.relation,
+        };
+        let mut tables = posed.levels[level].to_vec();
+        tables.push(Table {
+            sign: Sign::Positive,
+            relation,
+            rows: [operands(&theory, stated.len() - 1).into()].into(),
+        });
+        posed.levels[level] = tables.into();
+    }
+    refused(&theory, &both, &presented(&theory, posed))
+}
+
+/// BOUNDARY: a derivation one above the least height is refused though its
+/// levels hold every claim and are closed below the last. `chain(a, d)` has
+/// height three along the line and height two through the audit's
+/// `lt(b, d)`, by a rule body that reads `chain(a, b)` at the last level. A
+/// checker that stopped one level short for the rules of the question, as
+/// it may for every other rule, would accept height three as the least.
+#[test]
+fn a_derivation_one_above_the_least_height_is_refused_as_lowest() {
+    let across = (
+        (Sign::Positive, Relation::Lt, &[1, 3][..]),
+        true,
+        Force::Asserted,
+    );
+    let stated = [FACTS[0], FACTS[1], FACTS[2], across];
+    let added = [(0, Relation::Lt), (1, Relation::Chain)];
+    let lower = Mismatch::Lower { height: 2 };
+    assert_eq!(overtaken(&stated, FAR, (3, 2), &added), lower);
+}
+
+/// INVARIANT: a derivation by rules is refused as lowest when a claim in
+/// force states the question, also when the levels hold that claim at level
+/// zero. A checker that only looked each claim up in the levels would
+/// accept height two for a stated `chain(a, c)`.
+#[test]
+fn a_derivation_of_a_stated_question_is_refused_though_the_levels_hold_the_claim() {
+    let stated = [FACTS[0], FACTS[1], SHORTCUT[3]];
+    let lower = Mismatch::Lower { height: 0 };
+    let added = [(0, Relation::Chain)];
+    assert_eq!(overtaken(&stated, 2, (2, 0), &added), lower);
+}
+
+/// BOUNDARY: a derivation of height one carries no level, and a claim in
+/// force that states the question still refuses it as lowest. A checker
+/// that read the claims only against levels would accept height one for a
+/// stated `chain(a, b)`.
+#[test]
+fn a_derivation_of_height_one_is_refused_when_a_claim_states_the_question() {
+    let lower = Mismatch::Lower { height: 0 };
+    assert_eq!(overtaken(&[FACTS[0], FACTS[5]], 1, (1, 0), &[]), lower);
 }
 
 /// A chain along a line in the survey that also denies `lt(c, d)`, with the

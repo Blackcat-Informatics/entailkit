@@ -231,7 +231,8 @@ struct Frame<'a> {
 
 impl<'a> Frame<'a> {
     /// Opens a literal at the first row that agrees with the values its
-    /// leading operands have.
+    /// leading operands have. The caller reserves a step for the search and
+    /// one for each operand before.
     fn open(pattern: &'a [Operand], rows: &'a Rows<'a>, binding: &[Option<TermId>]) -> Self {
         let known = |operand: &Operand| match *operand {
             Operand::Constant(term) => Some(term),
@@ -299,10 +300,10 @@ impl<'a> Law<'a> {
         loop {
             if descend {
                 if let Some((pattern, rows)) = self.body.get(frames.len()) {
-                    let frame = Frame::open(pattern, rows, &binding);
-                    meter.reserve(1_u64.saturating_add(frame.prefix.len() as u64))?;
-                    frames.push(frame);
+                    meter.reserve(1_u64.saturating_add(pattern.len() as u64))?;
+                    frames.push(Frame::open(pattern, rows, &binding));
                 } else {
+                    meter.reserve(frames.len() as u64)?;
                     let highest = frames.iter().map(|frame| frame.level).max();
                     let height = highest.unwrap_or(0).saturating_add(1);
                     self.concluded(meter, &binding, height)?;

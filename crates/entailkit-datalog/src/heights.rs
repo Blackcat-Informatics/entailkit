@@ -16,7 +16,7 @@
 //! given and none of its facts.
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -167,7 +167,8 @@ fn identities(reader: &mut Reader<'_>, derivation: &Derivation) -> Result<Box<[D
 
 /// The levels that exclude a derivation lower than `height`: the facts of
 /// each height below `height - 1` in the relations of a cone. The rows of a
-/// level are in the order of the digests of their terms.
+/// level are in the order of the digests of their terms. A level, a
+/// relation and a table cost a step each, besides the rows.
 fn levels(
     layers: &Layers,
     reader: &mut Reader<'_>,
@@ -175,19 +176,21 @@ fn levels(
     height: usize,
 ) -> Result<Box<[Box<[Table]>]>, Halt> {
     let number = height.saturating_sub(1);
-    let mut levels: Vec<Vec<Table>> = vec![Vec::new(); number];
     if number == 0 {
         return Ok(Box::default());
     }
+    reader.meter.reserve(number as u64)?;
+    let mut levels: Vec<Vec<Table>> = vec![Vec::new(); number];
     let related = layers.facts.nodes.iter().zip(&layers.facts.extents);
     for ((&(sign, relation), extent), _) in related.zip(cone).filter(|(_, inside)| **inside) {
         reader.meter.reserve(1)?;
-        let mut rows: Vec<Vec<Box<[TermId]>>> = vec![Vec::new(); number];
+        let mut held = Held::new();
         for run in extent.rows.runs() {
-            sorted(layers, run, &mut rows, &mut reader.spend())?;
+            sorted(layers, run, number, &mut held, &mut reader.spend())?;
         }
-        for (level, rows) in levels.iter_mut().zip(rows) {
-            if !rows.is_empty() {
+        reader.meter.reserve(held.len() as u64)?;
+        for (level, rows) in held {
+            if let Some(level) = levels.get_mut(level) {
                 level.push(Table {
                     sign,
                     relation,
@@ -199,13 +202,17 @@ fn levels(
     Ok(levels.into_iter().map(Vec::into_boxed_slice).collect())
 }
 
-/// Adds the rows of a run to the levels of their facts. A row above every
-/// level is left out. A row costs a step and one more for each term that
+/// The rows of one relation by level. A level without a row has no entry.
+type Held = BTreeMap<usize, Vec<Box<[TermId]>>>;
+
+/// Adds the rows of a run to the levels of their facts. A row that is not
+/// below `number` is left out. A row costs a step and one more for each term that
 /// is kept, besides the pass over the run.
 fn sorted<S>(
     layers: &Layers,
     run: &Run,
-    levels: &mut [Vec<Box<[TermId]>>],
+    number: usize,
+    held: &mut Held,
     spend: &mut S,
 ) -> Result<(), Halt>
 where
@@ -213,13 +220,15 @@ where
 {
     let mut read = |row: &[u32], fact: u64, spend: &mut S| -> Result<(), Halt> {
         spend(1)?;
-        let Some(level) = levels.get_mut(layers.height(fact)) else {
+        let level = layers.height(fact);
+        if level >= number {
             return Ok(());
-        };
+        }
         spend(row.len() as u64)?;
         let constant = |&id: &u32| layers.facts.dictionary.constant(id);
         let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
-        level.push(terms.ok_or(Halt::Failed(Mismatch::Foreign))?);
+        let terms = terms.ok_or(Halt::Failed(Mismatch::Foreign))?;
+        held.entry(level).or_default().push(terms);
         Ok(())
     };
     run.each(&mut read, spend)

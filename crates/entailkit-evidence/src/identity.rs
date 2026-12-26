@@ -66,10 +66,11 @@ impl Evidence {
     /// [`Mismatch::Claim`] and [`Mismatch::Rule`] for a position the theory
     /// does not hold, [`Mismatch::Order`] for a premise that is not an
     /// earlier step, [`Mismatch::Identity`] for an identity that is not
-    /// that of the claim or the rule its step uses, [`Mismatch::Open`] and [`Mismatch::Entry`] for a term
-    /// with a variable in it, [`Mismatch::Foreign`] for a term or a symbol
-    /// of another instance of the theory, and [`Mismatch::Length`] for more
-    /// steps or tables than a position can name.
+    /// that of the claim or the rule its step uses, [`Mismatch::Open`] and
+    /// [`Mismatch::Entry`] for a term with a variable in it,
+    /// [`Mismatch::Foreign`] for a term or a symbol of another instance of
+    /// the theory, and [`Mismatch::Length`] for more steps or tables than a
+    /// position can name.
     pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
         let expected = theory.snapshot();
         if self.snapshot != expected {

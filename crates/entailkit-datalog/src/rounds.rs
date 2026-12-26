@@ -42,8 +42,8 @@ pub(crate) struct Lowered {
     head: Vec<Slot<u32>>,
 }
 
-/// Gives the patterns of rules the ids of their constants. A pattern costs a step for each position and
-/// one more for each constant.
+/// Gives the patterns of rules the ids of their constants. A pattern costs
+/// a step for each position and one more for each constant.
 pub(crate) fn lower(
     plans: &[Plan],
     dictionary: &Dictionary,

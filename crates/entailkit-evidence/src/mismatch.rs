@@ -15,8 +15,8 @@ use crate::result::Unsupported;
 /// position of its body literal, and a variable by its position in the
 /// variable list of the rule. A table is named by its position in the
 /// interpretation, and in an explanation by its position among the tables of
-/// every level, from level zero on. A row is named by its position in the table and an operand by its
-/// position in the row.
+/// every level, from level zero on. A row is named by its position in the
+/// table and an operand by its position in the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mismatch {
     /// The evidence is about another theory.
