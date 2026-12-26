@@ -980,31 +980,37 @@ It ran from the build `19aac5a56a65be23608aad80efaf9cc4d9a93452` with
 the program of digest
 `8943bc88f7bde2a9adf044a226649d0cef04032a128086b7ff67b3c9a370ecc3`, on an
 AMD Ryzen AI Max+ 395 with 98,487,696 kB of memory under Linux 7.3.8,
-with rustc 1.103.0-nightly (47a8f579a 2026-12-20). It took 9870 seconds
-in one piece: the journal holds no event of a stop or a continuation. The
-journal states neither that duration nor a time of day.
+with rustc 1.103.0-nightly (47a8f579a 2026-12-20). It ran in one piece:
+the journal holds no event of a stop or a continuation. The journal
+states neither a duration nor a time of day.
 
 ```sh
 python3 -B evaluate.py validate evaluation.jsonl.xz
 python3 -B evaluate.py report evaluation.jsonl.xz
 ```
 
-Both commands read the compressed journal directly. The report takes
-a quarter of an hour or more and prints every figure of the tables below.
+Both commands read the compressed journal directly. The report prints
+the figures of the tables below, and the least ceiling of each arm on
+each source, from which the table of least ceilings is counted. The
+split of the discarded runs by cause, the greatest number of attempts and
+the spread of the repeats are counted from the lines of the journal.
 
 **The answer to the question of the study.** One prepared theory serves
-several readings that are kept apart, and it does so at a cost and not at
-a gain. No run of any layout, at any ceiling, contradicts the oracle or
-rests a judgment on a claim of a reading that no bridge of the judgment
-reaches, so no disagreement between two readings is reported as a
-contradiction inside one. **No technique is kept on any stratum.** The
+several readings that are kept apart, at no gain, and at a cost wherever
+a bridge is present. No run of any layout, at any ceiling, contradicts
+the oracle or rests a judgment on a claim of a reading that no bridge of
+the judgment reaches, so no disagreement between two readings is reported
+as a contradiction inside one. The agreement with the oracle can be read
+again from the judgments in the journal. The journal keeps no claims, so
+the second statement rests on the check of the harness, whose finding is
+the empty member `violations` of every run. **No technique is kept on any stratum.** The
 record drops each of the three on all six strata under both policies.
 
 - **`one-theory`.** One theory with a relation for each reading takes
   0.3% to 2.0% more work than separate theories without a bridge, and
   2.8% to 8.7% more with one. It is the cheapest of the three layouts that
-  hold the readings in one theory. The interval holds one on one stratum and policy alone,
-  `share-0` under `k3`.
+  hold the readings in one theory. The interval holds one on one stratum
+  and policy alone, `share-0` under `k3`.
 - **`shared-operators`.** One relation for all readings, with the
   selection by reading, takes 10.9% to 14.0% more work than a relation for
   each reading without a bridge, and 21.7% to 25.9% more with one.
@@ -1016,6 +1022,22 @@ record drops each of the three on all six strata under both policies.
   takes 1.11 to 1.16 times that work without a bridge and 1.26 to 1.36
   with one, and the encoded layout 1.31 to 1.55 and 1.47 to 1.78. These
   products have no interval and no verdict.
+
+**The richer policy.** The contract `k3` changes the gain of one
+technique, adds an answer and no saving elsewhere, and costs more where
+it answers as `least` does.
+
+- **Where it changes the gain.** Under `k3` the ratio of `two-predicates`
+  is smaller by 0.14 to 0.18 at the shares 0 and 50, which is outside the
+  margin of 0.10. The technique is dropped under both policies all the
+  same, and no verdict of any technique differs between the policies.
+- **Where it only adds expressiveness.** On the other 14 effects the
+  ratio stays inside the margin. The answers of the two policies differ on
+  8,024 judgments over the six strata, and on each of them `k3` states
+  `no-valuation`.
+- **Where its cost dominates.** On the sources whose answers are equal
+  under both policies, `k3` takes 1.21 to 1.34 times the work of `least`.
+  Over all sources of the share 100 it takes 1.17 to 1.24 times that work.
 
 #### Techniques
 
@@ -1254,9 +1276,10 @@ controls `merged`, `explode` and `decorrelate`.
 #### What the result does not show
 
 - The sources come from one generator of accounts, each of 48 classes and
-  24 things in a reading, with one bridge at most. The result does not state how often such accounts
-  occur, and concludes nothing about accounts that people hold, about many
-  bridges, or about more than eight readings.
+  24 things in a reading, with one bridge at most. The result does not
+  state how often such accounts occur, and concludes nothing about
+  accounts that people hold, about many bridges, or about more than eight
+  readings.
 - Work is retired user-mode instructions less those of the load run. It
   shows neither memory traffic nor waiting.
 - `dropped` states that a technique does not save a tenth of the work of
