@@ -103,10 +103,15 @@ APART = 6
 # keeps of the common account, in hundredths.
 READINGS = (2, 4, 8)
 SHARES = (0, 50, 100)
-# The first seed of each split, and the seeds that it gives to each number
-# of readings at each share. An even count holds as many odd seeds as even
-# ones, and an odd seed adds the denial.
-SEEDS = {"development": (1001, 2), "tuning": (2001, 10), "evaluation": (3001, 14)}
+# The ranges of seeds of each split: the first seed of a range, and the seeds
+# that the range gives to each number of readings at each share. An even count
+# holds as many odd seeds as even ones, and an odd seed adds the denial. A
+# split grows by a range of its own, so no seed of another range moves.
+SEEDS = {
+    "development": ((1001, 2),),
+    "tuning": ((2001, 10),),
+    "evaluation": ((3001, 14), (3127, 14)),
+}
 
 
 def drawn(common, own, share, rng):
@@ -183,11 +188,11 @@ def split_sources(split):
     Each seed serves one number of readings and one share, and gives one
     source without a bridge and its twin with one.
     """
-    first, number = SEEDS[split]
-    seeds = itertools.count(first)
+    ranges = [(itertools.count(first), number) for first, number in SEEDS[split]]
     for share in SHARES:
         for readings in READINGS:
-            for seed in itertools.islice(seeds, number):
+            taken = [itertools.islice(seeds, number) for seeds, number in ranges]
+            for seed in itertools.chain.from_iterable(taken):
                 for bridge in (0, 1):
                     name = f"accounts_{readings}_{share}_{bridge}_{seed}"
                     yield name, (readings, share, bridge, seed)

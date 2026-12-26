@@ -480,6 +480,8 @@ class Harness:
                 return
         else:
             seen = [] if result is not None else ["no line of result"]
+            seen += ["ended at the limit"] if outcome.ended else []
+            seen += ["a status that is not zero"] if outcome.status else []
             seen += ["a major page fault"] if faults else []
             seen += (["no readable count"]
                      if None in (outcome.instructions, faults) else [])
@@ -568,14 +570,18 @@ class Reading:
         return found
 
     def ratio(self, pairs):
-        """The interval of a ratio of work without a verdict. Each pair is
-        the cell below and the cell above."""
+        """A ratio of work without a verdict, and its interval where the
+        sources are as many as the record asks for. Each pair is the cell
+        below and the cell above."""
         unread = self.unread([cell for pair in pairs for cell in pair])
         if unread:
             return {"unread": unread}
-        low, point, high = score.interval(
-            {".".join(above): (self.work(*below), self.work(*above))
-             for below, above in pairs}, ratio=True)
+        works = {".".join(above): (self.work(*below), self.work(*above))
+                 for below, above in pairs}
+        if len(works) < self.case["minimum_sources"]:
+            base, richer = map(sum, zip(*works.values()))
+            return {"sources": len(works), "ratio": float(richer / base)}
+        low, point, high = score.interval(works, ratio=True)
         return {"sources": len(pairs), "low": float(low),
                 "ratio": float(point), "high": float(high)}
 
@@ -676,8 +682,7 @@ class Reading:
         return {"stratum": stratum, "arm": arm, **cost(members),
                 "judgments": len(pairs), "answers_that_differ": len(differ),
                 "sources_of_equal_answers": len(equal),
-                # An interval needs two sources.
-                "at_equal_answers": cost(equal) if len(equal) > 1 else None}
+                "at_equal_answers": cost(equal) if equal else None}
 
     def least_ceilings(self, source):
         """The least ceiling at which each cell settles every judgment in
@@ -819,14 +824,17 @@ def tally(journal):
             "not_measured": len(journal.unmeasured)}
 
 
-def validate(case, path, journal):
+def validate(case, digest, path, journal):
     """Checks each run line with the tool, and the order of the runs, and
-    fills in why each rejected run is."""
+    fills in why each rejected run is. `digest` is that of the record."""
     head = journal.head
     if head is None:
         raise EvaluationError("the file does not say how it was started")
     if (head["case"], head["version"]) != (case["id"], case["version"]):
         raise EvaluationError("the file is of another version of the record")
+    if head["case_sha256"] != digest:
+        raise EvaluationError("the file was started with another text of the "
+                              "record")
     held, order = (None, None), registered(
         case, head["sources"], head["repeats"])
     last = None
@@ -905,8 +913,8 @@ def check_host(case, facts):
                                   f"is {named[name]} and not {value}")
 
 
-def execute(case, options):
-    """Runs an evaluation or a rehearsal."""
+def execute(case, digest, options):
+    """Runs an evaluation or a rehearsal by the record of this digest."""
     if case["open"]:
         raise EvaluationError("nothing is run while these fields of the "
                               f"record are open: {', '.join(case['open'])}")
@@ -936,7 +944,7 @@ def execute(case, options):
             regimes.refuse_second(journal, directory, path)
         regimes.begin(journal, {
             "case": case["id"], "version": case["version"],
-            "case_sha256": hashlib.sha256(RECORD.read_bytes()).hexdigest(),
+            "case_sha256": digest,
             "build": build, "repeats": repeats, "sources": sources,
             "program_sha256": hashlib.sha256(program.read_bytes()).hexdigest(),
             "host": facts})
@@ -980,10 +988,11 @@ def main(arguments):
         if signal.getsignal(name) != signal.SIG_IGN:
             signal.signal(name, signal.default_int_handler)
     try:
-        case = json.loads(RECORD.read_text(encoding="utf-8"))
+        text = RECORD.read_bytes()
+        case, digest = json.loads(text), hashlib.sha256(text).hexdigest()
         score.check_case(case)
         if options.command in ("run", "rehearse"):
-            found = execute(case, options)
+            found = execute(case, digest, options)
         else:
             with study.opened(options.results) as results:
                 rehearsal = json.loads(results.readline() or "{}").get(
@@ -993,7 +1002,7 @@ def main(arguments):
             journal = Journal(
                 options.results, case["operating_point"], rehearsal)
             try:
-                found = validate(case, options.results, journal)
+                found = validate(case, digest, options.results, journal)
                 if options.command == "report":
                     found = report(case, journal)
             finally:

@@ -195,6 +195,10 @@ def stop(_outcome):
     raise KeyboardInterrupt
 
 
+# The digest of the small record, as the journal names it.
+DIGEST = "digest"
+
+
 class Fixture(unittest.TestCase):
     """A small record, its sources and a runner that starts no process."""
 
@@ -223,6 +227,7 @@ class Fixture(unittest.TestCase):
             if journal.head is None:
                 journal.event(
                     "started", build="commit", case="small", version=2,
+                    case_sha256=DIGEST,
                     sources=sources, repeats=self.case["replications"])
             evaluate.Harness(
                 self.case, journal, self.program, "program", self.directory,
@@ -236,7 +241,7 @@ class Fixture(unittest.TestCase):
         path = self.path if path is None else path
         journal = evaluate.Journal(path, OPERATING, rehearsal)
         self.addCleanup(journal.close)
-        evaluate.validate(self.case, path, journal)
+        evaluate.validate(self.case, DIGEST, path, journal)
         return journal
 
     def made(self, **fields):
@@ -299,6 +304,19 @@ class Runs(Fixture):
         self.assertEqual(set(firsts.values()), {2})
         self.assertEqual(len(firsts), 8)
 
+    def test_the_blocks_are_those_that_the_record_states(self):
+        stated = (
+            ("separate partition encoded column", "least k3 least k3"),
+            ("partition column separate encoded", "k3 least k3 least"),
+            ("column encoded partition separate", "least k3 least k3"),
+            ("encoded separate column partition", "k3 least k3 least"))
+        for repeat, (arms, firsts) in enumerate(stated):
+            other = {"least": "k3", "k3": "least"}
+            self.assertEqual(list(evaluate.block(repeat)), [
+                (arm, policy)
+                for arm, first in zip(arms.split(), firsts.split())
+                for policy in (first, other[first])])
+
     def test_a_run_out_of_the_registered_order_is_refused(self):
         self.run_all([FIRST[0]])
         text = self.path.read_text().splitlines()
@@ -316,8 +334,9 @@ class Runs(Fixture):
         """The unit is one run with its load run. No other run of the block
         is made again."""
         load = {**CELL, "ceiling": None, "load": True}
+        # The lines of a run that is ended or fails are complete here.
         cases = [(CELL, change) for change in (
-            NO_LINE, seen(printed='{"theory":'), FAULT, seen(faults=1),
+            seen(ended=True), seen(status=2), NO_LINE, seen(printed='{"theory":'), FAULT, seen(faults=1),
             seen(faults=None), seen(instructions=None))]
         cases += [(load, change) for change in (
             seen(status=2), seen(faults=1), seen(instructions=None),
@@ -650,6 +669,18 @@ class Verdicts(Fixture):
         works = {"a": [[100, 100], [50, 60]], "b": [[100, 200], [50, 110]]}
         self.assertEqual(set(evaluate.difference(works)), {Fraction(1, 5)})
 
+    def test_the_interval_of_the_effect_is_that_of_the_tool(self):
+        """With a plain ratio of 3/2 on every source, the difference is the
+        ratio under the richer policy less a constant."""
+        richer = {f"s{n}": (100 + 7 * n, 90 + n * n) for n in range(12)}
+        found = evaluate.difference({
+            source: [[40 + n, Fraction(3 * (40 + n), 2)], list(pair)]
+            for n, (source, pair) in enumerate(richer.items())})
+        self.assertLess(found[0], found[2])
+        self.assertEqual(found, tuple(
+            bound - Fraction(3, 2)
+            for bound in score.interval(richer, ratio=True)))
+
     def test_the_rule_of_the_policy_reads_the_whole_interval(self):
         margin = Fraction(1, 10)
         for low, high, text in (
@@ -680,8 +711,23 @@ class Verdicts(Fixture):
                 if judgment["id"] == f"{source}.ask.1.k3":
                     judgment["answer"] = "supported"
         found = self.reading().richer(STRATA[0], "column")
-        self.assertEqual((found["answers_that_differ"],
-                          found["at_equal_answers"]["sources"]), (0, 2))
+        self.assertEqual(found["answers_that_differ"], 0)
+        self.assertEqual(found["at_equal_answers"], {
+            "sources": 2, "low": 1.0, "ratio": 1.0, "high": 1.0})
+
+    def test_fewer_sources_than_the_minimum_give_a_ratio_alone(self):
+        """One of the two sources answers alike, and the minimum is two."""
+        equal = members(STRATA[0])[0]
+        self.program.change(
+            both(line(0, status="supported"), work(WORK * 3 // 2)),
+            times=100, source=equal, policy="k3")
+        for judgment in self.case["judgments"]:
+            if judgment["id"] == f"{equal}.ask.1.k3":
+                judgment["answer"] = "supported"
+        found = self.reading().richer(STRATA[0], "column")
+        self.assertEqual(found["at_equal_answers"],
+                         {"sources": 1, "ratio": 1.5})
+        self.assertIn("low", found)
 
     def test_a_bridge_is_read_against_its_twin_without_a_verdict(self):
         self.give((WORK * 5 // 4,) * 2, stratum=STRATA[1], arm="column")
@@ -750,7 +796,7 @@ class Command(Fixture):
     def command(self, name, *more, results=None):
         """Runs a command on the small record."""
         results = self.path if results is None else results
-        return evaluate.execute(self.case, evaluate.arguments_of([
+        return evaluate.execute(self.case, DIGEST, evaluate.arguments_of([
             name, "--program", str(self.binary),
             "--sources", str(self.directory), str(results), *more]))
 
@@ -825,6 +871,31 @@ class Command(Fixture):
               contextlib.redirect_stderr(io.StringIO()) as error):
             self.assertEqual(evaluate.main(["report", str(self.path)]), 1)
         self.assertIn("no report", error.getvalue())
+
+    def test_a_file_is_read_with_the_record_that_began_it_alone(self):
+        """The text of the record binds, with the same id and version."""
+        for name in evaluate.regimes.STOPS:
+            self.addCleanup(signal.signal, name, signal.getsignal(name))
+        stated = self.directory / "record.json"
+        stated.write_text(json.dumps(self.case), encoding="utf-8")
+        shared = ["--program", str(self.binary),
+                  "--sources", str(self.directory), str(self.path)]
+
+        def main(*arguments):
+            with (mock.patch.object(evaluate, "RECORD", stated),
+                  mock.patch.object(score, "RESAMPLES", 40),
+                  contextlib.redirect_stdout(io.StringIO()),
+                  contextlib.redirect_stderr(io.StringIO()) as error):
+                return evaluate.main(list(arguments)), error.getvalue()
+        self.assertEqual(main("run", "--published", *shared), (0, ""))
+        for name in ("validate", "report"):
+            self.assertEqual(main(name, str(self.path)), (0, ""))
+        self.case["endpoints"]["note"] = "changed"
+        stated.write_text(json.dumps(self.case), encoding="utf-8")
+        for name in ("validate", "report"):
+            status, error = main(name, str(self.path))
+            self.assertEqual(status, 1)
+            self.assertIn("another text", error)
 
 
 if __name__ == "__main__":

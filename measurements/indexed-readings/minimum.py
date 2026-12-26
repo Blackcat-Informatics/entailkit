@@ -4,7 +4,7 @@
 """Simulate the least number of sources at which the intervals of the record
 cover the true value of their statistic.
 
-    python3 -B minimum.py RESULTS.jsonl[.xz]
+    python3 -B minimum.py [--trials N] [--seed N] [--numbers N,N] RESULTS.jsonl[.xz]
 
 The population of a stratum is its tuning sources, each with the median work
 of every arm under both policies at the greatest ceiling of the pilot. Nine
@@ -25,9 +25,13 @@ the number of sources that a stratum of the record holds. The minimum is the
 least number of the list at which every statistic of every stratum is covered
 at 93% or more in both ways, at that number and at every greater one of the
 list.
-The generator and its seeds are fixed, so one results file gives one table.
+
+The minimum of the record is that of the command without an option. The
+options repeat the simulation with other draws, and one results file and one
+set of options give one table.
 """
 
+import argparse
 import json
 import multiprocessing
 import random
@@ -38,13 +42,13 @@ import study
 # Multiples of the three numbers of readings.
 NUMBERS = (12, 18, 24, 30, 36, 42, 60, 84, 126)
 # The sources of a stratum of the record.
-HELD = 42
+HELD = 84
 TRIALS = 2000
 RESAMPLES = 1000
 LEVEL = 0.93
 SEED = 20261225
 # The processes that share the trials. The table does not depend on them.
-WORKERS = 4
+WORKERS = 2
 WAYS = ("balanced", "random")
 # The cells of a source in the order of its packed work.
 CELLS = tuple((arm, policy) for policy in study.PILOT for arm in study.ARMS)
@@ -87,12 +91,12 @@ def statistics_of(packed):
 
 def coverage(task):
     """The coverage of each statistic of one stratum at one number."""
-    population, number, way, seed = task
+    population, number, way, seed, trials = task
     generator = random.Random(seed)
     members = [work for group in population.values() for work in group]
     truth = statistics_of(sum(members))
     covered = [0] * len(truth)
-    for _ in range(TRIALS):
+    for _ in range(trials):
         if way == "balanced":
             drawn = [work for group in population.values()
                      for work in generator.choices(group, k=number // len(population))]
@@ -103,32 +107,41 @@ def coverage(task):
             ordered = sorted(values)
             low, high = ordered[int(0.025 * RESAMPLES)], ordered[int(0.975 * RESAMPLES) - 1]
             covered[place] += low <= truth[place] <= high
-    return [count / TRIALS for count in covered]
+    return [count / trials for count in covered]
 
 
 def main(arguments):
     """Runs the command line and returns its status."""
-    if len(arguments) != 1:
-        print("usage: minimum.py RESULTS.jsonl[.xz]", file=sys.stderr)
-        return 2
-    strata, dropped = populations(arguments[0])
-    keys = [(way, stratum, number) for way in WAYS for stratum in sorted(strata) for number in NUMBERS]
-    tasks = [(strata[stratum], number, way, f"{SEED}/{way}/{stratum}/{number}") for way, stratum, number in keys]
+    parser = argparse.ArgumentParser(prog="minimum.py", allow_abbrev=False)
+    parser.add_argument("--trials", type=int, default=TRIALS)
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--numbers", type=lambda text: tuple(map(int, text.split(","))), default=NUMBERS)
+    parser.add_argument("results")
+    options = parser.parse_args(arguments)
+    numbers = sorted(set(options.numbers))
+    if options.trials < 1 or any(number < 3 or number % 3 for number in numbers):
+        parser.error("one trial at least, and multiples of the three numbers of readings")
+    strata, dropped = populations(options.results)
+    keys = [(way, stratum, number) for way in WAYS for stratum in sorted(strata) for number in numbers]
+    tasks = [(strata[stratum], number, way, f"{options.seed}/{way}/{stratum}/{number}", options.trials)
+             for way, stratum, number in keys]
     with multiprocessing.Pool(WORKERS) as pool:
         table = dict(zip(keys, pool.map(coverage, tasks, chunksize=1)))
-    print(study.table(["Draw", "Share", "Bridge", "Sources", *NUMBERS], [
+    print(study.table(["Draw", "Share", "Bridge", "Sources", *numbers], [
         [way, share, "with" if bridge else "without", sum(map(len, strata[share, bridge].values())),
-         *(f"{min(held):.3f} to {max(held):.3f}" for held in (table[way, (share, bridge), number] for number in NUMBERS))]
+         *(f"{min(held):.3f} to {max(held):.3f}" for held in (table[way, (share, bridge), number] for number in numbers))]
         for way in WAYS for share, bridge in sorted(strata)
     ]))
-    print(f"\nCoverage of each statistic at {HELD} sources, by share and bridge.\n")
-    print(study.table(
-        ["Draw", "Statistic", *(f"{share}, {'with' if bridge else 'without'}" for share, bridge in sorted(strata))],
-        [[way, name, *(f"{table[way, stratum, HELD][place]:.3f}" for stratum in sorted(strata))]
-         for way in WAYS for place, name in enumerate(STATISTICS)],
-    ) + "\n")
+    if HELD in numbers:
+        print(f"\nCoverage of each statistic at {HELD} sources, by share and bridge.\n")
+        print(study.table(
+            ["Draw", "Statistic", *(f"{share}, {'with' if bridge else 'without'}" for share, bridge in sorted(strata))],
+            [[way, name, *(f"{table[way, stratum, HELD][place]:.3f}" for stratum in sorted(strata))]
+             for way in WAYS for place, name in enumerate(STATISTICS)],
+        ))
+    print()
     minimum = None
-    for number in reversed(NUMBERS):
+    for number in reversed(numbers):
         if min(min(covered) for (_, _, held), covered in table.items() if held == number) < LEVEL:
             break
         minimum = number

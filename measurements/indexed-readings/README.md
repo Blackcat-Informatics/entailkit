@@ -395,7 +395,7 @@ of the record.
 |---|---|---|---|
 | Development | 1001 to 1018 | 2 | 36 |
 | Tuning | 2001 to 2090 | 10 | 180 |
-| Evaluation | 3001 to 3126 | 14 | 252 |
+| Evaluation | 3001 to 3252 | 28 | 504 |
 
 Half of the seeds of each number of readings and share are odd. The
 development sources are no sources of the record. The record holds the
@@ -408,24 +408,12 @@ before and after the withdrawal of one source of claims.
 
 ### Two statements of version 1
 
-Version 1 of the case record makes two wrong statements. Version 2
-corrects both.
-
-- **The contract `fde`.** Version 1 states that `fde` has the judgments
-  of `least` on every source. This is wrong. It holds on every source
-  without a default negation. A theory with one has judgments under
-  `least` alone, as [Default negation](#default-negation) states.
-- **The evaluation split.** Version 1 names 36 evaluation sources in two
-  strata of 18. They are variations of the draws of two seeds, 101 and
-  102, so they are not independent, and the interval of the protocol does
-  not apply to them. The tuning sources of version 1 have two seeds as
-  well, 11 and 12, and a figure measured on them does not show how a
-  ratio varies from one seed to another. No figure on this page rests on
-  them.
-
-No arm has run on an evaluation source of version 1, and version 2 takes
-none of its seeds. The commit that holds version 1 holds the generator of
-its sources.
+Version 1 of the case record states that `fde` has the judgments of
+`least` on every source, which holds only on a source without a default
+negation, as [Default negation](#default-negation) states. The evaluation
+split of version 1 is not a set of independent sources, so the interval of
+the protocol does not apply to it; [Sources](#sources) states the split
+that holds.
 
 ## Costs
 
@@ -486,6 +474,12 @@ The oracle alone reads the evaluation sources before the evaluation.
 - **Fault.** The pilot fails when a run gives a wrong judgment, a
   foreign judgment or an added mark, or omits a judgment of the oracle,
   at any ceiling.
+- **Unit.** The program prints one line for each request before and after
+  the withdrawal, and a line over a family holds four values. The
+  qualification and the tables of the pilot count these lines, the printed
+  judgments: 3120 for the 180 tuning sources under one policy. The record
+  counts each of the four values as a judgment: 5280 for the same sources
+  and policy, 1760 at each share. The harness counts as the record does.
 - **Coverage.** A run settles a judgment when the judgment agrees with
   the oracle. A judgment left open at a ceiling counts against the
   coverage of the run and is no fault.
@@ -509,7 +503,7 @@ The oracle alone reads the evaluation sources before the evaluation.
 
 The qualification passes. The oracle states each of the 72 judgments of
 `cases.expect`. On `cases.txt` and the 7168 tiny theories, each of the
-four arms and the arm `wide` gives 100383 judgments under each policy,
+four arms and the arm `wide` prints 100383 judgments under each policy,
 and none is wrong, foreign, missing or an added mark. Every judgment
 agrees under `least-t`, `fde`, `fde-t`, `k3` and `k3-weak`. Under
 `least` four are not evaluated, those of the theory with default
@@ -525,7 +519,7 @@ seeds. `study.py summary` prints the tables below from it, and
 `minimum.py` the table of the simulation. A cell of a ratio states the
 median over the sources and the least and the greatest ratio.
 
-Judgments settled as the oracle states, of 3120, and sources settled whole, of 180, by ceiling.
+Printed judgments settled as the oracle states, of 3120, and sources settled whole, of 180, by ceiling.
 
 | Ceiling | column, `least` | partition, `least` | encoded, `least` | separate, `least` | column, `k3` | partition, `k3` | encoded, `k3` | separate, `k3` |
 |---|---|---|---|---|---|---|---|---|
@@ -652,34 +646,35 @@ over the nine statistics of a stratum, by the number of sources drawn.
 | random | 100 | without | 30 | 0.902 to 0.928 | 0.924 to 0.930 | 0.929 to 0.945 | 0.936 to 0.944 | 0.931 to 0.947 | 0.947 to 0.955 | 0.932 to 0.945 | 0.941 to 0.951 | 0.940 to 0.957 |
 | random | 100 | with | 30 | 0.868 to 0.922 | 0.879 to 0.937 | 0.905 to 0.935 | 0.916 to 0.948 | 0.910 to 0.934 | 0.921 to 0.944 | 0.931 to 0.947 | 0.931 to 0.953 | 0.936 to 0.948 |
 
-Coverage of each statistic at 42 sources, by share and bridge.
+Coverage of each statistic at 84 sources, by share and bridge.
 
 | Draw | Statistic | 0, without | 0, with | 50, without | 50, with | 100, without | 100, with |
 |---|---|---|---|---|---|---|---|
-| balanced | one-theory, least | 1.000 | 0.948 | 1.000 | 0.958 | 1.000 | 0.960 |
-| balanced | shared-operators, least | 1.000 | 0.977 | 1.000 | 0.954 | 1.000 | 0.948 |
-| balanced | two-predicates, least | 0.957 | 0.957 | 0.979 | 0.977 | 1.000 | 1.000 |
-| balanced | one-theory, k3 | 1.000 | 0.962 | 0.985 | 0.951 | 1.000 | 0.955 |
-| balanced | shared-operators, k3 | 0.995 | 0.939 | 0.989 | 0.957 | 1.000 | 0.946 |
-| balanced | two-predicates, k3 | 0.943 | 0.944 | 0.964 | 0.954 | 0.989 | 1.000 |
-| balanced | one-theory, effect | 0.923 | 0.958 | 0.940 | 0.955 | 1.000 | 0.976 |
-| balanced | shared-operators, effect | 0.938 | 0.947 | 0.975 | 0.952 | 0.944 | 0.956 |
-| balanced | two-predicates, effect | 0.948 | 0.933 | 0.981 | 0.985 | 0.983 | 0.995 |
-| random | one-theory, least | 0.947 | 0.927 | 0.935 | 0.939 | 0.952 | 0.931 |
-| random | shared-operators, least | 0.950 | 0.935 | 0.935 | 0.942 | 0.949 | 0.923 |
-| random | two-predicates, least | 0.938 | 0.946 | 0.941 | 0.946 | 0.952 | 0.944 |
-| random | one-theory, k3 | 0.932 | 0.931 | 0.924 | 0.949 | 0.953 | 0.928 |
-| random | shared-operators, k3 | 0.947 | 0.925 | 0.937 | 0.952 | 0.947 | 0.934 |
-| random | two-predicates, k3 | 0.935 | 0.934 | 0.936 | 0.936 | 0.947 | 0.943 |
-| random | one-theory, effect | 0.916 | 0.932 | 0.937 | 0.949 | 0.955 | 0.924 |
-| random | shared-operators, effect | 0.938 | 0.932 | 0.944 | 0.948 | 0.950 | 0.921 |
-| random | two-predicates, effect | 0.919 | 0.939 | 0.940 | 0.949 | 0.951 | 0.935 |
+| balanced | one-theory, least | 1.000 | 0.951 | 1.000 | 0.965 | 1.000 | 0.971 |
+| balanced | shared-operators, least | 1.000 | 0.982 | 1.000 | 0.955 | 1.000 | 0.955 |
+| balanced | two-predicates, least | 0.964 | 0.953 | 0.984 | 0.984 | 1.000 | 1.000 |
+| balanced | one-theory, k3 | 0.999 | 0.958 | 0.995 | 0.959 | 1.000 | 0.959 |
+| balanced | shared-operators, k3 | 0.991 | 0.939 | 0.994 | 0.962 | 1.000 | 0.954 |
+| balanced | two-predicates, k3 | 0.942 | 0.945 | 0.971 | 0.955 | 0.992 | 0.999 |
+| balanced | one-theory, effect | 0.936 | 0.950 | 0.948 | 0.966 | 1.000 | 0.987 |
+| balanced | shared-operators, effect | 0.941 | 0.947 | 0.983 | 0.962 | 0.952 | 0.971 |
+| balanced | two-predicates, effect | 0.942 | 0.948 | 0.990 | 0.988 | 0.986 | 0.999 |
+| random | one-theory, least | 0.950 | 0.946 | 0.946 | 0.939 | 0.945 | 0.944 |
+| random | shared-operators, least | 0.946 | 0.942 | 0.946 | 0.944 | 0.943 | 0.931 |
+| random | two-predicates, least | 0.935 | 0.939 | 0.943 | 0.943 | 0.947 | 0.938 |
+| random | one-theory, k3 | 0.944 | 0.946 | 0.931 | 0.942 | 0.942 | 0.953 |
+| random | shared-operators, k3 | 0.951 | 0.945 | 0.952 | 0.939 | 0.941 | 0.941 |
+| random | two-predicates, k3 | 0.948 | 0.946 | 0.945 | 0.939 | 0.951 | 0.943 |
+| random | one-theory, effect | 0.947 | 0.942 | 0.937 | 0.939 | 0.942 | 0.949 |
+| random | shared-operators, effect | 0.949 | 0.951 | 0.948 | 0.942 | 0.945 | 0.939 |
+| random | two-predicates, effect | 0.943 | 0.943 | 0.951 | 0.936 | 0.946 | 0.942 |
 
 ### What the pilot shows
 
 - **No run shows a fault.** No run at any ceiling gives a wrong
   judgment, a foreign judgment, a missing judgment or an added mark, and
-  every arm settles every judgment at the two greatest ceilings. A
+  every arm settles all 3120 printed judgments under each policy at the
+  two greatest ceilings. A
   disagreement between two readings is not reported as a contradiction in
   either under any layout.
 - **No technique takes a tenth less work than its baseline.** The median
@@ -701,8 +696,8 @@ Coverage of each statistic at 42 sources, by share and bridge.
   tuning sources. There the work under `k3` is 1.16 to 1.38 times that
   under `least`, on each source in each arm. On the other sources `k3`
   finds no valuation for a reading, and the answers differ: in 1124 of
-  1760 judgments at a share of 0, 1052 of 1760 at 50 and 560 of 1760 at
-  100. A ratio under one is no saving at equal answers.
+  1760 judgments of the record at a share of 0, 1052 of 1760 at 50 and 560
+  of 1760 at 100. A ratio under one is no saving at equal answers.
 - **Most steps check evidence.** In every arm under both policies the
   median of the checking steps is more than seven tenths of the sum of the
   medians of the five charges.
@@ -722,8 +717,9 @@ Coverage of each statistic at 42 sources, by share and bridge.
   pilot discards none of them. The evaluation discards such a run.
 - The host carried other work during the pilot. No table reads elapsed
   time.
-- The accounts have one bridge at most and requests in two readings and
-  over the whole family. A source with many bridges between many readings
+- An account has one bridge at most. It requests one atom in every
+  reading, one more in each of the first two, and two formulas over the
+  whole family. A source with many bridges between many readings
   makes the selection by reading keep more, and no source measures that.
 - The sources come from one generator. They show that a case exists and
   not how often a shape occurs.
@@ -737,16 +733,29 @@ Coverage of each statistic at 42 sources, by share and bridge.
   `accounts_8_100_1_2083` under `k3`, on which it needs 4308916 steps. The
   other arms need 3970316 at most. An evaluation source that needs more
   than the operating point leaves its comparison at unequal coverage.
-- **Minimum of sources.** Open. The simulation covers every statistic of
-  every stratum at 93% or more from 84 sources on, and a stratum of the
-  record holds 42. At 42 the least coverage in the balanced draw, which
-  draws as the evaluation split is built, is 0.939 for a ratio of work and
-  0.923 for an effect of the policy. In the random draw it is 0.923 and
-  0.916. The numbers 84 and 126 are read because the rule does not hold at
-  60. With 2000 trials the standard error of a coverage is near 0.55
-  percentage points. The scoring tool scores and compares no run while the
-  field is open, so the evaluation cannot begin. Either the strata take 84
-  sources, or a narrower rule is stated before the first run.
+- **Minimum of sources.** 84 sources in a stratum, the number that each
+  stratum of the evaluation holds. From 84 on, the simulation covers every
+  statistic of every stratum at 93% or more in both draws. The least
+  coverage over the statistics and the strata is:
+
+  | Draw | 42 | 60 | 84 | 126 |
+  |---|---|---|---|---|
+  | Balanced | 0.923 | 0.929 | 0.936 | 0.941 |
+  | Random | 0.916 | 0.919 | 0.931 | 0.932 |
+
+  The numbers above 60 are read because the rule does not hold at 60. No
+  number between 60 and 84 is read. With 2000 trials the standard error of
+  a coverage is near 0.55 percentage points. At 42 the least coverage of
+  the random draw is more than two standard errors below the bound and at
+  60 two below it. At 84 it is above the bound by less than one, so that
+  table alone does not settle 84. A second simulation of 8000 trials with
+  the seed 7 has a standard error near 0.3 percentage points and gives the
+  same minimum:
+
+  | Draw | 42 | 60 | 84 | 126 |
+  |---|---|---|---|---|
+  | Balanced | 0.926 | 0.931 | 0.940 | 0.942 |
+  | Random | 0.909 | 0.924 | 0.933 | 0.939 |
 - **What the simulation rests on.** The population of a stratum is its 30
   tuning sources. In the balanced draw the coverage reaches 1.000 for some
   statistics, because the interval resamples the three numbers of readings
@@ -759,14 +768,14 @@ Coverage of each statistic at 42 sources, by share and bridge.
 The fields `run_order`, `costs` and `endpoints` of the record govern the
 order, the runs that are discarded and the verdicts, and
 [`tools/score.py`](../../tools/score.py) scores and compares the runs. No
-evaluation is made yet, and no arm has run on an evaluation source. The
-field `minimum_sources` of the record is open, and `run` refuses the
-record while it is.
+evaluation is made yet, and no arm has run on an evaluation source. No
+field of the record is open, and `run` and `rehearse` refuse a record that
+has an open one.
 
 The six strata are the shares 0, 50 and 100, each without and with the
-bridge. Each holds 42 sources, 14 of each number of readings. A run is
+bridge. Each holds 84 sources, 28 of each number of readings. A run is
 one arm under one policy at one ceiling, and the grid of 11 ceilings with
-four repeats gives 88,704 runs, each with a load run of its own.
+four repeats gives 177,408 runs, each with a load run of its own.
 
 | Technique | Baseline | Candidate |
 |---|---|---|
@@ -777,17 +786,19 @@ four repeats gives 88,704 runs, each with a load run of its own.
 ```sh
 cargo build --release --locked
 python3 -B sources.py evaluation SOURCES
-python3 -B evaluate.py run --published --program PROGRAM --sources SOURCES evaluation.jsonl
-python3 -B evaluate.py validate evaluation.jsonl
-python3 -B evaluate.py report evaluation.jsonl
-xz -9 -k evaluation.jsonl
+python3 -B evaluate.py run --published --program PROGRAM --sources SOURCES RESULTS/evaluation.jsonl
+python3 -B evaluate.py validate RESULTS/evaluation.jsonl
+python3 -B evaluate.py report RESULTS/evaluation.jsonl
+xz -9 -k RESULTS/evaluation.jsonl
 ```
 
 `PROGRAM` is a copy of `target/release/indexed-readings` outside the
 target folder, because another build in that folder replaces the program
 while the evaluation runs. `SOURCES` is a folder outside the checkout,
 because a new file beside the harness counts as an uncommitted change.
-The results file does not.
+`RESULTS` is a folder outside the checkout as well. The run writes its
+journal there, and the compressed journal is published as
+`measurements/indexed-readings/evaluation.jsonl.xz`.
 
 - **`run`** runs the six strata, and then once more what was set aside.
   The option `--published` states that the commit of the build is
@@ -800,11 +811,20 @@ The results file does not.
 - **Continuation.** The same command continues a file that a stop left
   unfinished, and repeats no run that was made. It refuses another build,
   program or host.
-- **A long run.** Started as `nohup python3 -B evaluate.py run ... > LOG 2>&1 &`,
-  the command outlives its terminal. `LOG` is a file outside the checkout.
-  The harness keeps ignoring a signal that it was started to ignore.
+- **A long run.** `LOG` is a file outside the checkout. The command
+  outlives its terminal, because the harness keeps ignoring a signal that
+  it was started to ignore. The scope bounds its memory.
+
+  ```sh
+  nohup systemd-run --user --scope --slice=stage-builds.slice \
+    -p MemoryMax=6G -p MemorySwapMax=0 \
+    python3 -B evaluate.py run --published --program PROGRAM \
+    --sources SOURCES RESULTS/evaluation.jsonl > LOG 2>&1 &
+  ```
+
 - **`validate`** checks every run line with the scoring tool and every
-  run against the registered order.
+  run against the registered order. It and `report` refuse a file that was
+  started with another text of the record, by the digest in its first line.
 - **`report`** prints the reading of the record. It refuses a file whose
   runs are not all made.
 
@@ -818,8 +838,14 @@ The results file does not.
 - **`bridges`** holds the work of each arm on a stratum with a bridge over
   its work on the twins, with no verdict.
 - **`richer_policy`** holds the work of each arm under `k3` over that
-  under `least`, with the count of judgments that the oracle answers
-  differently and the count of sources whose answers are all equal.
+  under `least`, with the count of judgments of the record that the oracle
+  answers differently, and the same ratio over the sources whose answers
+  are all equal, with their count.
+- **A ratio of few sources.** A ratio of `bridges` or `richer_policy` over
+  fewer sources than `minimum_sources` states the ratio and the count of
+  its sources and no interval. The strata of the shares 0, 50 and 100 hold
+  7, 14 and 42 sources of equal answers, so the ratio over them has no
+  interval in any stratum.
 - **`least_ceilings`** holds, for each source, the least ceiling at which
   every repeat of an arm settles every judgment.
 - **`costs`** holds the medians of the peak resident size, the elapsed
@@ -866,8 +892,8 @@ for every run. Every other line is an event in the schema
 The event `discarded-run` holds the run that the harness could not use,
 with what it saw. A figure that it could not read is null.
 
-A run takes near 4.7 kB in the journal, so 88,704 runs take near 420 MB,
-and near 11 MB compressed. The published form is the file compressed by `xz`, as
+A run takes near 4.7 kB in the journal, so 177,408 runs take near 840 MB,
+and near 22 MB compressed. The published form is the file compressed by `xz`, as
 `evaluation.jsonl.xz`, and `validate` and `report` read it as it stands.
 `run` writes and continues the plain file alone.
 
@@ -892,6 +918,9 @@ The harness fixes these readings before the first run of the evaluation.
   from evidence that the kernel accepted, and the harness marks it as
   checked. The status `undetermined` and the value `unknown` are
   unfinished work, and `not-evaluated` is a refusal.
+- **An ended or failed process.** A run that the harness ends after 600
+  seconds, or that ends with a status that is not zero, is discarded even
+  when its lines are complete, unless they reject it.
 - **Lost evidence.** The harness knows it by the message with which the
   program ends. The run has no spend and no answers, and is published as
   an event with its reason.
@@ -935,14 +964,14 @@ lines has the member `rehearsal`, and its runs have the schema
 `run` and `report` refuse its file, and `validate` reads it.
 
 A rehearsal of six tuning sources, two of each number of readings, with
-four repeats makes 2112 runs in 154 seconds on the host of the record,
-which carries other work. That is 0.073 seconds for a run with its load
-run. A smaller rehearsal of three sources takes 0.109 seconds. At these
-rates the 88,704 runs take 1.8 to 2.7 hours. The rehearsal discards 17 of
-2129 runs, 0.8%, each for a major page fault of the run or of its load
-run. None is rejected or set aside. The record admits no rehearsal while
-its minimum is open, so both rehearsals read a copy of it with a minimum
-filled in, which no step of a rehearsal reads.
+four repeats makes 2112 runs in 125 seconds, which is 0.059 seconds for a
+run with its load run. It discards 3 of 2115 runs, each for a major page
+fault of the run or of its load run, and rejects or sets aside none. An
+earlier rehearsal of three sources takes 0.109 seconds for a run. At these
+rates the 177,408 runs of the evaluation take 3 to 5.5 hours. The peak
+resident size of a run is 7356 kB at most. These are figures for planning,
+from a host under other load. No committed file holds the runs behind them,
+and no result rests on them.
 
 ### Tests
 
@@ -969,6 +998,7 @@ python3 -B record.py check tuning evaluation answers
 python3 -B study.py pilot 5 4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304,8388608 answers results.jsonl tuning/*.txt
 python3 -B study.py summary results.jsonl
 python3 -B minimum.py results.jsonl
+python3 -B minimum.py --trials 8000 --seed 7 --numbers 42,60,84,126 results.jsonl
 ```
 
 `study.py` runs `target/release/indexed-readings`, or the program that

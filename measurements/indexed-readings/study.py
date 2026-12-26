@@ -506,7 +506,7 @@ def summary(out):
             cell[2] += run["judgments"]
     faults = sum(record.get(fault, 0) for record in records for fault in FAULTS)
     judged = settled[ARMS[0], PILOT[0], top][2]
-    print(f"Judgments settled as the oracle states, of {judged}, and sources settled whole, of {len(sources)}, by ceiling.\n")
+    print(f"Printed judgments settled as the oracle states, of {judged}, and sources settled whole, of {len(sources)}, by ceiling.\n")
     rows = [
         [ceiling, *("{} / {}".format(*settled[arm, policy, ceiling]) for policy in PILOT for arm in ARMS)]
         for ceiling in ceilings
