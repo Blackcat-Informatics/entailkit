@@ -299,12 +299,12 @@ def whole(value):
     return value
 
 
-def answers_of(line, source, policy):
+def answers_of(line, source, arm, policy):
     """The judgments that a line of the program states, each by its name in
     the record with its kind and its answer."""
     head, status = f"{source}.{line['id']}", line["status"]
-    if (line["theory"], line["policy"]) != (source, policy):
-        raise ValueError("a judgment of another theory or policy")
+    if (line["theory"], line["arm"], line["policy"]) != (source, arm, policy):
+        raise ValueError("a judgment of another theory, arm or policy")
     if line["kind"] == "reading":
         found = {f"{head}.{policy}": status}
     else:
@@ -344,7 +344,10 @@ def result_of(outcome, slot, asked):
             return None
         answers = {}
         for line in judged:
-            answers.update(answers_of(line, source, policy))
+            found = answers_of(line, source, arm, policy)
+            if not answers.keys().isdisjoint(found):
+                return None
+            answers.update(found)
         if sorted(answers) != sorted(asked):
             return None
         return {

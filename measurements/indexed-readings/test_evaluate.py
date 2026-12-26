@@ -179,6 +179,15 @@ FOREIGN = line(0, depends=[["r1", "s1", "+p"]])
 LOST = seen(printed="", status=2, complaint="Supported without its evidence "
             "or its stop")
 NO_LINE = seen(printed="")
+OTHER_ARM = line(0, arm="another")
+
+
+def twice(outcome):
+    """The judgment line is printed a second time."""
+    first, *rest = outcome.printed.splitlines()
+    return dataclasses.replace(outcome, printed="\n".join((first, first, *rest)))
+
+
 FAULT = line(2, majflt=1)
 
 
@@ -337,7 +346,7 @@ class Runs(Fixture):
         # The lines of a run that is ended or fails are complete here.
         cases = [(CELL, change) for change in (
             seen(ended=True), seen(status=2), NO_LINE, seen(printed='{"theory":'), FAULT,
-            seen(faults=1), seen(faults=None), seen(instructions=None))]
+            seen(faults=1), seen(faults=None), seen(instructions=None), OTHER_ARM, twice)]
         cases += [(load, change) for change in (
             seen(status=2), seen(faults=1), seen(instructions=None),
             seen(instructions=10**6), seen(ended=True))]

@@ -75,6 +75,10 @@ def populations(path):
             packed |= round(cell["work"]) << place * WIDTH
         readings, share, bridge, _ = study.shape(source)
         strata.setdefault((share, bridge), {}).setdefault(readings, []).append(packed)
+    counts = {study.shape(record["source"])[0] for record in records}
+    for stratum, groups in strata.items():
+        if set(groups) != counts:
+            raise SystemExit(f"the stratum {stratum} has no source left of some number of readings")
     return strata, dropped
 
 
