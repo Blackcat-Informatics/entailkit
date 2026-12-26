@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use entailkit::Information;
+use entailkit::{Charge, Information, Spend as Charges};
 
 use crate::formula::Marks;
 use crate::source::{Mark, Theory};
@@ -27,6 +27,10 @@ pub(crate) struct Found {
 pub(crate) struct Spend {
     /// The steps of every attempt.
     pub(crate) steps: u64,
+    /// The steps of every attempt by what they paid for.
+    pub(crate) charges: Charges,
+    /// The entries of the evidence that every attempt delivered.
+    pub(crate) entries: u64,
     /// The attempts.
     pub(crate) requests: u64,
     /// The theories prepared.
@@ -44,9 +48,11 @@ pub(crate) struct Spend {
 
 impl Spend {
     /// Nothing spent under a ceiling.
-    pub(crate) const fn new(ceiling: u64, split: bool) -> Self {
+    pub(crate) fn new(ceiling: u64, split: bool) -> Self {
         Self {
             steps: 0,
+            charges: Charges::default(),
+            entries: 0,
             requests: 0,
             prepares: 0,
             again: 0,
@@ -71,6 +77,10 @@ impl Spend {
         let ran = bench.run(probe, mark, withdrawn, self.left, self.split)?;
         self.requests += 1;
         self.steps += ran.steps;
+        for charge in Charge::ALL {
+            self.charges.add(charge, ran.charges.of(charge));
+        }
+        self.entries += ran.entries;
         self.again += ran.again;
         self.left = self.left.saturating_sub(ran.steps);
         if ran.information.is_none() {

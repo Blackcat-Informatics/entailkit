@@ -29,7 +29,8 @@ repeat, compares each run with the answers of FOLDER in the mode `least`,
 and appends one JSON line for each run to OUT. At the greatest ceiling it
 also runs each arm once with the word `split` and the arm `wide` once
 under a ceiling of 2 to the power 27. It needs `perf`. `summary`
-prints the tables of the README from such a file.
+prints the tables of the README from such a file, or from one that is
+compressed and named with the ending `.xz`.
 
 The program of the arms is `target/release/indexed-readings` beside this
 file, or the path in the environment variable `INDEXED_READINGS`.
@@ -38,6 +39,7 @@ The README states the arms, the controls and the rules of the comparison.
 """
 
 import json
+import lzma
 import os
 import pathlib
 import statistics
@@ -58,8 +60,17 @@ CONTROLS = ("merged", "explode", "decorrelate")
 POLICIES = ("least", "least-t", "fde", "fde-t", "k3", "k3-weak", "lp", "classical")
 # The policies under which the oracle in the mode least answers every theory.
 DECIDED = ("least", "least-t", "fde", "fde-t", "k3", "k3-weak")
-# The policies of the pilot.
+# The policies of the pilot and of the evaluation.
 PILOT = ("least", "k3")
+# The comparisons of the record: each technique with its baseline and its
+# candidate.
+TECHNIQUES = {
+    "one-theory": ("separate", "partition"),
+    "shared-operators": ("partition", "column"),
+    "two-predicates": ("column", "encoded"),
+}
+# The charges that an attempt outside an investigation makes.
+CHARGES = ("reading", "maintenance", "search", "evidence", "checking")
 # What a comparison counts, and the counts that are faults of an arm.
 COUNTS = (
     "judgments",
@@ -71,6 +82,8 @@ COUNTS = (
     "added",
     "missing",
     "steps",
+    *CHARGES,
+    "entries",
     "requests",
     "prepares",
     "again",
@@ -92,6 +105,13 @@ SIDES = {
 
 class StudyError(Exception):
     """A run that cannot be compared."""
+
+
+def opened(path):
+    """A file of JSON lines, open for reading. A published one is compressed."""
+    if pathlib.Path(path).suffix == ".xz":
+        return lzma.open(path, "rt", encoding="utf-8")
+    return open(path, encoding="utf-8")
 
 
 def lines(command):
@@ -217,8 +237,10 @@ def compare(path, mode, arm, policy, ceiling, expected, got=None):
         if kind == "process":
             continue
         if kind == "spend":
-            for field in ("steps", "requests", "prepares", "again"):
+            for field in ("steps", "entries", "requests", "prepares", "again"):
                 count[field] += line[field]
+            for field in CHARGES:
+                count[field] += line["charges"][field]
             count["stopped"] += line["stopped"]
             continue
         count["judgments"] += 1
@@ -414,168 +436,171 @@ def table(heading, rows):
     return "\n".join(out)
 
 
-def middle(values):
-    """The median of some values, to three places."""
-    return f"{statistics.median(values):.3f}"
+def spread(values):
+    """The median of some ratios with the least and the greatest."""
+    if not values:
+        return "none"
+    return f"{statistics.median(values):.3f} ({min(values):.3f} to {max(values):.3f})"
 
 
-def summary(out):
-    """Print the tables of a pilot."""
-    records = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+def shape(source):
+    """The number of readings, the share, the bridge and the seed of a source."""
+    return tuple(int(part) for part in source.split("_")[1:])
+
+
+def twin(source):
+    """The source without the bridge that shares the seed of one with it."""
+    readings, share, _, seed = shape(source)
+    return f"accounts_{readings}_{share}_0_{seed}"
+
+
+def costs(records):
+    """The cost of each cell at the greatest ceiling of a pilot.
+
+    A cell is a source, an arm and a policy. Its costs are the medians over
+    its repeats, and `work` is its instructions less the median load of its
+    source. A cell that stopped has no cost.
+    """
     runs = [record for record in records if record["kind"] == "run"]
     top = max(run["ceiling"] for run in runs)
-    load = {}
+    load, cells = {}, {}
     for record in records:
         if record["kind"] == "load":
             load.setdefault(record["source"], []).append(record["instructions"])
     load = {source: statistics.median(values) for source, values in load.items()}
+    for run in runs:
+        if run["ceiling"] == top:
+            cells.setdefault((run["source"], run["arm"], run["policy"]), []).append(run)
+    fields = ("steps", *CHARGES, "entries", "prepares", "peak_kb", "instructions")
+    found = {}
+    for cell, repeats in cells.items():
+        if not any(run["stopped"] for run in repeats):
+            found[cell] = {field: statistics.median(run[field] for run in repeats) for field in fields}
+            found[cell]["work"] = found[cell]["instructions"] - load[cell[0]]
+    return top, load, found
+
+
+def summary(out):
+    """Print the tables of a pilot."""
+    with opened(out) as results:
+        records = [json.loads(line) for line in results]
+    runs = [record for record in records if record["kind"] == "run"]
+    top, load, cost = costs(records)
+    sources = sorted({run["source"] for run in runs}, key=shape)
+    readings = sorted({shape(source)[0] for source in sources})
+    shares = sorted({shape(source)[1] for source in sources})
     ceilings = sorted({run["ceiling"] for run in runs})
-    rows = []
-    for arm in ARMS:
-        for policy in PILOT:
-            row = [arm, policy]
-            for ceiling in ceilings:
-                cell = [r for r in runs if (r["arm"], r["policy"], r["ceiling"], r["repeat"]) == (arm, policy, ceiling, 0)]
-                settled = sum(r["agree"] for r in cell)
-                row.append(f"{settled} of {sum(r['judgments'] for r in cell)}")
-            cell = [r for r in runs if (r["arm"], r["policy"]) == (arm, policy)]
-            row.append(sum(r[fault] for r in cell for fault in FAULTS))
-            rows.append(row)
-    print("Judgments settled as the oracle states, by ceiling.\n")
-    print(table(["Arm", "Policy", *ceilings, "Faults"], rows))
 
-    def cost(source, arm, policy, field):
-        cell = [r for r in runs if (r["source"], r["arm"], r["policy"], r["ceiling"]) == (source, arm, policy, top)]
-        values = [r[field] for r in cell if not r["stopped"]]
-        if not values:
-            return None
-        value = statistics.median(values)
-        return value - load[source] if field == "instructions" else value
+    def ratio(source, arm, policy, base, under=None, beside=None):
+        """The work of a cell over that of another, or none when one stopped."""
+        mine = cost.get((source, arm, policy))
+        other = cost.get((beside or source, base, under or policy))
+        return [mine["work"] / other["work"]] if mine and other else []
 
-    sources = sorted({run["source"] for run in runs})
-    for field, title in (("steps", "Steps"), ("instructions", "Work"), ("prepares", "Preparations")):
+    settled = {}
+    for run in runs:
+        if run["repeat"] == 0:
+            cell = settled.setdefault((run["arm"], run["policy"], run["ceiling"]), [0, 0, 0])
+            cell[0] += run["agree"]
+            cell[1] += run["agree"] == run["judgments"]
+            cell[2] += run["judgments"]
+    faults = sum(record.get(fault, 0) for record in records for fault in FAULTS)
+    judged = settled[ARMS[0], PILOT[0], top][2]
+    print(f"Judgments settled as the oracle states, of {judged}, and sources settled whole, of {len(sources)}, by ceiling.\n")
+    rows = [
+        [ceiling, *("{} / {}".format(*settled[arm, policy, ceiling]) for policy in PILOT for arm in ARMS)]
+        for ceiling in ceilings
+    ]
+    print(table(["Ceiling", *(f"{arm}, `{policy}`" for policy in PILOT for arm in ARMS)], rows))
+    print(f"\nWrong, foreign and missing judgments and added marks over every run: {faults}.")
+
+    print("\nGreatest steps of an arm on a source, by readings.\n")
+    rows = [
+        [policy, arm, *(max(int(cost[source, arm, policy]["steps"]) for source in sources
+                            if shape(source)[0] == number and (source, arm, policy) in cost) for number in readings)]
+        for policy in PILOT for arm in ARMS
+    ]
+    print(table(["Policy", "Arm", *readings], rows))
+
+    for name, groups, place in (("share and bridge", [(share, bridge) for share in shares for bridge in (0, 1)], slice(1, 3)),
+                                ("readings", [(number,) for number in readings], slice(0, 1))):
+        print(f"\nWork of the candidate of a technique over its baseline at {top} steps, by {name}.\n")
         rows = []
-        for policy in PILOT:
-            for arm in ARMS:
-                row = [policy, arm]
-                for readings in sorted({int(source.split("_")[1]) for source in sources}):
-                    group = [s for s in sources if int(s.split("_")[1]) == readings]
-                    ratios = []
-                    for source in group:
-                        mine, base = cost(source, arm, policy, field), cost(source, "separate", policy, field)
-                        if mine is not None and base:
-                            ratios.append(mine / base)
-                    stopped = len(group) - len(ratios)
-                    cell = f"{middle(ratios)} ({min(ratios):.3f} to {max(ratios):.3f})" if ratios else "none"
-                    row.append(cell + (f", {stopped} stopped" if stopped else ""))
-                rows.append(row)
-        print(f"\n{title} of an arm over those of the separate arm at {top} steps, by readings.\n")
-        counts = sorted({int(source.split("_")[1]) for source in sources})
-        print(table(["Policy", "Arm", *counts], rows))
-    rows = []
-    for arm in ARMS:
-        ratios = []
-        for source in sources:
-            richer, plain = cost(source, arm, "least", "instructions"), cost(source, arm, "k3", "instructions")
-            if richer is not None and plain:
-                ratios.append(plain / richer)
-        rows.append([arm, middle(ratios) if ratios else "none", len(ratios)])
-    print("\nWork under `k3` over work under `least`, by arm.\n")
-    print(table(["Arm", "Median", "Sources"], rows))
-    shares = sorted({int(source.split("_")[2]) for source in sources})
+        for technique, (base, arm) in TECHNIQUES.items():
+            for policy in PILOT:
+                rows.append([technique, policy, *(
+                    spread([value for source in sources if shape(source)[place] == group
+                            for value in ratio(source, arm, policy, base)])
+                    for group in groups)])
+        heads = [f"{group[0]}, {'with' if group[1] else 'without'}" if len(group) == 2 else group[0] for group in groups]
+        print(table(["Technique", "Policy", *heads], rows))
+
+    print("\nWork under `k3` over work under `least`, by share, and the sources on which it is above one.\n")
     rows = []
     for arm in ARMS:
         row = [arm]
         for share in shares:
-            ratios = []
-            for source in sources:
-                richer, plain = cost(source, arm, "least", "instructions"), cost(source, arm, "k3", "instructions")
-                if int(source.split("_")[2]) == share and richer is not None and plain:
-                    ratios.append(plain / richer)
-            above = sum(ratio > 1 for ratio in ratios)
-            row.append(f"{middle(ratios)}, {above} of {len(ratios)} above one" if ratios else "none")
+            values = [value for source in sources if shape(source)[1] == share
+                      for value in ratio(source, arm, "k3", arm, under="least")]
+            row.append(f"{spread(values)}, {sum(value > 1 for value in values)} of {len(values)}")
         rows.append(row)
-    print("\nWork under `k3` over work under `least`, by the share of the common account.\n")
     print(table(["Arm", *shares], rows))
-    rows = []
-    for arm in ARMS[:-1]:
-        row = [arm]
-        for readings in sorted({int(source.split("_")[1]) for source in sources}):
-            group = [s for s in sources if int(s.split("_")[1]) == readings]
-            cells = {}
-            for policy in PILOT:
-                pairs = [(cost(s, arm, policy, "instructions"), cost(s, "separate", policy, "instructions")) for s in group]
-                cells[policy] = [mine / base for mine, base in pairs if mine is not None and base]
-            if not cells["least"] or not cells["k3"]:
-                row.append("none")
-                continue
-            richer = statistics.median(cells["k3"])
-            low, high = min(cells["least"]), max(cells["least"])
-            word = "inside" if low <= richer <= high else "outside"
-            row.append(f"{richer:.3f} {word} {low:.3f} to {high:.3f}")
-        rows.append(row)
-    print("\nMedian ratio to the separate arm under `k3` against the range under `least`, by readings.\n")
-    print(table(["Arm", *sorted({int(source.split("_")[1]) for source in sources})], rows))
-    orders = {}
-    for field in ("steps", "instructions"):
-        for policy in PILOT:
-            for source in sources:
-                costs = [(cost(source, arm, policy, field), arm) for arm in ARMS]
-                if all(value is not None for value, _ in costs):
-                    orders[field, policy, source] = [arm for _, arm in sorted(costs)]
-    cells = [(policy, source) for (field, policy, source) in orders if field == "steps"]
-    alike = sum(orders["steps", policy, source] == orders.get(("instructions", policy, source)) for policy, source in cells)
-    print(f"\nSteps and work order the four arms alike on {alike} of {len(cells)} sources and policies.")
-    shares = []
-    for policy in PILOT:
-        for source in sources:
-            cell = [r for r in runs if (r["source"], r["arm"], r["policy"], r["ceiling"]) == (source, "separate", policy, top)]
-            if cell:
-                shares.append(load[source] / statistics.median(r["instructions"] for r in cell))
-    print(f"The load is {min(shares):.3f} to {max(shares):.3f} of the instructions of a run of the separate arm.")
-    rows = []
-    counts = sorted({int(source.split("_")[1]) for source in sources})
-    splits = [record for record in records if record["kind"] == "split"]
-    for arm in ARMS:
-        row = [arm]
-        for readings in counts:
-            cell = [r for r in splits if r["arm"] == arm and int(r["source"].split("_")[1]) == readings]
-            shares = [r["again"] / r["steps"] for r in cell if r["steps"] and not r["stopped"]]
-            row.append(middle(shares) if shares else "none")
-        rows.append(row)
-    print("\nShare of the steps that a resume of each completed attempt repeats, by readings.\n")
-    print(table(["Arm", *counts], rows))
-    rows = []
-    wide = {r["source"]: r for r in records if r["kind"] == "wide" and not r["stopped"]}
-    for field, title in (("steps", "Steps"), ("instructions", "Work")):
-        row = [title]
-        for readings in counts:
-            ratios = []
-            for source, record in wide.items():
-                base = cost(source, "column", PILOT[0], field)
-                mine = record[field] - (load[source] if field == "instructions" else 0)
-                if int(source.split("_")[1]) == readings and base:
-                    ratios.append(mine / base)
-            row.append(f"{middle(ratios)} ({min(ratios):.3f} to {max(ratios):.3f})" if ratios else "none")
-        rows.append(row)
-    print("\nOne run that selects every reading over the column arm under `least`, by readings.\n")
-    print(table(["Cost", *counts], rows))
+
+    print("\nWork on a source with its bridge over work on its twin without it, by share.\n")
+    rows = [
+        [policy, arm, *(spread([value for source in sources if shape(source)[1:3] == (share, 1)
+                                for value in ratio(source, arm, policy, arm, beside=twin(source))]) for share in shares)]
+        for policy in PILOT for arm in ARMS
+    ]
+    print(table(["Policy", "Arm", *shares], rows))
+
+    print("\nMedian steps by charge, entries of evidence and greatest peak resident size, over the sources.\n")
     rows = []
     for policy in PILOT:
         for arm in ARMS:
-            ratios = []
-            for source in sources:
-                kind, readings, share, bridge, seed = source.split("_")
-                if bridge != "1":
-                    continue
-                plain = "_".join((kind, readings, share, "0", seed))
-                mine, base = cost(source, arm, policy, "instructions"), cost(plain, arm, policy, "instructions")
-                if mine is not None and base:
-                    ratios.append(mine / base)
-            cell = f"{middle(ratios)} ({min(ratios):.3f} to {max(ratios):.3f})" if ratios else "none"
-            rows.append([policy, arm, cell, len(ratios)])
-    print("\nWork on a source with its bridge over work on the same source without it.\n")
-    print(table(["Policy", "Arm", "Ratio", "Pairs"], rows))
+            cells = [cost[source, arm, policy] for source in sources if (source, arm, policy) in cost]
+            rows.append([policy, arm, *(f"{statistics.median(cell[field] for cell in cells):.0f}" for field in (*CHARGES, "entries")),
+                         f"{max(cell['peak_kb'] for cell in cells):.0f} kB"])
+    print(table(["Policy", "Arm", *CHARGES, "entries", "peak"], rows))
+
+    alike = whole = 0
+    for policy in PILOT:
+        for source in sources:
+            cells = {arm: cost.get((source, arm, policy)) for arm in ARMS}
+            if all(cells.values()):
+                whole += 1
+                alike += sorted(ARMS, key=lambda arm: cells[arm]["steps"]) == sorted(ARMS, key=lambda arm: cells[arm]["work"])
+    print(f"\nSteps and work order the four arms alike on {alike} of {whole} sources and policies.")
+    parts = [load[source] / cell["instructions"] for (source, _, _), cell in cost.items()]
+    print(f"The load is {min(parts):.4f} to {max(parts):.4f} of the instructions of a run.")
+    cells = {}
+    for run in runs:
+        if run["ceiling"] == top:
+            cells.setdefault((run["source"], run["arm"], run["policy"]), []).append(run["instructions"])
+    print(f"The instructions of the repeats of a cell differ by {max(max(cell) / min(cell) - 1 for cell in cells.values()):.6f} at most.")
+
+    print("\nShare of the steps that a resume of each completed attempt repeats, by readings.\n")
+    rows = []
+    for arm in ARMS:
+        splits = [r for r in records if r["kind"] == "split" and r["arm"] == arm and not r["stopped"]]
+        rows.append([arm, *(spread([r["again"] / r["steps"] for r in splits if shape(r["source"])[0] == number]) for number in readings)])
+    print(table(["Arm", *readings], rows))
+
+    print("\nOne run that selects every reading over the column arm under `least`, by readings.\n")
+    wide = [r for r in records if r["kind"] == "wide" and not r["stopped"]]
+    rows = []
+    for field, title in (("steps", "Steps"), ("work", "Work")):
+        row = [title]
+        for number in readings:
+            values = []
+            for record in wide:
+                source, base = record["source"], cost.get((record["source"], "column", PILOT[0]))
+                if shape(source)[0] == number and base:
+                    mine = record["steps"] if field == "steps" else record["instructions"] - load[source]
+                    values.append(mine / base[field])
+            row.append(spread(values))
+        rows.append(row)
+    print(table(["Cost", *readings], rows))
     return 0
 
 

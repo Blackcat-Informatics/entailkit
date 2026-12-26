@@ -381,33 +381,51 @@ and draws it anew otherwise. A source has 2, 4 or 8 readings, a share of
 0, 50 or 100 hundredths, and a seed. Under an odd seed the last reading
 denies what it derives. Each source exists with and without one bridge,
 which carries one supported atom into a reading that cannot derive it.
-The development sources have the seeds 1 and 2, the tuning sources the
-seeds 11 and 12, and the evaluation sources the seeds 101 and 102. The
-arms were written and changed against the development sources, which
-are no sources of the record.
+The two are twins.
 
-A seed draws one common account and, for each reading, one stream of
-draws of its own. The 18 sources of one seed take all of them from it: a
-reading of one number takes the same draws in every source of the seed
-that has that reading, the share selects for each statement between the
-common value and the reading's own, and the bridge adds one line. Under
-an odd seed the denial goes to the last reading, so the claims of a
-reading can differ between the numbers of readings though its draws are
-the same. The sources of one seed are variations of the draws of that
-seed. At a share of 0 a reading keeps no statement of the common
-account, and its own draws are still those of the seed. The sources of
-one seed are not independent in the sense of the protocol. The 36 tuning sources
-are variations of the draws of two seeds, 11 and 12, and the 36
-evaluation sources are variations of the draws of two, 101 and 102. A
-count such as 10 of 12 sources, a median and a range over sources
-describe variations of the draws of two seeds. The interval of the
-protocol treats each source as independent, so it does not apply to the
-36 evaluation sources.
+A seed draws the common account and the own draws of every reading. Each
+seed serves one number of readings and one share, so two sources share a
+seed only when they are twins. No claim and no seed of a source is drawn
+from another that is not its twin, and the record reads two such sources
+as independent. All sources share the generator, with its three rules and
+the shape of an account. The twins of one seed never lie in one stratum
+of the record.
+
+| Split | Seeds | Seeds for each number of readings and share | Sources |
+|---|---|---|---|
+| Development | 1001 to 1018 | 2 | 36 |
+| Tuning | 2001 to 2090 | 10 | 180 |
+| Evaluation | 3001 to 3126 | 14 | 252 |
+
+Half of the seeds of each number of readings and share are odd. The
+development sources are no sources of the record. The record holds the
+digest of every tuning and evaluation source.
 
 A source of accounts requests one atom in every reading, one atom in
 each of the first two readings, and two judgments over the family of all
 readings: one atom, and the excluded middle of another. It requests them
 before and after the withdrawal of one source of claims.
+
+### Two statements of version 1
+
+Version 1 of the case record makes two wrong statements. Version 2
+corrects both.
+
+- **The contract `fde`.** Version 1 states that `fde` has the judgments
+  of `least` on every source. This is wrong. It holds on every source
+  without a default negation. A theory with one has judgments under
+  `least` alone, as [Default negation](#default-negation) states.
+- **The evaluation split.** Version 1 names 36 evaluation sources in two
+  strata of 18. They are variations of the draws of two seeds, 101 and
+  102, so they are not independent, and the interval of the protocol does
+  not apply to them. The tuning sources of version 1 have two seeds as
+  well, 11 and 12, and a figure measured on them does not show how a
+  ratio varies from one seed to another. No figure on this page rests on
+  them.
+
+No arm has run on an evaluation source of version 1, and version 2 takes
+none of its seeds. The commit that holds version 1 holds the generator of
+its sources.
 
 ## Costs
 
@@ -418,6 +436,16 @@ steps, the attempts and the prepared theories of each theory, and its
 elapsed time, peak resident size and major page faults. `perf stat`
 counts its retired instructions in user mode.
 
+The arms ask through `Engine::investigate`, which charges an attempt for
+five things under the
+[resource envelope](../../architecture/contracts/envelopes.md): reading,
+maintenance, search, evidence and checking. The program prints the sum of
+each over the attempts of a theory, and the five are all of its steps.
+It also prints the entries of the evidence that the attempts delivered.
+Admission, output and the stop are charges that only an investigation of
+the library makes. No arm opens one, so the program prints `null` for
+them: they are not counted, and they are not zero.
+
 The arms prepare different theories, so preparation is part of what an
 arm costs. The load run of this study reads and admits the file,
 prepares nothing and asks nothing. The work of a run is its instructions
@@ -427,8 +455,7 @@ A split run resumes each attempt that runs to its end once, under the
 same request. The resume derives nothing new. It reads the rules and the
 claims again, proposes the evidence of the answer again and has the
 kernel check it again, and the program prints its steps as `again`.
-They are charged to no ceiling. Their share of the steps of a run bounds
-from above the share that evidence and checking take.
+They are charged to no ceiling.
 
 ## Procedure
 
@@ -438,35 +465,23 @@ from above the share that evidence and checking take.
    and on the 7168 tiny theories. `study.py stop 40` runs the arms on
    `cases.txt` under a ceiling that is too low.
 2. **Answers.** `study.py answers least` writes the judgments of the
-   oracle on each tuning source.
+   oracle on each tuning and evaluation source, and `record.py` writes
+   them into the case record with the digests of the sources.
 3. **Pilot.** `study.py pilot` runs each arm under the policies `least`
    and `k3` on each tuning source: once at each ceiling that is a power
-   of two from 2 to the power 12 to 2 to the power 21, and five times at
-   2 to the power 22,
-   with a load run beside each of the five. It then runs each arm once
-   more at that ceiling as a split run, and the arm `wide` once under
-   `least` at 2 to the power 27.
+   of two from 2 to the power 12 to 2 to the power 22, and five times at
+   2 to the power 23, with a load run beside each of the five. It then
+   runs each arm once more at that ceiling as a split run, and the arm
+   `wide` once under `least` at 2 to the power 27.
+4. **Minimum of sources.** `minimum.py` simulates the coverage of the
+   intervals of the record from the pilot.
+5. **Evaluation.** `evaluate.py` runs the evaluation sources once the
+   build is published. [The evaluation](#the-evaluation) states it.
 
-The development sources chose the greatest ceiling. The arms are
-written and changed against the development sources alone. The oracle
-alone reads the evaluation sources before the evaluation of the record.
+The arms are written and changed against the development sources alone.
+The oracle alone reads the evaluation sources before the evaluation.
 
-The published pilot is the second run of these arms on the tuning
-sources. The first ran at the six ceilings from 131072 to 4194304, and
-every run that the two share has the same steps and the same settled
-judgments. The least ceiling of the published pilot and its rules of
-the policy, the gain and the grid are stated after that first run and
-with its figures known. The rules of the fault, the coverage, the
-measure, the bridge and the operating point are older than it.
-
-A first pilot ran on the development sources with the column and
-encoded arms in the layout of the arm `wide`. It reported that the
-column arm takes about 65 times the steps of the separate arm at eight
-readings and about 11 times its work. That figure is withdrawn. It
-measured a request that selects the claims of every reading, which the
-interface of the engine does not require, and not a shared relation.
-
-## Rules of the published run
+## Rules of the pilot
 
 - **Fault.** The pilot fails when a run gives a wrong judgment, a
   foreign judgment or an added mark, or omits a judgment of the oracle,
@@ -476,30 +491,21 @@ interface of the engine does not require, and not a shared relation.
   coverage of the run and is no fault.
 - **Measure.** The cost of an arm on a source under a policy is the
   median of its work over the five runs at the greatest ceiling. An arm
-  that stops there has no cost on that source, and the tables count it.
-  The ratio of a source is the cost of an arm over that of the separate
-  arm.
-- **Bridge.** The effect of a bridge on an arm is its cost on a source
-  with the bridge over its cost on the same source without it.
-- **Policy.** The effect of the richer contract on an arm on a source
-  is its cost under `k3` over its cost under `least`. Its cost dominates
-  at a share of the common account when that ratio is above one on more
-  than half of the sources of the share.
-- **Gain.** The gain of a layout changes with the contract at a number
-  of readings when the median, over the sources of that number, of the
-  ratio of its arm to the separate arm under `k3` lies outside the range
-  of those ratios under `least`.
-- **Grid.** The pilot proposes the ceilings from the least at which any
-  arm settles a judgment of a tuning source to the least at which every
-  arm settles every judgment, each double the one before.
-- **Operating point.** The pilot proposes the least ceiling at which the
-  separate arm settles every judgment of every tuning source.
+  that stops there has no cost on that source.
+- **Grid.** The grid runs from the least ceiling at which any arm settles
+  a judgment of a tuning source to the operating point, each ceiling
+  double the one before.
+- **Operating point.** The least ceiling at which every arm settles every
+  judgment of every tuning source and no run stops. The record compares
+  work at equal coverage, and a run that stops has not done all of its
+  work.
+- **Minimum of sources.** The least number at which the simulation covers
+  every statistic of every stratum at 93% or more, at that number and at
+  every greater one that it reads.
 - **What the pilot does not decide.** A difference between the arms on
-  tuning sources is no result. The record names 36 evaluation sources.
-  The interval of the protocol does not apply to them, so a comparison
-  of its techniques needs evaluation sources from more seeds.
+  tuning sources is no result of the record.
 
-## Results
+## Results of the pilot
 
 The qualification passes. The oracle states each of the 72 judgments of
 `cases.expect`. On `cases.txt` and the 7168 tiny theories, each of the
@@ -513,203 +519,440 @@ decide. The comparison rejects each control under every policy but
 `fde-t`, which no shortcut can change. Under a ceiling of 40 steps no
 arm decides a judgment wrongly.
 
-[results.jsonl](results.jsonl) holds every run of the pilot on the 36
-tuning sources, which are variations of the draws of two seeds.
-`study.py summary` prints the tables and the two sentences below from
-it. A cell of a ratio states the median over the sources and the least
-and the greatest ratio.
+[results.jsonl.xz](results.jsonl.xz) `3fece01c0afea2bb44c0c71ef534e256462e2fb8e3d16dca7612ce73501cc1c9`
+holds every run of the pilot on the 180 tuning sources, which have 90
+seeds. `study.py summary` prints the tables below from it, and
+`minimum.py` the table of the simulation. A cell of a ratio states the
+median over the sources and the least and the greatest ratio.
 
-Judgments settled as the oracle states, by ceiling.
+Judgments settled as the oracle states, of 3120, and sources settled whole, of 180, by ceiling.
 
-| Arm | Policy | 4096 | 8192 | 16384 | 32768 | 65536 | 131072 | 262144 | 524288 | 1048576 | 2097152 | 4194304 | Faults |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| column | least | 0 of 624 | 0 of 624 | 0 of 624 | 0 of 624 | 40 of 624 | 85 of 624 | 194 of 624 | 364 of 624 | 526 of 624 | 624 of 624 | 624 of 624 | 0 |
-| column | k3 | 0 of 624 | 28 of 624 | 96 of 624 | 124 of 624 | 136 of 624 | 191 of 624 | 245 of 624 | 367 of 624 | 516 of 624 | 617 of 624 | 624 of 624 | 0 |
-| partition | least | 0 of 624 | 0 of 624 | 0 of 624 | 20 of 624 | 64 of 624 | 163 of 624 | 328 of 624 | 486 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| partition | k3 | 0 of 624 | 96 of 624 | 110 of 624 | 136 of 624 | 164 of 624 | 212 of 624 | 335 of 624 | 500 of 624 | 603 of 624 | 624 of 624 | 624 of 624 | 0 |
-| encoded | least | 0 of 624 | 0 of 624 | 0 of 624 | 0 of 624 | 34 of 624 | 72 of 624 | 159 of 624 | 325 of 624 | 460 of 624 | 614 of 624 | 624 of 624 | 0 |
-| encoded | k3 | 0 of 624 | 28 of 624 | 96 of 624 | 124 of 624 | 136 of 624 | 183 of 624 | 232 of 624 | 344 of 624 | 500 of 624 | 604 of 624 | 624 of 624 | 0 |
-| separate | least | 0 of 624 | 0 of 624 | 0 of 624 | 14 of 624 | 53 of 624 | 161 of 624 | 338 of 624 | 499 of 624 | 624 of 624 | 624 of 624 | 624 of 624 | 0 |
-| separate | k3 | 0 of 624 | 48 of 624 | 56 of 624 | 80 of 624 | 145 of 624 | 215 of 624 | 339 of 624 | 514 of 624 | 614 of 624 | 624 of 624 | 624 of 624 | 0 |
+| Ceiling | column, `least` | partition, `least` | encoded, `least` | separate, `least` | column, `k3` | partition, `k3` | encoded, `k3` | separate, `k3` |
+|---|---|---|---|---|---|---|---|---|
+| 4096 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 8192 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 64 / 0 | 120 / 0 | 64 / 0 | 60 / 0 |
+| 16384 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 128 / 0 | 172 / 0 | 128 / 0 | 94 / 0 |
+| 32768 | 31 / 0 | 188 / 0 | 4 / 0 | 99 / 0 | 206 / 4 | 218 / 10 | 206 / 4 | 131 / 5 |
+| 65536 | 258 / 0 | 376 / 0 | 231 / 0 | 342 / 0 | 242 / 10 | 399 / 10 | 225 / 10 | 309 / 5 |
+| 131072 | 503 / 0 | 899 / 0 | 394 / 0 | 901 / 0 | 569 / 10 | 758 / 12 | 535 / 10 | 750 / 13 |
+| 262144 | 1127 / 2 | 1735 / 27 | 901 / 0 | 1782 / 35 | 977 / 32 | 1420 / 40 | 876 / 22 | 1451 / 41 |
+| 524288 | 1948 / 40 | 2480 / 102 | 1683 / 26 | 2557 / 111 | 1622 / 52 | 2286 / 77 | 1472 / 46 | 2360 / 85 |
+| 1048576 | 2720 / 106 | 3111 / 172 | 2385 / 87 | 3117 / 177 | 2436 / 92 | 2963 / 152 | 2305 / 81 | 3010 / 158 |
+| 2097152 | 3117 / 177 | 3120 / 180 | 3093 / 162 | 3120 / 180 | 3053 / 164 | 3120 / 180 | 2981 / 154 | 3120 / 180 |
+| 4194304 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 |
+| 8388608 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 | 3120 / 180 |
 
-Steps of an arm over those of the separate arm at 4194304 steps, by readings.
+Wrong, foreign and missing judgments and added marks over every run: 0.
 
-| Policy | Arm | 2 | 4 | 8 |
-|---|---|---|---|---|
-| least | column | 1.873 (1.338 to 2.816) | 1.822 (1.394 to 2.574) | 1.774 (1.515 to 2.218) |
-| least | partition | 1.007 (0.979 to 1.222) | 1.036 (1.014 to 1.166) | 1.053 (1.038 to 1.124) |
-| least | encoded | 2.401 (1.796 to 3.748) | 2.270 (1.790 to 3.204) | 2.331 (2.007 to 2.830) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 1.352 (0.385 to 3.784) | 1.461 (1.019 to 3.824) | 1.563 (1.434 to 3.008) |
-| k3 | partition | 1.008 (0.247 to 1.267) | 1.032 (0.692 to 1.211) | 1.051 (0.945 to 1.138) |
-| k3 | encoded | 1.628 (0.385 to 3.910) | 1.728 (1.081 to 3.927) | 1.838 (1.576 to 3.144) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-
-Work of an arm over those of the separate arm at 4194304 steps, by readings.
+Greatest steps of an arm on a source, by readings.
 
 | Policy | Arm | 2 | 4 | 8 |
 |---|---|---|---|---|
-| least | column | 1.195 (1.080 to 1.436) | 1.212 (1.102 to 1.435) | 1.236 (1.169 to 1.378) |
-| least | partition | 0.992 (0.988 to 1.098) | 1.003 (0.988 to 1.072) | 1.026 (1.015 to 1.069) |
-| least | encoded | 1.521 (1.334 to 1.899) | 1.565 (1.396 to 1.820) | 1.670 (1.530 to 1.860) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 1.060 (0.881 to 1.491) | 1.124 (0.957 to 1.556) | 1.204 (1.085 to 1.437) |
-| k3 | partition | 0.986 (0.809 to 1.138) | 0.999 (0.885 to 1.113) | 1.033 (0.959 to 1.104) |
-| k3 | encoded | 1.198 (0.886 to 1.702) | 1.354 (0.997 to 1.676) | 1.479 (1.203 to 1.642) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+| least | column | 1525428 | 1385381 | 2553144 |
+| least | partition | 645657 | 699256 | 1394600 |
+| least | encoded | 1649660 | 1853728 | 3175415 |
+| least | separate | 536798 | 619084 | 1280663 |
+| k3 | column | 2408594 | 2233096 | 3970316 |
+| k3 | partition | 991213 | 1081310 | 2171971 |
+| k3 | encoded | 2532920 | 2373520 | 4308916 |
+| k3 | separate | 815522 | 993258 | 1991270 |
 
-Preparations of an arm over those of the separate arm at 4194304 steps, by readings.
+Work of the candidate of a technique over its baseline at 8388608 steps, by share and bridge.
 
-| Policy | Arm | 2 | 4 | 8 |
+| Technique | Policy | 0, without | 0, with | 50, without | 50, with | 100, without | 100, with |
+|---|---|---|---|---|---|---|---|
+| one-theory | least | 0.990 (0.987 to 1.021) | 1.064 (1.037 to 1.104) | 0.989 (0.988 to 1.021) | 1.064 (1.041 to 1.107) | 0.990 (0.987 to 1.023) | 1.066 (1.034 to 1.118) |
+| one-theory | k3 | 0.995 (0.969 to 1.039) | 1.090 (0.876 to 1.113) | 0.998 (0.977 to 1.040) | 1.093 (0.869 to 1.148) | 1.000 (0.987 to 1.049) | 1.100 (0.903 to 1.156) |
+| shared-operators | least | 1.119 (1.089 to 1.152) | 1.240 (1.202 to 1.398) | 1.118 (1.089 to 1.154) | 1.235 (1.202 to 1.317) | 1.119 (1.086 to 1.156) | 1.232 (1.203 to 1.354) |
+| shared-operators | k3 | 1.113 (1.020 to 1.151) | 1.236 (1.041 to 1.457) | 1.115 (1.018 to 1.150) | 1.238 (1.041 to 1.356) | 1.129 (1.067 to 1.162) | 1.254 (1.085 to 1.410) |
+| two-predicates | least | 1.355 (1.235 to 1.450) | 1.343 (1.175 to 1.435) | 1.330 (1.211 to 1.433) | 1.312 (1.197 to 1.417) | 1.270 (1.215 to 1.330) | 1.233 (1.185 to 1.306) |
+| two-predicates | k3 | 1.169 (1.006 to 1.281) | 1.153 (1.006 to 1.271) | 1.197 (1.006 to 1.283) | 1.157 (1.006 to 1.275) | 1.202 (1.106 to 1.239) | 1.167 (1.105 to 1.221) |
+
+Work of the candidate of a technique over its baseline at 8388608 steps, by readings.
+
+| Technique | Policy | 2 | 4 | 8 |
 |---|---|---|---|---|
-| least | column | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| least | partition | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| least | encoded | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| least | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
-| k3 | column | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| k3 | partition | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| k3 | encoded | 0.500 (0.500 to 0.500) | 0.250 (0.250 to 0.250) | 0.125 (0.125 to 0.125) |
-| k3 | separate | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) | 1.000 (1.000 to 1.000) |
+| one-theory | least | 1.014 (0.987 to 1.118) | 1.012 (0.988 to 1.084) | 1.035 (1.016 to 1.077) |
+| one-theory | k3 | 0.987 (0.869 to 1.156) | 1.002 (0.902 to 1.136) | 1.042 (0.963 to 1.113) |
+| shared-operators | least | 1.160 (1.086 to 1.398) | 1.164 (1.113 to 1.313) | 1.182 (1.144 to 1.281) |
+| shared-operators | k3 | 1.093 (1.018 to 1.457) | 1.134 (1.051 to 1.333) | 1.157 (1.109 to 1.292) |
+| two-predicates | least | 1.256 (1.175 to 1.360) | 1.285 (1.185 to 1.416) | 1.329 (1.254 to 1.450) |
+| two-predicates | k3 | 1.150 (1.006 to 1.279) | 1.189 (1.041 to 1.282) | 1.203 (1.107 to 1.283) |
 
-Work under `k3` over work under `least`, by arm.
-
-| Arm | Median | Sources |
-|---|---|---|
-| column | 0.907 | 36 |
-| partition | 0.917 | 36 |
-| encoded | 0.760 | 36 |
-| separate | 0.917 | 36 |
-
-Work under `k3` over work under `least`, by the share of the common account.
+Work under `k3` over work under `least`, by share, and the sources on which it is above one.
 
 | Arm | 0 | 50 | 100 |
 |---|---|---|---|
-| column | 0.857, 0 of 12 above one | 0.806, 2 of 12 above one | 1.254, 10 of 12 above one |
-| partition | 0.833, 0 of 12 above one | 0.827, 2 of 12 above one | 1.235, 10 of 12 above one |
-| encoded | 0.719, 0 of 12 above one | 0.715, 1 of 12 above one | 1.178, 10 of 12 above one |
-| separate | 0.834, 0 of 12 above one | 0.835, 2 of 12 above one | 1.204, 10 of 12 above one |
+| column | 0.878 (0.405 to 1.328), 21 of 60 | 0.976 (0.423 to 1.327), 29 of 60 | 1.257 (0.659 to 1.379), 50 of 60 |
+| partition | 0.892 (0.493 to 1.303), 20 of 60 | 0.986 (0.526 to 1.306), 28 of 60 | 1.240 (0.758 to 1.369), 50 of 60 |
+| encoded | 0.771 (0.319 to 1.258), 16 of 60 | 0.876 (0.345 to 1.257), 23 of 60 | 1.192 (0.611 to 1.310), 50 of 60 |
+| separate | 0.891 (0.546 to 1.284), 18 of 60 | 0.980 (0.612 to 1.288), 26 of 60 | 1.208 (0.864 to 1.340), 50 of 60 |
 
-Median ratio to the separate arm under `k3` against the range under `least`, by readings.
+Work on a source with its bridge over work on its twin without it, by share.
 
-| Arm | 2 | 4 | 8 |
-|---|---|---|---|
-| column | 1.060 outside 1.080 to 1.436 | 1.124 inside 1.102 to 1.435 | 1.204 inside 1.169 to 1.378 |
-| partition | 0.986 outside 0.988 to 1.098 | 0.999 inside 0.988 to 1.072 | 1.033 inside 1.015 to 1.069 |
-| encoded | 1.198 outside 1.334 to 1.899 | 1.354 outside 1.396 to 1.820 | 1.479 outside 1.530 to 1.860 |
+| Policy | Arm | 0 | 50 | 100 |
+|---|---|---|---|---|
+| least | column | 1.286 (1.139 to 1.521) | 1.273 (1.149 to 1.489) | 1.277 (1.146 to 1.546) |
+| least | partition | 1.147 (1.077 to 1.227) | 1.152 (1.074 to 1.252) | 1.150 (1.079 to 1.277) |
+| least | encoded | 1.260 (1.120 to 1.477) | 1.237 (1.125 to 1.461) | 1.239 (1.125 to 1.462) |
+| least | separate | 1.070 (1.033 to 1.132) | 1.067 (1.036 to 1.123) | 1.068 (1.036 to 1.132) |
+| k3 | column | 1.222 (1.023 to 1.585) | 1.227 (1.026 to 1.628) | 1.235 (1.051 to 1.598) |
+| k3 | partition | 1.115 (1.011 to 1.257) | 1.110 (1.011 to 1.289) | 1.108 (1.034 to 1.282) |
+| k3 | encoded | 1.223 (1.023 to 1.537) | 1.221 (1.026 to 1.571) | 1.209 (1.050 to 1.522) |
+| k3 | separate | 1.069 (1.029 to 1.170) | 1.062 (1.033 to 1.185) | 1.057 (1.029 to 1.134) |
 
-Steps and work order the four arms alike on 48 of 72 sources and policies.
-The load is 0.011 to 0.024 of the instructions of a run of the separate arm.
+Median steps by charge, entries of evidence and greatest peak resident size, over the sources.
+
+| Policy | Arm | reading | maintenance | search | evidence | checking | entries | peak |
+|---|---|---|---|---|---|---|---|---|
+| least | column | 59488 | 0 | 74612 | 25976 | 836043 | 15126 | 7184 kB |
+| least | partition | 27427 | 0 | 55448 | 16415 | 437700 | 11354 | 7172 kB |
+| least | encoded | 114592 | 0 | 134891 | 28512 | 946342 | 18254 | 7188 kB |
+| least | separate | 22960 | 0 | 52728 | 15200 | 399068 | 10312 | 7196 kB |
+| k3 | column | 73161 | 0 | 90902 | 26698 | 794748 | 15572 | 7176 kB |
+| k3 | partition | 33162 | 0 | 68038 | 17074 | 504032 | 11518 | 7200 kB |
+| k3 | encoded | 115807 | 0 | 133474 | 30930 | 877732 | 18077 | 7180 kB |
+| k3 | separate | 27162 | 0 | 63014 | 16594 | 471090 | 11030 | 7192 kB |
+
+Steps and work order the four arms alike on 246 of 360 sources and policies.
+The load is 0.0046 to 0.0254 of the instructions of a run.
+The instructions of the repeats of a cell differ by 0.000035 at most.
 
 Share of the steps that a resume of each completed attempt repeats, by readings.
 
 | Arm | 2 | 4 | 8 |
 |---|---|---|---|
-| column | 0.876 | 0.857 | 0.805 |
-| partition | 0.855 | 0.862 | 0.865 |
-| encoded | 0.834 | 0.795 | 0.718 |
-| separate | 0.855 | 0.858 | 0.859 |
+| column | 0.878 (0.811 to 0.933) | 0.853 (0.788 to 0.895) | 0.803 (0.735 to 0.856) |
+| partition | 0.847 (0.814 to 0.885) | 0.855 (0.832 to 0.872) | 0.861 (0.838 to 0.876) |
+| encoded | 0.824 (0.755 to 0.897) | 0.795 (0.701 to 0.857) | 0.716 (0.621 to 0.801) |
+| separate | 0.847 (0.813 to 0.883) | 0.849 (0.828 to 0.868) | 0.854 (0.830 to 0.871) |
 
 One run that selects every reading over the column arm under `least`, by readings.
 
 | Cost | 2 | 4 | 8 |
 |---|---|---|---|
-| Steps | 2.478 (1.374 to 3.500) | 9.401 (5.740 to 12.470) | 36.953 (27.214 to 43.799) |
-| Work | 1.464 (1.177 to 1.790) | 3.465 (2.895 to 4.119) | 10.235 (9.161 to 11.468) |
+| Steps | 2.521 (1.343 to 3.592) | 9.796 (6.461 to 14.289) | 37.683 (28.501 to 46.882) |
+| Work | 1.460 (1.156 to 1.851) | 3.642 (2.981 to 4.601) | 10.720 (8.981 to 13.022) |
 
-Work on a source with its bridge over work on the same source without it.
+Coverage of the 95% intervals in the simulation: the least and the greatest
+over the nine statistics of a stratum, by the number of sources drawn.
 
-| Policy | Arm | Ratio | Pairs |
-|---|---|---|---|
-| least | column | 1.287 (1.150 to 1.472) | 18 |
-| least | partition | 1.144 (1.080 to 1.232) | 18 |
-| least | encoded | 1.256 (1.125 to 1.445) | 18 |
-| least | separate | 1.072 (1.038 to 1.152) | 18 |
-| k3 | column | 1.249 (1.032 to 1.654) | 18 |
-| k3 | partition | 1.105 (1.015 to 1.275) | 18 |
-| k3 | encoded | 1.222 (1.031 to 1.591) | 18 |
-| k3 | separate | 1.086 (1.031 to 1.266) | 18 |
+| Draw | Share | Bridge | Sources | 12 | 18 | 24 | 30 | 36 | 42 | 60 | 84 | 126 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| balanced | 0 | without | 30 | 0.840 to 1.000 | 0.861 to 1.000 | 0.880 to 1.000 | 0.897 to 1.000 | 0.925 to 1.000 | 0.923 to 1.000 | 0.929 to 1.000 | 0.936 to 1.000 | 0.941 to 1.000 |
+| balanced | 0 | with | 30 | 0.906 to 0.958 | 0.912 to 0.959 | 0.932 to 0.968 | 0.935 to 0.969 | 0.930 to 0.978 | 0.933 to 0.977 | 0.935 to 0.976 | 0.939 to 0.982 | 0.946 to 0.980 |
+| balanced | 50 | without | 30 | 0.939 to 1.000 | 0.928 to 1.000 | 0.938 to 1.000 | 0.936 to 1.000 | 0.944 to 1.000 | 0.940 to 1.000 | 0.949 to 1.000 | 0.948 to 1.000 | 0.954 to 1.000 |
+| balanced | 50 | with | 30 | 0.913 to 0.963 | 0.931 to 0.975 | 0.939 to 0.979 | 0.927 to 0.982 | 0.947 to 0.987 | 0.951 to 0.985 | 0.943 to 0.988 | 0.955 to 0.988 | 0.955 to 0.987 |
+| balanced | 100 | without | 30 | 0.935 to 1.000 | 0.938 to 1.000 | 0.946 to 1.000 | 0.943 to 1.000 | 0.944 to 1.000 | 0.944 to 1.000 | 0.948 to 1.000 | 0.952 to 1.000 | 0.949 to 1.000 |
+| balanced | 100 | with | 30 | 0.907 to 1.000 | 0.918 to 1.000 | 0.918 to 1.000 | 0.932 to 1.000 | 0.949 to 1.000 | 0.946 to 1.000 | 0.952 to 1.000 | 0.954 to 1.000 | 0.960 to 1.000 |
+| random | 0 | without | 30 | 0.832 to 0.916 | 0.855 to 0.933 | 0.883 to 0.939 | 0.889 to 0.941 | 0.908 to 0.944 | 0.916 to 0.950 | 0.919 to 0.948 | 0.935 to 0.951 | 0.934 to 0.949 |
+| random | 0 | with | 30 | 0.887 to 0.930 | 0.913 to 0.936 | 0.919 to 0.934 | 0.911 to 0.936 | 0.923 to 0.941 | 0.925 to 0.946 | 0.931 to 0.951 | 0.939 to 0.951 | 0.939 to 0.951 |
+| random | 50 | without | 30 | 0.827 to 0.915 | 0.881 to 0.929 | 0.899 to 0.939 | 0.918 to 0.944 | 0.928 to 0.945 | 0.924 to 0.944 | 0.936 to 0.947 | 0.931 to 0.952 | 0.932 to 0.951 |
+| random | 50 | with | 30 | 0.895 to 0.908 | 0.914 to 0.932 | 0.919 to 0.934 | 0.926 to 0.939 | 0.927 to 0.942 | 0.936 to 0.952 | 0.932 to 0.949 | 0.936 to 0.944 | 0.940 to 0.946 |
+| random | 100 | without | 30 | 0.902 to 0.928 | 0.924 to 0.930 | 0.929 to 0.945 | 0.936 to 0.944 | 0.931 to 0.947 | 0.947 to 0.955 | 0.932 to 0.945 | 0.941 to 0.951 | 0.940 to 0.957 |
+| random | 100 | with | 30 | 0.868 to 0.922 | 0.879 to 0.937 | 0.905 to 0.935 | 0.916 to 0.948 | 0.910 to 0.934 | 0.921 to 0.944 | 0.931 to 0.947 | 0.931 to 0.953 | 0.936 to 0.948 |
+
+Coverage of each statistic at 42 sources, by share and bridge.
+
+| Draw | Statistic | 0, without | 0, with | 50, without | 50, with | 100, without | 100, with |
+|---|---|---|---|---|---|---|---|
+| balanced | one-theory, least | 1.000 | 0.948 | 1.000 | 0.958 | 1.000 | 0.960 |
+| balanced | shared-operators, least | 1.000 | 0.977 | 1.000 | 0.954 | 1.000 | 0.948 |
+| balanced | two-predicates, least | 0.957 | 0.957 | 0.979 | 0.977 | 1.000 | 1.000 |
+| balanced | one-theory, k3 | 1.000 | 0.962 | 0.985 | 0.951 | 1.000 | 0.955 |
+| balanced | shared-operators, k3 | 0.995 | 0.939 | 0.989 | 0.957 | 1.000 | 0.946 |
+| balanced | two-predicates, k3 | 0.943 | 0.944 | 0.964 | 0.954 | 0.989 | 1.000 |
+| balanced | one-theory, effect | 0.923 | 0.958 | 0.940 | 0.955 | 1.000 | 0.976 |
+| balanced | shared-operators, effect | 0.938 | 0.947 | 0.975 | 0.952 | 0.944 | 0.956 |
+| balanced | two-predicates, effect | 0.948 | 0.933 | 0.981 | 0.985 | 0.983 | 0.995 |
+| random | one-theory, least | 0.947 | 0.927 | 0.935 | 0.939 | 0.952 | 0.931 |
+| random | shared-operators, least | 0.950 | 0.935 | 0.935 | 0.942 | 0.949 | 0.923 |
+| random | two-predicates, least | 0.938 | 0.946 | 0.941 | 0.946 | 0.952 | 0.944 |
+| random | one-theory, k3 | 0.932 | 0.931 | 0.924 | 0.949 | 0.953 | 0.928 |
+| random | shared-operators, k3 | 0.947 | 0.925 | 0.937 | 0.952 | 0.947 | 0.934 |
+| random | two-predicates, k3 | 0.935 | 0.934 | 0.936 | 0.936 | 0.947 | 0.943 |
+| random | one-theory, effect | 0.916 | 0.932 | 0.937 | 0.949 | 0.955 | 0.924 |
+| random | shared-operators, effect | 0.938 | 0.932 | 0.944 | 0.948 | 0.950 | 0.921 |
+| random | two-predicates, effect | 0.919 | 0.939 | 0.940 | 0.949 | 0.951 | 0.935 |
 
 ### What the pilot shows
 
-- **No run shows a fault.** No run of the pilot at any ceiling gives a
-  wrong judgment, a foreign judgment, a missing judgment or an added
-  mark, and every arm settles every judgment at the greatest ceiling. A
-  disagreement between two readings is not reported as a contradiction
-  in either under any layout.
-- **The partition arm takes about the work of the separate arm.** Under
-  `least` it has a median of work of 0.99 to 1.03 times that of the
-  separate arm, with one preparation in place of several. The column arm
-  has 1.20 to 1.24 times and the encoded arm 1.52 to 1.67 times. These
-  are medians over variations of the draws of two seeds.
-- **The selection by reading is what keeps the column arm close.** The
-  run that selects every reading takes a median of 37 times the steps of
-  the column arm at eight readings and 10 times its work.
-- **A bridge costs each arm some work.** The median of the work with the
-  bridge over the work without it is 1.07 for the separate arm, 1.14 for
-  the partition arm, 1.26 for the encoded arm and 1.29 for the column
-  arm under `least`, and under `k3` it lies within 0.04 of these. The 18
-  pairs are variations of the draws of two seeds.
-- **The cost of the richer contract dominates at a share of 100.** There
-  the work under `k3` is above the work under `least` on 10 of 12
-  sources in every arm, with a median of 1.18 to 1.25. At the shares 0
-  and 50 it is above on 2 of 12 sources at most, with a median of 0.72
-  to 0.86. A ratio under one is not a saving at equal answers. The two
-  contracts differ in a judgment only where the oracle states that `k3`
-  finds no valuation, and they do so on all 12 sources of each of those
-  shares, in 124 of 208 judgments at a share of 0 and 120 of 208 at a
-  share of 50. At a share of 100 they differ in 40 of 208 judgments, all
-  on the 6 sources of the seed 11. On the 6 sources of the seed 12 the
-  answers are equal, and the work under `k3` is 1.18 to 1.36 times that
-  under `least` on each source in each arm. These counts are over
-  variations of the draws of two seeds.
-- **Some medians under `k3` lie below the range under `least`.** The
-  median of the encoded arm lies below it by 0.136 at two readings,
-  0.042 at four and 0.051 at eight. At two readings the median of the
-  column arm lies below it by 0.020 and that of the partition arm by
-  0.002. The medians of the column arm and the partition arm lie inside
-  their ranges at four and eight. The rule of the gain counts each cell
-  outside its range as a change. Every median and range here is over
-  variations of the draws of two seeds, so the pilot does not decide
-  whether the contract changes the gain of a layout. Deciding it needs
-  evaluation sources from more seeds.
+- **No run shows a fault.** No run at any ceiling gives a wrong
+  judgment, a foreign judgment, a missing judgment or an added mark, and
+  every arm settles every judgment at the two greatest ceilings. A
+  disagreement between two readings is not reported as a contradiction in
+  either under any layout.
+- **No technique takes a tenth less work than its baseline.** The median
+  ratio of every technique lies above 0.98 in each share, with and without
+  the bridge, under both policies. `one-theory` has medians of 0.99 to
+  1.10, `shared-operators` of 1.11 to 1.25 and `two-predicates` of 1.15 to
+  1.36. On single sources the ratio goes down to 0.87, for `one-theory`
+  under `k3` on a source with a bridge.
+- **The selection by reading keeps the column arm close.** Over the 60
+  tuning sources of eight readings, which have 30 seeds, the run that
+  selects every reading takes a median of 38 times the steps of the column
+  arm and 11 times its work.
+- **A bridge costs each arm some work.** The medians of the three shares
+  lie at 1.06 to 1.07 for the separate arm, 1.11 to 1.15 for the partition
+  arm, 1.21 to 1.26 for the encoded arm and 1.22 to 1.29 for the column
+  arm, over 30 pairs of twins in each share.
+- **At equal answers the richer contract costs more on every source.** The
+  oracle gives the same answers under both contracts on 48 of the 180
+  tuning sources. There the work under `k3` is 1.16 to 1.38 times that
+  under `least`, on each source in each arm. On the other sources `k3`
+  finds no valuation for a reading, and the answers differ: in 1124 of
+  1760 judgments at a share of 0, 1052 of 1760 at 50 and 560 of 1760 at
+  100. A ratio under one is no saving at equal answers.
+- **Most steps check evidence.** In every arm under both policies the
+  median of the checking steps is more than seven tenths of the sum of the
+  medians of the five charges.
+- **The memory does not tell the arms apart.** The peak resident size of a
+  run is 7360 kB at most in every arm, and most of it is the process itself.
 
 ### What the pilot shows of its own method
 
-- Steps and work order the four arms alike on 48 of 72 sources and
-  policies. They differ where two arms are close: the partition arm has
-  more steps than the separate arm and less work at two readings. At
-  eight readings under `least` the column arm has 1.77 times the steps
-  of the separate arm and 1.24 times its work. The record reads the time
-  endpoint on work.
-- The load run is 0.011 to 0.024 of the instructions of a run of the
-  separate arm, so the work is almost the whole run, preparation
-  included.
+- Steps and work order the four arms alike on 246 of 360 sources and
+  policies. The record reads the time endpoint on work.
+- The load is 0.005 to 0.025 of the instructions of a run, so the work is
+  almost the whole run, preparation included.
+- The instructions of the five repeats of a cell differ by 35 parts in a
+  million at most. The variation that an interval must hold is the one
+  between sources.
+- 153 of the 24,120 measured processes report a major page fault. The
+  pilot discards none of them. The evaluation discards such a run.
+- The host carried other work during the pilot. No table reads elapsed
+  time.
 - The accounts have one bridge at most and requests in two readings and
-  over the whole family. A source with many bridges between many
-  readings makes the selection by reading keep more, and no tuning
-  source measures that.
-- The ratios come from sources of one generator, with two seeds among
-  the tuning sources. They show that a case exists and not how often a
-  shape occurs, nor how a ratio varies from one seed to another.
+  over the whole family. A source with many bridges between many readings
+  makes the selection by reading keep more, and no source measures that.
+- The sources come from one generator. They show that a case exists and
+  not how often a shape occurs.
 
-### What the pilot proposes for the record
+### What the pilot fixes
 
-- **Grid.** The ten ceilings from 8192 to 4194304. No arm settles a
-  judgment at 4096. At 8192 each arm settles some under `k3`, and at
-  4194304 every arm settles every judgment.
-- **Operating point.** 2097152 steps, the least ceiling at which the
-  separate arm settles every judgment of every tuning source. The
-  column arm leaves 7 judgments open there under `k3` and the encoded
-  arm 10 under `least` and 20 under `k3`.
-- **Minimum of sources.** The ratios of work of the partition arm to the
-  separate arm lie between 0.81 and 1.14 over the tuning sources. The
-  record takes its minimum number of sources from a simulation over the
-  ratios of each source, which the harness of the protocol runs. The
-  tuning sources are variations of the draws of two seeds, so a
-  simulation that resamples them as independent sources does not measure
-  the variation from one seed to another.
+- **Grid.** The eleven ceilings from 8192 to 8388608. No arm settles a
+  judgment at 4096. At 8192 each arm settles some under `k3`.
+- **Operating point.** 8388608 steps. Every arm settles every judgment at
+  4194304 as well, but the encoded arm stops there on
+  `accounts_8_100_1_2083` under `k3`, on which it needs 4308916 steps. The
+  other arms need 3970316 at most. An evaluation source that needs more
+  than the operating point leaves its comparison at unequal coverage.
+- **Minimum of sources.** Open. The simulation covers every statistic of
+  every stratum at 93% or more from 84 sources on, and a stratum of the
+  record holds 42. At 42 the least coverage in the balanced draw, which
+  draws as the evaluation split is built, is 0.939 for a ratio of work and
+  0.923 for an effect of the policy. In the random draw it is 0.923 and
+  0.916. The numbers 84 and 126 are read because the rule does not hold at
+  60. With 2000 trials the standard error of a coverage is near 0.55
+  percentage points. The scoring tool scores and compares no run while the
+  field is open, so the evaluation cannot begin. Either the strata take 84
+  sources, or a narrower rule is stated before the first run.
+- **What the simulation rests on.** The population of a stratum is its 30
+  tuning sources. In the balanced draw the coverage reaches 1.000 for some
+  statistics, because the interval resamples the three numbers of readings
+  together and is wider than that draw needs.
 
-The record keeps these fields open until that harness reads them.
+## The evaluation
+
+`evaluate.py` makes the one evaluation of version 2 of the
+[case record](../../architecture/research/case-indexed-readings.json).
+The fields `run_order`, `costs` and `endpoints` of the record govern the
+order, the runs that are discarded and the verdicts, and
+[`tools/score.py`](../../tools/score.py) scores and compares the runs. No
+evaluation is made yet, and no arm has run on an evaluation source. The
+field `minimum_sources` of the record is open, and `run` refuses the
+record while it is.
+
+The six strata are the shares 0, 50 and 100, each without and with the
+bridge. Each holds 42 sources, 14 of each number of readings. A run is
+one arm under one policy at one ceiling, and the grid of 11 ceilings with
+four repeats gives 88,704 runs, each with a load run of its own.
+
+| Technique | Baseline | Candidate |
+|---|---|---|
+| `one-theory` | `separate` | `partition` |
+| `shared-operators`, with the selection by reading | `partition` | `column` |
+| `two-predicates` | `column` | `encoded` |
+
+```sh
+cargo build --release --locked
+python3 -B sources.py evaluation SOURCES
+python3 -B evaluate.py run --published --program PROGRAM --sources SOURCES evaluation.jsonl
+python3 -B evaluate.py validate evaluation.jsonl
+python3 -B evaluate.py report evaluation.jsonl
+xz -9 -k evaluation.jsonl
+```
+
+`PROGRAM` is a copy of `target/release/indexed-readings` outside the
+target folder, because another build in that folder replaces the program
+while the evaluation runs. `SOURCES` is a folder outside the checkout,
+because a new file beside the harness counts as an uncommitted change.
+The results file does not.
+
+- **`run`** runs the six strata, and then once more what was set aside.
+  The option `--published` states that the commit of the build is
+  published, and no evaluation source is run without it. The build is the
+  commit of the checkout, and `--build COMMIT` refuses any other. The
+  command refuses uncommitted changes to the program or the harness, a
+  host that the record does not name, and a source whose digest is not
+  that of the record. It does not check that `PROGRAM` was built from the
+  commit. It writes the digest of the program into the results.
+- **Continuation.** The same command continues a file that a stop left
+  unfinished, and repeats no run that was made. It refuses another build,
+  program or host.
+- **A long run.** Started as `nohup python3 -B evaluate.py run ... > LOG 2>&1 &`,
+  the command outlives its terminal. `LOG` is a file outside the checkout.
+  The harness keeps ignoring a signal that it was started to ignore.
+- **`validate`** checks every run line with the scoring tool and every
+  run against the registered order.
+- **`report`** prints the reading of the record. It refuses a file whose
+  runs are not all made.
+
+### What the report states
+
+- **`techniques`** holds, for each stratum, technique and policy, the
+  comparison of work, the comparison of settled judgments, the verdict of
+  the record and the sources that are not measured.
+- **`policy_effects`** holds the difference of the two ratios of a
+  technique, `k3` less `least`, with its interval and verdict.
+- **`bridges`** holds the work of each arm on a stratum with a bridge over
+  its work on the twins, with no verdict.
+- **`richer_policy`** holds the work of each arm under `k3` over that
+  under `least`, with the count of judgments that the oracle answers
+  differently and the count of sources whose answers are all equal.
+- **`least_ceilings`** holds, for each source, the least ceiling at which
+  every repeat of an arm settles every judgment.
+- **`costs`** holds the medians of the peak resident size, the elapsed
+  time, the steps by charge and the entries of evidence at the operating
+  point, and names the charges that are not counted.
+- **`rejections`**, **`not_measured`**, **`missing_cells`** and **`runs`**
+  hold what the evaluation rejected, lacks, never runs and counts. A
+  ratio that is not read names its reason and its cells under `unread`.
+
+### One evaluation
+
+The record admits one evaluation, and it is the results file of its first
+run. The harness cannot see another file. `run` writes
+`evaluation-begun.json` beside the sources, with the path of the results
+file. While that marker stands, `run` refuses every results file at
+another path, new or begun before, and it refuses to begin the named file
+again when it is missing. The marker guards against a mistake alone:
+another copy of the sources has none.
+
+### Load runs
+
+With the word `load` in place of the ceiling, the program reads and
+admits the source, prepares nothing, asks nothing and prints its costs.
+The protocol states such a load run for a record whose arms prepare
+different theories, so preparation is part of the work of every arm. The
+load does not depend on the arm or the policy. A load run is still made
+directly before each run, with the arm and the policy of that run. The
+member `load_run` of a run holds its elapsed time, peak resident bytes,
+major page faults and status.
+
+### Results file
+
+The file is a journal that is only appended to. A run that delivered its
+lines is one line in the schema `entailkit.run.v2`, which the scoring
+tool accepts, with the further member `harness`: its number, round,
+repeat, attempt and position in its block, its settled and requested
+judgments, its page faults, its load run, its steps by charge, its
+entries of evidence, its attempts and its prepared theories. A charge
+that is not counted is null. The member `techniques` names the arm of the
+study by the state of each technique, and the member `arm` is `single`
+for every run. Every other line is an event in the schema
+`entailkit.evaluation.v1`: `started`, `continued`, `fragment`,
+`discarded-run`, `uncounted-rejection`, `set-aside` and `not-measured`.
+The event `discarded-run` holds the run that the harness could not use,
+with what it saw. A figure that it could not read is null.
+
+A run takes near 4.7 kB in the journal, so 88,704 runs take near 420 MB,
+and near 11 MB compressed. The published form is the file compressed by `xz`, as
+`evaluation.jsonl.xz`, and `validate` and `report` read it as it stands.
+`run` writes and continues the plain file alone.
+
+The process layer is that of the
+[harness of the withdrawal regimes](../withdrawal-regimes/evaluate.py):
+the start of a process under `perf stat`, the counts of a load run, the
+stop that waits for the run at hand, the marker and the first line of the
+file. `evaluate.py` imports it and does not change it. Major page faults
+are those that a program reads of itself and those that `perf` counts in
+user mode.
+
+### Where the record is silent
+
+The harness fixes these readings before the first run of the evaluation.
+
+- **Load runs.** A load run is limited to 600 seconds, as a run is.
+- **What a line must hold.** A run whose lines name another source, arm,
+  policy or ceiling, omit or add a judgment, state charges that do not sum
+  to the steps, or state a charge that is not counted as a number has no
+  result, and is discarded.
+- **A checked answer.** The program states a decided status or value only
+  from evidence that the kernel accepted, and the harness marks it as
+  checked. The status `undetermined` and the value `unknown` are
+  unfinished work, and `not-evaluated` is a refusal.
+- **Lost evidence.** The harness knows it by the message with which the
+  program ends. The run has no spend and no answers, and is published as
+  an event with its reason.
+- **A family without a judgment.** Under the status `no-valuation` or
+  `empty-family`, each of the four judgments of the family has that
+  status as its answer, as in the record.
+- **A rejected run without a count.** The rejection stands when the load
+  run of a rejected run fails, when a count cannot be read, and when the
+  load is above the instructions of the run. The report then states the
+  verdict without a comparison.
+- **A rejected run and a source that is not measured in one stratum.**
+  The report states the verdict rejected, or void for the baseline, and
+  names the source.
+- **A stop.** An interrupt, a quit, a termination or a hangup takes
+  effect once the run at hand and its load run have ended and are written.
+  A stop that no program can hold back, as of the host, can lose the run
+  at hand, which is then made again. It counts as no attempt, because
+  nothing of it was seen.
+- **The resamples of the effect of the policy.** They are drawn by the
+  generator and the seed of the scoring tool over the sources in the order
+  of their names, so they are those of the tool's own intervals.
+- **Ratios of a bridge and of the richer policy.** The tool computes their
+  interval, and no verdict is read from it.
+- **The least ceiling with a gap.** Where a lower ceiling is not measured,
+  the report states the least ceiling that settles everything as `at_most`
+  and names the ceilings that are not measured.
+- **The name of the processor.** The harness reads the host's name with
+  `w/` as the record's `with`.
+
+### Rehearsal
+
+```sh
+python3 -B sources.py tuning TUNING
+python3 -B evaluate.py rehearse --repeats 2 --program PROGRAM --sources TUNING rehearsal.jsonl accounts_2_0_0_2001 accounts_8_100_1_2083
+```
+
+A rehearsal runs tuning sources of accounts through the same code with a
+stated number of repeats. It refuses every evaluation source. Each of its
+lines has the member `rehearsal`, and its runs have the schema
+`entailkit.rehearsal.v1`, which the scoring tool refuses. The commands
+`run` and `report` refuse its file, and `validate` reads it.
+
+A rehearsal of six tuning sources, two of each number of readings, with
+four repeats makes 2112 runs in 154 seconds on the host of the record,
+which carries other work. That is 0.073 seconds for a run with its load
+run. A smaller rehearsal of three sources takes 0.109 seconds. At these
+rates the 88,704 runs take 1.8 to 2.7 hours. The rehearsal discards 17 of
+2129 runs, 0.8%, each for a major page fault of the run or of its load
+run. None is rejected or set aside. The record admits no rehearsal while
+its minimum is open, so both rehearsals read a copy of it with a minimum
+filled in, which no step of a rehearsal reads.
+
+### Tests
+
+```sh
+python3 -B -m unittest measurements/indexed-readings/test_evaluate.py
+```
+
+The harness starts every process of the program through one function, and
+the tests put another in its place, so they start no process. They run
+from the root of the repository. No gate runs them.
 
 ## Run it
 
@@ -720,9 +963,12 @@ python3 -B sources.py exhaustive tiny
 python3 -B study.py check exhaustive 1000000 cases.txt tiny/*.txt
 python3 -B study.py stop 40 cases.txt
 python3 -B sources.py tuning tuning
-python3 -B study.py answers least answers tuning/*.txt
-python3 -B study.py pilot 5 4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304 answers results.jsonl tuning/*.txt
+python3 -B sources.py evaluation evaluation
+python3 -B study.py answers least answers tuning/*.txt evaluation/*.txt
+python3 -B record.py check tuning evaluation answers
+python3 -B study.py pilot 5 4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304,8388608 answers results.jsonl tuning/*.txt
 python3 -B study.py summary results.jsonl
+python3 -B minimum.py results.jsonl
 ```
 
 `study.py` runs `target/release/indexed-readings`, or the program that
@@ -730,4 +976,6 @@ the environment variable `INDEXED_READINGS` names. The package takes the
 reading of costs from the library of the
 [first pilot](../withdrawal-pilot/README.md). `study.py pilot` needs
 `perf` with permission to count the user-mode instructions of its own
-processes. The oracle takes minutes on a source of eight readings.
+processes. The oracle takes half a minute to three minutes on a source,
+and `study.py answers` judges one after another. `record.py write` writes
+what `record.py check` compares.
