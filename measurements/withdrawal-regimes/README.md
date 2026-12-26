@@ -564,8 +564,8 @@ the program of digest
 `72e14379c11469562be6d22b4173affabc1f175e3561ae08b1e340f69a55b268`, on an
 AMD Ryzen AI Max+ 395 with 98,487,696 kB of memory under Linux 7.3.8,
 with rustc 1.103.0-nightly (47a8f579a 2026-12-20) and SWI-Prolog 11.0.4.
-It took 18,160 seconds in one piece, without a stop. The host carried
-other work throughout.
+It took 18,160 seconds in one piece: the journal holds no event of a
+stop or a continuation. The journal states no time of day.
 
 **The technique `maintain` is kept on no stratum.** Four strata drop it
 and one is not decided. `python3 -B evaluate.py report evaluation.jsonl`
@@ -581,24 +581,29 @@ and the technique is kept only where the whole interval lies below 0.90.
 | layered-1of2 | 40 | 1.00083 | 1.00086 | 1.00090 | dropped |
 | layered-all | 40 | 1.00199 | 1.00201 | 1.00202 | dropped |
 
-- **Size of the effect.** The work of the two states differs by at most
-  two parts in a thousand on every decided stratum. Maintenance is
-  cheaper by that much where one scope in sixteen is withdrawn and dearer
-  where half or all are. No interval reaches the margin, so no extended
-  stratum is called for and none is run.
+- **Size of the effect.** On every decided stratum the ratio and its
+  whole interval lie within 2.1 parts in a thousand of one. Maintenance
+  is cheaper by 1.7 parts where the withdrawn scope holds a sixteenth of
+  the claims. It is dearer by 0.3 parts at three eighths, by 0.9 at a
+  half and by 2.0 where it holds all of them. No interval reaches the
+  margin, so no extended stratum is called for and none is run.
+- **Verdicts of the tool.** On the four decided strata the tool reports
+  inconclusive for work and for the primary endpoint, whose difference
+  is 0 with the interval 0 to 0. The form of the result under the record
+  is "none kept".
 - **Judgments.** On every decided stratum both states settle the same
-  judgments, and no source regresses. Every run of the engine at the
-  ceiling 524288 that delivered its line decides both judgments of its
-  source.
+  judgments, and no source regresses. Every run of the engine on a layered
+  source at the ceiling 524288 that delivered its line decides both
+  judgments of the source.
 - **Rejections.** No run of the engine or of the outside method is
   rejected: no definitive answer contradicts the oracle and no spend is
   above its ceiling.
 - **The stratum `layered-1of4`.** The engine does not measure
   `layered-1of4-128` at the ceiling 524288, in the first round and in the
-  second, because pairs of it report major page faults in five attempts.
-  The record then reads no comparison for the stratum and no extended
-  stratum in its place. The shape with one scope in four withdrawn is not
-  decided by this version.
+  second, because its first pair reports major page faults in each of five
+  attempts. The record then reads no comparison for the stratum and no
+  extended stratum in its place. The shape in which the withdrawn scope
+  holds a quarter of the claims is not decided by this version.
 - **The stratum `answers`.** The four sources give the same answers at
   the three ceilings. `diamond`: supported with both scopes and with one
   withdrawn, neither with none left. `cycle`: supported before the
@@ -627,6 +632,18 @@ outside method and do not touch the comparison of the engine:
 | layered-3of8 | 108 at 2 |
 | layered-1of2 | 106 at 2; 109 at 2 and 4; 120 at 4 and 8; 131 at 8 |
 | layered-all | 113 at 2 |
+
+**The outside method.** The journal holds every run of it with its
+answers, work, elapsed time and peak bytes. The report prints none of
+them, because the record judges the technique on the engine alone.
+
+**Empty stratum and missing cells.** The stratum `held` is registered
+for a slice of data that people hold and is empty in this version, so
+the result concludes nothing about such data. The record names these
+cells as missing, and no run fills them: the policy `stored-priority`,
+for the technique, for the engine and for the outside method, and the
+arms `small`, `independent` and `cooperating`, which run the procedure
+of the single arm.
 
 **What the result does not show.** The comparison is of work in user-mode
 instructions less the load, as the record states it. It reads one
