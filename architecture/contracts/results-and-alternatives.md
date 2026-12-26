@@ -18,6 +18,17 @@ Attach request, attempt, snapshot, engine, theory, contract, strategy, budgets a
 
 Maintain separate answers for proof of a claim, proof of negation and failure of entailment by countermodel. A model with the proposition proves possibility in that model class. A checked model on each side can establish contingency under a consistent theory.
 
+## The report of a materialization
+
+A materialization is asked no question, so `information` is `not-evaluated`, and the absence of a triple from its output decides no negation. Beside the five fields its report carries:
+
+- the profile, the identity of its rule contract and the rules of the regime that did not run. The identity is a digest of the specification, every clause, every axiom and the rules left out, and does not depend on the graph
+- the count of the graph's triples that differ in their text, of the axioms added, of the conclusions of each rule that ran and of the conclusions withheld from the output. A conclusion counts for the one rule that its derivation in the certificate ends with, so a rule that reaches only rows another step concludes has a count of zero
+- each `rdf:_n` whose axioms were asserted
+- the content identity of the closure, the snapshot, contract, strategy and engine identities, the ceilings and the work by charge
+
+`completeness` is complete only for the fragment that the profile names, and only after the checker accepts the closure. The fragment names what it leaves out of the regime: the rules that did not run, the axioms of every `rdf:_n` the graph does not name, what the rules give the terms inside a triple term, and the consistency of the graph. [The boundary of a closure](../calculi/datalog-and-chase.md#entailment-regimes) states each. A run that reaches its ceiling or is cancelled returns no triple and no count. It is incomplete, and its report names the stop and the charge in progress. The rest of that charge and every later one of reading, search, evidence, checking and output remain. A stopped run has no continuation. Admission of the theory is bounded by its size and by the step ceiling of the host grant, and is no part of the work of the run.
+
 ## Alternative sets
 
 Give each candidate a stable ID, target, interpretation choices, shared dependencies, exclusions, assumptions, support, opposition, score origin, cost, residuals and a discriminating test. Tag a candidate as witnessed possible, conditionally derived, proposed, still open or excluded. Do not assign a probability by counting returned candidates. Exhaustiveness requires a checked covering argument over the declared domain. Distinguish enumeration completion from the end of one output page.

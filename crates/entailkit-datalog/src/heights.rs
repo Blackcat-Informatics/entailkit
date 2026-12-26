@@ -64,7 +64,7 @@ pub(crate) fn explain(
     let (layers, found) = layered(program, state, reader, selected, &stratum, sides, goal)?;
     let mut explanations = Vec::with_capacity(sides.len());
     for (fact, cone) in found.into_iter().zip(&cones) {
-        let derivation = derivation(program, &layers.facts, reader, selected, fact)?;
+        let derivation = derivation(program, &layers.facts, reader, selected, vec![fact])?;
         explanations.push(Explanation {
             identities: identities(reader, &derivation)?,
             derivation,

@@ -218,6 +218,13 @@ impl TermStore {
         Ok(id)
     }
 
+    /// The symbol of a name, or `None` for a name the store does not
+    /// declare.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<SymbolId> {
+        self.symbol_names.get(name).copied()
+    }
+
     /// The name of a symbol.
     ///
     /// # Errors

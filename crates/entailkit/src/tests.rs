@@ -17,6 +17,8 @@ use crate::{
 };
 
 mod answers;
+mod graph;
+mod regimes;
 
 /// The ceilings the test host grants.
 const GRANTED: ResourceEnvelope = ResourceEnvelope {
@@ -988,7 +990,9 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
             "investigate",
             "resume",
             "explain",
-            "verify"
+            "verify",
+            "materialize",
+            "verify_closure"
         ]
     );
     assert_eq!(ids(false), [] as [&str; 0]);

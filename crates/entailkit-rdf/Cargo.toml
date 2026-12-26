@@ -18,8 +18,5 @@ categories = ["algorithms", "no-std"]
 entailkit-core = { workspace = true }
 entailkit-ir = { workspace = true }
 
-[dev-dependencies]
-entailkit = { workspace = true }
-
 [lints]
 workspace = true

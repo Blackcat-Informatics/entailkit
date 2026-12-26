@@ -31,8 +31,9 @@ use crate::request::{AdmittedRequest, Request, RequestError};
 /// An operation is listed as available only when it can be called and its
 /// result does not rest on an unchecked search. `investigate`, `resume`,
 /// `explain` and `verify` are limited to the fragment named by
-/// [`FRAGMENT`].
-const OPERATIONS: [Operation; 6] = [
+/// [`FRAGMENT`], and `materialize` and `verify_closure` to the profiles of
+/// the entailment package.
+const OPERATIONS: [Operation; 8] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -57,6 +58,14 @@ const OPERATIONS: [Operation; 6] = [
         id: "verify",
         status: Status::Limited,
     },
+    Operation {
+        id: "materialize",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "verify_closure",
+        status: Status::Limited,
+    },
 ];
 
 /// The fragment that `investigate`, `resume` and `explain` decide and
@@ -64,14 +73,14 @@ const OPERATIONS: [Operation; 6] = [
 const FRAGMENT: &str = "signed rules over constants and rule variables";
 
 /// The procedure that searches for evidence.
-const STRATEGY: &str = "bottom-up derivation to a fixpoint by stratum";
+pub(crate) const STRATEGY: &str = "bottom-up derivation to a fixpoint by stratum";
 
 /// The procedure that searches for evidence of least height.
 const BY_HEIGHT: &str =
     "bottom-up derivation to a fixpoint by stratum, then by height up to the question";
 
 /// The name and version of this engine.
-const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"));
+pub(crate) const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"));
 
 /// The faults of one admission.
 type Faults = Vec<Diagnostic<Cause>>;

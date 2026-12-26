@@ -9,7 +9,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Body, Derivation, Interpretation, Mismatch, Step, Table};
+use entailkit_evidence::{Body, Closure, Derivation, Interpretation, Mismatch, Step, Table};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Relation, Run, Seek, Weight};
 use entailkit_terms::TermId;
@@ -31,14 +31,15 @@ pub(crate) fn propose(
     state: &Materialization,
     reader: &mut Reader<'_>,
     selected: &BTreeSet<ScopeId>,
+    goal: &[TermId],
     proofs: Proofs,
 ) -> Result<Vec<Body>, Halt> {
     let mut proposals = Vec::new();
     let mut lowest = Vec::new();
     let mut open = Vec::new();
-    reader.meter.reserve(program.goal.len() as u64)?;
+    reader.meter.reserve(goal.len() as u64)?;
     let id = |&term: &TermId| state.dictionary.id(term);
-    let goal: Option<Vec<u32>> = program.goal.iter().map(id).collect();
+    let goal: Option<Vec<u32>> = goal.iter().map(id).collect();
     for &side in &program.sides {
         let fact = match &goal {
             Some(goal) => find(state, reader, side, goal)?,
@@ -46,7 +47,7 @@ pub(crate) fn propose(
         };
         match (fact, proofs) {
             (Some(fact), Proofs::Kept) => {
-                let steps = derivation(program, state, reader, selected, fact)?;
+                let steps = derivation(program, state, reader, selected, vec![fact])?;
                 proposals.push(Body::Derivation(steps));
             }
             (Some(_), Proofs::LeastHeight) => lowest.push(side),
@@ -58,10 +59,35 @@ pub(crate) fn propose(
         proposals.extend(found.into_iter().map(Body::Explanation));
     }
     if !open.is_empty() {
-        let tables = interpretation(program, state, reader, open)?;
+        let reached = reached(program, reader, open)?;
+        let tables = interpretation(program, state, reader, &reached)?;
         proposals.push(Body::Interpretation(tables));
     }
     Ok(proposals)
+}
+
+/// Proposes every row of the relations that the support of the root
+/// relation depends on, with one derivation that concludes each of them.
+/// Finding those facts takes a step for each recorded fact.
+pub(crate) fn closure(
+    program: &Program<'_>,
+    state: &Materialization,
+    reader: &mut Reader<'_>,
+    selected: &BTreeSet<ScopeId>,
+) -> Result<Closure, Halt> {
+    let [support, _] = program.sides;
+    let reached = reached(program, reader, vec![support])?;
+    let interpretation = interpretation(program, state, reader, &reached)?;
+    reader.meter.reserve(state.facts.len() as u64)?;
+    let held = |entry: &Entry| reached.get(entry.node) == Some(&true);
+    let facts = state.facts.iter().enumerate();
+    let facts = facts.filter(|(_, entry)| entry.as_ref().is_some_and(held));
+    let facts = facts.map(|(fact, _)| fact).collect();
+    Ok(Closure {
+        snapshot: reader.theory.snapshot(),
+        interpretation,
+        derivation: derivation(program, state, reader, selected, facts)?,
+    })
 }
 
 /// The fact of a row of one relation, or `None` when the relation does not
@@ -89,18 +115,18 @@ pub(crate) fn find(
     Ok(None)
 }
 
-/// The derivation of one fact: the facts it rests on in the order they
-/// were recorded, renumbered from zero.
+/// The derivation of some facts: those facts and every fact they rest on
+/// in the order they were recorded, renumbered from zero. The derivation of
+/// one fact ends with it.
 pub(crate) fn derivation(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_>,
     selected: &BTreeSet<ScopeId>,
-    target: usize,
+    mut pending: Vec<usize>,
 ) -> Result<Derivation, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
-    let mut needed = BTreeSet::from([target]);
-    let mut pending = vec![target];
+    let mut needed: BTreeSet<usize> = pending.iter().copied().collect();
     while let Some(fact) = pending.pop() {
         let entry = state.facts.get(fact).and_then(Option::as_ref);
         let premises = entry.map_or(&[][..], rests_on);
@@ -174,21 +200,19 @@ fn witness(
     stated.ok_or(Halt::Failed(Mismatch::Foreign))
 }
 
-/// The rows of every signed relation that some open sign of the question
-/// depends on.
+/// The rows of every marked signed relation.
 fn interpretation(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_>,
-    pending: Vec<usize>,
+    reached: &[bool],
 ) -> Result<Interpretation, Halt> {
-    let reached = reached(program, reader, pending)?;
     let mut tables = Vec::new();
     for ((&(sign, relation), extent), _) in program
         .nodes
         .iter()
         .zip(&state.extents)
-        .zip(&reached)
+        .zip(reached)
         .filter(|(_, flag)| **flag)
     {
         reader.meter.reserve(1)?;

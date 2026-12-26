@@ -12,7 +12,7 @@ use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{TermError, TermId};
 
 use crate::mismatch::Mismatch;
-use crate::proof::{Body, Derivation, Evidence, Explanation, Step, Table};
+use crate::proof::{Body, Closure, Derivation, Evidence, Explanation, Step, Table};
 
 /// The version of the layout of every key written here.
 const VERSION: u8 = 1;
@@ -27,6 +27,8 @@ const DERIVATION: u64 = 2;
 const INTERPRETATION: u64 = 3;
 /// The field that opens the key of an explanation.
 const EXPLANATION: u64 = 4;
+/// The field that opens the key of a closure.
+const CLOSURE: u64 = 5;
 
 /// The rows of each signed relation, by the digests of their content.
 type Tables = BTreeMap<(Sign, Digest), BTreeSet<Box<[Digest]>>>;
@@ -99,6 +101,37 @@ impl Evidence {
                 }
             }
         }
+        Ok(key.finish().digest())
+    }
+}
+
+impl Closure {
+    /// The identity of what the closure states about `theory`: the rows of
+    /// each signed relation it has a table for.
+    ///
+    /// The derivation shows why the rows follow and is no part of what the
+    /// closure states, so two closures that hold the same rows on other
+    /// grounds have one identity. The rest is as for
+    /// [`Evidence::identity`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Mismatch::Snapshot`] for a closure of another theory,
+    /// [`Mismatch::Entry`] for a term with a variable in it,
+    /// [`Mismatch::Foreign`] for a term or a symbol of another instance of
+    /// the theory, and [`Mismatch::Length`] for more tables than a position
+    /// can name.
+    pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
+        let (expected, found) = (theory.snapshot(), self.snapshot);
+        if found != expected {
+            return Err(Mismatch::Snapshot { expected, found });
+        }
+        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        key.uint(CLOSURE).digest(&expected);
+        write(
+            &tabulated(theory, &self.interpretation.tables, 0)?,
+            &mut key,
+        );
         Ok(key.finish().digest())
     }
 }

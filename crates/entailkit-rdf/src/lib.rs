@@ -36,8 +36,6 @@ extern crate alloc;
 mod binding;
 mod elaborate;
 mod error;
-#[cfg(test)]
-mod tests;
 mod view;
 
 pub use binding::{Binding, Relation};

@@ -34,6 +34,8 @@ pub enum Domain {
     Scope,
     /// A piece of evidence, or one step of a derivation.
     Evidence,
+    /// The rules and the axioms of an entailment regime.
+    Regime,
 }
 
 impl Domain {
@@ -51,6 +53,7 @@ impl Domain {
             Self::Contract => 8,
             Self::Scope => 9,
             Self::Evidence => 10,
+            Self::Regime => 11,
         }
     }
 }

@@ -23,6 +23,22 @@ pub(crate) fn check(
     question: &Query,
     derivation: &Derivation,
 ) -> Result<Finding, Refusal> {
+    let conclusions = replay(reader, derivation)?;
+    let Some(last) = conclusions.last() else {
+        return Err(Mismatch::Empty.into());
+    };
+    let goal = reader.goal(question)?;
+    if last.relation != question.relation || last.arguments != goal {
+        return Err(Mismatch::Conclusion.into());
+    }
+    Ok(Finding::Holds(last.sign))
+}
+
+/// Checks every step of a derivation and returns the conclusion of each.
+pub(crate) fn replay(
+    reader: &mut Reader<'_>,
+    derivation: &Derivation,
+) -> Result<Vec<Ground>, Refusal> {
     let mut conclusions: Vec<Ground> = Vec::new();
     for (index, step) in derivation.steps.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -44,14 +60,7 @@ pub(crate) fn check(
         };
         conclusions.push(conclusion);
     }
-    let Some(last) = conclusions.last() else {
-        return Err(Mismatch::Empty.into());
-    };
-    let goal = reader.goal(question)?;
-    if last.relation != question.relation || last.arguments != goal {
-        return Err(Mismatch::Conclusion.into());
-    }
-    Ok(Finding::Holds(last.sign))
+    Ok(conclusions)
 }
 
 /// The conclusion of a step that uses a claim: its content, when the claim

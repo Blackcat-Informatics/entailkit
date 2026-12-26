@@ -423,6 +423,11 @@
       "stage": "C",
       "dependencies": [
         "rdf",
+        "core",
+        "terms",
+        "ir",
+        "evidence",
+        "datalog",
         "chase",
         "theories"
       ],
@@ -502,6 +507,7 @@
         "kernel",
         "session",
         "datalog",
+        "entailment",
         "investigation"
       ],
       "goal": "Public entry points, strategy registration and result views",

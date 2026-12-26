@@ -10,7 +10,9 @@
 //! conclusions is evaluated to its least model. The function proposes a
 //! derivation for each sign the question follows with and one
 //! interpretation for the signs it does not follow with. It decides
-//! nothing: a caller reports only what a checker accepts.
+//! nothing: a caller reports only what a checker accepts. [`saturate`]
+//! runs the same evaluation and proposes every row of one relation with one
+//! derivation for all of them.
 //!
 //! The derived facts live in a [`Materialization`] the caller keeps. A
 //! stopped evaluation continues from it, and a completed one is maintained
@@ -55,9 +57,9 @@ mod state;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Body, Charge, Meter, Mismatch, Stop, Unsupported};
+use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
-use entailkit_terms::TermError;
+use entailkit_terms::{SymbolId, TermError};
 
 pub use state::Materialization;
 
@@ -175,29 +177,67 @@ pub fn evaluate(
 ) -> Result<Vec<Body>, Halt> {
     let mut reader = program::Reader { theory, meter };
     reader.meter.attribute(Charge::Reading);
-    let program = reader.program(question)?;
+    let goal = reader.goal(question)?;
+    let program = reader.program(question.relation)?;
+    let selected = complete(&program, premises, state, &mut reader)?;
+    reader.meter.attribute(Charge::Evidence);
+    propose::propose(&program, state, &mut reader, &selected, &goal, proofs)
+}
+
+/// Proposes the closure of the selected scopes for one relation: every row
+/// that supports it.
+///
+/// The proposal holds a table for the relation and for every signed
+/// relation its rules depend on, and one derivation that concludes every
+/// row of those tables. The evaluation, its state, its charges and its
+/// stops are those of [`evaluate`] for a question about the relation, and a
+/// state passes from one function to the other.
+///
+/// # Errors
+///
+/// Returns the [`Halt`] that [`evaluate`] returns, and
+/// [`Halt::Failed`] for a relation of another theory.
+pub fn saturate(
+    theory: &PreparedTheory,
+    relation: SymbolId,
+    premises: &[ScopeId],
+    state: &mut Materialization,
+    meter: &mut dyn Meter,
+) -> Result<Closure, Halt> {
+    theory.terms().symbol_type(relation)?;
+    let mut reader = program::Reader { theory, meter };
+    reader.meter.attribute(Charge::Reading);
+    let program = reader.program(relation)?;
+    let selected = complete(&program, premises, state, &mut reader)?;
+    reader.meter.attribute(Charge::Evidence);
+    propose::closure(&program, state, &mut reader, &selected)
+}
+
+/// Takes a state to the least model of a program under the selected scopes,
+/// and returns the selection.
+fn complete(
+    program: &program::Program<'_>,
+    premises: &[ScopeId],
+    state: &mut Materialization,
+    reader: &mut program::Reader<'_>,
+) -> Result<BTreeSet<ScopeId>, Halt> {
     reader.meter.reserve(premises.len() as u64)?;
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
     if state.is_empty() {
-        let dictionary = reader.constants(&program)?;
+        let dictionary = reader.constants(program)?;
         state.begin(&program.nodes, &selected, dictionary);
         reader.meter.applied();
     } else if state.nodes == program.nodes {
-        maintain::rebase(&program, state, &mut reader, &selected)?;
+        maintain::rebase(program, state, reader, &selected)?;
     } else {
         return Err(Halt::Failed(Mismatch::Foreign));
     }
     reader.meter.attribute(Charge::Reading);
     let mut lowered = Vec::with_capacity(program.strata.len());
     for stratum in &program.strata {
-        lowered.push(rounds::lower(
-            &stratum.plans,
-            &state.dictionary,
-            &mut reader,
-        )?);
+        lowered.push(rounds::lower(&stratum.plans, &state.dictionary, reader)?);
     }
     reader.meter.attribute(Charge::Search);
-    rounds::run(&program, &lowered, state, &mut reader, &selected)?;
-    reader.meter.attribute(Charge::Evidence);
-    propose::propose(&program, state, &mut reader, &selected, proofs)
+    rounds::run(program, &lowered, state, reader, &selected)?;
+    Ok(selected)
 }
