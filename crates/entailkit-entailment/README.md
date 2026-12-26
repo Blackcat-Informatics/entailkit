@@ -50,3 +50,8 @@ in the architecture book for the design.
 
 Code uses `MIT OR Apache-2.0 OR MulanPSL-2.0`. This document uses
 `CC-BY-4.0`. See the [licensing guide](https://github.com/Blackcat-Informatics/entailkit/blob/main/LICENSING.md).
+
+The tables of entailment patterns and axiomatic triples follow RDF 1.2
+Semantics, © 2004-2026 World Wide Web Consortium, under the W3C Software
+and Document License, 2023 version. The package ships that text as
+`LICENSE-W3C`.

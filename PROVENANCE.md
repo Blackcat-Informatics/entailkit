@@ -17,7 +17,7 @@ for the license texts.
 | Material | Origin and revision | Terms |
 | --- | --- | --- |
 | [`subtree-Q34379.txt`](measurements/withdrawal-regimes/subtree-Q34379.txt), a slice of the classes below musical instrument with their subclass and instance statements | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), read from the mirror at `https://qlever.dev/api/wikidata` on 2026-12-25 by the queries that the file states | CC0-1.0 |
-| The entailment patterns and axiomatic triples of RDF and RDFS, stated as tables in [`rules.rs`](crates/entailkit-entailment/src/rules.rs) | [RDF 1.2 Semantics](https://www.w3.org/TR/2026/CRD-rdf12-semantics-20261217/), W3C Candidate Recommendation Draft of 17 December 2026, sections 8, 8.1.1, 9 and 9.2.1, © 2004-2026 World Wide Web Consortium | [W3C Software and Document License, 2023 version](https://www.w3.org/copyright/software-license-2023/) |
+| The entailment patterns and axiomatic triples of RDF and RDFS, stated as tables in [`rules.rs`](crates/entailkit-entailment/src/rules.rs) | [RDF 1.2 Semantics](https://www.w3.org/TR/2026/CRD-rdf12-semantics-20261217/), W3C Candidate Recommendation Draft of 17 December 2026, sections 8, 8.1.1, 9 and 9.2.1, © 2004-2026 World Wide Web Consortium | [W3C Software and Document License, 2023 version](LICENSES/W3C-20230101.txt), published at `https://www.w3.org/copyright/software-license-2023/`. The `entailkit-entailment` package ships the text as `LICENSE-W3C`. |
 
 ## Other material
 

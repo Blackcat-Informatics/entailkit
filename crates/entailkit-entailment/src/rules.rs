@@ -194,6 +194,8 @@ const ANY: Pattern = [A, B, C];
 // Semantics, https://www.w3.org/TR/2026/CRD-rdf12-semantics-20261217/.
 // Copyright © 2004-2026 World Wide Web Consortium.
 // https://www.w3.org/copyright/software-license-2023/
+//
+// The package ships the text of that license as `LICENSE-W3C`.
 
 const RDF_RULES: [Clause; 1] = [clause(Rule::RdfD2, &[ANY], [B, IS_A, is(PROPERTY)])];
 
