@@ -24,10 +24,10 @@ use crate::judgment::Finding;
 use crate::{Reader, Refusal, count};
 
 /// The rows of one signed relation.
-type Rows<'a> = BTreeSet<&'a [TermId]>;
+pub(crate) type Rows<'a> = BTreeSet<&'a [TermId]>;
 
 /// The tables of an interpretation by signed relation.
-type Tables<'a> = BTreeMap<(Sign, SymbolId), Rows<'a>>;
+pub(crate) type Tables<'a> = BTreeMap<(Sign, SymbolId), Rows<'a>>;
 
 /// Checks that an interpretation satisfies the selected premises and the
 /// rules, and returns the signs the question fails with.
@@ -36,6 +36,27 @@ pub(crate) fn check(
     question: &Query,
     interpretation: &Interpretation,
 ) -> Result<Finding, Refusal> {
+    let tables = satisfied(reader, interpretation)?;
+    let goal = reader.goal(question)?;
+    let fails = |sign| {
+        tables
+            .get(&(sign, question.relation))
+            .is_some_and(|rows| !rows.contains(&*goal))
+    };
+    let (positive, negative) = (fails(Sign::Positive), fails(Sign::Negative));
+    if positive || negative {
+        Ok(Finding::Fails { positive, negative })
+    } else {
+        Err(Mismatch::Holds.into())
+    }
+}
+
+/// Checks that an interpretation satisfies the selected premises and the
+/// rules, and returns its tables.
+pub(crate) fn satisfied<'a>(
+    reader: &mut Reader<'_>,
+    interpretation: &'a Interpretation,
+) -> Result<Tables<'a>, Refusal> {
     let mut tables = Tables::new();
     for (position, table) in interpretation.tables.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -58,18 +79,7 @@ pub(crate) fn check(
             law.closed(reader.meter)?;
         }
     }
-    let goal = reader.goal(question)?;
-    let fails = |sign| {
-        tables
-            .get(&(sign, question.relation))
-            .is_some_and(|rows| !rows.contains(&*goal))
-    };
-    let (positive, negative) = (fails(Sign::Positive), fails(Sign::Negative));
-    if positive || negative {
-        Ok(Finding::Fails { positive, negative })
-    } else {
-        Err(Mismatch::Holds.into())
-    }
+    Ok(tables)
 }
 
 /// The types of the operands of the relation a table names: the argument

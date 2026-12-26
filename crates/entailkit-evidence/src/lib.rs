@@ -8,6 +8,7 @@
 //! field is public and nothing here checks one: a checker reconstructs the
 //! judgment from the admitted inputs and names the first obligation that
 //! fails as a [`Mismatch`].
+//! A [`Closure`] proposes both about every row of its relations at once.
 //! [`Evidence::identity`] identifies what a piece of evidence states by the
 //! content of the theory, with no handle and no position.
 //!
@@ -28,6 +29,6 @@ mod result;
 mod work;
 
 pub use mismatch::Mismatch;
-pub use proof::{Body, Derivation, Evidence, Interpretation, Step, Table};
+pub use proof::{Body, Closure, Derivation, Evidence, Interpretation, Step, Table};
 pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};
 pub use work::{Charge, Meter, Spend, Stop, Work};

@@ -8,6 +8,10 @@
 //! establishes and returns a [`Judgment`], or the [`Refusal`] that names
 //! the first obligation that fails. A judgment has no other constructor.
 //!
+//! [`check_closure`] reads a [`Closure`]: the rows of some relations with
+//! one derivation for all of them. It returns [`Closed`] when the rows are
+//! exactly what follows.
+//!
 //! The checker searches for nothing. It checks a derivation in one pass
 //! over its steps, and an interpretation in one pass over its tables and
 //! over the claims and the rules of the theory. It covers atoms whose
@@ -18,6 +22,7 @@
 
 extern crate alloc;
 
+mod closure;
 mod derivation;
 mod interpretation;
 mod judgment;
@@ -27,10 +32,12 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_evidence::{Body, Charge, Evidence, Meter, Mismatch, Stop, Unsupported};
+use entailkit_core::Digest;
+use entailkit_evidence::{Body, Charge, Closure, Evidence, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{Operand, PreparedTheory, Query, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
 
+pub use closure::Closed;
 pub use judgment::{Finding, Judgment};
 
 /// The admitted inputs a check reads.
@@ -98,21 +105,7 @@ pub fn check(
     evidence: &Evidence,
     meter: &mut dyn Meter,
 ) -> Result<Judgment, Refusal> {
-    let expected = inputs.theory.snapshot();
-    if evidence.snapshot != expected {
-        return Err(Mismatch::Snapshot {
-            expected,
-            found: evidence.snapshot,
-        }
-        .into());
-    }
-    meter.attribute(Charge::Checking);
-    meter.reserve(inputs.premises.len() as u64)?;
-    let mut reader = Reader {
-        theory: inputs.theory,
-        scopes: inputs.premises.iter().copied().collect(),
-        meter,
-    };
+    let mut reader = Reader::open(inputs.theory, inputs.premises, evidence.snapshot, meter)?;
     let finding = match &evidence.body {
         Body::Derivation(derivation) => {
             derivation::check(&mut reader, &inputs.question, derivation)?
@@ -122,6 +115,37 @@ pub fn check(
         }
     };
     Ok(Judgment::new(inputs, finding))
+}
+
+/// Checks that a closure holds exactly the rows of a relation that follow
+/// from the selected premises, and the same for every other relation it has
+/// a table for.
+///
+/// The check has two parts and calls no search. The tables satisfy the
+/// premises and the rules, so no row that follows is missing. Every row is
+/// the conclusion of a step of the derivation, so no row is held that does
+/// not follow. The first part takes the steps of the check of an
+/// interpretation and the second those of the check of a derivation, with
+/// one step more for each conclusion, for each row and for each of their
+/// terms. Every reservation is attributed to [`Charge::Checking`].
+///
+/// # Errors
+///
+/// Returns [`Refusal::Mismatch`] with the first obligation the closure
+/// fails: [`Mismatch::Asserted`] or [`Mismatch::Law`] for a missing row,
+/// [`Mismatch::Uncovered`] for a relation with no table,
+/// [`Mismatch::Unfounded`] for a row that no step concludes, and the
+/// mismatch of the first step that does not hold. Returns
+/// [`Refusal::Stopped`] when the meter refuses a reservation.
+pub fn check_closure(
+    theory: &PreparedTheory,
+    relation: SymbolId,
+    premises: &[ScopeId],
+    closure: &Closure,
+    meter: &mut dyn Meter,
+) -> Result<Closed, Refusal> {
+    let mut reader = Reader::open(theory, premises, closure.snapshot, meter)?;
+    closure::check(&mut reader, relation, premises, closure)
 }
 
 /// A length or a position as a diagnostic states it.
@@ -142,6 +166,28 @@ struct Reader<'a> {
     theory: &'a PreparedTheory,
     scopes: BTreeSet<ScopeId>,
     meter: &'a mut dyn Meter,
+}
+
+impl<'a> Reader<'a> {
+    /// Opens the theory for the check of a proposal about `snapshot`.
+    fn open(
+        theory: &'a PreparedTheory,
+        premises: &[ScopeId],
+        snapshot: Digest,
+        meter: &'a mut dyn Meter,
+    ) -> Result<Self, Refusal> {
+        let (expected, found) = (theory.snapshot(), snapshot);
+        if found != expected {
+            return Err(Mismatch::Snapshot { expected, found }.into());
+        }
+        meter.attribute(Charge::Checking);
+        meter.reserve(premises.len() as u64)?;
+        Ok(Self {
+            theory,
+            scopes: premises.iter().copied().collect(),
+            meter,
+        })
+    }
 }
 
 impl Reader<'_> {

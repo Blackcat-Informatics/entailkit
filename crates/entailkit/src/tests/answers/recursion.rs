@@ -8,6 +8,10 @@
 
 use alloc::vec::Vec;
 
+use entailkit_datalog::{Halt, Materialization, saturate};
+use entailkit_kernel::{Refusal, check_closure};
+use entailkit_session::Ledger;
+
 use super::super::{fault, faults};
 use super::{
     Frame, Law, Relation, SELECTIONS, Statement, WIDE, answered, asked, capped, chosen,
@@ -388,6 +392,66 @@ fn the_derivation_kept_reads_the_least_rows_whatever_runs_hold_them() {
     stated.push(&ALSO);
     let (theory, queries) = generated(&laws, &stated, &FIVE);
     assert_eq!(ending(&theory, queries[4]), (2, least(&theory)));
+}
+
+/// INVARIANT: the closure of one relation holds every row of each relation
+/// its rules read and of no other, with grounds for each row. The checker
+/// accepts it for the scopes it was derived from, refuses it for a scope
+/// that states none of its claims and refuses it for a relation it has no
+/// table for. A state that a stop left continues to the same closure.
+#[test]
+fn a_closure_holds_every_row_a_relation_rests_on() {
+    let laws: Vec<&Law> = RULES[..7].iter().collect();
+    let facts: Vec<&Statement> = FACTS[..3].iter().collect();
+    let (theory, _) = generated(&laws, &facts, &LINE);
+    let survey = [theory.scope("survey").unwrap()];
+    let audit = [theory.scope("audit").unwrap()];
+    // The head of the rule for `between` and of the one for `not lt`.
+    let between = theory.rules()[5].head.relation;
+    let lt = theory.rules()[6].head.relation;
+    let ledger = |steps| Ledger::new(steps, &Cancellation::new());
+
+    let mut state = Materialization::default();
+    let mut whole = ledger(WIDE.steps);
+    let closure = saturate(&theory, between, &survey, &mut state, &mut whole).unwrap();
+    let mut rows: Vec<(Sign, usize)> = Vec::new();
+    for table in &closure.interpretation.tables {
+        rows.push((table.sign, table.rows.len()));
+    }
+    rows.sort_unstable();
+    // The line has three steps of `lt`, six pairs in order, each a `chain`
+    // and a `gt`, and four triples in order.
+    let held = [3, 4, 6, 6].map(|count| (Sign::Positive, count));
+    assert_eq!(rows, held);
+    assert_eq!(closure.derivation.steps.len(), 19);
+
+    let checked = |relation, scopes: &[_]| {
+        let mut meter = ledger(WIDE.steps);
+        check_closure(&theory, relation, scopes, &closure, &mut meter)
+    };
+    assert_eq!(checked(between, &survey).unwrap().relation(), between);
+    assert_eq!(checked(lt, &survey).unwrap().relation(), lt);
+    let refused = checked(between, &audit);
+    assert!(matches!(
+        refused,
+        Err(Refusal::Mismatch(Mismatch::Scope { .. }))
+    ));
+    let top = theory.rules()[4].head.relation;
+    let refused = checked(top, &survey);
+    assert_eq!(refused, Err(Refusal::Mismatch(Mismatch::Uncovered)));
+
+    let mut state = Materialization::default();
+    let mut short = ledger(whole.work().steps / 2);
+    let stopped = saturate(&theory, between, &survey, &mut state, &mut short);
+    assert!(matches!(stopped, Err(Halt::Stopped(_))));
+    let resumed = saturate(
+        &theory,
+        between,
+        &survey,
+        &mut state,
+        &mut ledger(WIDE.steps),
+    );
+    assert_eq!(resumed, Ok(closure.clone()));
 }
 
 /// INVARIANT: an attempt that stops at its ceiling decides nothing and

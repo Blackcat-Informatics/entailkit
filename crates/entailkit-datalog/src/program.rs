@@ -103,8 +103,6 @@ pub(crate) struct Program<'a> {
     /// The relation of the question with the positive and with the
     /// negative sign.
     pub(crate) sides: [usize; 2],
-    /// The arguments of the question.
-    pub(crate) goal: Box<[TermId]>,
 }
 
 /// The walk that numbers the signed relations and groups those that depend
@@ -182,20 +180,25 @@ pub(crate) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// Reads the part of the theory a question depends on.
-    pub(crate) fn program(&mut self, question: &Query) -> Result<Program<'a>, Halt> {
+    /// The arguments of the atom of a question.
+    pub(crate) fn goal(&mut self, question: &Query) -> Result<Box<[TermId]>, Halt> {
         let asked = SignedAtom {
             sign: Sign::Positive,
             term: question.goal,
             relation: question.relation,
             occurrence: question.occurrence,
         };
-        let goal = self.ground(&asked)?;
+        self.ground(&asked)
+    }
+
+    /// Reads the part of the theory that both signs of a relation depend
+    /// on.
+    pub(crate) fn program(&mut self, relation: SymbolId) -> Result<Program<'a>, Halt> {
         let heads = self.heads()?;
         let stated = self.stated()?;
         let mut graph = Graph::default();
-        let positive = self.explore(&mut graph, &heads, (Sign::Positive, question.relation))?;
-        let negative = self.explore(&mut graph, &heads, (Sign::Negative, question.relation))?;
+        let positive = self.explore(&mut graph, &heads, (Sign::Positive, relation))?;
+        let negative = self.explore(&mut graph, &heads, (Sign::Negative, relation))?;
         let mut home = vec![0; graph.nodes.len()];
         for (place, part) in graph.parts.iter().enumerate() {
             for &node in part {
@@ -219,7 +222,6 @@ impl<'a> Reader<'a> {
             strata,
             home,
             sides: [positive, negative],
-            goal,
         })
     }
 

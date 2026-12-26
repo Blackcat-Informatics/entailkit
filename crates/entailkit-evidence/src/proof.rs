@@ -84,6 +84,25 @@ pub struct Evidence {
     pub body: Body,
 }
 
+/// A proposal that the relations of an interpretation hold for exactly the
+/// rows that follow from one theory.
+///
+/// The interpretation proposes that nothing else follows, and the
+/// derivation proposes that every row does. One derivation holds the steps
+/// of every row, so a step that several rows rest on is stated once. The
+/// terms, symbols and positions are those of one prepared theory in one
+/// process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Closure {
+    /// The snapshot identity of the theory the closure is of.
+    pub snapshot: Digest,
+    /// The rows of each relation.
+    pub interpretation: Interpretation,
+    /// Steps that conclude every row. It has no step when no table has a
+    /// row.
+    pub derivation: Derivation,
+}
+
 impl Evidence {
     /// The entries a reader of the evidence reads: one for each step and
     /// for each term and premise a step names, or one for each table, for

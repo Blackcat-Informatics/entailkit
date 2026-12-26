@@ -161,6 +161,17 @@ pub enum Mismatch {
     /// The question holds in the interpretation with every sign that has a
     /// table, so the interpretation refutes nothing.
     Holds,
+    /// A closure has no table for the support of the relation it is checked
+    /// for, so it says nothing about that relation.
+    Uncovered,
+    /// No step of a closure concludes a row of its tables, so nothing shows
+    /// that the row follows.
+    Unfounded {
+        /// The table.
+        table: u32,
+        /// The row.
+        row: u32,
+    },
 }
 
 impl fmt::Display for Mismatch {
@@ -252,6 +263,10 @@ impl fmt::Display for Mismatch {
             ),
             Self::Law { rule } => write!(formatter, "rule {rule} fails in the interpretation"),
             Self::Holds => formatter.write_str("question holds in the interpretation"),
+            Self::Uncovered => formatter.write_str("closure has no table for the relation"),
+            Self::Unfounded { table, row } => {
+                write!(formatter, "no step concludes row {row} of table {table}")
+            }
         }
     }
 }
