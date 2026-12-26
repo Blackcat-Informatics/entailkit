@@ -39,6 +39,12 @@
 //! the same evidence under the same identities. An attempt that stops
 //! decides nothing in either order, and the work it reports can differ.
 //!
+//! [`Engine::materialize`] returns every triple that follows from an RDF
+//! 1.2 graph under a [`Regime`], with a [`MaterializationReport`] that
+//! states the rules that ran, the count of each and what the output leaves
+//! out. [`Engine::verify_closure`] checks its [`Certificate`] again. The
+//! [`entailment`] module holds the regimes and the terms of a graph.
+//!
 //! [`Engine::discover`] lists the operations and semantic alternatives
 //! with the status of each.
 //!
@@ -52,6 +58,7 @@ extern crate alloc;
 
 mod engine;
 mod investigation;
+mod materialize;
 mod rejection;
 mod report;
 mod request;
@@ -62,6 +69,7 @@ pub use engine::Engine;
 pub use investigation::{
     Branch, Denial, Investigation, Measure, Outcome, Receipt, Refused, Statement,
 };
+pub use materialize::{Certificate, MaterializationReport, Materialized, Regime, Run, Unfinished};
 pub use rejection::{Cause, Rejection};
 pub use report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
@@ -78,16 +86,24 @@ pub use entailkit_core::{
     Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Segment, SourcePath,
     SourceRef,
 };
+/// The entailment regimes and the RDF 1.2 terms that a materialization
+/// reads and returns.
+pub mod entailment {
+    pub use entailkit_entailment::{
+        Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION, Tally, Term, Triple,
+        Withheld,
+    };
+}
 pub use entailkit_evidence::{
-    Body, Charge, Completeness, Derivation, Evaluation, Evidence, Information, Interpretation,
-    Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported, Work,
+    Body, Charge, Closure, Completeness, Derivation, Evaluation, Evidence, Information,
+    Interpretation, Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported, Work,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, PreparedTheory,
     Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef, SymbolRef, TermRef,
     TheoryDraft, TheoryError, TypeRef, VariableRef,
 };
-pub use entailkit_kernel::{Finding, Judgment};
+pub use entailkit_kernel::{Closed, Finding, Judgment};
 pub use entailkit_session::{Balance, Cancellation};
 pub use entailkit_terms::{
     MAX_ORDER, SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,

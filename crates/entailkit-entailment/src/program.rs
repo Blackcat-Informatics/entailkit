@@ -1,0 +1,458 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The theory a graph states under a profile.
+
+use alloc::boxed::Box;
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt::{self, Write as _};
+
+use entailkit_core::{Diagnostic, HandleError, Kind, SourcePath, SourceRef};
+use entailkit_datalog::{Halt, Materialization, saturate};
+use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
+use entailkit_ir::{
+    Force, Literal as Signed, PreparedTheory, ScopeId, ScopeRef, TermRef, TheoryDraft, TypeRef,
+};
+use entailkit_rdf::{Direction, Term, Triple};
+use entailkit_terms::SymbolId;
+
+use crate::rules::{Profile, Slot, is_member};
+
+/// The relation that holds of the subject, the predicate and the object of
+/// a triple. No name of a constant is equal to it.
+const RELATION: &str = "triple";
+/// The scope of the triples of the graph.
+const GRAPH: &str = "graph";
+/// The scope of the axioms.
+const AXIOMS: &str = "axioms";
+
+/// Why a graph is not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphFault {
+    /// The subject of a triple is a literal or a triple term. RDF admits an
+    /// identifier and a blank node there.
+    Subject,
+    /// The theory of the graph holds more declarations of one kind than a
+    /// handle can name.
+    Full(HandleError),
+}
+
+impl GraphFault {
+    /// The kind of the diagnostic that reports the fault.
+    const fn kind(self) -> Kind {
+        match self {
+            Self::Subject => Kind::InvalidInput,
+            Self::Full(_) => Kind::LimitExceeded,
+        }
+    }
+}
+
+impl From<HandleError> for GraphFault {
+    fn from(error: HandleError) -> Self {
+        Self::Full(error)
+    }
+}
+
+impl fmt::Display for GraphFault {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Subject => {
+                formatter.write_str("the subject is neither an identifier nor a blank node")
+            }
+            Self::Full(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl core::error::Error for GraphFault {}
+
+/// Why a graph gave no program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
+    /// The meter refused a reservation.
+    Stopped(Stop),
+    /// The graph is not an RDF 1.2 graph, or it is too large. Each
+    /// diagnostic names a triple by its position.
+    Faults(Vec<Diagnostic<GraphFault>>),
+}
+
+/// A graph, the axioms and the rules of a profile as one theory.
+///
+/// The theory has one sort, whose members are the terms of the graph and of
+/// the rules, and one relation of three operands. A term is a constant
+/// named by its content: two terms have one constant exactly when they are
+/// equal, compared by their text. The table from constants to terms stays
+/// in the program, so results are read with no text of a term parsed.
+#[derive(Debug)]
+pub struct Program<'a> {
+    pub(crate) profile: Profile,
+    draft: TheoryDraft,
+    /// The term each constant names.
+    pub(crate) terms: BTreeMap<Box<str>, Term<'a>>,
+    /// The distinct triples of the graph. The claims of the theory state
+    /// them first and the axioms after them.
+    pub(crate) stated: u64,
+    members: Vec<&'a str>,
+}
+
+impl<'a> Program<'a> {
+    /// Reads a graph under a profile.
+    ///
+    /// A repeated triple is stated once, and so is an axiom that the graph
+    /// states. The order of the triples does not change the theory. The
+    /// reading reserves a step for each term, for each line of 64 bytes of
+    /// its name, for each triple and for each place of a rule or an axiom,
+    /// charged to [`Charge::Reading`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unread::Stopped`] when the meter refuses a reservation, and
+    /// [`Unread::Faults`] with one diagnostic for each triple at fault. The
+    /// path of a fault is `triples[i].subject` for a triple of the graph,
+    /// with one `object` more before `subject` for each triple term the
+    /// subject lies in.
+    pub fn read(
+        profile: Profile,
+        graph: &[Triple<'a>],
+        meter: &mut dyn Meter,
+    ) -> Result<Self, Unread> {
+        meter.attribute(Charge::Reading);
+        let mut reader = Reader::open(meter).map_err(Unread::whole)?;
+        let mut faults = Vec::new();
+        for (index, triple) in graph.iter().enumerate() {
+            match reader.triple(triple) {
+                Ok(()) => {}
+                Err((Fault::Stopped(stop), _)) => return Err(Unread::Stopped(stop)),
+                Err((Fault::Graph(fault), depth)) => {
+                    let position = u32::try_from(index).unwrap_or(u32::MAX);
+                    let mut path = SourcePath::root().field("triples").index(position);
+                    if fault == GraphFault::Subject {
+                        for _ in 0..depth {
+                            path = path.field("object");
+                        }
+                        path = path.field("subject");
+                    }
+                    faults.push(Diagnostic::new(fault.kind(), path, fault));
+                }
+            }
+        }
+        if !faults.is_empty() {
+            return Err(Unread::Faults(faults));
+        }
+        let stated = reader.rows.len() as u64;
+        reader.laws(profile).map_err(Unread::whole)?;
+        let members = reader.members.into_iter();
+        Ok(Self {
+            profile,
+            draft: reader.draft,
+            terms: reader.terms,
+            stated,
+            members: members
+                .filter(|_| profile.member_axioms().next().is_some())
+                .collect(),
+        })
+    }
+
+    /// The theory, for admission.
+    #[must_use]
+    pub const fn draft(&self) -> &TheoryDraft {
+        &self.draft
+    }
+
+    /// Each `rdf:_n` whose axioms the theory holds, in text order: those
+    /// the graph names, inside a triple term included. A profile that
+    /// states no axiom of an `rdf:_n` has none.
+    #[must_use]
+    pub fn members(&self) -> &[&'a str] {
+        &self.members
+    }
+
+    /// The relation of the triples in a prepared form of the theory.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Mismatch::Foreign`] for a theory prepared from another
+    /// draft that has no such relation.
+    pub fn relation(theory: &PreparedTheory) -> Result<SymbolId, Mismatch> {
+        theory.terms().named(RELATION).ok_or(Mismatch::Foreign)
+    }
+
+    /// The scopes of the graph and of the axioms in a prepared form of the
+    /// theory.
+    #[must_use]
+    pub fn premises(theory: &PreparedTheory) -> Vec<ScopeId> {
+        let scopes = [GRAPH, AXIOMS].into_iter();
+        scopes.filter_map(|name| theory.scope(name)).collect()
+    }
+
+    /// Proposes the closure of the graph under the profile.
+    ///
+    /// `theory` is the theory prepared from [`Program::draft`]. The closure
+    /// is a proposal, and a caller reads results only from one that a
+    /// checker accepted.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Halt`] of [`saturate`].
+    pub fn derive(theory: &PreparedTheory, meter: &mut dyn Meter) -> Result<Closure, Halt> {
+        let relation = Self::relation(theory).map_err(Halt::Failed)?;
+        let premises = Self::premises(theory);
+        let mut state = Materialization::default();
+        saturate(theory, relation, &premises, &mut state, meter)
+    }
+}
+
+/// Why a triple is not read.
+#[derive(Clone, Copy)]
+enum Fault {
+    Stopped(Stop),
+    Graph(GraphFault),
+}
+
+impl From<Stop> for Fault {
+    fn from(stop: Stop) -> Self {
+        Self::Stopped(stop)
+    }
+}
+
+impl From<HandleError> for Fault {
+    fn from(error: HandleError) -> Self {
+        Self::Graph(error.into())
+    }
+}
+
+impl Unread {
+    /// A fault that lies in no triple.
+    fn whole(fault: Fault) -> Self {
+        match fault {
+            Fault::Stopped(stop) => Self::Stopped(stop),
+            Fault::Graph(fault) => Self::Faults(alloc::vec![Diagnostic::new(
+                fault.kind(),
+                SourcePath::root().field("triples"),
+                fault,
+            )]),
+        }
+    }
+}
+
+/// A draft that is being read into.
+struct Reader<'a, 'm> {
+    meter: &'m mut dyn Meter,
+    draft: TheoryDraft,
+    /// The type of the terms.
+    ty: TypeRef,
+    relation: TermRef,
+    graph: ScopeRef,
+    axioms: ScopeRef,
+    source: SourceRef,
+    terms: BTreeMap<Box<str>, Term<'a>>,
+    constants: BTreeMap<Box<str>, TermRef>,
+    rows: BTreeSet<[TermRef; 3]>,
+    members: BTreeSet<&'a str>,
+}
+
+impl<'a, 'm> Reader<'a, 'm> {
+    fn open(meter: &'m mut dyn Meter) -> Result<Self, Fault> {
+        let mut draft = TheoryDraft::new();
+        let sort = draft.sort("term")?;
+        let ty = draft.base(sort)?;
+        let mut relation = draft.prop()?;
+        for _ in 0..3 {
+            relation = draft.arrow(ty, relation)?;
+        }
+        let relation = draft.symbol(RELATION, relation)?;
+        Ok(Self {
+            meter,
+            ty,
+            relation: draft.constant(relation)?,
+            graph: draft.scope(GRAPH)?,
+            axioms: draft.scope(AXIOMS)?,
+            source: SourceRef::new(GRAPH),
+            draft,
+            terms: BTreeMap::new(),
+            constants: BTreeMap::new(),
+            rows: BTreeSet::new(),
+            members: BTreeSet::new(),
+        })
+    }
+
+    /// States a triple of the graph. A subject at fault comes with the
+    /// number of triple terms it lies in.
+    fn triple(&mut self, triple: &Triple<'a>) -> Result<(), (Fault, usize)> {
+        let object = self.object(triple.object)?;
+        let whole = |fault| (fault, 0);
+        let subject = named(triple.subject).ok_or((Fault::Graph(GraphFault::Subject), 0))?;
+        self.note(triple.subject);
+        self.note(Term::Iri(triple.predicate));
+        let subject = self.constant(subject, triple.subject).map_err(whole)?;
+        let predicate = Term::Iri(triple.predicate);
+        let predicate = self.constant(name(predicate), predicate).map_err(whole)?;
+        let object = self.constant(object, triple.object).map_err(whole)?;
+        self.claim([subject, predicate, object], self.graph)
+            .map_err(whole)
+    }
+
+    /// The name of an object, with every `rdf:_n` in it noted. A triple
+    /// term nests only by its object, so one pass reads any depth.
+    fn object(&mut self, mut object: Term<'a>) -> Result<String, (Fault, usize)> {
+        let mut text = String::new();
+        let mut depth = 0;
+        while let Term::Triple(inner) = object {
+            depth += 1;
+            let subject = named(inner.subject);
+            let subject = subject.ok_or((Fault::Graph(GraphFault::Subject), depth))?;
+            let predicate = Term::Iri(inner.predicate);
+            self.meter.reserve(3).map_err(|stop| (stop.into(), depth))?;
+            self.note(inner.subject);
+            self.note(predicate);
+            text.push('t');
+            text.push_str(&subject);
+            text.push_str(&name(predicate));
+            object = inner.object;
+        }
+        self.note(object);
+        text.push_str(&name(object));
+        Ok(text)
+    }
+
+    /// Records an identifier that is an `rdf:_n`.
+    fn note(&mut self, term: Term<'a>) {
+        if let Term::Iri(name) = term
+            && is_member(name)
+        {
+            self.members.insert(name);
+        }
+    }
+
+    /// The constant of a term. It is stated once.
+    fn constant(&mut self, name: String, term: Term<'a>) -> Result<TermRef, Fault> {
+        let lines = (name.len() as u64).div_ceil(64);
+        self.meter.reserve(lines.saturating_add(1))?;
+        if let Some(&known) = self.constants.get(name.as_str()) {
+            return Ok(known);
+        }
+        let symbol = self.draft.symbol(&name, self.ty)?;
+        let constant = self.draft.constant(symbol)?;
+        let name: Box<str> = name.into();
+        self.constants.insert(name.clone(), constant);
+        self.terms.insert(name, term);
+        Ok(constant)
+    }
+
+    fn iri(&mut self, iri: &'a str) -> Result<TermRef, Fault> {
+        let term = Term::Iri(iri);
+        self.constant(name(term), term)
+    }
+
+    /// Asserts a row in a scope unless it is stated already.
+    fn claim(&mut self, row: [TermRef; 3], scope: ScopeRef) -> Result<(), Fault> {
+        self.meter.reserve(1)?;
+        if self.rows.insert(row) {
+            let atom = self.draft.apply(self.relation, &row)?;
+            let source = self.source.clone();
+            self.draft
+                .claim(Signed::positive(atom), scope, Force::Asserted, source)?;
+        }
+        Ok(())
+    }
+
+    /// States the axioms and the rules of a profile.
+    fn laws(&mut self, profile: Profile) -> Result<(), Fault> {
+        for &[subject, predicate, object] in profile.axioms() {
+            self.axiom([subject, predicate, object])?;
+        }
+        for member in self.members.clone() {
+            for &[predicate, object] in profile.member_axioms() {
+                self.axiom([member, predicate, object])?;
+            }
+        }
+        for clause in profile.clauses() {
+            let mut variables = Vec::new();
+            let mut references = Vec::new();
+            for number in 0..clause.width() {
+                self.meter.reserve(1)?;
+                let mut name = String::new();
+                // Writing to a string does not fail.
+                let _ = write!(name, "v{number}");
+                let variable = self.draft.variable(&name, self.ty)?;
+                variables.push(variable);
+                references.push(self.draft.reference(variable)?);
+            }
+            let mut literals = Vec::with_capacity(clause.body.len());
+            for pattern in clause.body {
+                literals.push(self.literal(pattern, &references)?);
+            }
+            let head = self.literal(&clause.head, &references)?;
+            self.draft.rule(&variables, &literals, head)?;
+        }
+        Ok(())
+    }
+
+    fn axiom(&mut self, [subject, predicate, object]: [&'a str; 3]) -> Result<(), Fault> {
+        let row = [self.iri(subject)?, self.iri(predicate)?, self.iri(object)?];
+        self.claim(row, self.axioms)
+    }
+
+    /// The literal of a pattern of a clause.
+    fn literal(&mut self, pattern: &[Slot; 3], variables: &[TermRef]) -> Result<Signed, Fault> {
+        let mut row = Vec::with_capacity(pattern.len());
+        for slot in pattern {
+            row.push(match *slot {
+                Slot::Iri(iri) => self.iri(iri)?,
+                Slot::Variable(variable) => {
+                    self.meter.reserve(1)?;
+                    let place = usize::try_from(variable).ok();
+                    let reference = place.and_then(|at| variables.get(at));
+                    *reference.ok_or(HandleError::Full)?
+                }
+            });
+        }
+        Ok(Signed::positive(self.draft.apply(self.relation, &row)?))
+    }
+}
+
+/// The name of a term that can be a subject.
+fn named(term: Term<'_>) -> Option<String> {
+    match term {
+        Term::Iri(_) | Term::Blank(_) => Some(name(term)),
+        Term::Literal(_) | Term::Triple(_) => None,
+    }
+}
+
+/// The name of the constant of a term that is no triple term.
+///
+/// A name opens with a letter for the kind of the term and holds each text
+/// after its length, so no name is the start of another and two terms of
+/// one name are equal. The name of a triple term is the letter `t` and the
+/// names of its parts.
+fn name(term: Term<'_>) -> String {
+    let mut text = String::new();
+    let mut part = |kind: char, held: &str| {
+        // Writing to a string does not fail.
+        let _ = write!(text, "{kind}{}:{held}", held.len());
+    };
+    match term {
+        Term::Iri(iri) => part('i', iri),
+        Term::Blank(label) => part('b', label),
+        Term::Literal(literal) => {
+            part('l', literal.lexical);
+            part('^', literal.datatype);
+            match literal.language {
+                Some(language) => part('@', language),
+                None => part('-', ""),
+            }
+            part(
+                match literal.direction {
+                    None => '-',
+                    Some(Direction::LeftToRight) => '>',
+                    Some(Direction::RightToLeft) => '<',
+                },
+                "",
+            );
+        }
+        Term::Triple(_) => text.push('t'),
+    }
+    text
+}

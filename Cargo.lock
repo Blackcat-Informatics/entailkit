@@ -9,9 +9,11 @@ dependencies = [
  "entailkit-contract",
  "entailkit-core",
  "entailkit-datalog",
+ "entailkit-entailment",
  "entailkit-evidence",
  "entailkit-ir",
  "entailkit-kernel",
+ "entailkit-rdf",
  "entailkit-session",
  "entailkit-terms",
 ]
@@ -39,6 +41,18 @@ dependencies = [
  "entailkit-evidence",
  "entailkit-ir",
  "entailkit-relations",
+ "entailkit-terms",
+]
+
+[[package]]
+name = "entailkit-entailment"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+ "entailkit-datalog",
+ "entailkit-evidence",
+ "entailkit-ir",
+ "entailkit-rdf",
  "entailkit-terms",
 ]
 
@@ -74,7 +88,6 @@ dependencies = [
 name = "entailkit-rdf"
 version = "0.1.1"
 dependencies = [
- "entailkit",
  "entailkit-core",
  "entailkit-ir",
 ]

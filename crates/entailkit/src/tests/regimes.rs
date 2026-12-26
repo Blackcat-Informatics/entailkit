@@ -1,0 +1,731 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Materialization under the entailment regimes, through the public entry
+//! points.
+//!
+//! A graph is written as lines of three words. A word is a prefixed name of
+//! the RDF or RDFS vocabulary, a blank node `_:label`, a literal `"text"`
+//! or any other text, which is an identifier as it stands.
+
+use alloc::collections::BTreeSet;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use alloc::{format, vec};
+
+use crate::entailment::{Direction, GraphFault, Literal, Profile, Rule, Term, Triple, Withheld};
+use crate::{
+    Cancellation, Cause, Charge, Completeness, ContractError, Engine, Evaluation, HostGrant,
+    Information, Input, Kind, Materialized, Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step,
+    Stop, Unverified,
+};
+
+const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";
+const XSD_STRING: &str = "http://www.w3.org/2001/XMLSchema#string";
+
+const WIDE: ResourceEnvelope = ResourceEnvelope {
+    source_units: 1 << 16,
+    expanded_occurrences: 1 << 16,
+    steps: 1 << 20,
+};
+
+/// A host that grants the wide ceilings and every scope.
+const GRANT: HostGrant = HostGrant {
+    resource: WIDE,
+    scopes: ScopeGrant::Any,
+};
+
+fn full(word: &str) -> String {
+    match (word.strip_prefix("rdf:"), word.strip_prefix("rdfs:")) {
+        (Some(name), _) => format!("{RDF}{name}"),
+        (_, Some(name)) => format!("{RDFS}{name}"),
+        _ => word.into(),
+    }
+}
+
+/// A graph with the text its triples borrow.
+struct Graph(Vec<[String; 3]>);
+
+impl Graph {
+    fn new<'t>(lines: impl IntoIterator<Item = &'t str>) -> Self {
+        let read = |line: &str| {
+            let words: Vec<String> = line.split(' ').map(full).collect();
+            words.try_into().expect("a line has three words")
+        };
+        Self(lines.into_iter().map(read).collect())
+    }
+
+    fn triples(&self) -> Vec<Triple<'_>> {
+        self.0.iter().map(read).collect()
+    }
+}
+
+fn read([subject, predicate, object]: &[String; 3]) -> Triple<'_> {
+    Triple {
+        subject: term(subject),
+        predicate,
+        object: term(object),
+    }
+}
+
+fn term(word: &str) -> Term<'_> {
+    if let Some(label) = word.strip_prefix("_:") {
+        return Term::Blank(label);
+    }
+    match word
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        Some(lexical) => Term::Literal(plain(lexical)),
+        None => Term::Iri(word),
+    }
+}
+
+const fn plain(lexical: &str) -> Literal<'_> {
+    Literal {
+        lexical,
+        datatype: XSD_STRING,
+        language: None,
+        direction: None,
+    }
+}
+
+/// A triple as a line of a graph.
+fn line(triple: &Triple<'_>) -> String {
+    let word = |term: Term<'_>| match term {
+        Term::Iri(iri) => iri.replace(RDFS, "rdfs:").replace(RDF, "rdf:"),
+        Term::Blank(label) => format!("_:{label}"),
+        Term::Literal(literal) => format!("\"{}\"", literal.lexical),
+        Term::Triple(inner) => format!("<<{}>>", line(inner)),
+    };
+    let predicate = word(Term::Iri(triple.predicate));
+    format!(
+        "{} {predicate} {}",
+        word(triple.subject),
+        word(triple.object)
+    )
+}
+
+fn capped<'a>(profile: Profile, graph: &[Triple<'a>], steps: u64) -> Materialized<'a> {
+    let resource = ResourceEnvelope { steps, ..WIDE };
+    Engine::new(GRANT).materialize(graph, &Regime { profile, resource }, &Cancellation::new())
+}
+
+/// Materializes a graph to its end and checks that the report accounts for
+/// each triple of the output.
+fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
+    let done = capped(profile, graph, WIDE.steps);
+    let report = &done.report;
+    assert_eq!(report.input, Input::Valid);
+    assert_eq!(report.evaluation, Evaluation::Completed);
+    let fragment = profile.fragment();
+    assert_eq!(report.completeness, Completeness::Complete { fragment });
+    assert_eq!(report.information, Information::NotEvaluated);
+    let tally = report.tally.as_ref().expect("a complete run has counts");
+    let concluded: u64 = tally.fired.iter().map(|fired| fired.concluded).sum();
+    let held = tally.graph + tally.axioms + concluded - tally.withheld.total();
+    let triples = done.triples.as_ref().expect("a complete run has triples");
+    assert_eq!(triples.len() as u64, held);
+    let certificate = done.certificate.as_ref().expect("with evidence");
+    assert!(Engine::new(GRANT).verify_closure(certificate).is_ok());
+    done
+}
+
+/// The output of a materialization of some lines, as lines.
+fn closure(profile: Profile, lines: &[&str]) -> BTreeSet<String> {
+    let graph = Graph::new(lines.iter().copied());
+    let done = complete(profile, &graph.triples());
+    let triples = done.triples.expect("a complete run has triples");
+    let written: BTreeSet<String> = triples.iter().map(line).collect();
+    assert_eq!(written.len(), triples.len(), "no triple is listed twice");
+    written
+}
+
+/// The lines whose subject is no term of the RDF or RDFS vocabulary.
+fn own(lines: BTreeSet<String>) -> BTreeSet<String> {
+    let outside = |line: &String| !line.starts_with("rdf") && !line.starts_with("http");
+    lines.into_iter().filter(outside).collect()
+}
+
+fn lines<'t>(lines: impl IntoIterator<Item = &'t str>) -> BTreeSet<String> {
+    lines.into_iter().map(ToString::to_string).collect()
+}
+
+fn withheld(done: &Materialized<'_>) -> Withheld {
+    done.report.tally.as_ref().expect("counts").withheld
+}
+
+/// The rules that concluded something, with their counts.
+fn fired(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
+    let tally = done.report.tally.as_ref().expect("counts");
+    let fired = tally.fired.iter().filter(|fired| fired.concluded > 0);
+    fired.map(|fired| (fired.rule, fired.concluded)).collect()
+}
+
+/// Each rule of RDFS with premises that let it fire and what it concludes.
+const CASES: [(Rule, &[&str], &[&str]); 13] = [
+    (Rule::RdfD2, &["a p b"], &["p rdf:type rdf:Property"]),
+    (
+        Rule::Rdfs2,
+        &["p rdfs:domain C", "a p b"],
+        &["a rdf:type C"],
+    ),
+    (Rule::Rdfs3, &["p rdfs:range C", "a p b"], &["b rdf:type C"]),
+    (
+        Rule::Rdfs4,
+        &["a p b"],
+        &[
+            "a rdf:type rdfs:Resource",
+            "p rdf:type rdfs:Resource",
+            "b rdf:type rdfs:Resource",
+        ],
+    ),
+    (
+        Rule::Rdfs5,
+        &["p rdfs:subPropertyOf q", "q rdfs:subPropertyOf r"],
+        &["p rdfs:subPropertyOf r"],
+    ),
+    (
+        Rule::Rdfs6,
+        &["p rdf:type rdf:Property"],
+        &["p rdfs:subPropertyOf p"],
+    ),
+    (
+        Rule::Rdfs7,
+        &["p rdfs:subPropertyOf q", "a p b"],
+        &["a q b"],
+    ),
+    (
+        Rule::Rdfs8,
+        &["C rdf:type rdfs:Class"],
+        &["C rdfs:subClassOf rdfs:Resource"],
+    ),
+    (
+        Rule::Rdfs9,
+        &["C rdfs:subClassOf D", "a rdf:type C"],
+        &["a rdf:type D"],
+    ),
+    (
+        Rule::Rdfs10,
+        &["C rdf:type rdfs:Class"],
+        &["C rdfs:subClassOf C"],
+    ),
+    (
+        Rule::Rdfs11,
+        &["C rdfs:subClassOf D", "D rdfs:subClassOf E"],
+        &["C rdfs:subClassOf E"],
+    ),
+    (
+        Rule::Rdfs12,
+        &["p rdf:type rdfs:ContainerMembershipProperty"],
+        &["p rdfs:subPropertyOf rdfs:member"],
+    ),
+    (
+        Rule::Rdfs13,
+        &["d rdf:type rdfs:Datatype"],
+        &["d rdfs:subClassOf rdfs:Literal"],
+    ),
+];
+
+/// INVARIANT: every rule of RDFS that has a premise fires on a minimal
+/// graph and does not fire with any one premise removed. A rule of the
+/// selection of six is the only one that adds a triple there, and the graph
+/// is its own closure with a premise removed.
+#[test]
+fn each_rule_fires_on_its_premises_and_not_without_one() {
+    for (rule, premises, conclusions) in CASES {
+        let held = closure(Profile::Rdfs, premises);
+        assert!(
+            lines(conclusions.iter().copied()).is_subset(&held),
+            "{rule}"
+        );
+        let six = Profile::RdfsSix.rules().contains(&rule);
+        if six {
+            let mut expected = lines(premises.iter().copied());
+            expected.extend(lines(conclusions.iter().copied()));
+            assert_eq!(closure(Profile::RdfsSix, premises), expected, "{rule}");
+            let graph = Graph::new(premises.iter().copied());
+            let done = complete(Profile::RdfsSix, &graph.triples());
+            assert_eq!(fired(&done), [(rule, 1)]);
+        }
+        for removed in 0..premises.len() {
+            let mut fewer = premises.to_vec();
+            fewer.remove(removed);
+            let held = closure(Profile::Rdfs, &fewer);
+            for conclusion in conclusions {
+                assert!(!held.contains(*conclusion), "{rule} without {removed}");
+            }
+            if six {
+                assert_eq!(closure(Profile::RdfsSix, &fewer), lines(fewer));
+            }
+        }
+    }
+}
+
+/// BOUNDARY: `rdfs1` has no premise. It types the three recognized
+/// datatypes over the empty graph under RDFS and no other profile runs it.
+#[test]
+fn the_rule_with_no_premise_holds_over_the_empty_graph() {
+    let typed = [
+        "http://www.w3.org/2001/XMLSchema#string rdf:type rdfs:Datatype",
+        "rdf:dirLangString rdf:type rdfs:Datatype",
+        "rdf:langString rdf:type rdfs:Datatype",
+    ];
+    let datatypes = |held: BTreeSet<String>| -> Vec<String> {
+        let typed = held.into_iter();
+        typed
+            .filter(|line| line.ends_with("rdf:type rdfs:Datatype"))
+            .collect()
+    };
+    assert_eq!(datatypes(closure(Profile::Rdfs, &[])), typed);
+    for profile in [Profile::Simple, Profile::Rdf, Profile::RdfsSix] {
+        assert_eq!(datatypes(closure(profile, &[])), [""; 0]);
+    }
+}
+
+/// COUNTEREXAMPLE: the selection of six gives exactly its own closure. An
+/// implementation that ran RDFS and labelled it would type `a` as a
+/// resource and add the axioms.
+#[test]
+fn the_six_rules_run_and_no_other_rule_does() {
+    let stated = [
+        "p rdfs:subPropertyOf q",
+        "q rdfs:domain C",
+        "C rdfs:subClassOf D",
+        "a p b",
+    ];
+    let mut expected = lines(stated);
+    expected.extend(lines(["a q b", "a rdf:type C", "a rdf:type D"]));
+    assert_eq!(closure(Profile::RdfsSix, &stated), expected);
+
+    let graph = Graph::new(stated);
+    let done = complete(Profile::RdfsSix, &graph.triples());
+    let tally = done.report.tally.as_ref().expect("counts");
+    assert_eq!((tally.graph, tally.axioms), (4, 0));
+    let ran: Vec<&str> = tally.fired.iter().map(|fired| fired.rule.id()).collect();
+    assert_eq!(ran, ["rdfs2", "rdfs3", "rdfs5", "rdfs7", "rdfs9", "rdfs11"]);
+    assert_eq!(
+        fired(&done),
+        [(Rule::Rdfs2, 1), (Rule::Rdfs7, 1), (Rule::Rdfs9, 1)]
+    );
+    assert!(done.report.unrun.contains(&Rule::Rdfs4));
+    assert!(closure(Profile::Rdfs, &stated).contains("a rdf:type rdfs:Resource"));
+}
+
+/// INVARIANT: the closure under simple entailment is the graph. Blank nodes
+/// keep their labels, a repeated triple is listed once, and terms that
+/// share their text and differ in kind, datatype, language or direction
+/// stay apart.
+#[test]
+fn simple_entailment_adds_and_renames_nothing() {
+    let quoted = Triple {
+        subject: Term::Blank("x"),
+        predicate: "p",
+        object: Term::Literal(plain("x")),
+    };
+    let tagged = Literal {
+        datatype: "tagged",
+        language: Some("en"),
+        ..plain("x")
+    };
+    let objects = [
+        Term::Iri("x"),
+        Term::Blank("x"),
+        Term::Literal(plain("x")),
+        Term::Literal(Literal {
+            datatype: "other",
+            ..plain("x")
+        }),
+        Term::Literal(tagged),
+        Term::Literal(Literal {
+            direction: Some(Direction::LeftToRight),
+            ..tagged
+        }),
+        Term::Literal(Literal {
+            direction: Some(Direction::RightToLeft),
+            ..tagged
+        }),
+        Term::Triple(&quoted),
+        Term::Iri("x"),
+    ];
+    let stated = |object| Triple {
+        subject: Term::Blank("x"),
+        predicate: "p",
+        object,
+    };
+    let graph: Vec<_> = objects.into_iter().map(stated).collect();
+    let done = complete(Profile::Simple, &graph);
+    let triples = done.triples.as_ref().expect("a complete run has triples");
+    assert_eq!(triples.len(), 8);
+    assert!(graph.iter().all(|triple| triples.contains(triple)));
+    assert_eq!(fired(&done), []);
+    assert_eq!(done.report.unrun, []);
+}
+
+/// BOUNDARY: a program holds the axioms of the `rdf:_n` the graph names and
+/// no other, wherever the graph names it, and the report lists them. A name
+/// that is no `rdf:_n` has none.
+#[test]
+fn only_the_members_the_graph_names_have_axioms() {
+    let stated = ["rdf:_7 p b", "a p rdf:_07", "a p rdf:_0", "a p rdf:_"];
+    let graph = Graph::new(stated);
+    let done = complete(Profile::Rdf, &graph.triples());
+    assert_eq!(done.report.members, [format!("{RDF}_7")]);
+    assert_eq!(done.report.unrun, [Rule::RdfD1, Rule::RdfD1a]);
+    let tally = done.report.tally.as_ref().expect("counts");
+    assert_eq!((tally.graph, tally.axioms), (4, 10));
+    assert_eq!(fired(&done), [(Rule::RdfD2, 1)]);
+
+    let mut expected = lines(stated);
+    expected.extend(lines([
+        "rdf:_7 rdf:type rdf:Property",
+        "p rdf:type rdf:Property",
+        "rdf:type rdf:type rdf:Property",
+        "rdf:subject rdf:type rdf:Property",
+        "rdf:predicate rdf:type rdf:Property",
+        "rdf:object rdf:type rdf:Property",
+        "rdf:reifies rdf:type rdf:Property",
+        "rdf:first rdf:type rdf:Property",
+        "rdf:rest rdf:type rdf:Property",
+        "rdf:value rdf:type rdf:Property",
+        "rdf:nil rdf:type rdf:List",
+    ]));
+    assert_eq!(closure(Profile::Rdf, &stated), expected);
+
+    let inner = Triple {
+        subject: Term::Iri("a"),
+        predicate: "p",
+        object: Term::Iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#_8"),
+    };
+    let nested = [Triple {
+        subject: Term::Blank("r"),
+        predicate: "p",
+        object: Term::Triple(&inner),
+    }];
+    let done = complete(Profile::Rdfs, &nested);
+    assert_eq!(done.report.members, [format!("{RDF}_8")]);
+    let written: Vec<String> = done.triples.iter().flatten().map(line).collect();
+    assert!(written.contains(&"rdf:_8 rdfs:subPropertyOf rdfs:member".into()));
+}
+
+/// COUNTEREXAMPLE: a range declared onto a literal gives a conclusion with
+/// a literal subject. It is left out and counted, and what rests on it is
+/// kept: an implementation that dropped it before the fixpoint would lose
+/// `C rdf:type K`.
+#[test]
+fn a_conclusion_rdf_cannot_state_is_withheld_and_counted() {
+    let stated = ["p rdfs:range C", "a p \"x\""];
+    let graph = Graph::new(stated);
+    let done = complete(Profile::RdfsSix, &graph.triples());
+    let one = Withheld {
+        literal_subject: 1,
+        ..Withheld::default()
+    };
+    assert_eq!(withheld(&done), one);
+    assert_eq!(fired(&done), [(Rule::Rdfs3, 1)]);
+    assert_eq!(closure(Profile::RdfsSix, &stated), lines(stated));
+
+    let onward = [stated[0], stated[1], "rdf:type rdfs:range K"];
+    let mut expected = lines(onward);
+    expected.extend(lines(["C rdf:type K", "K rdf:type K"]));
+    assert_eq!(closure(Profile::RdfsSix, &onward), expected);
+
+    let graph = Graph::new(["p rdfs:subPropertyOf _:q", "a p b"]);
+    let done = complete(Profile::RdfsSix, &graph.triples());
+    assert_eq!(withheld(&done).predicate, 1);
+    assert_eq!(withheld(&done).total(), 1);
+
+    let inner = Triple {
+        subject: Term::Iri("a"),
+        predicate: "p",
+        object: Term::Iri("b"),
+    };
+    let ranged = Graph::new(["says rdfs:range C"]);
+    let mut graph = ranged.triples();
+    graph.push(Triple {
+        subject: Term::Iri("r"),
+        predicate: "says",
+        object: Term::Triple(&inner),
+    });
+    let done = complete(Profile::RdfsSix, &graph);
+    assert_eq!(withheld(&done).triple_term_subject, 1);
+    assert_eq!(withheld(&done).total(), 1);
+}
+
+/// INVARIANT: a cycle of subclasses and a cycle of subproperties reach a
+/// fixpoint, and each member of a cycle is below every member.
+#[test]
+fn cycles_end_with_their_closure() {
+    let stated = [
+        "A rdfs:subClassOf B",
+        "B rdfs:subClassOf A",
+        "a rdf:type A",
+        "p rdfs:subPropertyOf q",
+        "q rdfs:subPropertyOf p",
+        "a p b",
+    ];
+    let mut expected = lines(stated);
+    expected.extend(lines([
+        "A rdfs:subClassOf A",
+        "B rdfs:subClassOf B",
+        "a rdf:type B",
+        "p rdfs:subPropertyOf p",
+        "q rdfs:subPropertyOf q",
+        "a q b",
+    ]));
+    assert_eq!(closure(Profile::RdfsSix, &stated), expected);
+}
+
+/// INVARIANT: RDFS gives the terms of a graph exactly these triples. The
+/// class typing and the reflexive subclass triples follow only through the
+/// axioms on the domain and the range of `rdfs:subClassOf`.
+#[test]
+fn rdfs_gives_the_terms_of_a_graph_their_whole_closure() {
+    let held = own(closure(
+        Profile::Rdfs,
+        &["C rdfs:subClassOf D", "a rdf:type C"],
+    ));
+    let expected = lines([
+        "C rdfs:subClassOf D",
+        "C rdfs:subClassOf C",
+        "C rdfs:subClassOf rdfs:Resource",
+        "C rdf:type rdfs:Class",
+        "C rdf:type rdfs:Resource",
+        "D rdfs:subClassOf D",
+        "D rdfs:subClassOf rdfs:Resource",
+        "D rdf:type rdfs:Class",
+        "D rdf:type rdfs:Resource",
+        "a rdf:type C",
+        "a rdf:type D",
+        "a rdf:type rdfs:Resource",
+    ]);
+    assert_eq!(held, expected);
+    let unrun: Vec<&str> = Profile::Rdfs.unrun().iter().map(|rule| rule.id()).collect();
+    assert_eq!(unrun, ["rdfD1", "rdfD1a", "rdfs14", "rdfs14a"]);
+}
+
+/// INVARIANT: the output and the report follow the content of a graph and
+/// not its order.
+#[test]
+fn the_order_of_a_graph_changes_nothing() {
+    let stated = [
+        "p rdfs:range C",
+        "C rdfs:subClassOf D",
+        "a p \"x\"",
+        "a p _:b",
+        "rdf:_1 p a",
+    ];
+    let (graph, back) = (Graph::new(stated), Graph::new(stated.into_iter().rev()));
+    let first = complete(Profile::Rdfs, &graph.triples());
+    let second = complete(Profile::Rdfs, &back.triples());
+    assert_eq!(first.triples, second.triples);
+    let (first, second) = (first.report, second.report);
+    assert_eq!(first.tally, second.tally);
+    assert_eq!(first.closure, second.closure);
+    assert_eq!(first.members, second.members);
+    let snapshot = |run: Option<crate::Run>| run.and_then(|run| run.snapshot);
+    assert_eq!(snapshot(first.run), snapshot(second.run));
+}
+
+/// INVARIANT: the identity of a rule contract tells the profiles apart and
+/// is stable. Results a host stored name it, so a change of a rule table is
+/// a change of this value.
+#[test]
+fn the_identity_of_a_rule_contract_is_stable() {
+    let known: BTreeSet<_> = Profile::ALL.map(Profile::identity).into();
+    assert_eq!(known.len(), Profile::ALL.len());
+    assert_eq!(
+        Profile::RdfsSix.identity().to_string(),
+        "05beec420ca330704338cbd513be3a1a97f773ad56f9ac79a530bbbab625e254"
+    );
+}
+
+/// The refusal of a certificate after a change.
+fn refusal(profile: Profile, change: impl FnOnce(&mut crate::Closure)) -> Mismatch {
+    let graph = Graph::new(["C rdfs:subClassOf D", "D rdfs:subClassOf E", "a rdf:type C"]);
+    let done = complete(profile, &graph.triples());
+    let mut certificate = done.certificate.expect("a complete run has evidence");
+    change(&mut certificate.closure);
+    match Engine::new(GRANT).verify_closure(&certificate) {
+        Err(Unverified::Mismatch(mismatch)) => mismatch,
+        other => panic!("the certificate is corrupted: {other:?}"),
+    }
+}
+
+/// COUNTEREXAMPLE: under each profile the checker refuses a closure with a
+/// row removed, with a row added and with no table at all. The added row is
+/// one that the premises and the rules still admit, so a check of the
+/// tables alone would accept it.
+#[test]
+fn a_closure_with_a_missing_or_an_extra_row_is_refused() {
+    for profile in Profile::ALL {
+        let rows = refusal(profile, |closure| {
+            closure.interpretation.tables[0].rows = [].into();
+        });
+        assert!(matches!(
+            rows,
+            Mismatch::Asserted { .. } | Mismatch::Law { .. }
+        ));
+        let last = refusal(profile, |closure| {
+            let table = &mut closure.interpretation.tables[0];
+            table.rows = table.rows[1..].into();
+        });
+        assert!(matches!(
+            last,
+            Mismatch::Asserted { .. } | Mismatch::Law { .. }
+        ));
+        let none = refusal(profile, |closure| closure.interpretation.tables = [].into());
+        assert_eq!(none, Mismatch::Uncovered);
+    }
+    // Every term is an identifier, so a triple of one term about itself
+    // starts no rule of the two profiles.
+    for profile in [Profile::Simple, Profile::RdfsSix] {
+        let mut added = 0;
+        let extra = refusal(profile, |closure| {
+            let table = &mut closure.interpretation.tables[0];
+            let mut rows = table.rows.to_vec();
+            let predicates: Vec<_> = rows.iter().map(|row| row[1]).collect();
+            let entries = rows.iter().flatten().copied();
+            let term = entries.filter(|term| !predicates.contains(term)).min();
+            let term = term.expect("a term that is no predicate");
+            added = u32::try_from(rows.len()).expect("a small table");
+            rows.push(vec![term; 3].into());
+            table.rows = rows.into();
+        });
+        assert_eq!(
+            extra,
+            Mismatch::Unfounded {
+                table: 0,
+                row: added
+            }
+        );
+    }
+}
+
+/// COUNTEREXAMPLE: the checker refuses a derivation whose rule step takes
+/// another premise, and one that lacks its last step.
+#[test]
+fn a_corrupted_derivation_is_refused() {
+    let swapped = refusal(Profile::RdfsSix, |closure| {
+        let steps = closure.derivation.steps.iter_mut();
+        for step in steps {
+            if let Step::Rule { premises, .. } = step {
+                premises.reverse();
+            }
+        }
+    });
+    assert!(matches!(swapped, Mismatch::Premise { .. }));
+    let short = refusal(Profile::RdfsSix, |closure| {
+        let steps = closure.derivation.steps.to_vec();
+        closure.derivation.steps = steps[..steps.len() - 1].into();
+    });
+    assert!(matches!(short, Mismatch::Unfounded { .. }));
+}
+
+/// BOUNDARY: a run one step short of the end of each kind of work stops in
+/// that work. It returns no triple and no count, is not complete, spends no
+/// more than its ceiling and names what remains. The whole work completes.
+#[test]
+fn a_ceiling_ends_a_run_with_a_labelled_stop() {
+    let graph = Graph::new(["C rdfs:subClassOf D", "a rdf:type C"]);
+    let graph = graph.triples();
+    let whole = complete(Profile::RdfsSix, &graph)
+        .report
+        .run
+        .expect("a run")
+        .spend;
+    let charges = [
+        Charge::Reading,
+        Charge::Search,
+        Charge::Evidence,
+        Charge::Checking,
+        Charge::Output,
+    ];
+    let mut through = 0;
+    for charge in charges {
+        assert!(whole.of(charge) > 0);
+        through += whole.of(charge);
+        let done = capped(Profile::RdfsSix, &graph, through - 1);
+        let report = done.report;
+        assert!(done.triples.is_none() && done.certificate.is_none());
+        assert!(report.tally.is_none() && report.closure.is_none());
+        assert_eq!(report.completeness, Completeness::Incomplete);
+        let unfinished = report.unfinished.expect("the run stopped");
+        assert_eq!(unfinished.charge, charge);
+        assert_eq!(report.evaluation, Evaluation::Stopped(unfinished.stop));
+        assert!(matches!(unfinished.stop, Stop::BudgetExhausted(_)));
+        let spend = report.run.expect("a run").spend;
+        assert!(spend.total() < through && spend.total() >= through - whole.of(charge));
+    }
+    assert_eq!(through, whole.total());
+    assert!(capped(Profile::RdfsSix, &graph, through).triples.is_some());
+
+    let cancellation = Cancellation::new();
+    cancellation.cancel();
+    let regime = Regime {
+        profile: Profile::Simple,
+        resource: WIDE,
+    };
+    let done = Engine::new(GRANT).materialize(&graph, &regime, &cancellation);
+    assert_eq!(done.report.evaluation, Evaluation::Stopped(Stop::Cancelled));
+    assert!(done.triples.is_none());
+}
+
+/// BOUNDARY: a subject that RDF does not admit, at any depth, and ceilings
+/// that the host does not grant or the theory passes, are refused with the
+/// path of the fault and no output.
+#[test]
+fn an_input_that_is_not_admitted_is_refused_with_its_path() {
+    let refused = |done: Materialized<'_>| -> Vec<(Kind, String, Cause)> {
+        assert!(done.triples.is_none() && done.report.run.is_none());
+        assert_eq!(done.report.evaluation, Evaluation::Inapplicable);
+        let Input::Invalid(rejection) = done.report.input else {
+            panic!("the input is refused");
+        };
+        let faults = rejection.diagnostics().iter();
+        let read = faults.map(|each| (each.kind(), each.path().to_string(), each.cause().clone()));
+        read.collect()
+    };
+    let bad = Triple {
+        subject: Term::Literal(plain("x")),
+        predicate: "p",
+        object: Term::Iri("b"),
+    };
+    let nested = Triple {
+        subject: Term::Iri("a"),
+        predicate: "p",
+        object: Term::Triple(&bad),
+    };
+    let graph = [bad, nested];
+    let subject = |path: &str| {
+        let cause = Cause::Graph(GraphFault::Subject);
+        (Kind::InvalidInput, path.into(), cause)
+    };
+    assert_eq!(
+        refused(capped(Profile::Simple, &graph, WIDE.steps)),
+        [
+            subject("triples[0].subject"),
+            subject("triples[1].object.subject")
+        ]
+    );
+    assert_eq!(
+        refused(capped(Profile::Simple, &[], WIDE.steps + 1)),
+        [(
+            Kind::Refused,
+            "envelopes.resource.steps".into(),
+            Cause::Contract(ContractError::BroaderThanGrant)
+        )]
+    );
+    let regime = Regime {
+        profile: Profile::Rdfs,
+        resource: ResourceEnvelope {
+            source_units: 8,
+            ..WIDE
+        },
+    };
+    let done = Engine::new(GRANT).materialize(&[], &regime, &Cancellation::new());
+    let faults = refused(done);
+    assert_eq!(faults.len(), 1);
+    assert_eq!(faults[0].0, Kind::LimitExceeded);
+}

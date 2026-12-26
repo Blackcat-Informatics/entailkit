@@ -17,6 +17,8 @@ use crate::{
 };
 
 mod answers;
+mod graph;
+mod regimes;
 
 /// The ceilings the test host grants.
 const GRANTED: ResourceEnvelope = ResourceEnvelope {
@@ -982,7 +984,15 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
     };
     assert_eq!(
         ids(true),
-        ["prepare", "admit", "investigate", "resume", "verify"]
+        [
+            "prepare",
+            "admit",
+            "investigate",
+            "resume",
+            "verify",
+            "materialize",
+            "verify_closure"
+        ]
     );
     assert_eq!(ids(false), [] as [&str; 0]);
     let listed = |negation: Negation| capabilities.alternatives.contains(&negation.descriptor());

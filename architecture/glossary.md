@@ -23,6 +23,7 @@
 | Counterproof | A derivation of opposition under the selected negation and evidence policy |
 | Design point | The class of host for which performance and capacity are designed: the native 64-bit host. Every other target returns the same results within its own envelope |
 | Envelope | An independently specified set of constraints on resources, epistemic permission or values |
+| Entailment regime | A named set of axioms and rule patterns that defines which triples follow from an RDF graph |
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Glut | A valuation with both positive and negative support for the same proposition at one index |
@@ -33,13 +34,16 @@
 | Kernel | The independent Rust checks required to admit evidence as establishing a judgment |
 | Lease | Steps of a budget reserved for one attempt before it runs. What the attempt leaves returns to the budget |
 | Occurrence | A particular use of term content, including its role, position, source and resource identity |
+| Materialization | The operation that returns every triple that follows from a graph under a regime, within the boundary its report states |
 | Precision | A stated numerical error or representational bound. Distinguish it from confidence |
 | Precisification | One admissible way of making a vague interpretation precise |
 | Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
+| Profile | An entailment regime with the choice of the rules that run under it |
 | Receipt | The immutable record of one attempt of an investigation: the steps reserved and spent, what was replayed, whether it did new useful work and what it established |
 | Replay | Work of an attempt that reaches a point its investigation had already paid to reach under the same selection of scopes, whichever attempt paid. The [step account](contracts/envelopes.md#implemented-step-account) states which repetitions are not recognized |
 | Residual | An obligation that remains to be discharged for a proposed answer |
 | Retroduction | Comparing possible generating mechanisms by the observations or interventions that could distinguish them |
+| Rule contract | The axioms and clauses of a profile and the rules it leaves out, identified by one digest |
 | Safe definition | The implementation of a primitive in safe Rust. It decides the result, runs on every target and is the oracle for each native form |
 | Snapshot | An immutable selected generation of evidence and dependencies |
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
@@ -48,6 +52,7 @@
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
 | Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |
 | Universal support | Positive support at every admitted reading, possibly accompanied by opposition |
+| Withheld conclusion | A row of a closure that RDF syntax cannot state as a triple. The output leaves it out and the report counts it |
 | Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim |
 
 [Architecture index](README.md)

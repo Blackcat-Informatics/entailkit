@@ -45,14 +45,21 @@
   from a graph and the same theory stated natively have one snapshot
   identity and answer alike. A reified triple term stays unasserted unless
   its reifier carries a scope annotation, and a predicate with no binding
-  or with two bindings is rejected with the position of its triple. The
-  library does not depend on this crate.
+  or with two bindings is rejected with the position of its triple.
+- `Engine::materialize` returns the closure of an RDF 1.2 graph under
+  simple entailment, RDF or RDFS, or under exactly the six rules `rdfs2`,
+  `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11`. The checker accepts each
+  closure, and `Engine::verify_closure` checks one again. The report states
+  the count of each rule, the conclusions withheld because RDF syntax
+  cannot state them, the `rdf:_n` whose axioms were asserted and the rules
+  that did not run: `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude
+  about a new blank node and run under no regime. A run that reaches its
+  ceiling returns no triple and names what remains.
 - The `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
   `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
-  `entailkit-session`, `entailkit-relations` and `entailkit-datalog`
-  crates hold the layers of the library. A release
-  publishes them and the `entailkit-rdf` crate with the library at one
-  version.
+  `entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
+  `entailkit-rdf` and `entailkit-entailment` crates hold the layers of the
+  library. A release publishes them with the library at one version.
 - The `entailkit` command reports its version and its usage. GitHub
   releases carry it for Linux, macOS and WASI.
 - Each release has an SPDX bill of materials, and GitHub attestations of

@@ -65,6 +65,16 @@ An attempt that stops decides nothing in either order, and the work it
 reports can differ. A position or a handle in a report is one of its own
 theory.
 
+`Engine::materialize` returns every triple that follows from an RDF 1.2
+graph under a regime: simple entailment, RDF, RDFS or a selection of six
+RDFS rules. A caller fills the triples of the `entailment` module, and the
+crate has no parser. The report states the rules that ran and those that
+did not, the count of each, the axioms and the conclusions that RDF syntax
+cannot state, which the output leaves out. The checker accepts the closure
+only when no row is missing and a derivation concludes every row, and
+`Engine::verify_closure` checks the certificate again. A run that reaches
+its ceiling returns no triple and names the work that remains.
+
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.
 

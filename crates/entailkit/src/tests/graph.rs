@@ -8,14 +8,14 @@ use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit::{
+use crate::{
     Cancellation, Engine, Envelopes, EpistemicEnvelope, Evaluation, Force, HostGrant, Identities,
     Information, Kind, Literal as Signed, PreparedTheory, QueryRef, Report, Request,
     ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Stop, SymbolRef, TermRef,
     TheoryDraft, TypeRef, ValueEnvelope,
 };
 
-use crate::{Binding, GraphError, Literal, Relation, Term, Triple, elaborate, question};
+use entailkit_rdf::{Binding, GraphError, Literal, Relation, Term, Triple, elaborate, question};
 
 const LT: &str = "urn:example:lt";
 const CHAIN: &str = "urn:example:chain";
@@ -413,7 +413,7 @@ fn a_scope_annotation_asserts_its_triple_term_in_that_scope_only() {
     ];
     elaborate(&mut vocabulary.draft, &bound.binding(), &twice).unwrap();
     let theory = vocabulary.prepare();
-    let name = |claim: &entailkit::Claim| theory.scope_name(claim.scope).unwrap();
+    let name = |claim: &crate::Claim| theory.scope_name(claim.scope).unwrap();
     let mut scopes: Vec<_> = theory.claims().iter().map(name).collect();
     scopes.sort_unstable();
     assert_eq!(scopes, ["audit", "survey"]);

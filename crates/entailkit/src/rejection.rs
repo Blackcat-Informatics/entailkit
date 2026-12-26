@@ -8,6 +8,7 @@ use core::fmt;
 
 use entailkit_contract::ContractError;
 use entailkit_core::Diagnostic;
+use entailkit_entailment::GraphFault;
 use entailkit_ir::TheoryError;
 
 use crate::request::RequestError;
@@ -21,6 +22,9 @@ pub enum Cause {
     Contract(ContractError),
     /// The request does not fit the prepared theory.
     Request(RequestError),
+    /// The triples given to a materialization are no RDF 1.2 graph, or they
+    /// are too many.
+    Graph(GraphFault),
 }
 
 impl fmt::Display for Cause {
@@ -29,6 +33,7 @@ impl fmt::Display for Cause {
             Self::Theory(error) => error.fmt(formatter),
             Self::Contract(error) => error.fmt(formatter),
             Self::Request(error) => error.fmt(formatter),
+            Self::Graph(fault) => fault.fmt(formatter),
         }
     }
 }

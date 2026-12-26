@@ -48,14 +48,22 @@ predicates that reify and that annotate a scope. A triple term that is
 reified and not asserted stays unasserted, and a predicate with no binding
 or with two bindings is rejected with the position of its triple. A theory
 read from a graph and the same theory stated natively have one snapshot
-identity and answer alike. The library does not depend on this package. No
-parser and no query language exist.
+identity and answer alike. No parser and no query language exist.
+
+`Engine::materialize` returns every triple that follows from an RDF 1.2
+graph under simple entailment, RDF or RDFS, or under exactly the six rules
+`rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11`. The checker
+accepts a closure before it is returned, and the report states the count of
+each rule and the
+[boundary](architecture/calculi/datalog-and-chase.md#entailment-regimes)
+of the closure. The four rules of RDF and RDFS that conclude about a new
+blank node do not run. The datatype, OWL and RIF regimes are not provided.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
-`terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`
-and `datalog` packages that the library is built from and the `rdf`
-package.
+`terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`,
+`datalog`, `rdf` and `entailment` packages that the library is built
+from.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.
@@ -219,8 +227,9 @@ The `entailkit` names on crates.io, npm and PyPI belong to this project.
 The `entailkit` crate is the library. It is published together with the
 `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
 `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
-`entailkit-session`, `entailkit-relations` and `entailkit-datalog` crates
-it depends on and with the `entailkit-rdf` crate, at one version.
+`entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
+`entailkit-rdf` and `entailkit-entailment` crates it depends on, at one
+version.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

@@ -8,6 +8,31 @@ Compute strongly connected components. For each stratum, seed base facts, evalua
 
 Use the restricted chase with Datalog-first scheduling. Saturate ordinary consequences before testing existential triggers against the closed snapshot. Examine all deltas since the previous witness pass. Mint a stable witness only for a still-unsatisfied obligation. Record source rule, frontier, origin, equality dependencies and blocking reason. Resume before advancing a stratum.
 
+## Entailment regimes
+
+`Engine::materialize` returns the closure of an RDF 1.2 graph under simple entailment, RDF or RDFS. The `entailment` package states the graph, the axioms and the rules as one theory over a ternary relation of subject, predicate and object, because the rules of RDFS quantify over predicates. Each term is one constant named by its content, a blank node, a literal and a triple term included. The theory is saturated by the evaluator that answers every other question.
+
+| Profile | Rules that run | Axioms | Rules of the regime that do not run |
+|---|---|---|---|
+| Simple | None | None | None |
+| RDF | `rdfD2` | RDF | `rdfD1`, `rdfD1a` |
+| RDFS | `rdfD2`, `rdfs1` to `rdfs13` | RDF and RDFS | `rdfD1`, `rdfD1a`, `rdfs14`, `rdfs14a` |
+| RDFS, six rules | `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9`, `rdfs11` | None | Every other rule of RDFS |
+
+The rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
+
+A closure has this boundary, and the report states it:
+
+- **Existential rules.** `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude about a new blank node and need the restricted chase. No profile runs them, and no output holds a new blank node.
+- **Container membership.** The regimes have axioms for every `rdf:_n`. The closure holds those of each `rdf:_n` the graph names, inside a triple term included.
+- **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
+- **Triple terms.** A triple term is one constant. No rule reads the terms inside it.
+- **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent.
+
+The datatype regime, OWL RL, OWL Direct and RIF are not provided.
+
+The certificate of a closure is a table of every row and one derivation that concludes every row. The checker reads the admitted theory and the certificate and calls no search. It accepts when the table holds every asserted row and is closed under every rule, which refuses a missing row, and when a step concludes each row, which refuses an extra one. Closure under a rule is checked by nested passes over the table: each row that matches the first premise of a rule with two premises costs a pass over every row. The schema premise comes first, so this cost grows with the number of schema triples times the number of rows. The derivation is checked in one pass, and a step that several rows rest on is stated once.
+
 ## Certification
 
 Analyze the exact combined program, equality treatment, immutable source and active schedule. Check constant-refined weak acyclicity, joint acyclicity, restricted joint acyclicity, super-weak acyclicity and model-summarizing acyclicity with distinct checkers. The sequence is a search order. A certificate about one module cannot certify a union. Preserve incomparable results. Recheck every writer before specializing to a fixed source. Use complete critical-instance construction for the selected summary test.

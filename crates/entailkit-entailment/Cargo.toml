@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "entailkit-entailment"
+description = "Simple, RDF and RDFS materialization with checked closures for the EntailKit logic engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["logic", "reasoning", "entailment", "rdf"]
+categories = ["algorithms", "no-std"]
+
+[dependencies]
+entailkit-core = { workspace = true }
+entailkit-datalog = { workspace = true }
+entailkit-evidence = { workspace = true }
+entailkit-ir = { workspace = true }
+entailkit-rdf = { workspace = true }
+entailkit-terms = { workspace = true }
+
+[lints]
+workspace = true

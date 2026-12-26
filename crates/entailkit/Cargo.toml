@@ -18,11 +18,15 @@ categories = ["algorithms", "science", "wasm"]
 entailkit-contract = { workspace = true }
 entailkit-core = { workspace = true }
 entailkit-datalog = { workspace = true }
+entailkit-entailment = { workspace = true }
 entailkit-evidence = { workspace = true }
 entailkit-ir = { workspace = true }
 entailkit-kernel = { workspace = true }
 entailkit-session = { workspace = true }
 entailkit-terms = { workspace = true }
+
+[dev-dependencies]
+entailkit-rdf = { workspace = true }
 
 [lints]
 workspace = true
