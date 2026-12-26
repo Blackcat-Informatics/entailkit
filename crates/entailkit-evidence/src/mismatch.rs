@@ -7,6 +7,7 @@ use core::fmt;
 
 use entailkit_core::Digest;
 
+use crate::certificate::Uncertain;
 use crate::result::Unsupported;
 
 /// The first obligation that evidence fails.
@@ -214,6 +215,14 @@ pub enum Mismatch {
         /// The row.
         row: u32,
     },
+    /// A termination certificate fails an obligation of its own.
+    Termination(Uncertain),
+}
+
+impl From<Uncertain> for Mismatch {
+    fn from(fault: Uncertain) -> Self {
+        Self::Termination(fault)
+    }
 }
 
 impl fmt::Display for Mismatch {
@@ -329,6 +338,7 @@ impl fmt::Display for Mismatch {
             Self::Unfounded { table, row } => {
                 write!(formatter, "no step concludes row {row} of table {table}")
             }
+            Self::Termination(fault) => fault.fmt(formatter),
         }
     }
 }

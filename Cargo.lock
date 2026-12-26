@@ -6,6 +6,7 @@ version = 4
 name = "entailkit"
 version = "0.1.1"
 dependencies = [
+ "entailkit-chase",
  "entailkit-contract",
  "entailkit-core",
  "entailkit-datalog",
@@ -15,6 +16,17 @@ dependencies = [
  "entailkit-kernel",
  "entailkit-rdf",
  "entailkit-session",
+ "entailkit-terms",
+]
+
+[[package]]
+name = "entailkit-chase"
+version = "0.1.1"
+dependencies = [
+ "entailkit-core",
+ "entailkit-datalog",
+ "entailkit-evidence",
+ "entailkit-ir",
  "entailkit-terms",
 ]
 

@@ -132,6 +132,14 @@ impl Rule {
             _ => None,
         }
     }
+
+    /// The number of universal variables, which come before the existential
+    /// ones in the variable list.
+    #[must_use]
+    pub fn universals(&self) -> u32 {
+        let variables = u32::try_from(self.variables.len()).unwrap_or(u32::MAX);
+        variables.saturating_sub(self.existentials)
+    }
 }
 
 /// A claim: a source asserts or quotes content in a scope.
@@ -179,6 +187,7 @@ pub struct PreparedTheory {
     pub(crate) query_generation: Generation,
     pub(crate) occurrences: Arena<Occurrence>,
     pub(crate) snapshot: Digest,
+    pub(crate) program: Digest,
     pub(crate) contract: Digest,
     pub(crate) source_units: u64,
     pub(crate) expanded_occurrences: u64,
@@ -189,6 +198,17 @@ impl PreparedTheory {
     #[must_use]
     pub const fn snapshot(&self) -> Digest {
         self.snapshot
+    }
+
+    /// The identity of what the theory derives with: its rules and the
+    /// relations it declares as never derived, each as a sorted set.
+    ///
+    /// The claims, the scopes and the order of the declarations leave it
+    /// unchanged. A rule more, a rule less and a never-derive declaration
+    /// more or less change it.
+    #[must_use]
+    pub const fn program(&self) -> Digest {
+        self.program
     }
 
     /// The identity of the contract the theory was admitted under.

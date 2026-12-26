@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod budget;
+mod chase;
 mod existential;
 mod explain;
 mod recursion;
@@ -65,6 +66,13 @@ fn capped(request: &Request, steps: u64) -> Request {
     let mut request = request.clone();
     request.envelopes.resource.steps = steps;
     request
+}
+
+/// The theory a draft states under the host that runs these tests.
+fn prepared(order: &Order) -> PreparedTheory {
+    engine()
+        .prepare(&order.draft, &Selection::signed_rules())
+        .unwrap()
 }
 
 fn investigate(theory: &PreparedTheory, request: &Request) -> Report {
@@ -212,9 +220,7 @@ impl World {
     }
 
     fn prepare(&self) -> PreparedTheory {
-        engine()
-            .prepare(&self.order.draft, &Selection::signed_rules())
-            .unwrap()
+        prepared(&self.order)
     }
 }
 

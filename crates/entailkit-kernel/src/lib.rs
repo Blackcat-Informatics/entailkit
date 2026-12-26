@@ -12,6 +12,11 @@
 //! one derivation for all of them. It returns [`Closed`] when the rows are
 //! exactly what follows.
 //!
+//! [`check_termination`] reads a
+//! [`TerminationCertificate`](entailkit_evidence::TerminationCertificate)
+//! and returns [`Terminating`] when a chase of the rules of the theory ends.
+//! It compares the ranks the certificate states and computes none.
+//!
 //! The checker searches for nothing. It checks a derivation in one pass
 //! over its steps, and an interpretation in one pass over its tables and
 //! over the claims and the rules of the theory. It checks an explanation as
@@ -20,8 +25,9 @@
 //! levels. It covers atoms whose
 //! arguments are constants or rule variables, reserves every step on the
 //! caller's [`Meter`] before it takes it, and reaches no host service. It
-//! covers no existential rule: every check of a theory that holds one is
-//! refused as unsupported.
+//! covers no existential rule except in the check of a termination
+//! certificate: every other check of a theory that holds one is refused as
+//! unsupported.
 
 #![no_std]
 
@@ -32,6 +38,7 @@ mod derivation;
 mod height;
 mod interpretation;
 mod judgment;
+mod termination;
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
@@ -39,12 +46,15 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use entailkit_core::Digest;
-use entailkit_evidence::{Body, Charge, Closure, Evidence, Meter, Mismatch, Stop, Unsupported};
+use entailkit_evidence::{
+    Body, Charge, Closure, Evidence, Meter, Mismatch, Stop, Uncertain, Unsupported,
+};
 use entailkit_ir::{Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
 
 pub use closure::Closed;
 pub use judgment::{Finding, Judgment};
+pub use termination::{Terminating, check_termination};
 
 /// The admitted inputs a check reads.
 #[derive(Debug, Clone, Copy)]
@@ -81,6 +91,12 @@ impl core::error::Error for Refusal {}
 impl From<Mismatch> for Refusal {
     fn from(mismatch: Mismatch) -> Self {
         Self::Mismatch(mismatch)
+    }
+}
+
+impl From<Uncertain> for Refusal {
+    fn from(fault: Uncertain) -> Self {
+        Self::Mismatch(fault.into())
     }
 }
 
@@ -214,6 +230,15 @@ impl<'a> Reader<'a> {
         if let Some(rule) = theory.existential_rule() {
             return Err(existential(rule));
         }
+        Self::read(theory, premises, meter)
+    }
+
+    /// Reads the selected scopes for a check that covers every theory.
+    fn read(
+        theory: &'a PreparedTheory,
+        premises: &[ScopeId],
+        meter: &'a mut dyn Meter,
+    ) -> Result<Self, Refusal> {
         meter.attribute(Charge::Checking);
         meter.reserve(premises.len() as u64)?;
         Ok(Self {

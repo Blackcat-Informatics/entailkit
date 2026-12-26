@@ -20,7 +20,8 @@
 //! of the first obligation that fails. Both cover signed rules, recursive
 //! rule sets included, whose atoms apply a relation to constants and rule
 //! variables. An existential rule is admitted and not yet evaluated: a
-//! theory that holds one is reported as unsupported.
+//! theory that holds one is reported as unsupported, and as uncertified
+//! when no [`TerminationCertificate`] shows that a chase of its rules ends.
 //!
 //! The report of an attempt that ran to its end or stopped holds a
 //! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
@@ -102,9 +103,9 @@ pub mod entailment {
     };
 }
 pub use entailkit_evidence::{
-    Body, Charge, Closure, Completeness, Derivation, Evaluation, Evidence, Explanation,
-    Information, Interpretation, Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported,
-    Work,
+    Body, Charge, Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation,
+    Information, Interpretation, Mismatch, Position, Preservation, Rank, SCHEDULE, Spend, Step,
+    Stop, Table, TerminationCertificate, Uncertain, Unsupported, Work,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,

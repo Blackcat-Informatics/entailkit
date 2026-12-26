@@ -178,6 +178,9 @@ pub fn compile(
     let snapshot = compiler
         .snapshot(&scopes, &rules, &claims)
         .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error)])?;
+    let program = compiler
+        .program(&rules)
+        .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error)])?;
     let existential = (0_u32..)
         .zip(&rules)
         .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
@@ -192,6 +195,7 @@ pub fn compile(
         query_generation: draft.query_generation(),
         occurrences: compiler.occurrences,
         snapshot,
+        program,
         contract: contract.identity(),
         source_units,
         expanded_occurrences: compiler.expanded,
@@ -1288,16 +1292,34 @@ impl Compiler<'_> {
             }
         }
         if !self.forbidden.is_empty() {
-            let mut forbidden = BTreeSet::new();
-            for &relation in &self.forbidden {
-                forbidden.insert(self.store.symbol_digest(relation)?);
-            }
+            let forbidden = self.forbidden()?;
             key.uint(forbidden.len() as u64);
             for digest in &forbidden {
                 key.digest(digest);
             }
         }
         Ok(key.finish().digest())
+    }
+
+    /// The identity of the rules and of the relations that are never
+    /// derived, each as a sorted set.
+    fn program(&self, rules: &[Rule]) -> Result<Digest, TheoryError> {
+        let rules: BTreeSet<Digest> = rules.iter().map(|rule| rule.identity).collect();
+        let mut key = KeyWriter::new(Domain::Program, VERSION);
+        for section in [&rules, &self.forbidden()?] {
+            key.uint(section.len() as u64);
+            for digest in section {
+                key.digest(digest);
+            }
+        }
+        Ok(key.finish().digest())
+    }
+
+    /// The digests of the relations that are never derived.
+    fn forbidden(&self) -> Result<BTreeSet<Digest>, TheoryError> {
+        let relations = self.forbidden.iter();
+        let digest = |&relation| Ok(self.store.symbol_digest(relation)?);
+        relations.map(digest).collect()
     }
 }
 

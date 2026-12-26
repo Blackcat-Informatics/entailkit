@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+# SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+[package]
+name = "entailkit-chase"
+description = "Restricted chase of existential rules under a termination certificate for the EntailKit logic engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+keywords = ["logic", "reasoning", "datalog", "chase"]
+categories = ["algorithms", "no-std"]
+
+[dependencies]
+entailkit-core = { workspace = true }
+entailkit-datalog = { workspace = true }
+entailkit-evidence = { workspace = true }
+entailkit-ir = { workspace = true }
+entailkit-terms = { workspace = true }
+
+[lints]
+workspace = true

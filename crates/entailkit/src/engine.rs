@@ -7,6 +7,7 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_chase::certify;
 use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
@@ -14,10 +15,10 @@ use entailkit_core::{Bound, Diagnostic, Digest, Kind, SourcePath};
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
-    Spend, Work,
+    Spend, Unsupported, Work,
 };
 use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, compile};
-use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
+use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check, check_termination};
 use entailkit_session::{Cancellation, Ledger};
 
 use crate::rejection::{Cause, Rejection};
@@ -431,6 +432,7 @@ pub(crate) fn run(
     let (goal, premises) = (&admitted.question, &admitted.premises);
     let mut settled = Settled::default();
     let found = match question {
+        Some(_) if chased(theory, proofs) => existential(theory, meter),
         Some(_) => evaluate(theory, goal, premises, &mut state, proofs, meter)
             .and_then(|proposals| accept(&inputs, proposals, delivery, meter, &mut settled)),
         None => Err(Halt::Failed(Mismatch::Foreign)),
@@ -441,6 +443,31 @@ pub(crate) fn run(
         state,
         settled,
         halt: found.err(),
+    }
+}
+
+/// Whether an attempt on a theory is one of the chase: the theory has an
+/// existential rule and no derivation of least height is asked for.
+fn chased(theory: &PreparedTheory, proofs: Proofs) -> bool {
+    theory.existential_rule().is_some() && proofs == Proofs::Kept
+}
+
+/// Refuses a theory with an existential rule: as uncertified when no
+/// certificate shows that a chase of its rules ends, and otherwise as
+/// existential.
+fn existential(theory: &PreparedTheory, meter: &mut dyn Meter) -> Result<(), Halt> {
+    let certificate = certify(theory, meter)?;
+    check_termination(theory, &certificate, meter).map_err(halt)?;
+    let rule = theory.existential_rule().unwrap_or(0);
+    Err(Unsupported::Existential { rule }.into())
+}
+
+/// The halt of an attempt whose own proposal the checker refused, which is a
+/// fault of the engine, or whose check stopped.
+const fn halt(refusal: Refusal) -> Halt {
+    match refusal {
+        Refusal::Stopped(stop) => Halt::Stopped(stop),
+        Refusal::Mismatch(mismatch) => Halt::Failed(mismatch),
     }
 }
 
@@ -605,10 +632,7 @@ pub(crate) fn accept(
             snapshot: inputs.theory.snapshot(),
             body,
         };
-        let judgment = check(inputs, &evidence, meter).map_err(|refusal| match refusal {
-            Refusal::Stopped(stop) => Halt::Stopped(stop),
-            Refusal::Mismatch(mismatch) => Halt::Failed(mismatch),
-        })?;
+        let judgment = check(inputs, &evidence, meter).map_err(halt)?;
         if delivery == Delivery::Priced {
             meter.attribute(Charge::Output);
             meter.reserve(evidence.entries())?;

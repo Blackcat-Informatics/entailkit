@@ -22,7 +22,8 @@ pub enum Charge {
     /// Checking a request before its attempt runs.
     Admission,
     /// Listing and reading rules, claims, constants and selected scopes,
-    /// and giving the rules the ids of their constants.
+    /// giving the rules the ids of their constants, and ranking the positions
+    /// of rules with existential variables.
     Reading,
     /// Moving held facts to another selection of scopes, with the sorted
     /// runs the move rebuilds.

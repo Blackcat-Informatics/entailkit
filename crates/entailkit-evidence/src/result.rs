@@ -32,6 +32,13 @@ pub enum Unsupported {
         /// The position of the first such rule.
         rule: u32,
     },
+    /// No implemented criterion certifies that a chase of the rules ends, so
+    /// none runs. This does not show that a chase diverges.
+    Uncertified {
+        /// The position of the first rule that the criterion fails at. Its
+        /// witnesses can lead back to the values it creates them from.
+        rule: u32,
+    },
 }
 
 impl fmt::Display for Unsupported {
@@ -48,6 +55,10 @@ impl fmt::Display for Unsupported {
             Self::Existential { rule } => {
                 write!(formatter, "rule {rule} has an existential variable")
             }
+            Self::Uncertified { rule } => write!(
+                formatter,
+                "termination is not certified: no implemented criterion covers the witnesses of rule {rule}"
+            ),
         }
     }
 }

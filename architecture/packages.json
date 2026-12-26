@@ -179,6 +179,10 @@
       "package": "entailkit-chase",
       "stage": "B",
       "dependencies": [
+        "core",
+        "terms",
+        "ir",
+        "evidence",
         "datalog"
       ],
       "goal": "Existential triggers, witnesses and termination analysis",
@@ -507,6 +511,7 @@
         "kernel",
         "session",
         "datalog",
+        "chase",
         "entailment",
         "investigation"
       ],
