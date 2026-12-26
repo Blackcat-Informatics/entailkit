@@ -356,6 +356,16 @@ class Evaluation(Fixture):
         journal = self.run_all([FIRST[0]])
         self.assertTrue(evaluate.finished(self.case, journal, FIRST[:1]))
 
+    def test_the_handlers_of_the_caller_are_back_after_a_run(self):
+        """A stop between two runs is met at once, and not held back."""
+        def own(*_):
+            """The handler of the caller."""
+        for name in evaluate.STOPS:
+            self.addCleanup(signal.signal, name, signal.signal(name, own))
+        self.run_all([FIRST[0]])
+        for name in evaluate.STOPS:
+            self.assertIs(signal.getsignal(name), own)
+
     def test_the_reader_refuses_a_rejected_run_listed_as_discarded(self):
         self.systems.change(FALSE, system=ENGINE, load=False)
         number, = self.run_all([FIRST[0]]).rejected
@@ -858,6 +868,26 @@ class Command(Fixture):
         # The file that the marker names is no longer there.
         self.path.unlink()
         self.refused("admits one", "run", "--published")
+
+    def test_a_results_file_is_known_by_its_resolved_path(self):
+        """A path through a link names the file that the marker names."""
+        link = self.directory / "link"
+        link.symlink_to(self.directory, target_is_directory=True)
+        self.command("run", "--published", results=link / self.path.name)
+        before = len(self.systems.calls)
+        for results in (link / self.path.name, self.path):
+            self.command("run", "--published", results=results)
+        self.assertEqual(len(self.systems.calls), before)
+
+    def test_a_damaged_marker_is_refused(self):
+        self.command("run", "--published")
+        for text in ("", '{"results": "/', "{}", "[]"):
+            with self.subTest(text=text):
+                (self.directory / evaluate.MARKER).write_text(
+                    text, encoding="utf-8")
+                for results in (self.path, self.directory / "second.jsonl"):
+                    self.refused("names no results file", "run",
+                                 "--published", results=results)
 
     def test_extend_runs_the_strata_that_the_rule_calls_for(self):
         self.refused("not extended", "extend", LAYERED[0])
