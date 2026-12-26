@@ -27,8 +27,8 @@ fn explain(theory: &PreparedTheory, request: &Request, held: Option<Continuation
 }
 
 /// The continuation an attempt returns, which the next attempt continues.
-fn continued(held: Option<Continuation>) -> Option<Continuation> {
-    Some(held.expect("an attempt that ends or stops returns a continuation"))
+fn continued(held: Option<Continuation>) -> Continuation {
+    held.expect("an attempt that ends or stops returns a continuation")
 }
 
 /// The explanation a piece of evidence holds.
@@ -444,10 +444,10 @@ fn a_longer_proof_that_survives_a_withdrawal_is_explained_at_its_own_height() {
     assert_eq!(height(&theory, &both, before.proof.as_ref()), Some(1));
 
     let fresh = explain(&theory, &survey, None);
-    let after = explain(&theory, &survey, continued(before.continuation));
+    let after = explain(&theory, &survey, Some(continued(before.continuation)));
     assert_eq!(height(&theory, &survey, after.proof.as_ref()), Some(3));
     assert_eq!(after.proof, fresh.proof);
-    let returned = explain(&theory, &both, continued(after.continuation));
+    let returned = explain(&theory, &both, Some(continued(after.continuation)));
     assert_eq!(returned.proof, before.proof);
 
     // The derivation the audit supports is stale in the survey.
@@ -477,7 +477,7 @@ fn a_cycle_without_its_base_is_not_explained_and_opposition_stands_alone() {
     for query in [top, closing] {
         let request = |selection: usize| asked(query, SELECTIONS[selection], WIDE.steps);
         let fresh = [0, 1, 2].map(|selection| explain(&theory, &request(selection), None));
-        let mut held = continued(fresh[2].continuation.clone());
+        let mut held = Some(continued(fresh[2].continuation.clone()));
         for selection in [0, 2, 1, 0] {
             let report = explain(&theory, &request(selection), held);
             let expected = &fresh[selection];
@@ -485,7 +485,7 @@ fn a_cycle_without_its_base_is_not_explained_and_opposition_stands_alone() {
             assert_eq!(report.proof, expected.proof);
             assert_eq!(report.counterproof, expected.counterproof);
             assert_eq!(report.countermodel, expected.countermodel);
-            held = continued(report.continuation);
+            held = Some(continued(report.continuation));
         }
         let [survey, _, both] = fresh;
         let answers = (both.information, survey.information);
@@ -905,7 +905,7 @@ fn an_explanation_is_charged_and_stops_at_every_ceiling_below_its_work() {
         assert!(ended, "a ceiling of {steps} steps did not stop the attempt");
         assert_eq!(stopped.information, Information::Undetermined);
         assert_eq!((stopped.proof, stopped.countermodel), (None, None));
-        let report = explain(&theory, &request, continued(stopped.continuation));
+        let report = explain(&theory, &request, Some(continued(stopped.continuation)));
         assert_eq!(report.proof, whole.proof);
     }
 
