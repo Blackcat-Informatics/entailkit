@@ -599,9 +599,8 @@ and the technique is kept only where the whole interval lies below 0.90.
   rejected: no definitive answer contradicts the oracle and no spend is
   above its ceiling.
 - **The stratum `layered-1of4`.** The engine does not measure
-  `layered-1of4-128` at the ceiling 524288, in the first round and in the
-  second, because its first pair reports major page faults in each of five
-  attempts. The record then reads no comparison for the stratum and no
+  `layered-1of4-128` at the ceiling 524288, because its second pair, number 1 in the journal, reports major page
+  faults in each of five attempts in both rounds. The record then reads no comparison for the stratum and no
   extended stratum in its place. The shape in which the withdrawn scope
   holds a quarter of the claims is not decided by this version.
 - **The stratum `answers`.** The four sources give the same answers at
