@@ -386,6 +386,24 @@ seeds 11 and 12, and the evaluation sources the seeds 101 and 102. The
 arms were written and changed against the development sources, which
 are no sources of the record.
 
+A seed draws one common account and, for each reading, one stream of
+draws of its own. The 18 sources of one seed take all of them from it: a
+reading of one number takes the same draws in every source of the seed
+that has that reading, the share selects for each statement between the
+common value and the reading's own, and the bridge adds one line. Under
+an odd seed the denial goes to the last reading, so the claims of a
+reading can differ between the numbers of readings though its draws are
+the same. The sources of one seed are variations of the draws of that
+seed. At a share of 0 a reading keeps no statement of the common
+account, and its own draws are still those of the seed. The sources of
+one seed are not independent in the sense of the protocol. The 36 tuning sources
+are variations of the draws of two seeds, 11 and 12, and the 36
+evaluation sources are variations of the draws of two, 101 and 102. A
+count such as 10 of 12 sources, a median and a range over sources
+describe variations of the draws of two seeds. The interval of the
+protocol treats each source as independent, so it does not apply to the
+36 evaluation sources.
+
 A source of accounts requests one atom in every reading, one atom in
 each of the first two readings, and two judgments over the family of all
 readings: one atom, and the excluded middle of another. It requests them
@@ -477,8 +495,9 @@ interface of the engine does not require, and not a shared relation.
 - **Operating point.** The pilot proposes the least ceiling at which the
   separate arm settles every judgment of every tuning source.
 - **What the pilot does not decide.** A difference between the arms on
-  tuning sources is no result. The record compares its techniques on the
-  evaluation sources with the harness of the protocol.
+  tuning sources is no result. The record names 36 evaluation sources.
+  The interval of the protocol does not apply to them, so a comparison
+  of its techniques needs evaluation sources from more seeds.
 
 ## Results
 
@@ -495,9 +514,10 @@ decide. The comparison rejects each control under every policy but
 arm decides a judgment wrongly.
 
 [results.jsonl](results.jsonl) holds every run of the pilot on the 36
-tuning sources. `study.py summary` prints the tables and the two
-sentences below from it. A cell of a ratio states the median over the
-sources and the least and the greatest ratio.
+tuning sources, which are variations of the draws of two seeds.
+`study.py summary` prints the tables and the two sentences below from
+it. A cell of a ratio states the median over the sources and the least
+and the greatest ratio.
 
 Judgments settled as the oracle states, by ceiling.
 
@@ -611,36 +631,47 @@ Work on a source with its bridge over work on the same source without it.
 
 ### What the pilot shows
 
-- **No arm is unsound.** No run at any ceiling gives a wrong judgment, a
-  foreign judgment, a missing judgment or an added mark, and every arm
-  settles every judgment at the greatest ceiling. A disagreement between
-  two readings is not reported as a contradiction in either under any
-  layout.
-- **The layouts differ little.** Under `least` the partition arm has a
-  median of work of 0.99 to 1.03 times that of the separate arm, with
-  one preparation in place of several. The column arm has 1.20 to 1.24
-  times and the encoded arm 1.52 to 1.67 times.
+- **No run shows a fault.** No run of the pilot at any ceiling gives a
+  wrong judgment, a foreign judgment, a missing judgment or an added
+  mark, and every arm settles every judgment at the greatest ceiling. A
+  disagreement between two readings is not reported as a contradiction
+  in either under any layout.
+- **The partition arm takes about the work of the separate arm.** Under
+  `least` it has a median of work of 0.99 to 1.03 times that of the
+  separate arm, with one preparation in place of several. The column arm
+  has 1.20 to 1.24 times and the encoded arm 1.52 to 1.67 times. These
+  are medians over variations of the draws of two seeds.
 - **The selection by reading is what keeps the column arm close.** The
   run that selects every reading takes a median of 37 times the steps of
   the column arm at eight readings and 10 times its work.
 - **A bridge costs each arm some work.** The median of the work with the
   bridge over the work without it is 1.07 for the separate arm, 1.14 for
   the partition arm, 1.26 for the encoded arm and 1.29 for the column
-  arm under `least`, and under `k3` it lies within 0.04 of these.
-- **The cost of the richer contract dominates where the accounts
-  agree.** At a share of 100 the work under `k3` is above the work under
-  `least` on 10 of 12 sources in every arm, with a median of 1.18 to
-  1.25. At the shares 0 and 50 it is above on 2 of 12 sources at most,
-  with a median of 0.72 to 0.86, so the contract costs less work than
-  `least` there. At every share it adds its judgment of a reading
-  without a valuation.
-- **The richer contract changes the gain of the encoded layout and, at
-  two readings, of the others.** By the rule of the gain, the median
-  ratio of the encoded arm under `k3` lies below the range of its ratios
-  under `least` at every number of readings: the two-predicate encoding
-  loses less against the separate arm under `k3`. The column arm and the
-  partition arm lie below their ranges at two readings, the partition
-  arm by 0.002, and inside them at four and eight.
+  arm under `least`, and under `k3` it lies within 0.04 of these. The 18
+  pairs are variations of the draws of two seeds.
+- **The cost of the richer contract dominates at a share of 100.** There
+  the work under `k3` is above the work under `least` on 10 of 12
+  sources in every arm, with a median of 1.18 to 1.25. At the shares 0
+  and 50 it is above on 2 of 12 sources at most, with a median of 0.72
+  to 0.86. A ratio under one is not a saving at equal answers. The two
+  contracts differ in a judgment only where the oracle states that `k3`
+  finds no valuation, and they do so on all 12 sources of each of those
+  shares, in 124 of 208 judgments at a share of 0 and 120 of 208 at a
+  share of 50. At a share of 100 they differ in 40 of 208 judgments, all
+  on the 6 sources of the seed 11. On the 6 sources of the seed 12 the
+  answers are equal, and the work under `k3` is 1.18 to 1.36 times that
+  under `least` on each source in each arm. These counts are over
+  variations of the draws of two seeds.
+- **Some medians under `k3` lie below the range under `least`.** The
+  median of the encoded arm lies below it by 0.136 at two readings,
+  0.042 at four and 0.051 at eight. At two readings the median of the
+  column arm lies below it by 0.020 and that of the partition arm by
+  0.002. The medians of the column arm and the partition arm lie inside
+  their ranges at four and eight. The rule of the gain counts each cell
+  outside its range as a change. Every median and range here is over
+  variations of the draws of two seeds, so the pilot does not decide
+  whether the contract changes the gain of a layout. Deciding it needs
+  evaluation sources from more seeds.
 
 ### What the pilot shows of its own method
 
@@ -657,8 +688,9 @@ Work on a source with its bridge over work on the same source without it.
   over the whole family. A source with many bridges between many
   readings makes the selection by reading keep more, and no tuning
   source measures that.
-- The ratios come from sources of one generator. They show that a case
-  exists and not how often a shape occurs.
+- The ratios come from sources of one generator, with two seeds among
+  the tuning sources. They show that a case exists and not how often a
+  shape occurs, nor how a ratio varies from one seed to another.
 
 ### What the pilot proposes for the record
 
@@ -669,10 +701,13 @@ Work on a source with its bridge over work on the same source without it.
   separate arm settles every judgment of every tuning source. The
   column arm leaves 7 judgments open there under `k3` and the encoded
   arm 10 under `least` and 20 under `k3`.
-- **Minimum of sources.** The ratios of work of the partition arm to
-  the separate arm lie between 0.81 and 1.14 over the tuning sources.
-  The record takes its minimum number of sources from a simulation over
-  the ratios of each source, which the harness of the protocol runs.
+- **Minimum of sources.** The ratios of work of the partition arm to the
+  separate arm lie between 0.81 and 1.14 over the tuning sources. The
+  record takes its minimum number of sources from a simulation over the
+  ratios of each source, which the harness of the protocol runs. The
+  tuning sources are variations of the draws of two seeds, so a
+  simulation that resamples them as independent sources does not measure
+  the variation from one seed to another.
 
 The record keeps these fields open until that harness reads them.
 
