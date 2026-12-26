@@ -767,10 +767,9 @@ Coverage of each statistic at 84 sources, by share and bridge.
 [case record](../../architecture/research/case-indexed-readings.json).
 The fields `run_order`, `costs` and `endpoints` of the record govern the
 order, the runs that are discarded and the verdicts, and
-[`tools/score.py`](../../tools/score.py) scores and compares the runs. No
-evaluation is made yet, and no arm has run on an evaluation source. No
-field of the record is open, and `run` and `rehearse` refuse a record that
-has an open one.
+[`tools/score.py`](../../tools/score.py) scores and compares the runs.
+[Result](#result) states what it found. No field of the record is open,
+and `run` and `rehearse` refuse a record that has an open one.
 
 The six strata are the shares 0, 50 and 100, each without and with the
 bridge. Each holds 84 sources, 28 of each number of readings. A run is
@@ -896,8 +895,8 @@ for every run. Every other line is an event in the schema
 The event `discarded-run` holds the run that the harness could not use,
 with what it saw. A figure that it could not read is null.
 
-A run takes near 4.7 kB in the journal, so 177,408 runs take near 840 MB,
-and near 22 MB compressed. The published form is the file compressed by `xz`, as
+The journal of the evaluation has 829,789,993 bytes and 22,376,608
+compressed. The published form is the file compressed by `xz`, as
 `evaluation.jsonl.xz`, and `validate` and `report` read it as it stands.
 `run` writes and continues the plain file alone.
 
@@ -964,16 +963,6 @@ lines has the member `rehearsal`, and its runs have the schema
 `entailkit.rehearsal.v1`, which the scoring tool refuses. The commands
 `run` and `report` refuse its file, and `validate` reads it.
 
-A rehearsal of six tuning sources, two of each number of readings, with
-four repeats makes 2112 runs in 125 seconds, which is 0.059 seconds for a
-run with its load run. It discards 3 of 2115 runs, each for a major page
-fault of the run or of its load run, and rejects or sets aside none. A
-rehearsal of three sources takes 0.109 seconds for a run. At these
-rates the 177,408 runs of the evaluation take 3 to 5.5 hours. The peak
-resident size of a run is 7356 kB at most. These are figures for planning,
-from a host under other load. No committed file holds the runs behind them,
-and no result rests on them.
-
 ### Tests
 
 ```sh
@@ -983,6 +972,302 @@ python3 -B -m unittest measurements/indexed-readings/test_evaluate.py
 The harness starts every process of the program through one function, and
 the tests put another in its place, so they start no process. They run
 from the root of the repository. No gate runs them.
+
+### Result
+
+The evaluation is [`evaluation.jsonl.xz`](evaluation.jsonl.xz) `cad38094365d70fc5229080cc73de95dc9034671bba90046c4f6e001bd1244f1`.
+It ran from the build `19aac5a56a65be23608aad80efaf9cc4d9a93452` with
+the program of digest
+`8943bc88f7bde2a9adf044a226649d0cef04032a128086b7ff67b3c9a370ecc3`, on an
+AMD Ryzen AI Max+ 395 with 98,487,696 kB of memory under Linux 7.3.8,
+with rustc 1.103.0-nightly (47a8f579a 2026-12-20). It took 9870 seconds
+in one piece: the journal holds no event of a stop or a continuation. The
+journal states neither that duration nor a time of day.
+
+```sh
+python3 -B evaluate.py validate evaluation.jsonl.xz
+python3 -B evaluate.py report evaluation.jsonl.xz
+```
+
+Both commands read the compressed journal directly. The report takes
+a quarter of an hour or more and prints every figure of the tables below.
+
+**The answer to the question of the study.** One prepared theory serves
+several readings that are kept apart, and it does so at a cost and not at
+a gain. No run of any layout, at any ceiling, contradicts the oracle or
+rests a judgment on a claim of a reading that no bridge of the judgment
+reaches, so no disagreement between two readings is reported as a
+contradiction inside one. **No technique is kept on any stratum.** The
+record drops each of the three on all six strata under both policies.
+
+- **`one-theory`.** One theory with a relation for each reading takes
+  0.3% to 2.0% more work than separate theories without a bridge, and
+  2.8% to 8.7% more with one. It is the cheapest of the three layouts that
+  hold the readings in one theory. The interval holds one on one stratum and policy alone,
+  `share-0` under `k3`.
+- **`shared-operators`.** One relation for all readings, with the
+  selection by reading, takes 10.9% to 14.0% more work than a relation for
+  each reading without a bridge, and 21.7% to 25.9% more with one.
+- **`two-predicates`.** A relation for each mark takes 17.7% to 36.2% more
+  work than the signed relation without a bridge, and 16.4% to 33.5% more
+  with one. The signed relation is the cheaper encoding on every stratum.
+- **Against separate theories.** The products of the ratios below state
+  the work of a layout over that of separate theories. The column layout
+  takes 1.11 to 1.16 times that work without a bridge and 1.26 to 1.36
+  with one, and the encoded layout 1.31 to 1.55 and 1.47 to 1.78. These
+  products have no interval and no verdict.
+
+#### Techniques
+
+The ratio is the work of the candidate over that of its baseline on the 84
+sources of a stratum, at the ceiling 8388608, with its 95% interval. A
+technique is kept only where the whole interval lies below 0.90 and
+dropped where it lies above. The verdict of the tool is `loss` where the
+interval lies above 1.10. On every row the two sides settle the same
+judgments, and the primary endpoint is 0 with the interval 0 to 0.
+
+| Technique | Policy | Stratum | Low | Ratio | High | Verdict of the tool | Verdict of the record |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `one-theory` | `least` | share-0 | 1.000 | 1.004 | 1.007 | inconclusive | dropped |
+| `one-theory` | `least` | share-0-bridge | 1.053 | 1.058 | 1.063 | inconclusive | dropped |
+| `one-theory` | `least` | share-50 | 1.001 | 1.004 | 1.007 | inconclusive | dropped |
+| `one-theory` | `least` | share-50-bridge | 1.060 | 1.063 | 1.067 | inconclusive | dropped |
+| `one-theory` | `least` | share-100 | 1.001 | 1.004 | 1.008 | inconclusive | dropped |
+| `one-theory` | `least` | share-100-bridge | 1.063 | 1.067 | 1.070 | inconclusive | dropped |
+| `one-theory` | `k3` | share-0 | 0.998 | 1.003 | 1.007 | inconclusive | dropped |
+| `one-theory` | `k3` | share-0-bridge | 1.011 | 1.028 | 1.045 | inconclusive | dropped |
+| `one-theory` | `k3` | share-50 | 1.001 | 1.006 | 1.010 | inconclusive | dropped |
+| `one-theory` | `k3` | share-50-bridge | 1.021 | 1.038 | 1.054 | inconclusive | dropped |
+| `one-theory` | `k3` | share-100 | 1.015 | 1.020 | 1.025 | inconclusive | dropped |
+| `one-theory` | `k3` | share-100-bridge | 1.079 | 1.087 | 1.095 | inconclusive | dropped |
+| `shared-operators` | `least` | share-0 | 1.127 | 1.131 | 1.136 | loss | dropped |
+| `shared-operators` | `least` | share-0-bridge | 1.246 | 1.259 | 1.277 | loss | dropped |
+| `shared-operators` | `least` | share-50 | 1.127 | 1.132 | 1.136 | loss | dropped |
+| `shared-operators` | `least` | share-50-bridge | 1.243 | 1.250 | 1.259 | loss | dropped |
+| `shared-operators` | `least` | share-100 | 1.127 | 1.132 | 1.136 | loss | dropped |
+| `shared-operators` | `least` | share-100-bridge | 1.237 | 1.242 | 1.247 | loss | dropped |
+| `shared-operators` | `k3` | share-0 | 1.102 | 1.109 | 1.115 | loss | dropped |
+| `shared-operators` | `k3` | share-0-bridge | 1.197 | 1.224 | 1.255 | loss | dropped |
+| `shared-operators` | `k3` | share-50 | 1.107 | 1.114 | 1.120 | loss | dropped |
+| `shared-operators` | `k3` | share-50-bridge | 1.199 | 1.217 | 1.235 | loss | dropped |
+| `shared-operators` | `k3` | share-100 | 1.135 | 1.140 | 1.145 | loss | dropped |
+| `shared-operators` | `k3` | share-100-bridge | 1.243 | 1.251 | 1.260 | loss | dropped |
+| `two-predicates` | `least` | share-0 | 1.347 | 1.362 | 1.376 | loss | dropped |
+| `two-predicates` | `least` | share-0-bridge | 1.319 | 1.335 | 1.349 | loss | dropped |
+| `two-predicates` | `least` | share-50 | 1.323 | 1.336 | 1.347 | loss | dropped |
+| `two-predicates` | `least` | share-50-bridge | 1.294 | 1.307 | 1.319 | loss | dropped |
+| `two-predicates` | `least` | share-100 | 1.270 | 1.278 | 1.285 | loss | dropped |
+| `two-predicates` | `least` | share-100-bridge | 1.236 | 1.244 | 1.252 | loss | dropped |
+| `two-predicates` | `k3` | share-0 | 1.161 | 1.178 | 1.195 | loss | dropped |
+| `two-predicates` | `k3` | share-0-bridge | 1.150 | 1.167 | 1.184 | loss | dropped |
+| `two-predicates` | `k3` | share-50 | 1.162 | 1.177 | 1.192 | loss | dropped |
+| `two-predicates` | `k3` | share-50-bridge | 1.150 | 1.164 | 1.177 | loss | dropped |
+| `two-predicates` | `k3` | share-100 | 1.195 | 1.201 | 1.208 | loss | dropped |
+| `two-predicates` | `k3` | share-100-bridge | 1.171 | 1.177 | 1.184 | loss | dropped |
+
+#### The effect of the policy
+
+The difference is the ratio of a technique under `k3` less its ratio under
+`least`. The policy changes the ratio when the whole interval lies outside
+0.10 on either side of zero.
+
+| Technique | Stratum | Low | Difference | High | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `one-theory` | share-0 | -0.004 | -0.001 | 0.002 | unchanged |
+| `one-theory` | share-0-bridge | -0.046 | -0.030 | -0.014 | unchanged |
+| `one-theory` | share-50 | -0.002 | 0.001 | 0.004 | unchanged |
+| `one-theory` | share-50-bridge | -0.041 | -0.025 | -0.011 | unchanged |
+| `one-theory` | share-100 | 0.014 | 0.016 | 0.017 | unchanged |
+| `one-theory` | share-100-bridge | 0.013 | 0.021 | 0.027 | unchanged |
+| `shared-operators` | share-0 | -0.028 | -0.023 | -0.018 | unchanged |
+| `shared-operators` | share-0-bridge | -0.057 | -0.035 | -0.015 | unchanged |
+| `shared-operators` | share-50 | -0.023 | -0.018 | -0.012 | unchanged |
+| `shared-operators` | share-50-bridge | -0.051 | -0.033 | -0.017 | unchanged |
+| `shared-operators` | share-100 | 0.007 | 0.008 | 0.009 | unchanged |
+| `shared-operators` | share-100-bridge | 0.003 | 0.010 | 0.015 | unchanged |
+| `two-predicates` | share-0 | -0.202 | -0.184 | -0.165 | changed: smaller |
+| `two-predicates` | share-0-bridge | -0.185 | -0.167 | -0.149 | changed: smaller |
+| `two-predicates` | share-50 | -0.173 | -0.158 | -0.143 | changed: smaller |
+| `two-predicates` | share-50-bridge | -0.158 | -0.143 | -0.129 | changed: smaller |
+| `two-predicates` | share-100 | -0.079 | -0.076 | -0.074 | unchanged |
+| `two-predicates` | share-100-bridge | -0.069 | -0.066 | -0.064 | unchanged |
+
+The policy changes one technique, `two-predicates`, at the shares 0 and
+50: its ratio is smaller under `k3` by 0.14 to 0.18. It stays above one
+there, so the technique is dropped under both policies. On 12 of the 14
+rows that are unchanged the interval leaves out zero: the policy moves the
+ratio by less than the margin. The answers of the two policies differ, so
+the effect joins what `k3` costs with what it leaves out.
+
+#### Bridges
+
+The work of an arm on a stratum with a bridge over its work on the twins
+without one, on 84 pairs. No verdict is read.
+
+| Arm | Policy | share-0-bridge | share-50-bridge | share-100-bridge |
+| --- | --- | --- | --- | --- |
+| `separate` | `least` | 1.063 (1.057 to 1.070) | 1.062 (1.056 to 1.068) | 1.061 (1.056 to 1.066) |
+| `separate` | `k3` | 1.072 (1.064 to 1.080) | 1.067 (1.060 to 1.074) | 1.050 (1.046 to 1.056) |
+| `partition` | `least` | 1.120 (1.111 to 1.132) | 1.124 (1.114 to 1.136) | 1.126 (1.116 to 1.138) |
+| `partition` | `k3` | 1.099 (1.083 to 1.115) | 1.101 (1.085 to 1.118) | 1.119 (1.108 to 1.132) |
+| `column` | `least` | 1.247 (1.225 to 1.272) | 1.242 (1.223 to 1.265) | 1.235 (1.219 to 1.255) |
+| `column` | `k3` | 1.213 (1.175 to 1.256) | 1.203 (1.171 to 1.236) | 1.228 (1.210 to 1.250) |
+| `encoded` | `least` | 1.222 (1.202 to 1.244) | 1.215 (1.197 to 1.237) | 1.203 (1.188 to 1.220) |
+| `encoded` | `k3` | 1.202 (1.168 to 1.240) | 1.189 (1.160 to 1.219) | 1.204 (1.187 to 1.223) |
+
+One bridge costs separate theories 5% to 7% more work, a relation for each
+reading 10% to 13%, the column layout 20% to 25% and the encoded layout
+19% to 22%.
+
+#### The richer policy
+
+The work of an arm under `k3` over its work under `least`, on the 84
+sources of a stratum, beside the count of the judgments of the record that
+the oracle answers differently. No verdict is read.
+
+| Stratum | Judgments that differ | `separate` | `partition` | `column` | `encoded` |
+| --- | --- | --- | --- | --- | --- |
+| share-0 | 1694 of 2464 | 0.874 (0.835 to 0.915) | 0.873 (0.832 to 0.916) | 0.855 (0.812 to 0.902) | 0.740 (0.694 to 0.789) |
+| share-0-bridge | 1694 of 2464 | 0.881 (0.844 to 0.920) | 0.856 (0.810 to 0.904) | 0.832 (0.776 to 0.890) | 0.728 (0.672 to 0.786) |
+| share-50 | 1534 of 2464 | 0.924 (0.880 to 0.970) | 0.925 (0.879 to 0.974) | 0.911 (0.862 to 0.963) | 0.803 (0.753 to 0.857) |
+| share-50-bridge | 1534 of 2464 | 0.928 (0.887 to 0.971) | 0.906 (0.856 to 0.958) | 0.882 (0.824 to 0.943) | 0.785 (0.727 to 0.846) |
+| share-100 | 784 of 2464 | 1.216 (1.187 to 1.242) | 1.235 (1.204 to 1.263) | 1.244 (1.212 to 1.273) | 1.170 (1.139 to 1.197) |
+| share-100-bridge | 784 of 2464 | 1.204 (1.176 to 1.229) | 1.227 (1.192 to 1.258) | 1.237 (1.196 to 1.272) | 1.171 (1.132 to 1.204) |
+
+A ratio below one is no saving at equal answers. Where the answers differ,
+`k3` finds no valuation for a reading and states no value. The next table reads
+the sources whose answers are all equal. They are fewer than 84 in every
+stratum, so the ratio has no interval.
+
+| Stratum | Sources | `separate` | `partition` | `column` | `encoded` |
+| --- | --- | --- | --- | --- | --- |
+| share-0 | 7 | 1.249 | 1.260 | 1.276 | 1.210 |
+| share-0-bridge | 7 | 1.231 | 1.270 | 1.307 | 1.240 |
+| share-50 | 14 | 1.275 | 1.293 | 1.309 | 1.236 |
+| share-50-bridge | 14 | 1.257 | 1.297 | 1.325 | 1.257 |
+| share-100 | 42 | 1.294 | 1.316 | 1.330 | 1.258 |
+| share-100-bridge | 42 | 1.278 | 1.316 | 1.336 | 1.271 |
+
+At equal answers `k3` costs 1.21 to 1.34 times the work of `least`.
+
+#### Published costs
+
+Medians over the 84 sources of a stratum at the operating point. Nothing
+judges them. The steps are the sum of the charges of a run, and the median
+of a sum is not the sum of the medians. The charge for maintenance is zero
+in every row, and admission, output and the stop are not counted.
+
+| Stratum | Arm | Policy | Steps | Reading | Search | Evidence | Checking | Entries | Peak kB | Milliseconds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| share-0 | `separate` | `least` | 468485 | 21704 | 51522 | 13612.5 | 381668 | 9665 | 6843 | 13.2 |
+| share-0 | `separate` | `k3` | 386423 | 18615 | 47888 | 10509.5 | 290483 | 7041 | 6837 | 11.9 |
+| share-0 | `partition` | `least` | 477114.5 | 26152 | 51522 | 13612.5 | 385849.5 | 9665 | 6834 | 12.8 |
+| share-0 | `partition` | `k3` | 413937 | 22485.5 | 47888 | 10509.5 | 297934.5 | 7041 | 6833 | 11.5 |
+| share-0 | `column` | `least` | 661624 | 59132 | 67932 | 19725.5 | 512801.5 | 12814 | 6829 | 13.5 |
+| share-0 | `column` | `k3` | 570558.5 | 50045 | 61614 | 15406.5 | 393331 | 9293.5 | 6844 | 13.0 |
+| share-0 | `encoded` | `least` | 978561 | 113881 | 116060 | 25916.5 | 719001 | 18634 | 6837 | 18.4 |
+| share-0 | `encoded` | `k3` | 694008 | 71364 | 88261 | 18937.5 | 447866 | 10740.5 | 6838 | 14.4 |
+| share-0-bridge | `separate` | `least` | 522601 | 24215 | 57441.5 | 15962 | 425721.5 | 10751 | 6847 | 14.1 |
+| share-0-bridge | `separate` | `k3` | 454948.5 | 21102 | 52932 | 12819.5 | 335518 | 8359.5 | 6836 | 12.7 |
+| share-0-bridge | `partition` | `least` | 587884.5 | 28702 | 63850.5 | 17228 | 482615 | 12532 | 6837 | 14.5 |
+| share-0-bridge | `partition` | `k3` | 488068.5 | 25001.5 | 63975.5 | 13974 | 390291.5 | 9610.5 | 6834 | 13.8 |
+| share-0-bridge | `column` | `least` | 1192689 | 59843 | 88526.5 | 27785 | 1014634.5 | 17048 | 6836 | 16.9 |
+| share-0-bridge | `column` | `k3` | 1073333.5 | 50638 | 85673 | 23882 | 865190.5 | 13959.5 | 6845 | 16.1 |
+| share-0-bridge | `encoded` | `least` | 1580246 | 115303 | 151905 | 32878 | 1279407 | 22936 | 6834 | 22.9 |
+| share-0-bridge | `encoded` | `k3` | 1207955 | 72257 | 122042.5 | 26231.5 | 912354 | 14450 | 6841 | 19.0 |
+| share-50 | `separate` | `least` | 460808.5 | 21704 | 51683 | 14396 | 374411.5 | 9512.5 | 6848 | 15.0 |
+| share-50 | `separate` | `k3` | 395987 | 22195 | 49264 | 10706.5 | 325215 | 7543 | 6851 | 14.0 |
+| share-50 | `partition` | `least` | 469434.5 | 26152 | 51683 | 14396 | 378589.5 | 9512.5 | 6850 | 14.9 |
+| share-50 | `partition` | `k3` | 398371 | 26843 | 49264 | 10706.5 | 328606.5 | 7543 | 6848 | 14.0 |
+| share-50 | `column` | `least` | 651150.5 | 59132 | 68709 | 21669.5 | 503126.5 | 12609 | 6854 | 16.8 |
+| share-50 | `column` | `k3` | 543855 | 59917 | 65737 | 15513.5 | 436868.5 | 9974 | 6841 | 15.1 |
+| share-50 | `encoded` | `least` | 921729 | 113881 | 120103 | 25934.5 | 662308 | 17037 | 6842 | 21.8 |
+| share-50 | `encoded` | `k3` | 720570 | 90374 | 92054 | 19679 | 538069 | 13665 | 6846 | 17.5 |
+| share-50-bridge | `separate` | `least` | 519914.5 | 24215 | 57555.5 | 16659.5 | 422144 | 10809.5 | 6831 | 13.4 |
+| share-50-bridge | `separate` | `k3` | 458198.5 | 24742 | 54191 | 12974.5 | 373651.5 | 8730 | 6832 | 13.2 |
+| share-50-bridge | `partition` | `least` | 587535 | 28702 | 64061 | 17990 | 477758 | 12409 | 6836 | 14.2 |
+| share-50-bridge | `partition` | `k3` | 543998.5 | 30231 | 62635.5 | 15186 | 447964.5 | 10939 | 6821 | 14.2 |
+| share-50-bridge | `column` | `least` | 1211856.5 | 59843 | 88749.5 | 30327.5 | 1038347.5 | 17405 | 6834 | 16.4 |
+| share-50-bridge | `column` | `k3` | 1127853.5 | 60631 | 88434.5 | 24363 | 921448.5 | 14974 | 6831 | 16.2 |
+| share-50-bridge | `encoded` | `least` | 1475508.5 | 115303 | 155331 | 33843.5 | 1168952 | 20868 | 6839 | 21.5 |
+| share-50-bridge | `encoded` | `k3` | 1269181 | 91515 | 128393 | 27320.5 | 932069.5 | 16525 | 6825 | 18.9 |
+| share-100 | `separate` | `least` | 461757 | 21704 | 49512 | 15844.5 | 377788.5 | 9881.5 | 6833 | 13.7 |
+| share-100 | `separate` | `k3` | 679393 | 29473 | 68382.5 | 19112 | 557890 | 13159 | 6840 | 16.4 |
+| share-100 | `partition` | `least` | 470618 | 26152 | 49512 | 15844.5 | 382208.5 | 9881.5 | 6832 | 13.7 |
+| share-100 | `partition` | `k3` | 691686.5 | 35668 | 68382.5 | 19112 | 564485 | 13159 | 6838 | 15.7 |
+| share-100 | `column` | `least` | 653680 | 59132 | 66048 | 24549.5 | 507851 | 13103 | 6838 | 15.1 |
+| share-100 | `column` | `k3` | 957215.5 | 79643 | 91457.5 | 28607.5 | 749847 | 17461 | 6830 | 18.1 |
+| share-100 | `encoded` | `least` | 830696 | 113881 | 119012 | 26385 | 572098 | 14803 | 6830 | 18.8 |
+| share-100 | `encoded` | `k3` | 1140398.5 | 128372 | 136844 | 30571.5 | 830396 | 19348 | 6841 | 20.6 |
+| share-100-bridge | `separate` | `least` | 515305.5 | 24215 | 54901.5 | 18034.5 | 420456 | 11002.5 | 6845 | 13.9 |
+| share-100-bridge | `separate` | `k3` | 739925 | 32020 | 73595 | 21270 | 606844 | 14307 | 6838 | 16.0 |
+| share-100-bridge | `partition` | `least` | 591765 | 28702 | 62737.5 | 19389 | 478475 | 12535 | 6830 | 14.9 |
+| share-100-bridge | `partition` | `k3` | 882459 | 39068 | 83838.5 | 23708 | 728404 | 17152 | 6842 | 17.4 |
+| share-100-bridge | `column` | `least` | 1180625 | 59843 | 84710 | 33028 | 1000184 | 17453 | 6835 | 17.5 |
+| share-100-bridge | `column` | `k3` | 1703850.5 | 80591 | 116541.5 | 38706 | 1453928 | 23722 | 6845 | 21.8 |
+| share-100-bridge | `encoded` | `least` | 1336740.5 | 115303 | 153540 | 33729 | 1029887 | 18047 | 6834 | 22.1 |
+| share-100-bridge | `encoded` | `k3` | 1866408 | 129993 | 178777.5 | 39443 | 1484969 | 24386 | 6826 | 24.4 |
+
+- **Checking.** Between 69% and 86% of the sum of the median charges is
+  for checking evidence.
+- **Memory.** The median peaks lie between 6821 and 6854 kB, and no run
+  at the operating point is above 7320 kB. They do not tell the arms apart.
+- **Elapsed time.** It is that of the process of a run on a host that is
+  not known to be quiet, and it decides nothing.
+
+#### Least ceilings
+
+The number of the 504 sources whose judgments an arm settles in every
+repeat at a ceiling and at none below it.
+
+| Ceiling | `separate`, `least` | `partition`, `least` | `column`, `least` | `encoded`, `least` | `separate`, `k3` | `partition`, `k3` | `column`, `k3` | `encoded`, `k3` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 32768 | 0 | 0 | 0 | 0 | 7 | 14 | 7 | 7 |
+| 65536 | 0 | 0 | 0 | 0 | 2 | 2 | 7 | 7 |
+| 131072 | 0 | 0 | 0 | 0 | 11 | 5 | 3 | 2 |
+| 262144 | 73 | 63 | 4 | 0 | 107 | 104 | 81 | 33 |
+| 524288 | 222 | 209 | 98 | 68 | 147 | 125 | 75 | 96 |
+| 1048576 | 189 | 198 | 191 | 165 | 171 | 184 | 104 | 91 |
+| 2097152 | 20 | 34 | 197 | 212 | 57 | 67 | 173 | 195 |
+| 4194304 | 0 | 0 | 14 | 59 | 2 | 3 | 53 | 71 |
+| 8388608 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 2 |
+
+Every arm settles every judgment of every source at the operating point,
+and no run stops there. Three cells need that ceiling to settle
+everything: two of the encoded arm and one of the column arm, under `k3`.
+
+#### Runs
+
+The journal holds 178,174 lines: its first line, 177,408 runs that stand
+and 765 runs that are discarded and published. No run is rejected, no
+repeat is set aside, and no run or source is not measured. Every discarded
+run reports a major page fault: 286 of the run alone, 472 of its load run
+alone and 7 of both. No run needs more than six attempts. The work of the
+four repeats of a cell at the operating point differs by at most 54 parts
+in a million, and their steps are equal.
+
+**Missing cells.** The record names 13 cells that no run fills: the
+policies `least-t`, `fde`, `fde-t`, `k3-weak`, `lp` and `classical`, the
+arms `small`, `independent` and `cooperating`, the layout `wide`, and the
+controls `merged`, `explode` and `decorrelate`.
+
+#### What the result does not show
+
+- The sources come from one generator of accounts, each of 48 classes and
+  24 things in a reading, with one bridge at most. The result does not state how often such accounts
+  occur, and concludes nothing about accounts that people hold, about many
+  bridges, or about more than eight readings.
+- Work is retired user-mode instructions less those of the load run. It
+  shows neither memory traffic nor waiting.
+- `dropped` states that a technique does not save a tenth of the work of
+  its baseline. For `one-theory` the tool reads no loss either: the cost
+  is measured and lies inside its margin.
+- `shared-operators` is judged with the selection by reading, and the
+  result does not take the two apart.
+- The 54 verdicts stand each on its own interval, with no correction for
+  multiplicity.
+- The result is that of one build of the engine. A layout can cost less or
+  more under another.
 
 ## Run it
 
