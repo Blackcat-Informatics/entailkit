@@ -47,6 +47,7 @@ const RESOURCE: &str = rdfs!("Resource");
 const CLASS: &str = rdfs!("Class");
 const LITERAL: &str = rdfs!("Literal");
 const DATATYPE: &str = rdfs!("Datatype");
+const PROPOSITION: &str = rdfs!("Proposition");
 const CONTAINER: &str = rdfs!("Container");
 const MEMBERSHIP: &str = rdfs!("ContainerMembershipProperty");
 const MEMBER: &str = rdfs!("member");
@@ -275,7 +276,7 @@ const RDF_AXIOMS: [Axiom; 9] = [
     [rdf!("nil"), TYPE, LIST],
 ];
 
-const RDFS_AXIOMS: [Axiom; 40] = [
+const RDFS_AXIOMS: [Axiom; 41] = [
     [TYPE, DOMAIN, RESOURCE],
     [REIFIES, DOMAIN, RESOURCE],
     [DOMAIN, DOMAIN, PROPERTY],
@@ -294,7 +295,7 @@ const RDFS_AXIOMS: [Axiom; 40] = [
     [LABEL, DOMAIN, RESOURCE],
     [VALUE, DOMAIN, RESOURCE],
     [TYPE, RANGE, CLASS],
-    [REIFIES, RANGE, rdfs!("Proposition")],
+    [REIFIES, RANGE, PROPOSITION],
     [DOMAIN, RANGE, CLASS],
     [RANGE, RANGE, CLASS],
     [SUB_PROPERTY, RANGE, PROPERTY],
@@ -314,6 +315,7 @@ const RDFS_AXIOMS: [Axiom; 40] = [
     [rdf!("Bag"), SUB_CLASS, CONTAINER],
     [rdf!("Seq"), SUB_CLASS, CONTAINER],
     [MEMBERSHIP, SUB_CLASS, PROPERTY],
+    [PROPOSITION, SUB_CLASS, RESOURCE],
     [DEFINED_BY, SUB_PROPERTY, SEE_ALSO],
     [DATATYPE, SUB_CLASS, CLASS],
 ];
