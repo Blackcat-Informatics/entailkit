@@ -131,7 +131,7 @@ are the shares 0, 50 and 100 of the common account, each with and without
 a bridge. Each holds 84 sources, the minimum that the simulation gives.
 Its grid ends at its operating point, the least ceiling at which every arm
 settles every tuning judgment and no run stops. Its load run prepares
-nothing. No evaluation is made.
+nothing. Its one evaluation is made, and the study states the result.
 
 ## Budget
 
