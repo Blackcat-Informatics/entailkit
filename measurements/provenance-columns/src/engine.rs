@@ -15,7 +15,7 @@ use entailkit_evidence::Meter;
 use entailkit_kernel::{Inputs, Refusal, check};
 
 use crate::input::{Atom, Input};
-use crate::program::Program;
+use crate::program::{Program, definite};
 use crate::tally::{Spent, text};
 
 /// A step ceiling that no input reaches.
@@ -155,7 +155,7 @@ impl Case {
         let mut relations = BTreeMap::new();
         for (law, rule) in input.laws.iter().zip(theory.rules()) {
             let literals = law.body.iter().zip(&rule.body);
-            for (atom, literal) in literals.chain([(&law.head, &rule.head)]) {
+            for (atom, literal) in literals.chain([(&law.head, definite(rule)?)]) {
                 relations.insert(atom.relation, literal.relation);
             }
         }

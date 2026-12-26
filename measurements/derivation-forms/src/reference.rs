@@ -317,7 +317,8 @@ fn kernel_account(case: &Case, steps: &[Step]) -> Result<u64, String> {
                 premises,
             } => {
                 let law = &theory.rules()[*rule as usize];
-                total += substitution.len() + premises.len() + width(law.head.term)?;
+                let head = law.definite_head().ok_or("a rule with no one head")?;
+                total += substitution.len() + premises.len() + width(head.term)?;
                 for literal in &law.body {
                     total += width(literal.term)?;
                 }

@@ -24,8 +24,8 @@
 | Design point | The class of host for which performance and capacity are designed: the native 64-bit host. Every other target returns the same results within its own envelope |
 | Envelope | An independently specified set of constraints on resources, epistemic permission or values |
 | Entailment regime | A named set of axioms and rule patterns that defines which triples follow from an RDF graph |
-| Existential rule | A rule whose head has a variable that stands for some individual that exists. The body does not use it |
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
+| Existential rule | A rule whose head has a variable that stands for some individual that exists. The body does not use it |
 | Explanation | A derivation of least height with the evidence from which the kernel establishes that none is lower |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Glut | A valuation with both positive and negative support for the same proposition at one index |

@@ -64,10 +64,12 @@ fn a_conjunctive_head_answers_as_the_hand_split_theory() {
     let together = answers(true);
     assert_eq!(together, answers(false));
     let found = together.map(|(information, _)| information);
-    let neither = Information::Undetermined;
-    assert_eq!(found[0], found[1]);
-    assert_ne!(found[0], neither);
-    assert_ne!(found[2], found[1]);
+    let expected = [
+        Information::Supported,
+        Information::Supported,
+        Information::Neither,
+    ];
+    assert_eq!(found, expected);
 }
 
 /// INVARIANT: a chase is the one evidence about a theory with an existential

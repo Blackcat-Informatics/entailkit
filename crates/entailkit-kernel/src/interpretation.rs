@@ -264,8 +264,11 @@ impl<'a> Law<'a> {
     }
 }
 
-/// The value a binding gives a variable of the head of a rule. Every way
-/// the body holds binds each variable that evaluation covers.
+/// The value a binding gives a variable of the head of a rule.
+///
+/// Admission lets a head use a universal variable only when the body does,
+/// and every way the body holds binds the variables of the body. The refusal
+/// is a guard that no admitted theory reaches.
 pub(crate) fn value(
     rule: u32,
     variable: u32,

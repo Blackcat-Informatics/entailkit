@@ -1088,7 +1088,9 @@ fn a_question_that_depends_on_an_applied_operand_is_not_evaluated() {
 
 /// INVARIANT: a listed variable that no body literal binds has no value the
 /// evaluator can find. A question that depends on such a rule is reported
-/// as unsupported.
+/// as unsupported. The checker needs no value from the body: it accepts a
+/// derivation that states one, and refuses an interpretation that lacks the
+/// head.
 #[test]
 fn a_rule_whose_body_leaves_a_variable_unbound_is_not_evaluated() {
     let mut world = World::new();
@@ -1112,6 +1114,28 @@ fn a_rule_whose_body_leaves_a_variable_unbound_is_not_evaluated() {
     let report = investigate(&theory, &request);
     assert_eq!(report.evaluation, Evaluation::Unsupported(part));
     assert_eq!(report.information, Information::NotEvaluated);
+
+    let item = operands(&theory, 0)[0];
+    let applied = Step::Rule {
+        rule: 0,
+        substitution: [item, item].into(),
+        premises: [0].into(),
+    };
+    let proof = derivation(&theory, vec![Step::Claim(0), applied]);
+    let judgment = engine().verify(&theory, &request, &proof).unwrap();
+    assert_eq!(judgment.finding(), Finding::Holds(Sign::Positive));
+
+    let table = |relation, rows: &[[TermId; 2]]| Table {
+        sign: Sign::Positive,
+        relation,
+        rows: rows.iter().map(|row| row.as_slice().into()).collect(),
+    };
+    let tables = vec![
+        table(theory.claims()[0].content.relation, &[[item, item]]),
+        table(theory.rules()[0].head[0].relation, &[]),
+    ];
+    let mismatch = refused(&theory, &request, &interpretation(&theory, tables));
+    assert_eq!(mismatch, Mismatch::Law { rule: 0 });
 }
 
 /// INVARIANT: a request that is not admitted is reported as invalid input
