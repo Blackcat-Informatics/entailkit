@@ -777,6 +777,10 @@ bridge. Each holds 84 sources, 28 of each number of readings. A run is
 one arm under one policy at one ceiling, and the grid of 11 ceilings with
 four repeats gives 177,408 runs, each with a load run of its own.
 
+The margin of 0.10 that the record names for time is a margin on the
+ratio of work, which is the retired user-mode instructions of a run less
+those of its load run. Elapsed time is published and decides no verdict.
+
 | Technique | Baseline | Candidate |
 |---|---|---|
 | `one-theory` | `separate` | `partition` |
@@ -918,9 +922,6 @@ The harness fixes these readings before the first run of the evaluation.
   from evidence that the kernel accepted, and the harness marks it as
   checked. The status `undetermined` and the value `unknown` are
   unfinished work, and `not-evaluated` is a refusal.
-- **An ended or failed process.** A run that the harness ends after 600
-  seconds, or that ends with a status that is not zero, is discarded even
-  when its lines are complete, unless they reject it.
 - **Lost evidence.** The harness knows it by the message with which the
   program ends. The run has no spend and no answers, and is published as
   an event with its reason.
@@ -966,8 +967,8 @@ lines has the member `rehearsal`, and its runs have the schema
 A rehearsal of six tuning sources, two of each number of readings, with
 four repeats makes 2112 runs in 125 seconds, which is 0.059 seconds for a
 run with its load run. It discards 3 of 2115 runs, each for a major page
-fault of the run or of its load run, and rejects or sets aside none. An
-earlier rehearsal of three sources takes 0.109 seconds for a run. At these
+fault of the run or of its load run, and rejects or sets aside none. A
+rehearsal of three sources takes 0.109 seconds for a run. At these
 rates the 177,408 runs of the evaluation take 3 to 5.5 hours. The peak
 resident size of a run is 7356 kB at most. These are figures for planning,
 from a host under other load. No committed file holds the runs behind them,

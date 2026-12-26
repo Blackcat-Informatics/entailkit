@@ -336,8 +336,8 @@ class Runs(Fixture):
         load = {**CELL, "ceiling": None, "load": True}
         # The lines of a run that is ended or fails are complete here.
         cases = [(CELL, change) for change in (
-            seen(ended=True), seen(status=2), NO_LINE, seen(printed='{"theory":'), FAULT, seen(faults=1),
-            seen(faults=None), seen(instructions=None))]
+            seen(ended=True), seen(status=2), NO_LINE, seen(printed='{"theory":'), FAULT,
+            seen(faults=1), seen(faults=None), seen(instructions=None))]
         cases += [(load, change) for change in (
             seen(status=2), seen(faults=1), seen(instructions=None),
             seen(instructions=10**6), seen(ended=True))]
