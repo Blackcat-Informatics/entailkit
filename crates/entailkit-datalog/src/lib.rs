@@ -48,7 +48,7 @@ mod state;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Body, Meter, Mismatch, Stop, Unsupported};
+use entailkit_evidence::{Body, Charge, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::TermError;
 
@@ -112,6 +112,12 @@ impl From<TermError> for Halt {
 /// consumes that work again. The proposals are no part of the state: the
 /// call that returns them builds them in full.
 ///
+/// The call attributes its reservations: the theory, the constants and
+/// the selected scopes to [`Charge::Reading`], a change of the selection
+/// to [`Charge::Maintenance`], the rounds to [`Charge::Search`] and the
+/// proposals to [`Charge::Evidence`]. It reports each step it applies to
+/// the state with [`Meter::applied`].
+///
 /// A caller presents a state only with the prepared theory and the
 /// question of the call that first filled it. The state names the terms
 /// of that prepared theory, and another preparation of the same theory
@@ -135,18 +141,23 @@ pub fn evaluate(
     meter: &mut dyn Meter,
 ) -> Result<Vec<Body>, Halt> {
     let mut reader = program::Reader { theory, meter };
+    reader.meter.attribute(Charge::Reading);
     let program = reader.program(question)?;
     reader.meter.reserve(premises.len() as u64)?;
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
-    if state.nodes.is_empty() {
+    if state.is_empty() {
         let dictionary = reader.constants(&program)?;
         state.begin(&program.nodes, &selected, dictionary);
+        reader.meter.applied();
     } else if state.nodes == program.nodes {
         maintain::rebase(&program, state, &mut reader, &selected)?;
     } else {
         return Err(Halt::Failed(Mismatch::Foreign));
     }
+    reader.meter.attribute(Charge::Reading);
     let lowered = rounds::lower(&program, state, &mut reader)?;
+    reader.meter.attribute(Charge::Search);
     rounds::run(&program, &lowered, state, &mut reader, &selected)?;
+    reader.meter.attribute(Charge::Evidence);
     propose::propose(&program, state, &mut reader, &selected)
 }

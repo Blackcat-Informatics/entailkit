@@ -83,3 +83,33 @@ pub struct Evidence {
     /// What the evidence proposes.
     pub body: Body,
 }
+
+impl Evidence {
+    /// The entries a reader of the evidence reads: one for each step and
+    /// for each term and premise a step names, or one for each table, for
+    /// each row and for each term of a row.
+    #[must_use]
+    pub fn entries(&self) -> u64 {
+        let entries: usize = match &self.body {
+            Body::Derivation(derivation) => {
+                let named = |step: &Step| match step {
+                    Step::Claim(_) => 1,
+                    Step::Rule {
+                        substitution,
+                        premises,
+                        ..
+                    } => 1 + substitution.len() + premises.len(),
+                };
+                derivation.steps.iter().map(named).sum()
+            }
+            Body::Interpretation(interpretation) => {
+                let held = |table: &Table| {
+                    let rows = table.rows.iter().map(|row| 1 + row.len());
+                    1 + rows.sum::<usize>()
+                };
+                interpretation.tables.iter().map(held).sum()
+            }
+        };
+        entries as u64
+    }
+}
