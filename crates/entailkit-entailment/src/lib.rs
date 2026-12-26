@@ -34,6 +34,13 @@
 //! - No rule reads the value of a literal, and none concludes that a graph
 //!   is inconsistent. An inconsistent graph has the closure of its rules.
 //!
+//! Terms are compared by their text, as [`Literal`] compares. RDF 1.2 takes
+//! two language tags that differ only in case as one tag, and this package
+//! takes them as two: `"x"@en` and `"x"@EN` are two literals, so triples
+//! that differ only there are listed and counted apart, and no rule joins
+//! one with the other. A caller that spells each tag in one way has the
+//! literals of RDF 1.2. A fragment does not name this limit.
+//!
 //! The recognized datatypes are `rdf:langString`, `rdf:dirLangString` and
 //! `xsd:string`.
 

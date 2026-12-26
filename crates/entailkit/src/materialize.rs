@@ -131,7 +131,10 @@ pub struct Certificate {
 /// The result of a materialization.
 #[derive(Debug)]
 pub struct Materialized<'a> {
-    /// The triples of the closure, the graph included, each once and in an
+    /// The triples of the closure, the graph included. Terms are compared by
+    /// their text, so two triples that differ only in the case of a language
+    /// tag are both listed, although RDF 1.2 takes them as one. Each is
+    /// listed once, in an
     /// order that follows their content. It is `None` for a run that did
     /// not end with a checked closure: no part of a closure is returned.
     pub triples: Option<Vec<Triple<'a>>>,

@@ -57,7 +57,8 @@ impl Withheld {
 /// `fired`, less those `withheld`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
-    /// The distinct triples of the graph.
+    /// The triples of the graph that differ in their text. Two triples that
+    /// differ only in the case of a language tag count as two.
     pub graph: u64,
     /// The axioms that the graph does not state.
     pub axioms: u64,

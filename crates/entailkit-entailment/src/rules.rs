@@ -186,6 +186,15 @@ const IS_A: Slot = is(TYPE);
 /// Any triple.
 const ANY: Pattern = [A, B, C];
 
+// The tables from here to `RDFS_MEMBER_AXIOMS` state the entailment patterns
+// and the axiomatic triples of a W3C document, and this notice covers them
+// alone:
+//
+// This software includes material copied from or derived from RDF 1.2
+// Semantics, https://www.w3.org/TR/2026/CRD-rdf12-semantics-20261217/.
+// Copyright © 2004-2026 World Wide Web Consortium.
+// https://www.w3.org/copyright/software-license-2023/
+
 const RDF_RULES: [Clause; 1] = [clause(Rule::RdfD2, &[ANY], [B, IS_A, is(PROPERTY)])];
 
 const SIX: [Clause; 6] = [

@@ -30,6 +30,8 @@ A closure has this boundary. The fragment that the report names states each boun
 - **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
 - **Stopped runs.** A run that stops returns no part of a closure and has no continuation. A later run starts from the graph.
 
+Terms are compared by their text, as the RDF view compares them, and no reader folds the case of a language tag. RDF 1.2 takes tags that differ only in case as one tag. A closure takes `"x"@en` and `"x"@EN` as two literals: triples that differ only there are listed and counted apart, and no rule joins one with the other, so a conclusion that needs both is missing. A caller that spells each tag in one way has the literals of RDF 1.2. The fragment that a report names does not state this limit.
+
 The datatype regime, OWL RL, OWL Direct and RIF are not provided.
 
 The certificate of a closure is a table of every row and one derivation that concludes every row. The checker reads the admitted theory and the certificate and calls no search. It accepts when the table holds every asserted row and is closed under every rule, which refuses a missing row, when a step concludes each row, which refuses an extra one, and when it lists each row once. Closure under a rule is checked by nested passes over the table: each row that matches the first premise of a rule with two premises costs a pass over every row. The schema premise comes first, so this cost grows with the number of schema triples times the number of rows. The derivation is checked in one pass, and a step that several rows rest on is stated once.

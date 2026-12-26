@@ -331,7 +331,8 @@ fn the_six_rules_run_and_no_other_rule_does() {
 /// INVARIANT: the closure under simple entailment is the graph. Blank nodes
 /// keep their labels, a repeated triple is listed once, and terms that
 /// share their text and differ in kind, datatype, language or direction
-/// stay apart.
+/// stay apart. So do language tags that differ only in case, which RDF 1.2
+/// takes as one tag, and no rule joins the two literals.
 #[test]
 fn simple_entailment_adds_and_renames_nothing() {
     let quoted = Triple {
@@ -354,6 +355,10 @@ fn simple_entailment_adds_and_renames_nothing() {
         }),
         Term::Literal(tagged),
         Term::Literal(Literal {
+            language: Some("EN"),
+            ..tagged
+        }),
+        Term::Literal(Literal {
             direction: Some(Direction::LeftToRight),
             ..tagged
         }),
@@ -372,10 +377,36 @@ fn simple_entailment_adds_and_renames_nothing() {
     let graph: Vec<_> = objects.into_iter().map(stated).collect();
     let done = complete(Profile::Simple, &graph);
     let triples = done.triples.as_ref().expect("a complete run has triples");
-    assert_eq!(triples.len(), 8);
+    assert_eq!(triples.len(), 9);
     assert!(graph.iter().all(|triple| triples.contains(triple)));
     assert_eq!(fired(&done), []);
     assert_eq!(done.report.unrun, []);
+
+    let vocabulary = Graph::new([
+        "p rdfs:range rdfs:Datatype",
+        "a rdf:type C",
+        "a rdf:type rdfs:Literal",
+    ]);
+    let [ranged, typed, joined] = vocabulary.triples()[..] else {
+        panic!("three triples are read");
+    };
+    for (language, joins) in [("en", true), ("EN", false)] {
+        let class = Term::Literal(Literal {
+            language: Some(language),
+            ..tagged
+        });
+        let graph = [
+            ranged,
+            stated(Term::Literal(tagged)),
+            Triple {
+                object: class,
+                ..typed
+            },
+        ];
+        let done = complete(Profile::Rdfs, &graph);
+        let triples = done.triples.expect("a complete run has triples");
+        assert_eq!(triples.contains(&joined), joins, "{language}");
+    }
 }
 
 /// BOUNDARY: a program holds the axioms of the `rdf:_n` the graph names and

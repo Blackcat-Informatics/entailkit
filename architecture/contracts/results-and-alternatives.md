@@ -23,7 +23,7 @@ Maintain separate answers for proof of a claim, proof of negation and failure of
 A materialization is asked no question, so `information` is `not-evaluated`, and the absence of a triple from its output decides no negation. Beside the five fields its report carries:
 
 - the profile, the identity of its rule contract and the rules of the regime that did not run. The identity is a digest of the specification, every clause, every axiom and the rules left out, and does not depend on the graph
-- the count of the graph's distinct triples, of the axioms added, of the conclusions of each rule that ran and of the conclusions withheld from the output. A conclusion counts for the one rule that its derivation in the certificate ends with, so a rule that reaches only rows another step concludes has a count of zero
+- the count of the graph's triples that differ in their text, of the axioms added, of the conclusions of each rule that ran and of the conclusions withheld from the output. A conclusion counts for the one rule that its derivation in the certificate ends with, so a rule that reaches only rows another step concludes has a count of zero
 - each `rdf:_n` whose axioms were asserted
 - the content identity of the closure, the snapshot, contract, strategy and engine identities, the ceilings and the work by charge
 
