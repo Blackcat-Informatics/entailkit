@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::input::{Atom, Input, Law};
+use crate::input::{Atom, Input, Law, atom};
 
 /// The rows of one relation, each with its minimal height.
 type Rows = BTreeMap<Vec<usize>, u64>;
@@ -39,6 +39,14 @@ impl Heights {
         rows.get(&fact.arguments).copied()
     }
 
+    /// Every fact with its minimal height.
+    pub(crate) fn facts(&self) -> impl Iterator<Item = (Atom, u64)> {
+        self.relations.iter().flat_map(|(&relation, rows)| {
+            rows.iter()
+                .map(move |(row, &height)| (atom(relation, row.as_slice()), height))
+        })
+    }
+
     /// The number of facts.
     pub(crate) fn len(&self) -> usize {
         self.relations.values().map(Rows::len).sum()
@@ -54,19 +62,14 @@ impl Heights {
                 best = Some((height, row));
             }
         }
-        best.map(|(_, row)| Atom {
-            relation,
-            arguments: row.clone(),
-        })
+        best.map(|(_, row)| atom(relation, row.as_slice()))
     }
 }
 
 /// An atom of a rule under an assignment of every variable.
 fn ground(pattern: &Atom, values: &[usize]) -> Atom {
-    Atom {
-        relation: pattern.relation,
-        arguments: pattern.arguments.iter().map(|&at| values[at]).collect(),
-    }
+    let row: Vec<usize> = pattern.arguments.iter().map(|&at| values[at]).collect();
+    atom(pattern.relation, row)
 }
 
 /// The heights a search finds that tries every assignment of constants to
@@ -137,7 +140,7 @@ pub(crate) fn semi_naive(input: &Input, audit: bool) -> Heights {
                         round,
                         found: &mut found,
                     };
-                    join.extend(0, &mut vec![None; law.variables]);
+                    join.extend(0, &vec![None; law.variables]);
                 }
             }
         }
@@ -167,7 +170,7 @@ struct Join<'a> {
 impl Join<'_> {
     /// Extends an assignment by every row the literal at a place reads, and
     /// adds the head of each whole assignment that is no fact yet.
-    fn extend(&mut self, place: usize, values: &mut Vec<Option<usize>>) {
+    fn extend(&mut self, place: usize, values: &[Option<usize>]) {
         let law = self.law;
         let Some(literal) = law.body.get(place) else {
             let bound: Vec<usize> = values.iter().flatten().copied().collect();
@@ -198,19 +201,13 @@ impl Join<'_> {
 
     /// Continues with the literals after a place when a row agrees with the
     /// assignment.
-    fn step(
-        &mut self,
-        place: usize,
-        literal: &Atom,
-        row: &[usize],
-        values: &mut Vec<Option<usize>>,
-    ) {
-        let mut longer = values.clone();
+    fn step(&mut self, place: usize, literal: &Atom, row: &[usize], values: &[Option<usize>]) {
+        let mut longer = values.to_vec();
         for (&variable, &value) in literal.arguments.iter().zip(row) {
             if *longer[variable].get_or_insert(value) != value {
                 return;
             }
         }
-        self.extend(place + 1, &mut longer);
+        self.extend(place + 1, &longer);
     }
 }

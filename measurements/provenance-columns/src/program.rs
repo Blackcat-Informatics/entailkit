@@ -55,6 +55,31 @@ pub(crate) struct Plan {
     pub(crate) rest: Vec<u32>,
 }
 
+impl Plan {
+    /// The row of the head under the value of each variable.
+    pub(crate) fn head_row(
+        &self,
+        mut value: impl FnMut(u32) -> Spent<Option<u32>>,
+    ) -> Spent<Vec<u32>> {
+        row(&self.pattern, &mut value)
+    }
+}
+
+/// The row a pattern makes of the value of each variable.
+pub(crate) fn row(
+    pattern: &[Slot<u32>],
+    value: &mut impl FnMut(u32) -> Spent<Option<u32>>,
+) -> Spent<Vec<u32>> {
+    let mut row = Vec::with_capacity(pattern.len());
+    for slot in pattern {
+        row.push(match *slot {
+            Slot::Constant(id) => id,
+            Slot::Variable(variable) => value(variable)?.ok_or("a variable without a value")?,
+        });
+    }
+    Ok(row)
+}
+
 /// Relations that depend on each other, with the rules that conclude them.
 #[derive(Debug)]
 pub(crate) struct Stratum {
@@ -126,11 +151,14 @@ impl Graph<'_> {
         let heads = self.heads;
         let rules = heads.get(&relation).into_iter().flat_map(BTreeMap::values);
         for literal in rules.flat_map(|rule| &rule.body) {
-            let reached = match self.numbers.get(&literal.relation) {
-                Some(&seen) => seen,
-                None => {
-                    let below = self.walk(literal.relation);
-                    if self.open[below] { self.low[below] } else { below }
+            let reached = if let Some(&seen) = self.numbers.get(&literal.relation) {
+                seen
+            } else {
+                let below = self.walk(literal.relation);
+                if self.open[below] {
+                    self.low[below]
+                } else {
+                    below
                 }
             };
             if self.open[reached] {
@@ -181,8 +209,9 @@ fn positive(atom: &SignedAtom) -> Spent<SymbolId> {
 }
 
 impl Program {
-    /// Reads the rules and the asserted claims of a theory.
-    pub(crate) fn read(theory: &PreparedTheory) -> Spent<Self> {
+    /// Reads the rules and the asserted claims of a theory. `single` puts
+    /// every relation in one stratum.
+    pub(crate) fn read(theory: &PreparedTheory, single: bool) -> Spent<Self> {
         let mut heads = Heads::new();
         for (position, rule) in (0_u32..).zip(theory.rules()) {
             for literal in &rule.body {
@@ -222,14 +251,18 @@ impl Program {
             strata: Vec::new(),
             places: vec![(0, 0); theory.rules().len()],
             dictionary: Dictionary::read(theory, &asserted)?,
-            bits: u64::BITS - greatest.leading_zeros(),
+            bits: greatest.bit_width(),
             numbers: graph.numbers,
         };
         program.claims.resize_with(program.arities.len(), Vec::new);
         for (relation, claims) in listed {
             program.list(theory, relation, &claims)?;
         }
-        for part in graph.parts {
+        let mut parts = graph.parts;
+        if single {
+            parts = vec![(0..program.arities.len()).collect()];
+        }
+        for part in parts {
             program.group(theory, part, &heads)?;
         }
         Ok(program)
@@ -366,6 +399,30 @@ impl Program {
     pub(crate) fn terms(&self, ids: &[u32]) -> Box<[TermId]> {
         let constants = &self.dictionary.constants;
         ids.iter().map(|&id| constants[id as usize]).collect()
+    }
+
+    /// The relations.
+    pub(crate) fn relations(&self) -> impl Iterator<Item = (SymbolId, usize)> {
+        self.numbers
+            .iter()
+            .map(|(&relation, &node)| (relation, node))
+    }
+
+    /// The relations the rules of a relation read.
+    pub(crate) fn reads(&self, node: usize) -> impl Iterator<Item = usize> {
+        let plans = self.strata.iter().flat_map(|stratum| &stratum.plans);
+        let plans = plans.filter(move |plan| plan.head == node);
+        plans.flat_map(|plan| plan.body.iter().map(|subgoal| subgoal.source))
+    }
+
+    /// The number of rules.
+    pub(crate) fn rules(&self) -> usize {
+        self.places.len()
+    }
+
+    /// The height of a row and the rule that concludes it, in one number.
+    pub(crate) fn pack(&self, height: u32, rule: u32) -> u64 {
+        (u64::from(height) << self.bits) | u64::from(rule)
     }
 
     /// The rule at a position of the theory.

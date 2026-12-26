@@ -271,12 +271,13 @@ pub struct Sorted {
 }
 
 impl Sorted {
-    /// The run of the rows that no held run holds.
+    /// The run of the rows that no held run holds, and the candidate kept
+    /// for each of those rows, in row order.
     ///
-    /// For each row that is not held, in row order, `pick` receives the
-    /// ascending numbers of the records of that row and the spend, and
-    /// returns the annotation the row takes in the run. A held run of
-    /// another arity holds no row.
+    /// The rows of the run are annotated from `first` on in row order. For
+    /// each row that is not held, `pick` receives the ascending numbers of
+    /// the records of that row and the spend, and returns the number to
+    /// keep. A held run of another arity holds no row.
     ///
     /// The pass spends the lines of the records, the lines each search of
     /// a held run brings in until one holds the row, and [`Run::lines`] of
@@ -288,21 +289,22 @@ impl Sorted {
     pub fn run<E, S>(
         &self,
         held: &[&Run],
+        first: u64,
         pick: &mut impl FnMut(&[u64], &mut S) -> Result<u64, E>,
         spend: &mut S,
-    ) -> Result<Run, E>
+    ) -> Result<(Run, Vec<u64>), E>
     where
         S: FnMut(u64) -> Result<(), E>,
     {
         if self.words.is_empty() {
-            return Ok(Run::default());
+            return Ok((Run::default(), Vec::new()));
         }
         spend(lines(4 * self.words.len() as u64))?;
         let fits = |run: &&Run| !run.is_empty() && run.arity() == self.arity;
         let held = held.iter().copied().filter(fits);
         let mut seeks: Vec<Seek<'_>> = held.map(Seek::new).collect();
         let mut rows = Rows::new(self.arity);
-        let mut group = Vec::new();
+        let (mut chosen, mut group) = (Vec::new(), Vec::new());
         let mut records = self.words.chunks_exact(self.arity + TAIL).peekable();
         while let Some(record) = records.next() {
             let Some((row, tail)) = record.split_at_checked(self.arity) else {
@@ -324,11 +326,11 @@ impl Sorted {
                 }
             }
             if !found {
-                let note = pick(&group, spend)?;
-                rows.push(row, note, spend)?;
+                rows.push(row, first.saturating_add(chosen.len() as u64), spend)?;
+                chosen.push(pick(&group, spend)?);
             }
             group.clear();
         }
-        rows.finish(spend)
+        Ok((rows.finish(spend)?, chosen))
     }
 }

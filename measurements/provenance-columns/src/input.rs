@@ -3,12 +3,14 @@
 
 //! The inputs: rules and claims over numbered constants.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
-use crate::random::Random;
+use crate::tally::index;
 
-/// The seed of every random graph.
+/// The first state of the sequence that draws a graph, and its multiplier.
 const SEED: u64 = 0x6a09_e667_f3bc_c908;
+const MULTIPLIER: u64 = 0x5851_f42d_4c95_7f2d;
 /// The successors of a node of a random graph.
 const DEGREE: usize = 3;
 
@@ -29,10 +31,11 @@ impl fmt::Display for Atom {
 }
 
 /// The atom of a relation over some numbers.
-pub(crate) fn atom(relation: &'static str, arguments: &[usize]) -> Atom {
+pub(crate) fn atom(relation: &'static str, arguments: impl Into<Vec<usize>>) -> Atom {
+    let arguments = arguments.into();
     Atom {
         relation,
-        arguments: arguments.to_vec(),
+        arguments,
     }
 }
 
@@ -60,7 +63,7 @@ pub(crate) struct Stated {
     pub(crate) audit: bool,
 }
 
-fn stated(content: Atom, audit: bool) -> Stated {
+pub(crate) fn stated(content: Atom, audit: bool) -> Stated {
     Stated { content, audit }
 }
 
@@ -74,12 +77,12 @@ pub(crate) struct Input {
 
 /// The rules that make one relation the transitive closure of `edge`.
 fn closing(relation: &'static str) -> [Law; 2] {
-    let edge = |from, to| atom("edge", &[from, to]);
-    let first = law(2, atom(relation, &[0, 1]), &[edge(0, 1)]);
+    let edge = |from, to| atom("edge", [from, to]);
+    let first = law(2, atom(relation, [0, 1]), &[edge(0, 1)]);
     let next = law(
         3,
-        atom(relation, &[0, 2]),
-        &[atom(relation, &[0, 1]), edge(1, 2)],
+        atom(relation, [0, 2]),
+        &[atom(relation, [0, 1]), edge(1, 2)],
     );
     [first, next]
 }
@@ -92,15 +95,15 @@ pub(crate) fn closure_laws() -> Vec<Law> {
 /// The rules of the layered family.
 pub(crate) fn layered_laws() -> Vec<Law> {
     let mut laws = closing("t").to_vec();
-    laws.push(law(2, atom("q", &[0, 1]), &[atom("t", &[0, 1])]));
-    let body = [atom("q", &[0, 1]), atom("s", &[1, 2])];
-    laws.push(law(3, atom("q", &[0, 2]), &body));
+    laws.push(law(2, atom("q", [0, 1]), &[atom("t", [0, 1])]));
+    let body = [atom("q", [0, 1]), atom("s", [1, 2])];
+    laws.push(law(3, atom("q", [0, 2]), &body));
     laws
 }
 
 /// The edges of the chain of a number of nodes.
 fn chain(nodes: usize) -> impl Iterator<Item = Atom> {
-    (1..nodes).map(|node| atom("edge", &[node - 1, node]))
+    (1..nodes).map(|node| atom("edge", [node - 1, node]))
 }
 
 impl Input {
@@ -118,7 +121,7 @@ impl Input {
     /// leave the first node.
     pub(crate) fn bulk(nodes: usize) -> Self {
         let edges = random_edges(nodes).into_iter();
-        let claim = |[from, to]: [usize; 2]| stated(atom("edge", &[from, to]), from == 0);
+        let claim = |[from, to]: [usize; 2]| stated(atom("edge", [from, to]), from == 0);
         Self {
             constants: nodes,
             laws: closure_laws(),
@@ -129,7 +132,7 @@ impl Input {
     /// The layered rules on one chain with shortcuts from its second node,
     /// which the withdrawal takes.
     pub(crate) fn layered(nodes: usize) -> Self {
-        let shortcuts = (3..nodes).map(|node| stated(atom("s", &[1, node]), true));
+        let shortcuts = (3..nodes).map(|node| stated(atom("s", [1, node]), true));
         Self {
             constants: nodes,
             laws: layered_laws(),
@@ -147,7 +150,7 @@ impl Input {
         Self {
             constants: 4,
             laws: closure_laws(),
-            claims: edges.chain([stated(atom("edge", &[0, 3]), true)]).collect(),
+            claims: edges.chain([stated(atom("edge", [0, 3]), true)]).collect(),
         }
     }
 
@@ -158,16 +161,20 @@ impl Input {
         Self {
             constants: 2,
             laws: laws
-                .map(|(head, body)| law(1, atom(head, &[0]), &[atom(body, &[0])]))
+                .map(|(head, body)| law(1, atom(head, [0]), &[atom(body, [0])]))
                 .to_vec(),
-            claims: vec![stated(atom("p", &[0]), true), stated(atom("p", &[1]), false)],
+            claims: vec![stated(atom("p", [0]), true), stated(atom("p", [1]), false)],
         }
     }
 
     /// Every atom of every relation over the constants.
     pub(crate) fn atoms(&self) -> Vec<Atom> {
         let mut shapes: Vec<(&'static str, usize)> = Vec::new();
-        for held in self.laws.iter().flat_map(|law| law.body.iter().chain([&law.head])) {
+        for held in self
+            .laws
+            .iter()
+            .flat_map(|law| law.body.iter().chain([&law.head]))
+        {
             let shape = (held.relation, held.arguments.len());
             if !shapes.contains(&shape) {
                 shapes.push(shape);
@@ -183,26 +190,28 @@ impl Input {
                 };
                 rows = rows.iter().flat_map(longer).collect();
             }
-            atoms.extend(rows.into_iter().map(|arguments| Atom {
-                relation,
-                arguments,
-            }));
+            atoms.extend(rows.into_iter().map(|row| atom(relation, row)));
         }
         atoms
     }
 }
 
-/// The edges of a graph in which every node has the same number of
-/// distinct successors other than itself.
+/// The edges of a graph in which every node has [`DEGREE`] successors other
+/// than itself, or every other node when there are fewer. A linear
+/// congruential sequence modulo `2^64` draws them by its high half, which
+/// is equal on every target, and a repeated draw is dropped.
 fn random_edges(nodes: usize) -> Vec<[usize; 2]> {
-    let mut random = Random::new(SEED ^ nodes as u64);
-    let mut edges = Vec::new();
+    let mut drawn = BTreeSet::new();
+    let mut state = SEED;
     for from in 0..nodes {
-        let mut others: Vec<usize> = (0..nodes).filter(|&node| node != from).collect();
-        for _ in 0..DEGREE.min(others.len()) {
-            let drawn = others.swap_remove(random.below(others.len()));
-            edges.push([from, drawn]);
+        let wanted = drawn.len() + DEGREE.min(nodes - 1);
+        while drawn.len() < wanted {
+            state = state.wrapping_mul(MULTIPLIER).wrapping_add(1);
+            let to = (state >> 32) % nodes as u64;
+            if to != from as u64 {
+                drawn.insert([from, index(to)]);
+            }
         }
     }
-    edges
+    drawn.into_iter().collect()
 }
