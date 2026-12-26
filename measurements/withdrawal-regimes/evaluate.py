@@ -1027,11 +1027,23 @@ def refuse_second(journal, directory, results):
 
 
 def mark(directory, results):
-    """Says beside the sources which file is the evaluation of them."""
+    """Says beside the sources which file is the evaluation of them.
+
+    The marker is whole or absent, whenever the host stops."""
     marker = directory / MARKER
-    if not marker.exists():
-        marker.write_text(json.dumps({"results": str(results.resolve())})
-                          + "\n", encoding="utf-8")
+    if marker.exists():
+        return
+    written = directory / f"{MARKER}.new"
+    with open(written, "w", encoding="utf-8") as file:
+        file.write(json.dumps({"results": str(results.resolve())}) + "\n")
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(written, marker)
+    folder = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
 
 
 def execute(case, options):
