@@ -976,9 +976,12 @@ from the root of the repository. No gate runs them.
 ### Result
 
 The evaluation is [`evaluation.jsonl.xz`](evaluation.jsonl.xz) `cad38094365d70fc5229080cc73de95dc9034671bba90046c4f6e001bd1244f1`.
-It ran from the build `19aac5a56a65be23608aad80efaf9cc4d9a93452` with
-the program of digest
-`8943bc88f7bde2a9adf044a226649d0cef04032a128086b7ff67b3c9a370ecc3`, on an
+It ran in a checkout at the commit
+`19aac5a56a65be23608aad80efaf9cc4d9a93452`, without a change to the
+sources of the program and of the harness, with the program of digest
+`8943bc88f7bde2a9adf044a226649d0cef04032a128086b7ff67b3c9a370ecc3`. The
+harness records that digest and does not check that the program is a
+build of that commit. It ran on an
 AMD Ryzen AI Max+ 395 with 98,487,696 kB of memory under Linux 7.3.8,
 with rustc 1.103.0-nightly (47a8f579a 2026-12-20). It ran in one piece:
 the journal holds no event of a stop or a continuation. The journal
