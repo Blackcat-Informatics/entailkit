@@ -27,6 +27,22 @@
   evidence of an attempt that was never interrupted. A resumed request
   that selects other scopes withdraws the claims of the scopes that left,
   and every fact that rested only on them is removed.
+- `Engine::explain` and `Branch::explaining` answer with derivations of
+  least height. Each step names the identity of its claim or its rule. The
+  checker establishes from the levels an explanation carries that no
+  derivation of the question is lower, and `Judgment::height` states the
+  height. A fixed rule decides between derivations of one height, so the
+  explanation does not depend on earlier attempts, a withdrawal of scopes
+  included. No height is stored, and each question is evaluated again by
+  height when it is asked.
+- An `Investigation` runs several attempts on one question under one step
+  ceiling. Each attempt, branch and check takes a lease before it runs,
+  and one step is held back for each typed stop. The account states what
+  is spent by charge, reserved and remaining, for each attempt and in
+  aggregate, and which steps repeat earlier work. Evidence checked before
+  a stop is delivered with the obligation that stays open. A scope outside
+  the investigation and a continuation from elsewhere are refused. The
+  report of any attempt states its steps by charge.
 - `Engine::verify` checks evidence that a caller presents. It returns a
   judgment, or the first obligation that the evidence fails.
 - A report carries the content identity of each piece of evidence it
@@ -51,6 +67,7 @@
   build provenance and of the bill of materials for every file.
 - The documentation and the architecture book are published at
   <https://blackcat-informatics.github.io/entailkit/>.
+- The minimum supported Rust version of every crate is 1.101.0.
 
 ## 0.1.0
 

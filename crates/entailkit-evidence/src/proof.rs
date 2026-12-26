@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Derivations and finite interpretations.
+//! Derivations, finite interpretations and the evidence of least height.
 
 use alloc::boxed::Box;
 
@@ -63,11 +63,46 @@ pub struct Interpretation {
     pub tables: Box<[Table]>,
 }
 
+/// A derivation with evidence that no derivation of its conclusion is
+/// lower.
+///
+/// The height of a step that uses a claim is zero. The height of a step
+/// that applies a rule is one more than the greatest height among its
+/// premises, and one for a rule with no body. The height of a derivation is
+/// that of its last step, and the least height of a literal is the least
+/// among all its derivations from the selected premises.
+///
+/// The levels bound the least heights from below. A literal of level `h`
+/// proposes that no derivation of it is lower than `h`, and a literal the
+/// question depends on that no level holds proposes that none is lower than
+/// the number of levels. The levels are closed when every selected asserted
+/// claim is at level zero and every rule whose body holds in the levels up
+/// to `h` has its head at level `h + 1` or lower. By induction on the
+/// height, closed levels bound every literal. A derivation of height `n`
+/// carries `n - 1` levels, or none when `n` is zero, so it is of least
+/// height when its levels are closed and neither a claim nor a rule body
+/// that holds in them concludes the question.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explanation {
+    /// The derivation.
+    pub derivation: Derivation,
+    /// The identity of the claim or the rule that each step uses, in the
+    /// order of the steps. It names the same declaration in every
+    /// preparation of the theory, and a position does not.
+    pub identities: Box<[Digest]>,
+    /// The literals of each level, from level zero on, for the signed
+    /// relations the question depends on with the sign of the conclusion.
+    pub levels: Box<[Box<[Table]>]>,
+}
+
 /// What a piece of evidence proposes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Body {
     /// The question follows with the sign of the last conclusion.
     Derivation(Derivation),
+    /// The question follows with the sign of the last conclusion, and no
+    /// derivation of it with that sign is lower.
+    Explanation(Explanation),
     /// The question does not follow with each sign whose table lacks it.
     Interpretation(Interpretation),
 }
@@ -82,4 +117,39 @@ pub struct Evidence {
     pub snapshot: Digest,
     /// What the evidence proposes.
     pub body: Body,
+}
+
+impl Evidence {
+    /// The entries a reader of the evidence reads: one for each step and
+    /// for each term and premise a step names, or one for each table, for
+    /// each row and for each term of a row. An explanation has the entries
+    /// of its derivation, one for each identity, one for each level and
+    /// those of the tables of its levels.
+    #[must_use]
+    pub fn entries(&self) -> u64 {
+        let named = |step: &Step| match step {
+            Step::Claim(_) => 1,
+            Step::Rule {
+                substitution,
+                premises,
+                ..
+            } => 1 + substitution.len() + premises.len(),
+        };
+        let steps = |derivation: &Derivation| derivation.steps.iter().map(named).sum::<usize>();
+        let held = |table: &Table| {
+            let rows = table.rows.iter().map(|row| 1 + row.len());
+            1 + rows.sum::<usize>()
+        };
+        let tables = |tables: &[Table]| tables.iter().map(held).sum::<usize>();
+        let entries = match &self.body {
+            Body::Derivation(derivation) => steps(derivation),
+            Body::Explanation(explanation) => {
+                let levels = explanation.levels.iter().map(|level| 1 + tables(level));
+                let named = steps(&explanation.derivation) + explanation.identities.len();
+                named + levels.sum::<usize>()
+            }
+            Body::Interpretation(interpretation) => tables(&interpretation.tables),
+        };
+        entries as u64
+    }
 }

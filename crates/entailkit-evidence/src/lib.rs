@@ -4,7 +4,9 @@
 //! Evidence, failed obligations and the vocabulary of results.
 //!
 //! [`Evidence`] is a proposal. A [`Derivation`] proposes that a literal
-//! follows, and an [`Interpretation`] proposes that one does not. Every
+//! follows, an [`Explanation`] also proposes that no derivation of the
+//! literal is lower, and an [`Interpretation`] proposes that a literal does
+//! not follow. Every
 //! field is public and nothing here checks one: a checker reconstructs the
 //! judgment from the admitted inputs and names the first obligation that
 //! fails as a [`Mismatch`].
@@ -12,7 +14,8 @@
 //! content of the theory, with no handle and no position.
 //!
 //! An operation reserves its steps on a [`Meter`] before it takes them and
-//! stops with a [`Stop`]. [`Information`], [`Evaluation`], [`Completeness`]
+//! stops with a [`Stop`]. It names the [`Charge`] its reservations pay for,
+//! and a [`Spend`] holds the steps by charge. [`Information`], [`Evaluation`], [`Completeness`]
 //! and [`Preservation`] are the values of four independent fields of a
 //! result.
 
@@ -27,6 +30,6 @@ mod result;
 mod work;
 
 pub use mismatch::Mismatch;
-pub use proof::{Body, Derivation, Evidence, Interpretation, Step, Table};
+pub use proof::{Body, Derivation, Evidence, Explanation, Interpretation, Step, Table};
 pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};
-pub use work::{Meter, Stop, Work};
+pub use work::{Charge, Meter, Spend, Stop, Work};

@@ -74,7 +74,7 @@ pub(crate) fn check(
 
 /// The types of the operands of the relation a table names: the argument
 /// types of the type of its symbol, which ends in the type of propositions.
-fn signature(
+pub(crate) fn signature(
     reader: &mut Reader<'_>,
     table: u32,
     relation: SymbolId,
@@ -97,7 +97,7 @@ fn signature(
 
 /// Checks that a row gives each operand of its relation a constant of the
 /// type of that operand.
-fn well_formed(
+pub(crate) fn well_formed(
     theory: &PreparedTheory,
     table: u32,
     row: u32,
@@ -242,19 +242,7 @@ impl<'a> Law<'a> {
         for operand in &self.head {
             arguments.push(match *operand {
                 Operand::Constant(term) => term,
-                Operand::Variable(variable) => {
-                    let value = usize::try_from(variable)
-                        .ok()
-                        .and_then(|at| binding.get(at))
-                        .copied()
-                        .flatten();
-                    let Some(value) = value else {
-                        let rule = self.rule;
-                        let part = Unsupported::Variable { rule, variable };
-                        return Err(Mismatch::Unsupported(part).into());
-                    };
-                    value
-                }
+                Operand::Variable(variable) => value(self.rule, variable, binding)?,
             });
         }
         if self.holds.contains(arguments.as_slice()) {
@@ -265,11 +253,24 @@ impl<'a> Law<'a> {
     }
 }
 
+/// The value a binding gives a variable of the head of a rule. Every way
+/// the body holds binds each variable that evaluation covers.
+pub(crate) fn value(
+    rule: u32,
+    variable: u32,
+    binding: &[Option<TermId>],
+) -> Result<TermId, Refusal> {
+    let place = usize::try_from(variable).ok();
+    let value = place.and_then(|at| binding.get(at)).copied().flatten();
+    let part = Unsupported::Variable { rule, variable };
+    value.ok_or_else(|| Mismatch::Unsupported(part).into())
+}
+
 /// Extends a binding so that a body literal reads as a row of its
 /// relation, and records the variables it binds. Returns whether the
 /// literal can read as the row. A row has one entry for each operand of the
 /// literal, because both have the operands of the relation.
-fn matches(
+pub(crate) fn matches(
     pattern: &[Operand],
     row: &[TermId],
     binding: &mut [Option<TermId>],

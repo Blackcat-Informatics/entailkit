@@ -10,11 +10,12 @@ use alloc::format;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_datalog::Halt;
 use entailkit_kernel::{Inputs, Refusal, check};
 use entailkit_session::Ledger;
 
 use super::{GRANTED, Order};
-use crate::engine::{report, settle};
+use crate::engine::{Delivery, Settled, accept, report};
 use crate::{
     Body, Cancellation, Completeness, Derivation, Engine, Envelopes, EpistemicEnvelope, Evaluation,
     Evidence, Finding, Force, HostGrant, Information, Input, Interpretation, Literal, Mismatch,
@@ -23,6 +24,8 @@ use crate::{
     Unsupported, Unverified, ValueEnvelope, VariableRef,
 };
 
+mod budget;
+mod explain;
 mod recursion;
 
 /// The ceilings of the host that runs the generated theories.
@@ -83,6 +86,13 @@ fn interpretation(theory: &PreparedTheory, tables: Vec<Table>) -> Evidence {
             tables: tables.into(),
         }),
     }
+}
+
+/// Checks proposals as an attempt does and keeps what the checker accepts.
+fn settle(inputs: &Inputs<'_>, proposals: Vec<Body>, ledger: &mut Ledger) -> Result<Settled, Halt> {
+    let mut settled = Settled::default();
+    accept(inputs, proposals, Delivery::Unpriced, ledger, &mut settled)?;
+    Ok(settled)
 }
 
 /// The mismatch that refuses a piece of evidence.

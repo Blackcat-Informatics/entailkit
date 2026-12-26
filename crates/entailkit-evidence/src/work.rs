@@ -16,6 +16,118 @@ pub struct Work {
     pub steps: u64,
 }
 
+/// What a reservation of steps pays for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Charge {
+    /// Checking a request before its attempt runs.
+    Admission,
+    /// Listing and reading rules, claims, constants and selected scopes,
+    /// and giving the rules the ids of their constants.
+    Reading,
+    /// Moving held facts to another selection of scopes, with the sorted
+    /// runs the move rebuilds.
+    Maintenance,
+    /// Deriving facts, with the sorted runs that index them.
+    Search,
+    /// Building evidence from the facts.
+    Evidence,
+    /// Checking evidence against the admitted inputs.
+    Checking,
+    /// Delivering a result and the evidence it carries.
+    Output,
+    /// Stating that an operation stopped at a ceiling or was cancelled.
+    Stop,
+}
+
+impl Charge {
+    /// Every charge, in the order of the declaration.
+    pub const ALL: [Self; 8] = [
+        Self::Admission,
+        Self::Reading,
+        Self::Maintenance,
+        Self::Search,
+        Self::Evidence,
+        Self::Checking,
+        Self::Output,
+        Self::Stop,
+    ];
+}
+
+/// The steps an operation took, by what they paid for.
+///
+/// A step is a unit of computing effort and nothing else. The price of an
+/// observation and a premise that a proof consumes are other quantities in
+/// other units, and no field here counts either.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Spend {
+    /// The steps charged to [`Charge::Admission`].
+    pub admission: u64,
+    /// The steps charged to [`Charge::Reading`].
+    pub reading: u64,
+    /// The steps charged to [`Charge::Maintenance`].
+    pub maintenance: u64,
+    /// The steps charged to [`Charge::Search`].
+    pub search: u64,
+    /// The steps charged to [`Charge::Evidence`].
+    pub evidence: u64,
+    /// The steps charged to [`Charge::Checking`].
+    pub checking: u64,
+    /// The steps charged to [`Charge::Output`].
+    pub output: u64,
+    /// The steps charged to [`Charge::Stop`].
+    pub stop: u64,
+}
+
+impl Spend {
+    /// The steps of one charge.
+    #[must_use]
+    pub const fn of(&self, charge: Charge) -> u64 {
+        match charge {
+            Charge::Admission => self.admission,
+            Charge::Reading => self.reading,
+            Charge::Maintenance => self.maintenance,
+            Charge::Search => self.search,
+            Charge::Evidence => self.evidence,
+            Charge::Checking => self.checking,
+            Charge::Output => self.output,
+            Charge::Stop => self.stop,
+        }
+    }
+
+    /// Adds steps to one charge.
+    pub const fn add(&mut self, charge: Charge, steps: u64) {
+        let field = match charge {
+            Charge::Admission => &mut self.admission,
+            Charge::Reading => &mut self.reading,
+            Charge::Maintenance => &mut self.maintenance,
+            Charge::Search => &mut self.search,
+            Charge::Evidence => &mut self.evidence,
+            Charge::Checking => &mut self.checking,
+            Charge::Output => &mut self.output,
+            Charge::Stop => &mut self.stop,
+        };
+        *field = field.saturating_add(steps);
+    }
+
+    /// The steps of every charge together.
+    #[must_use]
+    pub fn total(&self) -> u64 {
+        let steps = Charge::ALL.iter().map(|&charge| self.of(charge));
+        steps.fold(0, u64::saturating_add)
+    }
+
+    /// The work of evaluation and checking: every charge but admission,
+    /// output and the stop, which only an investigation makes.
+    #[must_use]
+    pub const fn work(&self) -> Work {
+        let read = self.reading.saturating_add(self.maintenance);
+        let found = self.search.saturating_add(self.evidence);
+        Work {
+            steps: read.saturating_add(found).saturating_add(self.checking),
+        }
+    }
+}
+
 /// Why an operation stopped before it finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
@@ -46,4 +158,13 @@ pub trait Meter {
     /// Returns the [`Stop`] that ends the operation. A refused reservation
     /// consumes nothing.
     fn reserve(&mut self, steps: u64) -> Result<(), Stop>;
+
+    /// States what the reservations that follow pay for. It holds until
+    /// the next call. An account that keeps no charges apart ignores it.
+    fn attribute(&mut self, _charge: Charge) {}
+
+    /// States that an operation applied a step to the state it keeps, so
+    /// a later operation does not repeat the reservations made so far. An
+    /// account that tells no repeated work apart ignores it.
+    fn applied(&mut self) {}
 }

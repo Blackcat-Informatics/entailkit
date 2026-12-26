@@ -19,8 +19,12 @@ looked up or searched. An interpretation is checked in one pass over the
 tables, the claims and the rules: every row gives each operand of its
 relation a constant of the type of that operand, every selected asserted
 claim of a tabled relation is a row, and a rule with a tabled head has a
-head row for every way its body holds. The check covers atoms whose
-arguments are constants or rule variables. It reserves every step on the
+head row for every way its body holds. An
+explanation is checked as a derivation and then for its least height, in
+one pass over its levels, the claims and the ways a rule body holds in the
+levels: that pass shows that no derivation of the question is lower. The
+check covers atoms whose arguments are constants or rule variables. It
+reserves every step on the
 meter of its caller before it takes it.
 
 The crate links no evaluator, planner or host service, and it calls

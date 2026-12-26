@@ -14,6 +14,11 @@ REPOSITORY = "https://github.com/Blackcat-Informatics/entailkit"
 FRONT = (("README.md", "EntailKit"), ("GOALS.md", None))
 ARCHITECTURE = "architecture"
 ARCHITECTURE_FIRST = ("architecture.md", "glossary.md", "dependency-graph.md")
+RESEARCH_ORDER = (
+    "research-programme.md", "foundations.md", "experiments.md", "logic-families.md",
+    "experimental-admission.md", "protocol.md", "comparators.md", "engineering-comparisons.md", "algorithm-comparisons.md",
+    "bibliography.md",
+)
 ARCHITECTURE_PARTS = (
     ("contracts", "Contracts"),
     ("representation", "Representation"),
@@ -79,7 +84,11 @@ def chapters(root):
         raise SystemExit(f"List these architecture parts in tools/book.py: {sorted(found ^ known)}")
     for part, name in ARCHITECTURE_PARTS:
         lines.append(f"- [{name}]()\n")
-        for page in sorted((base / part).glob("*.md")):
+        pages_in_part = sorted((base / part).glob("*.md"))
+        if part == "research":
+            order = {name: i for i, name in enumerate(RESEARCH_ORDER)}
+            pages_in_part.sort(key=lambda page: order.get(page.name, len(order)))
+        for page in pages_in_part:
             lines.append(entry(page.relative_to(root).as_posix(), indent="  "))
     lines.append("\n# Project\n\n")
     lines.extend(entry(path) for path in PROJECT)
@@ -95,6 +104,10 @@ def rewrite(path, text, included, exists):
         file, mark, anchor = link.partition("#")
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), file))
         if resolved in included:
+            # mdBook publishes README chapters as index.html.
+            if posixpath.basename(resolved) == "README.md":
+                index = posixpath.join(posixpath.dirname(file), "index.md")
+                return f"{prefix}{index}{mark}{anchor}"
             return match.group(0)
         kind = exists(resolved)
         if kind is None:

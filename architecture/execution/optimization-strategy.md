@@ -1,6 +1,6 @@
 # Optimization strategy
 
-This chapter governs every performance decision in the engine. Each strategy names the document that owns its contract. The [algorithm comparisons](../research/algorithm-comparisons.md) hold the published measurements behind each strategy, and the [research programme](../research/research-programme.md) holds the experiments that admit it. A strategy is a hypothesis until its experiment qualifies it.
+This chapter governs every performance decision in the engine. Each strategy names the document that owns its contract. The [algorithm comparisons](../research/algorithm-comparisons.md) hold the published measurements behind each strategy, and the [engineering comparisons](../research/engineering-comparisons.md) supply the tests for admission. A strategy is a hypothesis until its experiment qualifies it.
 
 ## The measure
 

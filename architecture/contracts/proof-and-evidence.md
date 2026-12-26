@@ -19,12 +19,38 @@ The trusted path includes input decoding, typing, primitive inference validation
 | Numeric | Exact derivation or outward enclosure, units, hypotheses, algorithm and error account |
 | Optimization | Feasible witness, cost evaluation and independent exclusion or bound for better solutions |
 | Projection | Source and target identities, relevant loss, transfer direction and checked correspondence laws |
+| Alternative family | Choice constraints, member witnesses, conditional judgments, nonemptiness when required and exclusion of any admissible missing case for a coverage claim |
+| Cross-logic transfer | Original judgment, its assumptions and context, the interface law, preservation direction and exact target judgment |
 
 Design a certificate so that checking costs less than search. Deliver steps in topological order, each with its rule, the indices of its premises and its substitution, so the kernel checks in one pass and never searches. An exhaustion claim carries a closure certificate: the claimed model, sliced to the relevant predicates, which the kernel checks with one pass over every rule. An elaborator outside the trust boundary may convert search output into this form. Evidence names the primitive set that ran. The [optimization strategy](../execution/optimization-strategy.md) sets the cost measure.
 
 Use a DAG for shared proof content and ordered occurrence edges for its uses. Include schema and calculus editions, source selection, context, snapshot, assumptions, contract, engine and proof root. Retrieve large bodies by verified binary references. Validate counts, acyclicity, lengths, types, reachable premises and authorization before trusting references. Disallow circular justification.
 
-Give each piece of evidence a content identity under its snapshot. The identity of a derivation covers the claims and rule instances it uses, their substitutions and the shape of their premises. It does not cover the numbering of its steps or the steps its conclusion does not use. The identity of an interpretation covers its rows and the relations it closes, and not the order of its tables or rows. Two runs that find the same evidence report the same identity. An identity names evidence and verifies nothing.
+Give each piece of evidence a content identity under its snapshot. The identity of a derivation covers the claims and rule instances it uses, their substitutions and the shape of their premises. It does not cover the numbering of its steps or the steps its conclusion does not use. The identity of an explanation covers those of its derivation and the rows of each of its levels. The identity of an interpretation covers its rows and the relations it closes, and not the order of its tables or rows. Two runs that find the same evidence report the same identity. An identity names evidence and verifies nothing.
+
+## Least height
+
+The height of a step that uses a claim is zero. The height of a step that applies a rule is one more than the greatest height among its premises, and one for a rule with no body. The height of a derivation is that of its last step. An explanation is a derivation with evidence that no derivation of the same literal from the selected premises is lower. The kernel establishes the two apart: it checks the derivation first, as it checks one that claims no height, and then the height. A judgment on a derivation alone states no height.
+
+**Steps.** An explanation names for each step the identity of the claim or the rule the step uses, beside its position, its substitution and its premises. A position belongs to one prepared theory. An identity is the same in every preparation. The kernel refuses an identity that is not that of the step.
+
+**Levels.** An explanation of height `n` carries `n - 1` levels, and none when `n` is zero. Level `h` lists the literals whose least height is `h`, for the signed relations the question depends on with the sign of the conclusion. The levels stop two below the height of the question, because a lower derivation applies its last rule to premises of those levels.
+
+**Obligations.** The kernel finds the relations the question depends on from the rules of the theory and not from the evidence. It then checks that:
+
+- the number of levels is that of the height it computed from the steps
+- every selected asserted claim about one of those relations is at level zero, and none states the question
+- for every way a rule body holds in the levels, with `h` the highest level it reads, the head is not the question, and it is at level `h + 1` or lower when there is such a level.
+
+By induction on the height, a literal with a derivation of height `h` is then at level `h` or lower, so a derivation of the question lower than `n` would end in a claim or a rule body that the check has read. The levels are lower bounds. The kernel accepts a level that is lower than the least height of a literal when the obligations still hold, because the bound on the question stands.
+
+**Refusals.** A stale premise, a premise of the wrong sign and a step under another rule fail the check of the derivation. A missing or raised literal, a missing level and a table under the wrong sign fail an obligation of the levels. A derivation that is valid and not lowest fails too: with the levels of a lower one their number is wrong, and with closed levels for its own height one of them shows the lower derivation.
+
+**Ties.** Where several derivations have the least height, the engine returns one by a fixed rule that holds for every step. A claim comes before a rule, and the least claim by identity is taken. Of several rule applications the one taken is the least by the identity of the rule, then by the place of the last body literal whose premise is of the height below, then by the rows of its premises in body order, compared by the digests of their terms. The explanation follows the theory, the question and the selected scopes, and not the attempts before it. The kernel checks the height and not the tie rule.
+
+**Production.** The engine stores no height and no provenance beside the one derivation it keeps for each fact. When a caller asks, it evaluates the relations the question depends on again, as one stratum from the claims of the selected scopes, and stops at the height of the question. That is one evaluation of those relations beyond the search. It is at most the work of a complete evaluation by height, and it is paid for each question again. Two signs that both follow share one evaluation.
+
+**Cost of checking.** The check needs a pass over the rule instances below the height of the question, because one that it did not read could conclude the question lower. It reads each level row once, each rule and each claim of the theory once, and each way a rule body holds in the levels once. It seeks the rows of a body literal by the operands already known at its start and reads the others in turn. Its work can exceed by far that of checking the derivation. The bytes of the levels grow with the number of literals below that height. A derivation of height one carries no level. Its check finds the relations the question depends on from the rules, reads the claims about them and tries no rule body. At height zero nothing can be lower, so the check of the height ends with the steps. The levels hold every row of a relation the question depends on. They are not cut down to the rows that the constants of the question can reach.
 
 ## Derivation form comparison
 

@@ -15,6 +15,31 @@ Every inference commitment names its mode, premises, warrant, target claim, assu
 
 Generate candidate hypotheses from caller declarations, controlled grammar, symbolic search or recorded model proposals. Assign a stable conjecture identity and move through proposed, conditionally evaluated, supported, contested, refuted or established states with evidence. Competing accounts can remain live. Track circular explanations and causal identifiability.
 
-For a failed prediction, generate two mechanisms with the same current observable consequences and different outcomes under an intervention. Return both, their conditional proofs, and the distinguishing observation. Check that adding a robust counterexample revises an induction without retracting a valid mathematical proof.
+## A single discriminating test
+
+For the minimum-cost form of retroduction, fix the candidate mechanisms,
+their admissible readings, the observable outcome vocabulary, a domain of
+permitted tests and a nonnegative cost for each test. An intervention also
+needs a causal model. Rank mechanisms separately from excluding them.
+Keep every rival that fits the observations under the chosen policy.
+
+For each mechanism and test, collect all observable outcomes possible over
+that mechanism's surviving readings. A single test separates all rivals
+when each set is nonempty and every pair of sets is disjoint. Check the
+predictions and their coverage. Comparing outcomes only at equal reading
+indices can miss an overlap when the reading itself is unobservable.
+
+Prove feasibility and exclude every cheaper permitted test, or supply
+matching certified bounds. Keep tied minima and state whether all ties
+are known. Certify that no single test exists only with coverage of the
+permitted domain and a checked reason each test fails. An unknown outcome
+range leaves an obligation open. Distinguish an empty candidate set from
+a unique survivor, which needs no test. An incomplete rival inventory
+limits any conclusion to the named subset. Use the [investigation
+policy](../contracts/investigation-api.md#deciding-what-to-do-next) for
+other objectives and for permission to act.
+
+Check that adding a robust counterexample revises an induction without
+retracting a valid mathematical proof.
 
 [Architecture index](../README.md)

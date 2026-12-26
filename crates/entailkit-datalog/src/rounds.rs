@@ -32,7 +32,7 @@ use entailkit_terms::TermId;
 use crate::Halt;
 use crate::commit::{self, Part};
 use crate::program::{Plan, Program, Reader, Stratum, Subgoal};
-use crate::state::{Materialization, SETTLED};
+use crate::state::{Dictionary, Materialization, SETTLED};
 
 /// The patterns of a rule with an id for each constant.
 pub(crate) struct Lowered {
@@ -42,40 +42,35 @@ pub(crate) struct Lowered {
     head: Vec<Slot<u32>>,
 }
 
-/// Gives the patterns of every rule the ids of their constants, by
-/// stratum and then by rule. A pattern costs a step for each position and
-/// one more for each constant.
+/// Gives the patterns of rules the ids of their constants. A pattern costs
+/// a step for each position and one more for each constant.
 pub(crate) fn lower(
-    program: &Program<'_>,
-    state: &Materialization,
+    plans: &[Plan],
+    dictionary: &Dictionary,
     reader: &mut Reader<'_>,
-) -> Result<Vec<Vec<Lowered>>, Halt> {
+) -> Result<Vec<Lowered>, Halt> {
     let mut ids = |pattern: &[Slot<TermId>]| -> Result<Vec<Slot<u32>>, Halt> {
         let constant = |slot: &&Slot<TermId>| matches!(slot, Slot::Constant(_));
         let constants = pattern.iter().filter(constant).count();
         let steps = (pattern.len() as u64).saturating_add(constants as u64);
         reader.meter.reserve(steps)?;
         let id = |slot: &Slot<TermId>| match *slot {
-            Slot::Constant(term) => state.dictionary.id(term).map(Slot::Constant),
+            Slot::Constant(term) => dictionary.id(term).map(Slot::Constant),
             Slot::Variable(variable) => Some(Slot::Variable(variable)),
         };
         let lowered: Option<Vec<_>> = pattern.iter().map(id).collect();
         lowered.ok_or(Halt::Failed(Mismatch::Foreign))
     };
-    let mut strata = Vec::with_capacity(program.strata.len());
-    for stratum in &program.strata {
-        let mut plans = Vec::with_capacity(stratum.plans.len());
-        for plan in &stratum.plans {
-            let mut body = Vec::with_capacity(plan.body.len());
-            for subgoal in &plan.body {
-                body.push(ids(&subgoal.pattern)?);
-            }
-            let head = ids(&plan.pattern)?;
-            plans.push(Lowered { body, head });
+    let mut lowered = Vec::with_capacity(plans.len());
+    for plan in plans {
+        let mut body = Vec::with_capacity(plan.body.len());
+        for subgoal in &plan.body {
+            body.push(ids(&subgoal.pattern)?);
         }
-        strata.push(plans);
+        let head = ids(&plan.pattern)?;
+        lowered.push(Lowered { body, head });
     }
-    Ok(strata)
+    Ok(lowered)
 }
 
 /// Takes the state to the end of its last stratum.
@@ -94,6 +89,7 @@ pub(crate) fn run(
             let lowered = lowered.ok_or(Halt::Failed(Mismatch::Length))?;
             advance(stratum, lowered, state, reader)?;
         }
+        reader.meter.applied();
     }
     Ok(())
 }
@@ -104,7 +100,7 @@ pub(crate) fn run(
 /// A relation that was read before keeps its rows, and a change of the
 /// selected scopes has left them in its newest run. The first commit
 /// after the seed therefore reads every row of the stratum as new.
-fn seed(
+pub(crate) fn seed(
     program: &Program<'_>,
     stratum: &Stratum,
     state: &mut Materialization,
@@ -154,7 +150,7 @@ fn seed(
 /// the seed. Any other rule is applied once for each of its literals of
 /// the stratum, with that literal as the one that reads the newest facts.
 /// The facts of a commit are numbered by relation and then by row.
-fn advance(
+pub(crate) fn advance(
     stratum: &Stratum,
     lowered: &[Lowered],
     state: &mut Materialization,

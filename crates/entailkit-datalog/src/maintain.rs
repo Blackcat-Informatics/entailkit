@@ -18,7 +18,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_evidence::Mismatch;
+use entailkit_evidence::{Charge, Mismatch};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Batch, Change, Run, Weight, merged};
 
@@ -65,6 +65,7 @@ pub(crate) fn rebase(
     if state.selection.iter().eq(selected) {
         return Ok(());
     }
+    reader.meter.attribute(Charge::Maintenance);
     let held: BTreeSet<ScopeId> = state.selection.iter().copied().collect();
     let weight = |scope: ScopeId| {
         Weight::from(selected.contains(&scope)) - Weight::from(held.contains(&scope))
@@ -117,6 +118,7 @@ pub(crate) fn rebase(
         install(state, moved);
     }
     state.selection = selected.iter().copied().collect();
+    reader.meter.applied();
     Ok(())
 }
 
