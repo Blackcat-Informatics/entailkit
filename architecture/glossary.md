@@ -25,14 +25,17 @@
 | Envelope | An independently specified set of constraints on resources, epistemic permission or values |
 | Entailment regime | A named set of axioms and rule patterns that defines which triples follow from an RDF graph |
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
+| Explanation | A derivation of least height with the evidence from which the kernel establishes that none is lower |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Glut | A valuation with both positive and negative support for the same proposition at one index |
+| Height | The number of rule applications on the longest path of a derivation from a claim or a rule with no body to its conclusion. The least height of a literal is the least among its derivations from the selected premises |
 | Henkin model | A typed model whose function domains satisfy the selected interpretation and definability requirements |
 | Information | The state of positive and negative support under a contract, qualified by coverage |
 | Investigation | A question and the authorized tree of attempts, evidence and decisions about further work |
 | Judgment | A scoped assertion about derivability, model satisfaction, a bound, a calculation or a validation finding |
 | Kernel | The independent Rust checks required to admit evidence as establishing a judgment |
 | Lease | Steps of a budget reserved for one attempt before it runs. What the attempt leaves returns to the budget |
+| Level | The literals an explanation places at one height. Closed levels bound from below the height of every literal the question depends on |
 | Occurrence | A particular use of term content, including its role, position, source and resource identity |
 | Materialization | The operation that returns every triple that follows from a graph under a regime, within the boundary its report states |
 | Precision | A stated numerical error or representational bound. Distinguish it from confidence |

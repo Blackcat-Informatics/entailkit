@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod budget;
+mod explain;
 mod recursion;
 
 /// The ceilings of the host that runs the generated theories.

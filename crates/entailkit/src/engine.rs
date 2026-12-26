@@ -3,6 +3,7 @@
 
 //! The public entry points.
 
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -10,7 +11,7 @@ use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
 use entailkit_core::{Bound, Diagnostic, Digest, Kind, SourcePath};
-use entailkit_datalog::{Halt, Materialization, evaluate};
+use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
     Spend, Work,
@@ -28,11 +29,11 @@ use crate::request::{AdmittedRequest, Request, RequestError};
 /// The operations of an engine with the status of each.
 ///
 /// An operation is listed as available only when it can be called and its
-/// result does not rest on an unchecked search. `investigate`, `resume`
-/// and `verify` are limited to the fragment named by [`FRAGMENT`], and
-/// `materialize` and `verify_closure` to the profiles of the entailment
-/// package.
-const OPERATIONS: [Operation; 7] = [
+/// result does not rest on an unchecked search. `investigate`, `resume`,
+/// `explain` and `verify` are limited to the fragment named by
+/// [`FRAGMENT`], and `materialize` and `verify_closure` to the profiles of
+/// the entailment package.
+const OPERATIONS: [Operation; 8] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -50,6 +51,10 @@ const OPERATIONS: [Operation; 7] = [
         status: Status::Limited,
     },
     Operation {
+        id: "explain",
+        status: Status::Limited,
+    },
+    Operation {
         id: "verify",
         status: Status::Limited,
     },
@@ -63,12 +68,16 @@ const OPERATIONS: [Operation; 7] = [
     },
 ];
 
-/// The fragment that `investigate` and `resume` decide and `verify`
-/// checks.
+/// The fragment that `investigate`, `resume` and `explain` decide and
+/// `verify` checks.
 const FRAGMENT: &str = "signed rules over constants and rule variables";
 
 /// The procedure that searches for evidence.
 pub(crate) const STRATEGY: &str = "bottom-up derivation to a fixpoint by stratum";
+
+/// The procedure that searches for evidence of least height.
+const BY_HEIGHT: &str =
+    "bottom-up derivation to a fixpoint by stratum, then by height up to the question";
 
 /// The name and version of this engine.
 pub(crate) const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"));
@@ -211,8 +220,55 @@ impl Engine {
         cancellation: &Cancellation,
     ) -> Report {
         match self.admit(theory, request) {
-            Ok(admitted) => attempt(theory, &admitted, None, cancellation),
+            Ok(admitted) => attempt(theory, &admitted, None, Proofs::Kept, cancellation),
             Err(rejection) => Report::invalid(rejection, None),
+        }
+    }
+
+    /// Answers the question of a request with derivations of least height.
+    ///
+    /// The attempt is that of [`Engine::investigate`], or that of
+    /// [`Engine::resume`] when a continuation is given, and it gives the
+    /// same answer and the same countermodel. A proof and a counterproof
+    /// are an
+    /// [`Explanation`](entailkit_evidence::Explanation): a derivation in
+    /// which each step names the identity of its claim or its rule, with the
+    /// levels from which the checker establishes that no derivation of the
+    /// question with that sign is lower. A question that does not follow
+    /// with a sign has a countermodel for it and no explanation.
+    ///
+    /// The explanation follows the theory, the question and the selected
+    /// scopes. The attempts a continuation came from do not change it.
+    /// Where several derivations have the least height, a claim comes
+    /// before a rule and the least claim by identity is taken. Of several
+    /// rule applications the one taken is the least by the identity of the
+    /// rule, then by the place of the last body literal whose premise is of
+    /// the height below, then by the rows of its premises, compared in body
+    /// order by the digests of their terms. The rule holds for every step.
+    ///
+    /// The engine keeps no height. After the search each attempt evaluates
+    /// the relations the question depends on once more, from the claims of
+    /// the selected scopes up to the height of the question, and charges
+    /// that to [`Charge::Evidence`]. A further question, one about another
+    /// fact that the same evaluation derived included, takes an attempt of
+    /// its own from the start.
+    ///
+    /// An attempt that stops reports no evidence. Its continuation holds
+    /// the facts of the search and nothing of the evaluation by height,
+    /// which a later attempt starts again.
+    #[must_use]
+    pub fn explain(
+        &self,
+        theory: &PreparedTheory,
+        request: &Request,
+        continuation: Option<Continuation>,
+        cancellation: &Cancellation,
+    ) -> Report {
+        match self.continued(theory, request, continuation) {
+            Ok((admitted, held)) => {
+                attempt(theory, &admitted, held, Proofs::LeastHeight, cancellation)
+            }
+            Err(report) => *report,
         }
     }
 
@@ -260,18 +316,37 @@ impl Engine {
         continuation: Continuation,
         cancellation: &Cancellation,
     ) -> Report {
+        match self.continued(theory, request, Some(continuation)) {
+            Ok((admitted, held)) => attempt(theory, &admitted, held, Proofs::Kept, cancellation),
+            Err(report) => *report,
+        }
+    }
+
+    /// Admits a request with the continuation it comes with. A request that
+    /// is refused, or whose continuation is of another preparation or
+    /// question, gives the invalid report that returns the continuation.
+    fn continued(
+        &self,
+        theory: &PreparedTheory,
+        request: &Request,
+        continuation: Option<Continuation>,
+    ) -> Result<(AdmittedRequest, Option<Continuation>), Box<Report>> {
         let admitted = match self.admit(theory, request) {
             Ok(admitted) => admitted,
-            Err(rejection) => return Report::invalid(rejection, Some(continuation)),
+            Err(rejection) => return Err(Box::new(Report::invalid(rejection, continuation))),
         };
         let question = theory.terms().digest(admitted.question.goal).ok();
         let preparation = admitted.question.goal.generation();
-        if continuation.preparation != preparation || Some(continuation.question) != question {
+        let foreign = |held: &Continuation| {
+            held.preparation != preparation || Some(held.question) != question
+        };
+        if continuation.as_ref().is_some_and(foreign) {
             let path = SourcePath::root().field("continuation");
             let fault = invalid(path, RequestError::Continuation);
-            return Report::invalid(Rejection::new(vec![fault]), Some(continuation));
+            let rejection = Rejection::new(vec![fault]);
+            return Err(Box::new(Report::invalid(rejection, continuation)));
         }
-        attempt(theory, &admitted, Some(continuation), cancellation)
+        Ok((admitted, continuation))
     }
 
     /// Checks one piece of evidence about the question of a request.
@@ -315,6 +390,7 @@ fn attempt(
     theory: &PreparedTheory,
     admitted: &AdmittedRequest,
     continuation: Option<Continuation>,
+    proofs: Proofs,
     cancellation: &Cancellation,
 ) -> Report {
     let (carried, state) = match continuation {
@@ -322,7 +398,8 @@ fn attempt(
         None => (Work::default(), Materialization::default()),
     };
     let mut ledger = Ledger::carrying(admitted.resource.steps, carried, cancellation);
-    let ran = run(theory, admitted, state, Delivery::Unpriced, &mut ledger);
+    let delivery = Delivery::Unpriced;
+    let ran = run(theory, admitted, state, proofs, delivery, &mut ledger);
     conclude(theory, admitted, carried, ran, ledger.spend()).0
 }
 
@@ -331,6 +408,7 @@ pub(crate) struct Ran {
     /// The content identity of the question, or `None` for a question of
     /// another theory.
     question: Option<Digest>,
+    proofs: Proofs,
     pub(crate) state: Materialization,
     /// The evidence the checker accepted, before a halt when there was one.
     pub(crate) settled: Settled,
@@ -343,6 +421,7 @@ pub(crate) fn run(
     theory: &PreparedTheory,
     admitted: &AdmittedRequest,
     mut state: Materialization,
+    proofs: Proofs,
     delivery: Delivery,
     meter: &mut dyn Meter,
 ) -> Ran {
@@ -351,12 +430,13 @@ pub(crate) fn run(
     let (goal, premises) = (&admitted.question, &admitted.premises);
     let mut settled = Settled::default();
     let found = match question {
-        Some(_) => evaluate(theory, goal, premises, &mut state, meter)
+        Some(_) => evaluate(theory, goal, premises, &mut state, proofs, meter)
             .and_then(|proposals| accept(&inputs, proposals, delivery, meter, &mut settled)),
         None => Err(Halt::Failed(Mismatch::Foreign)),
     };
     Ran {
         question,
+        proofs,
         state,
         settled,
         halt: found.err(),
@@ -384,7 +464,10 @@ pub(crate) fn conclude(
         work,
         carried,
         spend,
-        strategy: STRATEGY,
+        strategy: match ran.proofs {
+            Proofs::Kept => STRATEGY,
+            Proofs::LeastHeight => BY_HEIGHT,
+        },
         engine: ENGINE,
     });
     let kept = matches!(ran.halt, None | Some(Halt::Stopped(_)));

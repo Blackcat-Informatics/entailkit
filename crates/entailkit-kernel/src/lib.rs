@@ -14,7 +14,10 @@
 //!
 //! The checker searches for nothing. It checks a derivation in one pass
 //! over its steps, and an interpretation in one pass over its tables and
-//! over the claims and the rules of the theory. It covers atoms whose
+//! over the claims and the rules of the theory. It checks an explanation as
+//! a derivation first and then its least height, in one pass over its
+//! levels, over the claims and over each way a rule body holds in the
+//! levels. It covers atoms whose
 //! arguments are constants or rule variables, reserves every step on the
 //! caller's [`Meter`] before it takes it, and reaches no host service.
 
@@ -24,6 +27,7 @@ extern crate alloc;
 
 mod closure;
 mod derivation;
+mod height;
 mod interpretation;
 mod judgment;
 
@@ -106,15 +110,27 @@ pub fn check(
     meter: &mut dyn Meter,
 ) -> Result<Judgment, Refusal> {
     let mut reader = Reader::open(inputs.theory, inputs.premises, evidence.snapshot, meter)?;
-    let finding = match &evidence.body {
+    let question = &inputs.question;
+    let (finding, height) = match &evidence.body {
         Body::Derivation(derivation) => {
-            derivation::check(&mut reader, &inputs.question, derivation)?
+            (derivation::check(&mut reader, question, derivation)?, None)
+        }
+        Body::Explanation(explanation) => {
+            let finding = derivation::check(&mut reader, question, &explanation.derivation)?;
+            let height = match finding {
+                Finding::Holds(sign) => {
+                    Some(height::check(&mut reader, question, sign, explanation)?)
+                }
+                Finding::Fails { .. } => None,
+            };
+            (finding, height)
         }
         Body::Interpretation(interpretation) => {
-            interpretation::check(&mut reader, &inputs.question, interpretation)?
+            let finding = interpretation::check(&mut reader, question, interpretation)?;
+            (finding, None)
         }
     };
-    Ok(Judgment::new(inputs, finding))
+    Ok(Judgment::new(inputs, finding, height))
 }
 
 /// Checks that a closure holds exactly the rows of a relation that follow

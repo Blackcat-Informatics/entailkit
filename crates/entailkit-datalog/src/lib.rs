@@ -32,6 +32,12 @@
 //! literal that reads the newest facts, then by the rows the body literals
 //! read in body order.
 //!
+//! A caller asks with [`Proofs`] for the derivations the state kept or for
+//! derivations of least height. The state keeps no height. Least heights are
+//! computed for the call that asks: the relations the question depends on
+//! are evaluated again as one stratum, whose commits add the facts of each
+//! height in turn, up to the height of the question.
+//!
 //! A step of work is a term, a claim or a rule read, a part of a fact
 //! built, or a line of 64 bytes of a run, of solutions or of candidate
 //! rows read or written.
@@ -41,6 +47,7 @@
 extern crate alloc;
 
 mod commit;
+mod heights;
 mod maintain;
 mod program;
 mod propose;
@@ -89,12 +96,34 @@ impl From<TermError> for Halt {
     }
 }
 
+/// Which derivation of a sign that the question follows with is proposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proofs {
+    /// The derivation that the state kept. It can differ with the calls
+    /// that filled the state, and a lower one can exist.
+    Kept,
+    /// A derivation of least height, as an
+    /// [`Explanation`](entailkit_evidence::Explanation) with the evidence
+    /// that none is lower.
+    ///
+    /// Each fact of the derivation has a derivation of least height. A
+    /// claim in force that states the fact comes before every rule, and the
+    /// least such claim by identity is taken. Of the rule applications that
+    /// conclude the fact at its least height, the one taken is the least by
+    /// the identity of the rule, then by the place of the last body literal
+    /// that reads a fact of the height below, then by the rows the body
+    /// literals read, compared in body order by the digests of their terms.
+    /// The explanation therefore follows the theory, the question and the
+    /// selected scopes, and not the calls that filled the state.
+    LeastHeight,
+}
+
 /// Proposes evidence about a question from the asserted claims of the
 /// selected scopes.
 ///
-/// The proposals are a derivation for each sign the question follows with,
-/// positive first, and then one interpretation when it does not follow
-/// with some sign. The interpretation holds every row of every signed
+/// The proposals are the derivation that `proofs` asks for, for each sign
+/// the question follows with, positive first, and then one interpretation
+/// when it does not follow with some sign. The interpretation holds every row of every signed
 /// relation that an open sign of the question depends on.
 ///
 /// `state` holds the facts derived so far and the call continues from
@@ -112,7 +141,10 @@ impl From<TermError> for Halt {
 /// rule and every claim of the theory, reads the rules the question
 /// depends on and reserves that reading, so a call that continues
 /// consumes that work again. The proposals are no part of the state: the
-/// call that returns them builds them in full.
+/// call that returns them builds them in full. That holds for the least
+/// heights too: every call that asks for them evaluates the relations the
+/// question depends on again, from the claims in force up to the height of
+/// the question, and keeps none of it.
 ///
 /// The call attributes its reservations: the theory, the constants and
 /// the selected scopes to [`Charge::Reading`], a change of the selection
@@ -140,6 +172,7 @@ pub fn evaluate(
     question: &Query,
     premises: &[ScopeId],
     state: &mut Materialization,
+    proofs: Proofs,
     meter: &mut dyn Meter,
 ) -> Result<Vec<Body>, Halt> {
     let mut reader = program::Reader { theory, meter };
@@ -148,7 +181,7 @@ pub fn evaluate(
     let program = reader.program(question.relation)?;
     let selected = complete(&program, premises, state, &mut reader)?;
     reader.meter.attribute(Charge::Evidence);
-    propose::propose(&program, state, &mut reader, &selected, &goal)
+    propose::propose(&program, state, &mut reader, &selected, &goal, proofs)
 }
 
 /// Proposes the closure of the selected scopes for one relation: every row
@@ -200,7 +233,10 @@ fn complete(
         return Err(Halt::Failed(Mismatch::Foreign));
     }
     reader.meter.attribute(Charge::Reading);
-    let lowered = rounds::lower(program, state, reader)?;
+    let mut lowered = Vec::with_capacity(program.strata.len());
+    for stratum in &program.strata {
+        lowered.push(rounds::lower(&stratum.plans, &state.dictionary, reader)?);
+    }
     reader.meter.attribute(Charge::Search);
     rounds::run(program, &lowered, state, reader, &selected)?;
     Ok(selected)

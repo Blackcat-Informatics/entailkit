@@ -989,6 +989,7 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
             "admit",
             "investigate",
             "resume",
+            "explain",
             "verify",
             "materialize",
             "verify_closure"

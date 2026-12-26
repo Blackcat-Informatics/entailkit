@@ -47,6 +47,14 @@ with another prepared theory is invalid input, and the report returns it
 unchanged. A second preparation of the same theory is another prepared
 theory.
 
+`Engine::explain` answers as either of them does with derivations of least
+height. An explanation carries the levels from which the checker
+establishes that no derivation of the question is lower, and it does not
+depend on earlier attempts. The library stores no height: each call
+evaluates the relations that the question depends on once more, up to the
+height of the question, and a further question takes an attempt of its
+own.
+
 An `Investigation` governs several attempts on one question under one step
 ceiling. `Investigation::begin` leases steps to a first attempt,
 `Investigation::extend` leases more to an attempt that continues an

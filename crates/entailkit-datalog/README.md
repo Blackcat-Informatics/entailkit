@@ -46,6 +46,13 @@ One row can follow in several ways. The derivation kept is the least: by
 the order of the rules, then by the place of the literal that reads the
 newest facts, then by the rows the body literals read in body order.
 
+The caller can ask for derivations of least height in place of those the
+state kept. The call then evaluates the relations the question depends on
+again as one stratum, whose commits add the facts of each height in turn,
+up to the height of the question. The state keeps nothing of it. The same
+order breaks ties, and the claims in force are its only input, so the
+derivation does not depend on earlier calls.
+
 The crate checks no proof, and it covers no negation as failure, no
 aggregate and no existential rule.
 

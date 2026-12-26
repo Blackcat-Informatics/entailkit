@@ -44,6 +44,7 @@ type Frame = (usize, Vec<Node>, usize);
 pub(crate) type Stating = (u32, Weight, Key, Box<[TermId]>);
 
 /// A literal of a rule body, read for evaluation.
+#[derive(Clone)]
 pub(crate) struct Subgoal {
     /// The number of the signed relation the literal reads.
     pub(crate) source: usize,
@@ -54,6 +55,7 @@ pub(crate) struct Subgoal {
 }
 
 /// A rule read for evaluation.
+#[derive(Clone)]
 pub(crate) struct Plan {
     /// The position of the rule in the theory.
     pub(crate) rule: u32,
