@@ -361,15 +361,21 @@ impl Profile {
     }
 
     /// The fragment a complete closure of the profile covers.
+    ///
+    /// It names each part of the regime that the closure leaves out: the
+    /// rules that do not run, the axioms of an `rdf:_n` the graph does not
+    /// name, what follows about the terms inside a triple term, and the
+    /// consistency of the graph. An inconsistent graph entails every triple,
+    /// and its closure is still that of the rules.
     #[must_use]
     pub const fn fragment(self) -> &'static str {
         match self {
             Self::Simple => "simple entailment",
             Self::Rdf => {
-                "RDF entailment without rdfD1 and rdfD1a, with the axioms of each rdf:_n of the graph"
+                "RDF entailment without rdfD1 and rdfD1a, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
             Self::Rdfs => {
-                "RDFS entailment without rdfD1, rdfD1a, rdfs14 and rdfs14a, with the axioms of each rdf:_n of the graph"
+                "RDFS entailment without rdfD1, rdfD1a, rdfs14 and rdfs14a, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
             Self::RdfsSix => "the rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11",
         }

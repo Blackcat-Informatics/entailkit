@@ -136,10 +136,25 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
 fn closure(profile: Profile, lines: &[&str]) -> BTreeSet<String> {
     let graph = Graph::new(lines.iter().copied());
     let done = complete(profile, &graph.triples());
-    let triples = done.triples.expect("a complete run has triples");
-    let written: BTreeSet<String> = triples.iter().map(line).collect();
-    assert_eq!(written.len(), triples.len(), "no triple is listed twice");
-    written
+    let held = written(&done);
+    let listed = done.triples.map(|triples| triples.len());
+    assert_eq!(Some(held.len()), listed, "no triple is listed twice");
+    held
+}
+
+/// The output of a complete materialization, as lines.
+fn written(done: &Materialized<'_>) -> BTreeSet<String> {
+    let triples = done.triples.as_ref().expect("a complete run has triples");
+    triples.iter().map(line).collect()
+}
+
+/// A triple `r p <<( inner )>>`.
+const fn quoting<'a>(inner: &'a Triple<'a>) -> Triple<'a> {
+    Triple {
+        subject: Term::Iri("r"),
+        predicate: "p",
+        object: Term::Triple(inner),
+    }
 }
 
 /// The lines whose subject is no term of the RDF or RDFS vocabulary.
@@ -409,6 +424,89 @@ fn only_the_members_the_graph_names_have_axioms() {
     assert!(written.contains(&"rdf:_8 rdfs:subPropertyOf rdfs:member".into()));
 }
 
+/// BOUNDARY: an `rdf:_n` that is only a predicate has its axioms, in a
+/// triple of the graph and in a triple term. The predicate of a triple term
+/// relates nothing. A triple that names no `rdf:_n` can rest on the axioms
+/// of one, so it is left out when the graph names none.
+#[test]
+fn a_member_that_is_only_a_predicate_has_axioms() {
+    let graph = Graph::new(["a rdf:_3 b"]);
+    let done = complete(Profile::Rdfs, &graph.triples());
+    assert_eq!(done.report.members, [format!("{RDF}_3")]);
+    let held = closure(Profile::Rdfs, &["a rdf:_3 b"]);
+    assert!(held.contains("rdf:_3 rdf:type rdfs:ContainerMembershipProperty"));
+    assert!(held.contains("a rdfs:member b"));
+
+    let member = format!("{RDF}_4");
+    let inner = Triple {
+        subject: Term::Iri("a"),
+        predicate: &member,
+        object: Term::Iri("b"),
+    };
+    let done = complete(Profile::Rdfs, &[quoting(&inner)]);
+    assert_eq!(done.report.members, [member.as_str()]);
+    let held = written(&done);
+    assert!(held.contains("rdf:_4 rdf:type rdfs:ContainerMembershipProperty"));
+    assert!(!held.contains("a rdfs:member b"));
+
+    let ranged = "rdf:type rdfs:range K";
+    let rested = "rdfs:ContainerMembershipProperty rdf:type K";
+    assert!(!closure(Profile::Rdfs, &[ranged]).contains(rested));
+    assert!(closure(Profile::Rdfs, &[ranged, "a rdf:_3 b"]).contains(rested));
+}
+
+/// BOUNDARY: the terms inside a triple term get no type, and a graph that
+/// is inconsistent has the closure of the rules. A run over either is
+/// complete for a fragment that names both bounds.
+#[test]
+fn the_fragment_names_what_the_closure_leaves_out() {
+    let fragment = |done: &Materialized<'_>| match done.report.completeness {
+        Completeness::Complete { fragment } => fragment,
+        other => panic!("the run is complete: {other:?}"),
+    };
+    let inner = Triple {
+        subject: Term::Iri("s"),
+        predicate: "q",
+        object: Term::Iri("o"),
+    };
+    let outer = [
+        "r p <<s q o>>",
+        "r rdf:type rdfs:Resource",
+        "p rdf:type rdfs:Resource",
+        "p rdf:type rdf:Property",
+        "p rdfs:subPropertyOf p",
+    ];
+    let (range, tagged) = (full("rdfs:range"), full("rdf:langString"));
+    let clash = [
+        Triple {
+            subject: Term::Iri("p"),
+            predicate: &range,
+            object: Term::Iri(XSD_STRING),
+        },
+        Triple {
+            subject: Term::Iri("a"),
+            predicate: "p",
+            object: Term::Literal(Literal {
+                datatype: &tagged,
+                language: Some("en"),
+                ..plain("x")
+            }),
+        },
+    ];
+    for (profile, expected) in [
+        (Profile::Rdf, lines([outer[0], outer[3]])),
+        (Profile::Rdfs, lines(outer)),
+    ] {
+        let done = complete(profile, &[quoting(&inner)]);
+        assert_eq!(own(written(&done)), expected);
+        for done in [done, complete(profile, &clash)] {
+            let named = fragment(&done);
+            assert!(named.contains("no rule applied inside a triple term"));
+            assert!(named.contains("no check that the graph is consistent"));
+        }
+    }
+}
+
 /// COUNTEREXAMPLE: a range declared onto a literal gives a conclusion with
 /// a literal subject. It is left out and counted, and what rests on it is
 /// kept: an implementation that dropped it before the fixpoint would lose
@@ -533,11 +631,28 @@ fn the_order_of_a_graph_changes_nothing() {
 /// a change of this value.
 #[test]
 fn the_identity_of_a_rule_contract_is_stable() {
-    let known: BTreeSet<_> = Profile::ALL.map(Profile::identity).into();
-    assert_eq!(known.len(), Profile::ALL.len());
+    let known = [
+        (
+            Profile::Simple,
+            "f5294a813795a154231006ba4d74487a0b06b200fd7f20ba6fcc3027d0654a26",
+        ),
+        (
+            Profile::Rdf,
+            "84647e052ae8e903d867e5bbdcf1b9ecf7b5a72ddc906d7568dc0a1c96f164b3",
+        ),
+        (
+            Profile::Rdfs,
+            "ccb2ba52ab8941f9da56e4b5a9e4bcaaf80242f3780e25420bb9f6c99fe18d99",
+        ),
+        (
+            Profile::RdfsSix,
+            "05beec420ca330704338cbd513be3a1a97f773ad56f9ac79a530bbbab625e254",
+        ),
+    ];
+    let found = Profile::ALL.map(|profile| (profile, profile.identity().to_string()));
     assert_eq!(
-        Profile::RdfsSix.identity().to_string(),
-        "05beec420ca330704338cbd513be3a1a97f773ad56f9ac79a530bbbab625e254"
+        found,
+        known.map(|(profile, pin)| (profile, pin.to_string()))
     );
 }
 
@@ -601,6 +716,54 @@ fn a_closure_with_a_missing_or_an_extra_row_is_refused() {
             }
         );
     }
+}
+
+/// COUNTEREXAMPLE: the checker refuses a closure with any one row removed.
+/// A row that the graph states fails its claim, and a row that only a rule
+/// concludes fails that rule, so a check of the claims alone would accept
+/// the closure without it.
+#[test]
+fn a_closure_without_a_derived_row_fails_a_rule() {
+    // Three triples are stated, and `C` below `E`, `a` in `D` and `a` in
+    // `E` are derived.
+    let (mut stated, mut derived) = (0, 0);
+    for removed in 0..6 {
+        let missing = refusal(Profile::RdfsSix, |closure| {
+            let table = &mut closure.interpretation.tables[0];
+            let mut rows = table.rows.to_vec();
+            assert_eq!(rows.len(), 6);
+            rows.remove(removed);
+            table.rows = rows.into();
+        });
+        match missing {
+            Mismatch::Asserted { .. } => stated += 1,
+            Mismatch::Law { .. } => derived += 1,
+            other => panic!("a row is missing: {other:?}"),
+        }
+    }
+    assert_eq!((stated, derived), (3, 3));
+}
+
+/// COUNTEREXAMPLE: the checker refuses a closure that lists a row twice, in
+/// one table or in two tables of the relation. Each occurrence follows, so
+/// a check of what the rows state would accept them.
+#[test]
+fn a_closure_with_a_repeated_row_is_refused() {
+    let within = refusal(Profile::RdfsSix, |closure| {
+        let table = &mut closure.interpretation.tables[0];
+        let mut rows = table.rows.to_vec();
+        rows.push(rows[0].clone());
+        table.rows = rows.into();
+    });
+    assert_eq!(within, Mismatch::Repeated { table: 0, row: 6 });
+    let across = refusal(Profile::RdfsSix, |closure| {
+        let mut tables = closure.interpretation.tables.to_vec();
+        let mut second = tables[0].clone();
+        second.rows = second.rows[..1].into();
+        tables.push(second);
+        closure.interpretation.tables = tables.into();
+    });
+    assert_eq!(across, Mismatch::Repeated { table: 1, row: 0 });
 }
 
 /// COUNTEREXAMPLE: the checker refuses a derivation whose rule step takes

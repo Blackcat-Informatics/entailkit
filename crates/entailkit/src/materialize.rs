@@ -76,9 +76,12 @@ pub struct MaterializationReport<'a> {
     pub input: Input,
     /// How the run ended.
     pub evaluation: Evaluation,
-    /// Whether the output is every triple of the fragment it names. It is
-    /// complete only when the checker accepted the closure and the output
-    /// was delivered.
+    /// Whether the output is every triple of the fragment it names, besides
+    /// the conclusions that `tally` counts as withheld. The fragment is
+    /// [`Profile::fragment`], which names what it leaves out of the regime:
+    /// it covers nothing about the terms inside a triple term and does not
+    /// state that the graph is consistent. It is complete only when the
+    /// checker accepted the closure and the output was delivered.
     pub completeness: Completeness,
     /// How the closure of the evaluated theory transfers to the graph.
     pub preservation: Preservation,
@@ -91,10 +94,14 @@ pub struct MaterializationReport<'a> {
     pub rules: Digest,
     /// The rules of the regime that did not run.
     pub unrun: &'static [Rule],
-    /// Each `rdf:_n` whose axioms the run asserted: those the graph names.
-    /// The regime has the axioms of every other `rdf:_n` too, and the
-    /// output leaves them out. It is empty for a profile with no axiom of
-    /// an `rdf:_n`.
+    /// Each `rdf:_n` whose axioms the run asserted: those the graph names,
+    /// as a predicate or inside a triple term too. The regime has the axioms
+    /// of every other `rdf:_n` as well. The output leaves out those axioms
+    /// and everything that follows only from them, which can be a triple
+    /// that names no `rdf:_n`: with `rdf:type rdfs:range K`, the triple
+    /// `rdfs:ContainerMembershipProperty rdf:type K` is in the output only
+    /// if the graph names some `rdf:_n`. The list is empty for a profile with
+    /// no axiom of an `rdf:_n`.
     pub members: Vec<&'a str>,
     /// Where the triples of the output come from, with the count of each
     /// rule and of the conclusions withheld. It is present exactly when the

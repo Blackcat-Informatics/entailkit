@@ -4,7 +4,7 @@
 //! The check of a closure.
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
+use alloc::collections::BTreeMap;
 
 use entailkit_core::Digest;
 use entailkit_evidence::{Closure, Mismatch};
@@ -45,7 +45,8 @@ impl Closed {
 }
 
 /// Checks that the tables satisfy the premises and the rules, that one of
-/// them is of the relation, and that a step concludes every row.
+/// them is of the relation, that a step concludes every row, and that no
+/// row is listed twice.
 pub(crate) fn check(
     reader: &mut Reader<'_>,
     relation: SymbolId,
@@ -57,21 +58,25 @@ pub(crate) fn check(
         return Err(Mismatch::Uncovered.into());
     }
     let conclusions = derivation::replay(reader, &closure.derivation)?;
-    let mut grounds: BTreeSet<(Sign, SymbolId, &[TermId])> = BTreeSet::new();
+    // Each concluded row, with whether a table has listed it.
+    let mut grounds: BTreeMap<(Sign, SymbolId, &[TermId]), bool> = BTreeMap::new();
     for held in &conclusions {
         reader
             .meter
             .reserve(1_u64.saturating_add(held.arguments.len() as u64))?;
-        grounds.insert((held.sign, held.relation, &held.arguments));
+        grounds.insert((held.sign, held.relation, &held.arguments), false);
     }
     for (position, table) in closure.interpretation.tables.iter().enumerate() {
         for (row, entries) in table.rows.iter().enumerate() {
             reader
                 .meter
                 .reserve(1_u64.saturating_add(entries.len() as u64))?;
-            if !grounds.contains(&(table.sign, table.relation, &**entries)) {
-                let (table, row) = (count(position), count(row));
-                return Err(Mismatch::Unfounded { table, row }.into());
+            let listed = grounds.get_mut(&(table.sign, table.relation, &**entries));
+            let (table, row) = (count(position), count(row));
+            match listed {
+                None => return Err(Mismatch::Unfounded { table, row }.into()),
+                Some(true) => return Err(Mismatch::Repeated { table, row }.into()),
+                Some(listed) => *listed = true,
             }
         }
     }

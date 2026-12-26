@@ -27,7 +27,7 @@ A materialization is asked no question, so `information` is `not-evaluated`, and
 - each `rdf:_n` whose axioms were asserted
 - the content identity of the closure, the snapshot, contract, strategy and engine identities, the ceilings and the work by charge
 
-`completeness` is complete only for the fragment that the profile names, and only after the checker accepts the closure. A run that reaches its ceiling or is cancelled returns no triple and no count. It is incomplete, and its report names the stop and the charge in progress. The rest of that charge and every later one of reading, search, evidence, checking and output remain. A stopped run has no continuation. Admission of the theory is bounded by its size and by the step ceiling of the host grant, and is no part of the work of the run.
+`completeness` is complete only for the fragment that the profile names, and only after the checker accepts the closure. The fragment names what it leaves out of the regime: the rules that did not run, the axioms of every `rdf:_n` the graph does not name, what the rules give the terms inside a triple term, and the consistency of the graph. [The boundary of a closure](../calculi/datalog-and-chase.md#entailment-regimes) states each. A run that reaches its ceiling or is cancelled returns no triple and no count. It is incomplete, and its report names the stop and the charge in progress. The rest of that charge and every later one of reading, search, evidence, checking and output remain. A stopped run has no continuation. Admission of the theory is bounded by its size and by the step ceiling of the host grant, and is no part of the work of the run.
 
 ## Alternative sets
 

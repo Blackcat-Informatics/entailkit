@@ -124,7 +124,8 @@ pub fn check(
 /// The check has two parts and calls no search. The tables satisfy the
 /// premises and the rules, so no row that follows is missing. Every row is
 /// the conclusion of a step of the derivation, so no row is held that does
-/// not follow. The first part takes the steps of the check of an
+/// not follow, and no row is listed twice. The first part takes the steps of
+/// the check of an
 /// interpretation and the second those of the check of a derivation, with
 /// one step more for each conclusion, for each row and for each of their
 /// terms. Every reservation is attributed to [`Charge::Checking`].
@@ -134,8 +135,8 @@ pub fn check(
 /// Returns [`Refusal::Mismatch`] with the first obligation the closure
 /// fails: [`Mismatch::Asserted`] or [`Mismatch::Law`] for a missing row,
 /// [`Mismatch::Uncovered`] for a relation with no table,
-/// [`Mismatch::Unfounded`] for a row that no step concludes, and the
-/// mismatch of the first step that does not hold. Returns
+/// [`Mismatch::Unfounded`] for a row that no step concludes,
+/// [`Mismatch::Repeated`] for a row listed twice, and the mismatch of the first step that does not hold. Returns
 /// [`Refusal::Stopped`] when the meter refuses a reservation.
 pub fn check_closure(
     theory: &PreparedTheory,

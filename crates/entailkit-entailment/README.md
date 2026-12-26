@@ -26,13 +26,19 @@ The limits of a closure are part of its contract:
 - The rules `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude about a new
   blank node. No profile runs them.
 - The axioms of an `rdf:_n` are asserted for each `rdf:_n` the graph names
-  and for no other.
+  and for no other. What follows only from the others is left out, and it
+  can be a triple that names no `rdf:_n`.
 - A conclusion whose subject is a literal or a triple term, or whose
   predicate is no identifier, is no RDF 1.2 triple. It is withheld from the
   output and counted.
-- A triple term is one constant, and no rule reads the terms inside it.
-- The datatype, OWL and RIF regimes are not provided, and no rule finds a
-  graph inconsistent.
+- A triple term is one constant, and no rule reads the terms inside it. The
+  terms of a triple that is only quoted get no type from `rdfD2` or `rdfs4`.
+- No rule finds a graph inconsistent. An inconsistent graph entails every
+  triple, and its closure is that of the rules.
+- The datatype, OWL and RIF regimes are not provided.
+
+The fragment that a report names states each of these bounds that applies to
+its profile, and its tally counts the conclusions withheld.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.
