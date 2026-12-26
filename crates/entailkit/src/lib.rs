@@ -26,6 +26,12 @@
 //! it under a higher ceiling, and maintains a completed one when the
 //! request selects other scopes.
 //!
+//! [`Engine::explain`] answers as either of them does with an
+//! [`Explanation`] in place of each derivation: a derivation of least
+//! height that the checker accepts only when the levels it carries exclude
+//! every lower one. [`Judgment::height`] states the height. The answer does
+//! not depend on the attempts before it.
+//!
 //! An [`Investigation`] governs several attempts on one question under one
 //! step ceiling. It leases steps to each [`Branch`] before the attempt
 //! runs, charges admission, delivery and stops beside the work of the
@@ -79,8 +85,8 @@ pub use entailkit_core::{
     SourceRef,
 };
 pub use entailkit_evidence::{
-    Body, Charge, Completeness, Derivation, Evaluation, Evidence, Information, Interpretation,
-    Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported, Work,
+    Body, Charge, Completeness, Derivation, Evaluation, Evidence, Explanation, Information,
+    Interpretation, Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported, Work,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, PreparedTheory,

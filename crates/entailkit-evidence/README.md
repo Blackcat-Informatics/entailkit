@@ -11,7 +11,10 @@ this crate's items.
 It provides the values a search proposes and a checker reads. A
 derivation lists steps in topological order: a step names a claim, or a
 rule with its substitution and one earlier step for each body literal. A
-step states no conclusion, so a checker reconstructs it. An interpretation
+step states no conclusion, so a checker reconstructs it. An explanation
+is a derivation with the identity of the claim or the rule of each step
+and with levels, which propose that no derivation of its conclusion is
+lower. An interpretation
 lists the rows of some signed relations and proposes that a question does
 not follow. Every field is public and the crate checks nothing: holding a
 piece of evidence proves nothing.

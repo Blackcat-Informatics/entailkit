@@ -206,9 +206,13 @@ pub struct Report {
     /// The identities and the work of the attempt, or `None` when no
     /// attempt ran.
     pub attempt: Option<Attempt>,
-    /// A derivation of the question.
+    /// A derivation of the question, or an
+    /// [`Explanation`](entailkit_evidence::Explanation) when the attempt
+    /// was asked for one.
     pub proof: Option<Evidence>,
-    /// A derivation of the opposite of the question.
+    /// A derivation of the opposite of the question, or an
+    /// [`Explanation`](entailkit_evidence::Explanation) when the attempt
+    /// was asked for one.
     pub counterproof: Option<Evidence>,
     /// An interpretation in which the selected premises and the rules hold
     /// and the question does not hold with some sign. It shows that the

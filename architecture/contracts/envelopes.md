@@ -20,14 +20,14 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes | Evaluation |
 | Maintenance | Moving held facts to another selection of scopes, with the sorted runs it rebuilds | Evaluation |
 | Search | Deriving facts, with the sorted runs that index them | Evaluation |
-| Evidence | Building derivations and interpretations | Evaluation |
+| Evidence | Building derivations and interpretations. For an explanation, also the evaluation by height and its levels | Evaluation |
 | Checking | Checking evidence | The kernel |
 | Output | One step for a delivered report, and one for each entry of the evidence it delivers | The investigation |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
 
 Indexing has no charge of its own. The lists of rules and claims are part of reading, and the sorted runs of a relation are part of the search or the maintenance that builds them.
 
-`Engine::investigate`, `Engine::resume` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.
+`Engine::investigate`, `Engine::resume`, `Engine::explain` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.
 
 **Leases.** The step ceiling of the opening request is the aggregate ceiling. An attempt runs only under a lease, which leaves the budget before the attempt starts. Each step below the ceiling is spent, reserved or remaining. Of two branches that ask for the same last steps, one receives them and the other receives a typed stop. What a lease leaves returns to the budget. A branch is speculative work and is charged whether or not its result is used.
 
@@ -43,7 +43,9 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 - Every other step is replay as far as an earlier attempt from the same facts under the selection went.
 - Once an attempt has built evidence under a selection, the facts of the selection are complete, and all reading, maintenance and search under it are replay.
 
-Where every attempt under one selection starts from nothing or continues another attempt under it, and the first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
+An attempt that explains its answer takes the steps of any other attempt until its evidence begins. From there its steps repeat only those of an earlier attempt that explained, and the evidence of any other attempt repeats only that of its kind. The evaluation by height is no part of a continuation, so an attempt that stops inside it leaves nothing of it to a later one.
+
+Where every attempt under one selection asks for the same kind of evidence and starts from nothing or continues another attempt under it, and the first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
 
 Two repetitions are not recognized. Work repeated under another selection is not replay, except the reading of an attempt that continues from facts. Attempts that reach one selection by different routes, from nothing or from the facts of another selection, are not compared before the facts of the selection are complete, and evidence built again on another route is not replay.
 

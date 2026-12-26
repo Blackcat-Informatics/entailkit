@@ -14,7 +14,8 @@ use crate::result::Unsupported;
 /// A step is named by its position in the derivation, a port by the
 /// position of its body literal, and a variable by its position in the
 /// variable list of the rule. A table is named by its position in the
-/// interpretation, a row by its position in the table and an operand by its
+/// interpretation, and in an explanation by its position among the tables of
+/// every level, from level zero on. A row is named by its position in the table and an operand by its
 /// position in the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mismatch {
@@ -113,6 +114,40 @@ pub enum Mismatch {
     },
     /// The last step does not conclude the question.
     Conclusion,
+    /// An explanation does not name the identity of the claim or the rule a
+    /// step uses, or names one for a step the derivation does not have.
+    Identity {
+        /// The step.
+        step: u32,
+    },
+    /// An explanation does not carry one level for each height below the
+    /// height of its derivation less one.
+    Levels {
+        /// The number of levels the derivation needs.
+        expected: u32,
+        /// The number of levels given.
+        found: u32,
+    },
+    /// A selected asserted claim about a relation the question depends on
+    /// is not at level zero.
+    Base {
+        /// The position of the claim.
+        claim: u32,
+    },
+    /// The body of a rule holds in the levels for some values and its head
+    /// is not at the level after them or a lower one.
+    Level {
+        /// The position of the rule.
+        rule: u32,
+    },
+    /// A claim, or a rule whose body holds in the levels, concludes the
+    /// question, so the levels do not exclude a derivation lower than the
+    /// one given.
+    Lower {
+        /// The least height of a derivation that the levels leave open at
+        /// that claim or that rule.
+        height: u32,
+    },
     /// A table names a symbol that is not a relation.
     Table {
         /// The table.
@@ -225,6 +260,23 @@ impl fmt::Display for Mismatch {
                 "premise {port} of step {step} concludes another literal"
             ),
             Self::Conclusion => formatter.write_str("last step does not conclude the question"),
+            Self::Identity { step } => write!(
+                formatter,
+                "explanation names another identity than that of the claim or rule of step {step}"
+            ),
+            Self::Levels { expected, found } => write!(
+                formatter,
+                "explanation has {found} levels for a derivation that needs {expected}"
+            ),
+            Self::Base { claim } => write!(formatter, "claim {claim} is not at level zero"),
+            Self::Level { rule } => write!(
+                formatter,
+                "rule {rule} concludes a literal above the level after its body"
+            ),
+            Self::Lower { height } => write!(
+                formatter,
+                "levels leave open a derivation of the question of height {height}"
+            ),
             Self::Table { table } => write!(formatter, "table {table} names no relation"),
             Self::Row {
                 table,

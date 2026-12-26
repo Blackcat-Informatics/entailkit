@@ -27,6 +27,14 @@
   evidence of an attempt that was never interrupted. A resumed request
   that selects other scopes withdraws the claims of the scopes that left,
   and every fact that rested only on them is removed.
+- `Engine::explain` and `Branch::explaining` answer with derivations of
+  least height. Each step names the identity of its claim or its rule. The
+  checker establishes from the levels an explanation carries that no
+  derivation of the question is lower, and `Judgment::height` states the
+  height. A fixed rule decides between derivations of one height, so the
+  explanation does not depend on earlier attempts, a withdrawal of scopes
+  included. No height is stored, and each question is evaluated again by
+  height when it is asked.
 - An `Investigation` runs several attempts on one question under one step
   ceiling. Each attempt, branch and check takes a lease before it runs,
   and one step is held back for each typed stop. The account states what

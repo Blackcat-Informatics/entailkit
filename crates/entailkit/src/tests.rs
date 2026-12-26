@@ -982,7 +982,14 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
     };
     assert_eq!(
         ids(true),
-        ["prepare", "admit", "investigate", "resume", "verify"]
+        [
+            "prepare",
+            "admit",
+            "investigate",
+            "resume",
+            "explain",
+            "verify"
+        ]
     );
     assert_eq!(ids(false), [] as [&str; 0]);
     let listed = |negation: Negation| capabilities.alternatives.contains(&negation.descriptor());
