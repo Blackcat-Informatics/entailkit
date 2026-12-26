@@ -237,7 +237,8 @@ fn a_withdrawal_beyond_the_support_changes_nothing() {
         weight: -1,
     };
     assert_eq!(relation.change(&batch), Err(underflow.clone()));
-    assert_eq!(relation.apply(&batch), Err(underflow));
+    let refused = relation.apply(&batch);
+    assert_eq!(refused, Err(underflow));
     assert_eq!(relation, before);
     let term = format!("index unsigned {}", t[1].index());
     let reading = [
