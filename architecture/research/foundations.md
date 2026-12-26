@@ -36,7 +36,7 @@ judgment would require separate assurance.
 | Signed recursive rules and continuation | Keep as the executable baseline. Selecting several scopes currently creates one shared evidence scope. Test separate readings and explicit bridges before claiming contextual reasoning. Measure replay on small budget extensions. |
 | Borrowed RDF 1.2 graph and native terms | Keep the common theory identity. Exercise quoted triples, reification, scope and mapping losses. A reader alone establishes no entailment regime. |
 | Storage, joins and derivations | Keep the [measured decisions](algorithm-comparisons.md#comparisons-run) and tiny references. Reopen layout or plan choices when the cost of signs, context and withdrawal is known. |
-| Provenance and allocation proposals | Retain the question of a minimum-height explanation on demand after withdrawal. Compare the two-integer hint with full dependencies and rebuild. Count allocations across admission, evaluation, checking, errors and resume. Neither proposal is qualified by its design. |
+| Provenance and allocation proposals | Retain the question of a minimum-height explanation on demand after withdrawal. The comparison of the two-integer hint with full dependencies and rebuild [refuses the hint](../contracts/proof-and-evidence.md#provenance-columns). Count allocations across admission, evaluation, checking, errors and resume. The allocation proposal is not qualified by its design. |
 | [Catalogue](logic-families.md) and experiments | Keep distinguishing cases and the comparison machinery. Drop the use of component speed or profile count as evidence for a gain across logics. |
 
 The [library description](../../README.md) bounds executable claims. The
