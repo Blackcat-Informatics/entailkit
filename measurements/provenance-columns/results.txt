@@ -15,7 +15,7 @@ steps deep-128 none explain-before total=0 search=0 logging=0 beside=0
 steps deep-128 none withdrawal total=67315 search=67315 logging=0 beside=0
 steps deep-128 none explain-after total=0 search=0 logging=0 beside=0
 steps deep-128 none rebuild total=67188 search=67188 logging=0 beside=0
-time deep-128 none evaluation=6435 withdrawal=6296 rebuild=6333
+time deep-128 none evaluation=4443 withdrawal=4513 rebuild=4502
 facts deep-128 every before=8255 after=8127 commits=129
 bytes deep-128 every runs=32965 provenance=325124 waiting=0
 steps deep-128 every evaluation total=178834 search=68017 logging=110817 beside=0
@@ -25,7 +25,7 @@ steps deep-128 every explain-after total=35164 search=0 logging=35164 beside=0
 steps deep-128 every rebuild total=175932 search=67188 logging=108744 beside=0
 proof deep-128 every question=path(v0,v127) steps=254 step_bytes=3802 level_bytes=75782 accepted height=127 checking=141725
 proof deep-128 every question=path(v1,v127) steps=252 step_bytes=3772 level_bytes=74681 accepted height=126 checking=139538
-time deep-128 every evaluation=8940 withdrawal=584 rebuild=8882
+time deep-128 every evaluation=9262 withdrawal=635 rebuild=8886
 facts deep-128 columns before=8255 after=8127 commits=129
 bytes deep-128 columns runs=32965 provenance=66040 waiting=0
 steps deep-128 columns evaluation total=68017 search=68017 logging=0 beside=1088
@@ -35,7 +35,7 @@ steps deep-128 columns explain-after total=65443 search=0 logging=65443 beside=0
 steps deep-128 columns rebuild total=67188 search=67188 logging=0 beside=1072
 proof deep-128 columns question=path(v0,v127) steps=254 step_bytes=3802 level_bytes=75782 accepted height=127 checking=141725
 proof deep-128 columns question=path(v1,v127) steps=252 step_bytes=3772 level_bytes=74681 accepted height=126 checking=139538
-time deep-128 columns evaluation=6739 withdrawal=6611 rebuild=6695
+time deep-128 columns evaluation=5985 withdrawal=5258 rebuild=5838
 facts deep-128 flat before=8255 after=8127 commits=128
 bytes deep-128 flat runs=32965 provenance=66040 waiting=0
 steps deep-128 flat evaluation total=68021 search=68021 logging=0 beside=1088
@@ -45,7 +45,7 @@ steps deep-128 flat explain-after total=65443 search=0 logging=65443 beside=0
 steps deep-128 flat rebuild total=67192 search=67192 logging=0 beside=1072
 proof deep-128 flat question=path(v0,v127) steps=254 step_bytes=3802 level_bytes=75782 accepted height=127 checking=141725
 proof deep-128 flat question=path(v1,v127) steps=252 step_bytes=3772 level_bytes=74681 accepted height=126 checking=139538
-time deep-128 flat evaluation=6364 withdrawal=6428 rebuild=6275
+time deep-128 flat evaluation=5852 withdrawal=5043 rebuild=5731
 clause deep-128 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause deep-128 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 engine deep-512 investigate-before reading=9295 maintenance=0 search=3843705 evidence=8200 checking=8185 proof_entries=3575
@@ -60,7 +60,7 @@ steps deep-512 none explain-before total=0 search=0 logging=0 beside=0
 steps deep-512 none withdrawal total=2601346 search=2601346 logging=0 beside=0
 steps deep-512 none explain-after total=0 search=0 logging=0 beside=0
 steps deep-512 none rebuild total=2600835 search=2600835 logging=0 beside=0
-time deep-512 none evaluation=131808 withdrawal=130649 rebuild=132358
+time deep-512 none evaluation=107198 withdrawal=106099 rebuild=107660
 facts deep-512 every before=131327 after=130815 commits=513
 bytes deep-512 every runs=984850 provenance=5232644 waiting=0
 steps deep-512 every evaluation total=5250311 search=2607919 logging=2642392 beside=0
@@ -70,7 +70,7 @@ steps deep-512 every explain-after total=547326 search=0 logging=547326 beside=0
 steps deep-512 every rebuild total=5241473 search=2600835 logging=2640638 beside=0
 proof deep-512 every question=path(v0,v511) steps=1022 step_bytes=15322 level_bytes=1089926 accepted height=511 checking=2238173
 proof deep-512 every question=path(v1,v511) steps=1020 step_bytes=15292 level_bytes=1085753 accepted height=510 checking=2229458
-time deep-512 every evaluation=182598 withdrawal=11487 rebuild=181008
+time deep-512 every evaluation=149827 withdrawal=8160 rebuild=139608
 facts deep-512 columns before=131327 after=130815 commits=513
 bytes deep-512 columns runs=984850 provenance=1050616 waiting=0
 steps deep-512 columns evaluation total=2607919 search=2607919 logging=0 beside=16640
@@ -80,7 +80,7 @@ steps deep-512 columns explain-after total=1006476 search=0 logging=1006476 besi
 steps deep-512 columns rebuild total=2600835 search=2600835 logging=0 beside=16576
 proof deep-512 columns question=path(v0,v511) steps=1022 step_bytes=15322 level_bytes=1089926 accepted height=511 checking=2238173
 proof deep-512 columns question=path(v1,v511) steps=1020 step_bytes=15292 level_bytes=1085753 accepted height=510 checking=2229458
-time deep-512 columns evaluation=133283 withdrawal=134002 rebuild=133985
+time deep-512 columns evaluation=103133 withdrawal=110043 rebuild=116972
 facts deep-512 flat before=131327 after=130815 commits=512
 bytes deep-512 flat runs=984850 provenance=1050616 waiting=0
 steps deep-512 flat evaluation total=2607923 search=2607923 logging=0 beside=16640
@@ -90,7 +90,7 @@ steps deep-512 flat explain-after total=1006476 search=0 logging=1006476 beside=
 steps deep-512 flat rebuild total=2600839 search=2600839 logging=0 beside=16576
 proof deep-512 flat question=path(v0,v511) steps=1022 step_bytes=15322 level_bytes=1089926 accepted height=511 checking=2238173
 proof deep-512 flat question=path(v1,v511) steps=1020 step_bytes=15292 level_bytes=1085753 accepted height=510 checking=2229458
-time deep-512 flat evaluation=131742 withdrawal=131232 rebuild=126021
+time deep-512 flat evaluation=110712 withdrawal=109326 rebuild=108564
 clause deep-512 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause deep-512 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 engine bulk-128 investigate-before reading=3645 maintenance=0 search=357154 evidence=2025 checking=513 proof_entries=54
@@ -105,7 +105,7 @@ steps bulk-128 none explain-before total=0 search=0 logging=0 beside=0
 steps bulk-128 none withdrawal total=171400 search=171400 logging=0 beside=0
 steps bulk-128 none explain-after total=0 search=0 logging=0 beside=0
 steps bulk-128 none rebuild total=171016 search=171016 logging=0 beside=0
-time bulk-128 none evaluation=5038 withdrawal=5279 rebuild=5320
+time bulk-128 none evaluation=5891 withdrawal=7960 rebuild=7748
 facts bulk-128 every before=16257 after=16130 commits=11
 bytes bulk-128 every runs=65148 provenance=1663084 waiting=0
 steps bulk-128 every evaluation total=620617 search=173624 logging=446993 beside=0
@@ -115,7 +115,7 @@ steps bulk-128 every explain-after total=64665 search=0 logging=64665 beside=0
 steps bulk-128 every rebuild total=611012 search=171016 logging=439996 beside=0
 proof bulk-128 every question=path(v0,v52) steps=16 step_bytes=232 level_bytes=126827 accepted height=8 checking=513206
 proof bulk-128 every question=path(v1,v52) steps=16 step_bytes=232 level_bytes=125595 accepted height=8 checking=505138
-time bulk-128 every evaluation=11063 withdrawal=1955 rebuild=12154
+time bulk-128 every evaluation=13949 withdrawal=2043 rebuild=13569
 facts bulk-128 columns before=16257 after=16130 commits=11
 bytes bulk-128 columns runs=65148 provenance=130056 waiting=0
 steps bulk-128 columns evaluation total=173624 search=173624 logging=0 beside=2036
@@ -125,7 +125,7 @@ steps bulk-128 columns explain-after total=66410 search=0 logging=66410 beside=0
 steps bulk-128 columns rebuild total=171016 search=171016 logging=0 beside=2021
 proof bulk-128 columns question=path(v0,v52) steps=16 step_bytes=232 level_bytes=126827 accepted height=8 checking=513206
 proof bulk-128 columns question=path(v1,v52) steps=16 step_bytes=232 level_bytes=125595 accepted height=8 checking=505138
-time bulk-128 columns evaluation=6417 withdrawal=6383 rebuild=6421
+time bulk-128 columns evaluation=5509 withdrawal=5472 rebuild=5540
 facts bulk-128 flat before=16257 after=16130 commits=10
 bytes bulk-128 flat runs=65148 provenance=130056 waiting=0
 steps bulk-128 flat evaluation total=173628 search=173628 logging=0 beside=2036
@@ -135,7 +135,7 @@ steps bulk-128 flat explain-after total=66410 search=0 logging=66410 beside=0
 steps bulk-128 flat rebuild total=171020 search=171020 logging=0 beside=2021
 proof bulk-128 flat question=path(v0,v52) steps=16 step_bytes=232 level_bytes=126827 accepted height=8 checking=513206
 proof bulk-128 flat question=path(v1,v52) steps=16 step_bytes=232 level_bytes=125595 accepted height=8 checking=505138
-time bulk-128 flat evaluation=6456 withdrawal=6357 rebuild=6348
+time bulk-128 flat evaluation=5574 withdrawal=5479 rebuild=5496
 clause bulk-128 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause bulk-128 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 engine bulk-512 investigate-before reading=15445 maintenance=0 search=6668399 evidence=7829 checking=1710 proof_entries=75
@@ -150,7 +150,7 @@ steps bulk-512 none explain-before total=0 search=0 logging=0 beside=0
 steps bulk-512 none withdrawal total=3737015 search=3737015 logging=0 beside=0
 steps bulk-512 none explain-after total=0 search=0 logging=0 beside=0
 steps bulk-512 none rebuild total=3735479 search=3735479 logging=0 beside=0
-time bulk-512 none evaluation=109966 withdrawal=105133 rebuild=103302
+time bulk-512 none evaluation=114096 withdrawal=102759 rebuild=111965
 facts bulk-512 every before=247301 after=246818 commits=14
 bytes bulk-512 every runs=1853944 provenance=25608716 waiting=0
 steps bulk-512 every evaluation total=13289724 search=3744440 logging=9545284 beside=0
@@ -160,7 +160,7 @@ steps bulk-512 every explain-after total=984031 search=0 logging=984031 beside=0
 steps bulk-512 every rebuild total=13262097 search=3735479 logging=9526618 beside=0
 proof bulk-512 every question=path(v0,v336) steps=22 step_bytes=322 level_bytes=1974722 accepted height=11 checking=8111849
 proof bulk-512 every question=path(v1,v219) steps=18 step_bytes=262 level_bytes=1884456 accepted height=9 checking=7740153
-time bulk-512 every evaluation=308907 withdrawal=85261 rebuild=297378
+time bulk-512 every evaluation=258143 withdrawal=77008 rebuild=297452
 facts bulk-512 columns before=247301 after=246818 commits=14
 bytes bulk-512 columns runs=1853944 provenance=1978408 waiting=0
 steps bulk-512 columns evaluation total=3744440 search=3744440 logging=0 beside=30918
@@ -170,7 +170,7 @@ steps bulk-512 columns explain-after total=991704 search=0 logging=991704 beside
 steps bulk-512 columns rebuild total=3735479 search=3735479 logging=0 beside=30859
 proof bulk-512 columns question=path(v0,v336) steps=22 step_bytes=322 level_bytes=1974722 accepted height=11 checking=8111849
 proof bulk-512 columns question=path(v1,v219) steps=18 step_bytes=262 level_bytes=1884456 accepted height=9 checking=7740153
-time bulk-512 columns evaluation=144848 withdrawal=147995 rebuild=148789
+time bulk-512 columns evaluation=135104 withdrawal=121546 rebuild=125439
 facts bulk-512 flat before=247301 after=246818 commits=13
 bytes bulk-512 flat runs=1853944 provenance=1978408 waiting=0
 steps bulk-512 flat evaluation total=3744444 search=3744444 logging=0 beside=30918
@@ -180,7 +180,7 @@ steps bulk-512 flat explain-after total=991704 search=0 logging=991704 beside=0
 steps bulk-512 flat rebuild total=3735483 search=3735483 logging=0 beside=30859
 proof bulk-512 flat question=path(v0,v336) steps=22 step_bytes=322 level_bytes=1974722 accepted height=11 checking=8111849
 proof bulk-512 flat question=path(v1,v219) steps=18 step_bytes=262 level_bytes=1884456 accepted height=9 checking=7740153
-time bulk-512 flat evaluation=144511 withdrawal=152976 rebuild=143405
+time bulk-512 flat evaluation=114066 withdrawal=114272 rebuild=124282
 clause bulk-512 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause bulk-512 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 engine layered-128 investigate-before reading=2900 maintenance=0 search=232779 evidence=2050 checking=2176 proof_entries=891
@@ -195,7 +195,7 @@ steps layered-128 none explain-before total=0 search=0 logging=0 beside=0
 steps layered-128 none withdrawal total=13093 search=13093 logging=0 beside=0
 steps layered-128 none explain-after total=0 search=0 logging=0 beside=0
 steps layered-128 none rebuild total=80858 search=80858 logging=0 beside=0
-time layered-128 none evaluation=7987 withdrawal=215 rebuild=7314
+time layered-128 none evaluation=5236 withdrawal=127 rebuild=4952
 facts layered-128 every before=16508 after=16383 commits=132
 bytes layered-128 every runs=65924 provenance=590220 waiting=0
 steps layered-128 every evaluation total=247848 search=88377 logging=159471 beside=0
@@ -205,7 +205,7 @@ steps layered-128 every explain-after total=68722 search=0 logging=68722 beside=
 steps layered-128 every rebuild total=238726 search=80858 logging=157868 beside=0
 proof layered-128 every question=q(v0,v127) steps=5 step_bytes=69 level_bytes=3227 accepted height=3 checking=4162
 proof layered-128 every question=q(v0,v127) steps=255 step_bytes=3819 level_bytes=141968 accepted height=128 checking=223535
-time layered-128 every evaluation=11725 withdrawal=1264 rebuild=11031
+time layered-128 every evaluation=7979 withdrawal=884 rebuild=7319
 facts layered-128 columns before=16508 after=16383 commits=257
 bytes layered-128 columns runs=65924 provenance=132064 waiting=160020
 steps layered-128 columns evaluation total=122528 search=120496 logging=2032 beside=10303
@@ -215,7 +215,7 @@ steps layered-128 columns explain-after total=99026 search=0 logging=99026 besid
 steps layered-128 columns rebuild total=112488 search=110456 logging=2032 beside=10287
 proof layered-128 columns question=q(v0,v127) steps=5 step_bytes=69 level_bytes=3227 accepted height=3 checking=4162
 proof layered-128 columns question=q(v0,v127) steps=255 step_bytes=3819 level_bytes=141968 accepted height=128 checking=223535
-time layered-128 columns evaluation=14859 withdrawal=6619 rebuild=13893
+time layered-128 columns evaluation=9281 withdrawal=4219 rebuild=8846
 facts layered-128 flat before=16508 after=16383 commits=128
 bytes layered-128 flat runs=65924 provenance=132064 waiting=0
 steps layered-128 flat evaluation total=121616 search=121616 logging=0 beside=2176
@@ -225,7 +225,7 @@ steps layered-128 flat explain-after total=99026 search=0 logging=99026 beside=0
 steps layered-128 flat rebuild total=111574 search=111574 logging=0 beside=2160
 proof layered-128 flat question=q(v0,v127) steps=5 step_bytes=69 level_bytes=3227 accepted height=3 checking=4162
 proof layered-128 flat question=q(v0,v127) steps=255 step_bytes=3819 level_bytes=141968 accepted height=128 checking=223535
-time layered-128 flat evaluation=13386 withdrawal=12399 rebuild=12349
+time layered-128 flat evaluation=8376 withdrawal=7885 rebuild=7732
 clause layered-128 columns explanations=true evaluation=false (1386/1000) withdrawal=false (3415/1000)
 clause layered-128 flat explanations=true evaluation=false (1376/1000) withdrawal=false (8540/1000)
 engine layered-512 investigate-before reading=12396 maintenance=0 search=5266014 evidence=8206 checking=8704 proof_entries=3579
@@ -240,7 +240,7 @@ steps layered-512 none explain-before total=0 search=0 logging=0 beside=0
 steps layered-512 none withdrawal total=223305 search=223305 logging=0 beside=0
 steps layered-512 none explain-after total=0 search=0 logging=0 beside=0
 steps layered-512 none rebuild total=2830204 search=2830204 logging=0 beside=0
-time layered-512 none evaluation=144386 withdrawal=3490 rebuild=135979
+time layered-512 none evaluation=119466 withdrawal=2396 rebuild=117309
 facts layered-512 every before=262652 after=262143 commits=516
 bytes layered-512 every runs=1838616 provenance=9439116 waiting=0
 steps layered-512 every evaluation total=6359358 search=2944923 logging=3414435 beside=0
@@ -250,7 +250,7 @@ steps layered-512 every explain-after total=1085936 search=0 logging=1085936 bes
 steps layered-512 every rebuild total=6231499 search=2830204 logging=3401295 beside=0
 proof layered-512 every question=q(v0,v511) steps=5 step_bytes=69 level_bytes=12443 accepted height=3 checking=16450
 proof layered-512 every question=q(v0,v511) steps=1023 step_bytes=15339 level_bytes=2141072 accepted height=512 checking=3548399
-time layered-512 every evaluation=218879 withdrawal=29703 rebuild=215821
+time layered-512 every evaluation=142348 withdrawal=24007 rebuild=143761
 facts layered-512 columns before=262652 after=262143 commits=1025
 bytes layered-512 columns runs=1969688 provenance=2101216 waiting=2606100
 steps layered-512 columns evaluation total=4441745 search=4409041 logging=32704 beside=164096
@@ -260,7 +260,7 @@ steps layered-512 columns explain-after total=1546044 search=0 logging=1546044 b
 steps layered-512 columns rebuild total=4260081 search=4227377 logging=32704 beside=164032
 proof layered-512 columns question=q(v0,v511) steps=5 step_bytes=69 level_bytes=12443 accepted height=3 checking=16450
 proof layered-512 columns question=q(v0,v511) steps=1023 step_bytes=15339 level_bytes=2141072 accepted height=512 checking=3548399
-time layered-512 columns evaluation=266189 withdrawal=122524 rebuild=258185
+time layered-512 columns evaluation=183143 withdrawal=86660 rebuild=164139
 facts layered-512 flat before=262652 after=262143 commits=512
 bytes layered-512 flat runs=1969688 provenance=2101216 waiting=0
 steps layered-512 flat evaluation total=4412500 search=4412500 logging=0 beside=33280
@@ -270,39 +270,39 @@ steps layered-512 flat explain-after total=1546044 search=0 logging=1546044 besi
 steps layered-512 flat rebuild total=4230834 search=4230834 logging=0 beside=33216
 proof layered-512 flat question=q(v0,v511) steps=5 step_bytes=69 level_bytes=12443 accepted height=3 checking=16450
 proof layered-512 flat question=q(v0,v511) steps=1023 step_bytes=15339 level_bytes=2141072 accepted height=512 checking=3548399
-time layered-512 flat evaluation=251974 withdrawal=239822 rebuild=235002
+time layered-512 flat evaluation=158393 withdrawal=146709 rebuild=156306
 clause layered-512 columns explanations=true evaluation=false (1508/1000) withdrawal=false (7403/1000)
 clause layered-512 flat explanations=true evaluation=false (1498/1000) withdrawal=false (18951/1000)
 verdict columns [true, false, false]
 verdict flat [true, false, false]
 verdict refuse
-memory deep-128 load VmHWM:	    3832 kB
-memory deep-128 none VmHWM:	    4056 kB
-memory deep-128 every VmHWM:	    4100 kB
-memory deep-128 columns VmHWM:	    4060 kB
-memory deep-128 flat VmHWM:	    4060 kB
-memory deep-512 load VmHWM:	    4588 kB
-memory deep-512 none VmHWM:	    5964 kB
-memory deep-512 every VmHWM:	   19856 kB
-memory deep-512 columns VmHWM:	    7700 kB
-memory deep-512 flat VmHWM:	    7700 kB
-memory bulk-128 load VmHWM:	    4208 kB
-memory bulk-128 none VmHWM:	    4700 kB
-memory bulk-128 every VmHWM:	    8720 kB
-memory bulk-128 columns VmHWM:	    5112 kB
-memory bulk-128 flat VmHWM:	    5240 kB
-memory bulk-512 load VmHWM:	    5600 kB
-memory bulk-512 none VmHWM:	   23148 kB
-memory bulk-512 every VmHWM:	   78684 kB
-memory bulk-512 columns VmHWM:	   30868 kB
-memory bulk-512 flat VmHWM:	   27172 kB
-memory layered-128 load VmHWM:	    3992 kB
-memory layered-128 none VmHWM:	    4224 kB
-memory layered-128 every VmHWM:	    5768 kB
-memory layered-128 columns VmHWM:	    4672 kB
-memory layered-128 flat VmHWM:	    4316 kB
-memory layered-512 load VmHWM:	    5184 kB
-memory layered-512 none VmHWM:	   12048 kB
-memory layered-512 every VmHWM:	   34268 kB
-memory layered-512 columns VmHWM:	   13644 kB
-memory layered-512 flat VmHWM:	    9600 kB
+memory deep-128 load VmHWM:	    3648 kB
+memory deep-128 none VmHWM:	    3976 kB
+memory deep-128 every VmHWM:	    4388 kB
+memory deep-128 columns VmHWM:	    4024 kB
+memory deep-128 flat VmHWM:	    3984 kB
+memory deep-512 load VmHWM:	    4340 kB
+memory deep-512 none VmHWM:	    6044 kB
+memory deep-512 every VmHWM:	   20012 kB
+memory deep-512 columns VmHWM:	    7184 kB
+memory deep-512 flat VmHWM:	    7544 kB
+memory bulk-128 load VmHWM:	    4080 kB
+memory bulk-128 none VmHWM:	    4660 kB
+memory bulk-128 every VmHWM:	    8364 kB
+memory bulk-128 columns VmHWM:	    5184 kB
+memory bulk-128 flat VmHWM:	    5152 kB
+memory bulk-512 load VmHWM:	    5384 kB
+memory bulk-512 none VmHWM:	   22616 kB
+memory bulk-512 every VmHWM:	   78848 kB
+memory bulk-512 columns VmHWM:	   30276 kB
+memory bulk-512 flat VmHWM:	   28468 kB
+memory layered-128 load VmHWM:	    3904 kB
+memory layered-128 none VmHWM:	    4228 kB
+memory layered-128 every VmHWM:	    5376 kB
+memory layered-128 columns VmHWM:	    4540 kB
+memory layered-128 flat VmHWM:	    4208 kB
+memory layered-512 load VmHWM:	    5112 kB
+memory layered-512 none VmHWM:	   12328 kB
+memory layered-512 every VmHWM:	   34168 kB
+memory layered-512 columns VmHWM:	   13640 kB
+memory layered-512 flat VmHWM:	    9956 kB

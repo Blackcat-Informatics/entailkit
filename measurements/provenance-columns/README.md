@@ -283,18 +283,18 @@ process that only prepares the input. Times are in milliseconds.
 
 | Input | Arm | Runs | Provenance | Waiting | Peak | Load | Evaluation | Withdrawal | Rebuild |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| deep 512 | none | 984,850 | 0 | 0 | 5,964 | 4,588 | 131.8 | 130.6 | 132.4 |
-| | every | 984,850 | 5,232,644 | 0 | 19,856 | 4,588 | 182.6 | 11.5 | 181.0 |
-| | columns | 984,850 | 1,050,616 | 0 | 7,700 | 4,588 | 133.3 | 134.0 | 134.0 |
-| | flat | 984,850 | 1,050,616 | 0 | 7,700 | 4,588 | 131.7 | 131.2 | 126.0 |
-| bulk 512 | none | 1,853,944 | 0 | 0 | 23,148 | 5,600 | 110.0 | 105.1 | 103.3 |
-| | every | 1,853,944 | 25,608,716 | 0 | 78,684 | 5,600 | 308.9 | 85.3 | 297.4 |
-| | columns | 1,853,944 | 1,978,408 | 0 | 30,868 | 5,600 | 144.8 | 148.0 | 148.8 |
-| | flat | 1,853,944 | 1,978,408 | 0 | 27,172 | 5,600 | 144.5 | 153.0 | 143.4 |
-| layered 512 | none | 1,838,616 | 0 | 0 | 12,048 | 5,184 | 144.4 | 3.5 | 136.0 |
-| | every | 1,838,616 | 9,439,116 | 0 | 34,268 | 5,184 | 218.9 | 29.7 | 215.8 |
-| | columns | 1,969,688 | 2,101,216 | 2,606,100 | 13,644 | 5,184 | 266.2 | 122.5 | 258.2 |
-| | flat | 1,969,688 | 2,101,216 | 0 | 9,600 | 5,184 | 252.0 | 239.8 | 235.0 |
+| deep 512 | none | 984,850 | 0 | 0 | 6,044 | 4,340 | 107.2 | 106.1 | 107.7 |
+| | every | 984,850 | 5,232,644 | 0 | 20,012 | 4,340 | 149.8 | 8.2 | 139.6 |
+| | columns | 984,850 | 1,050,616 | 0 | 7,184 | 4,340 | 103.1 | 110.0 | 117.0 |
+| | flat | 984,850 | 1,050,616 | 0 | 7,544 | 4,340 | 110.7 | 109.3 | 108.6 |
+| bulk 512 | none | 1,853,944 | 0 | 0 | 22,616 | 5,384 | 114.1 | 102.8 | 112.0 |
+| | every | 1,853,944 | 25,608,716 | 0 | 78,848 | 5,384 | 258.1 | 77.0 | 297.5 |
+| | columns | 1,853,944 | 1,978,408 | 0 | 30,276 | 5,384 | 135.1 | 121.5 | 125.4 |
+| | flat | 1,853,944 | 1,978,408 | 0 | 28,468 | 5,384 | 114.1 | 114.3 | 124.3 |
+| layered 512 | none | 1,838,616 | 0 | 0 | 12,328 | 5,112 | 119.5 | 2.4 | 117.3 |
+| | every | 1,838,616 | 9,439,116 | 0 | 34,168 | 5,112 | 142.3 | 24.0 | 143.8 |
+| | columns | 1,969,688 | 2,101,216 | 2,606,100 | 13,640 | 5,112 | 183.1 | 86.7 | 164.1 |
+| | flat | 1,969,688 | 2,101,216 | 0 | 9,956 | 5,112 | 158.4 | 146.7 | 156.3 |
 
 At 128 nodes the peaks lie within 5 MB of the load and do not tell the
 arms with few bytes apart.
@@ -329,11 +329,11 @@ damaged ones. `round` fails on every counterexample and agrees on every
 closure instance. The WebAssembly build gives the same counts.
 
 The output of `check`, `arms` and `memory` is in `results.txt`
-(`3d34747e78c47b3432ec5c4e727654de00541db81c24adf955c74936f48deb0d`), with
+(`6bae7f80260c9bc53430f04ee47e6e52923e5926297a7e4e9a23d143cab6d147`), with
 the figures at 128 nodes that the second table leaves out. They come from
 an AMD Ryzen AI Max+ 395 that ran other work, with
-`rustc 1.103.0-nightly (47a8f579a 2026-12-20)`. `arms` took 59 seconds
-and `check` 96 seconds.
+`rustc 1.103.0-nightly (47a8f579a 2026-12-20)`. `arms` took 49 seconds
+and `check` 92 seconds.
 
 ## Differences from the production caller
 

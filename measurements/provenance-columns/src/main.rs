@@ -53,6 +53,13 @@ const FAMILIES: [Family; 3] = [
     ("layered", Input::layered),
 ];
 
+/// The large inputs, each as its name, its family and its nodes.
+fn inputs() -> impl Iterator<Item = (String, Family, usize)> {
+    let sized =
+        |family: Family| SIZES.map(|nodes| (format!("{}-{nodes}", family.0), family, nodes));
+    FAMILIES.into_iter().flat_map(sized)
+}
+
 /// A large input with its questions and its reference heights.
 struct Subject {
     name: String,
@@ -173,7 +180,8 @@ fn measure(subject: &Subject, arm: Arm, own: &[Explanation; 2]) -> Spent<Measure
     })
 }
 
-/// The median times of the evaluation, the withdrawal and the rebuild.
+/// The median times of the evaluation, the withdrawal and the rebuild. No
+/// time includes the destruction of a state.
 fn times(subject: &Subject, arm: Arm) -> Spent<[u128; 3]> {
     let program = arm.program(&subject.case.theory)?;
     let mut taken = [const { Vec::new() }; 3];
@@ -187,8 +195,9 @@ fn times(subject: &Subject, arm: Arm) -> Spent<[u128; 3]> {
         taken[1].push(started.elapsed().as_micros());
         drop(state);
         let started = Instant::now();
-        State::evaluate(&program, arm, subject.case.scopes(false), &mut free)?;
+        let rebuilt = State::evaluate(&program, arm, subject.case.scopes(false), &mut free)?;
         taken[2].push(started.elapsed().as_micros());
+        drop(rebuilt);
     }
     Ok(taken.map(|mut runs| {
         runs.sort_unstable();
@@ -276,43 +285,42 @@ fn clauses(candidate: &Measured, none: &Measured) -> [bool; 3] {
 #[expect(clippy::print_stdout, reason = "the report is the output")]
 fn arms(only: Option<&str>) -> Spent<()> {
     let mut met = [[true; 3]; 2];
-    for (family, make) in FAMILIES {
-        for nodes in SIZES {
-            let name = format!("{family}-{nodes}");
-            if only.is_some_and(|only| only != name) {
-                continue;
-            }
-            let subject = Subject::new(name.clone(), family, nodes, &make(nodes))?;
-            let own = shipped(&subject)?;
-            let mut all = Vec::new();
-            for arm in Arm::MEASURED {
-                let measured = measure(&subject, arm, &own)?;
-                print(&name, arm, &measured);
-                let [evaluation, withdrawal, rebuild] = times(&subject, arm)?;
-                println!(
-                    "time {name} {} evaluation={evaluation} withdrawal={withdrawal} rebuild={rebuild}",
-                    arm.name(),
-                );
-                all.push(measured);
-            }
-            for (met, at) in met.iter_mut().zip([2, 3]) {
-                let own = clauses(&all[at], &all[0]);
-                let ratio = |phase: usize| {
-                    let steps = |of: &Measured| of.phases[phase].steps();
-                    1000 * steps(&all[at]) / steps(&all[0]).max(1)
-                };
-                println!(
-                    "clause {name} {} explanations={} evaluation={} ({}/1000) withdrawal={} ({}/1000)",
-                    Arm::MEASURED[at].name(),
-                    own[0],
-                    own[1],
-                    ratio(0),
-                    own[2],
-                    ratio(2),
-                );
-                for (met, own) in met.iter_mut().zip(own) {
-                    *met &= own;
-                }
+    let chosen = inputs().filter(|(name, ..)| only.is_none_or(|only| only == name));
+    let chosen: Vec<_> = chosen.collect();
+    if chosen.is_empty() {
+        return Err("no such input".to_string());
+    }
+    for (name, (family, make), nodes) in chosen {
+        let subject = Subject::new(name.clone(), family, nodes, &make(nodes))?;
+        let own = shipped(&subject)?;
+        let mut all = Vec::new();
+        for arm in Arm::MEASURED {
+            let measured = measure(&subject, arm, &own)?;
+            print(&name, arm, &measured);
+            let [evaluation, withdrawal, rebuild] = times(&subject, arm)?;
+            println!(
+                "time {name} {} evaluation={evaluation} withdrawal={withdrawal} rebuild={rebuild}",
+                arm.name(),
+            );
+            all.push(measured);
+        }
+        for (met, at) in met.iter_mut().zip([2, 3]) {
+            let own = clauses(&all[at], &all[0]);
+            let ratio = |phase: usize| {
+                let steps = |of: &Measured| of.phases[phase].steps();
+                1000 * steps(&all[at]) / steps(&all[0]).max(1)
+            };
+            println!(
+                "clause {name} {} explanations={} evaluation={} ({}/1000) withdrawal={} ({}/1000)",
+                Arm::MEASURED[at].name(),
+                own[0],
+                own[1],
+                ratio(0),
+                own[2],
+                ratio(2),
+            );
+            for (met, own) in met.iter_mut().zip(own) {
+                *met &= own;
             }
         }
     }
@@ -330,12 +338,16 @@ fn arms(only: Option<&str>) -> Spent<()> {
 /// resident memory of the process.
 #[expect(clippy::print_stdout, reason = "the report is the output")]
 fn memory(name: &str, arm: &str) -> Spent<()> {
-    let (family, nodes) = name.rsplit_once('-').ok_or("no such input")?;
-    let nodes = nodes.parse().map_err(text)?;
-    let make = FAMILIES.iter().find(|(own, _)| *own == family);
-    let (_, make) = make.ok_or("no such input")?;
+    let (_, (_, make), nodes) = inputs()
+        .find(|(own, ..)| own == name)
+        .ok_or("no such input")?;
+    let arm = if arm == "load" {
+        None
+    } else {
+        let own = Arm::MEASURED.into_iter().find(|own| own.name() == arm);
+        Some(own.ok_or("no such arm")?)
+    };
     let case = Case::new(&make(nodes), &[])?;
-    let arm = Arm::MEASURED.into_iter().find(|own| own.name() == arm);
     let program = arm.unwrap_or(Arm::None).program(&case.theory)?;
     if let Some(arm) = arm {
         let mut tally = Tally::default();
