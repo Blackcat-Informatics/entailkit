@@ -77,12 +77,13 @@ fn fresh<S>(sorted: &Sorted, held: &[&Run], first: u64, spend: &mut S) -> Spent<
 where
     S: FnMut(u64) -> Spent<()>,
 {
-    sorted.run(
-        held,
-        first,
-        &mut |group: &[u64], _: &mut S| Ok(group[0]),
-        spend,
-    )
+    let mut kept = Vec::new();
+    let mut pick = |group: &[u64], _: &mut S| {
+        kept.push(group[0]);
+        Ok(first + kept.len() as u64 - 1)
+    };
+    let run = sorted.run(held, &mut pick, spend)?;
+    Ok((run, kept))
 }
 
 /// The rows of a run with their fact numbers.

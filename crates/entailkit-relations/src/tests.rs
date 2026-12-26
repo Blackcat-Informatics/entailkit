@@ -206,8 +206,12 @@ fn run_of(arity: usize, rows: &[&[u32]], first: u64) -> Run {
         records.push(row, &mut free()).unwrap();
     }
     let sorted = records.sort(&mut free()).unwrap();
-    let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
-    sorted.run(&[], first, &mut pick, &mut free()).unwrap().0
+    let mut next = first;
+    let mut pick = |_: &[u64], _: &mut _| {
+        next += 1;
+        Ok(next - 1)
+    };
+    sorted.run(&[], &mut pick, &mut free()).unwrap()
 }
 
 /// The rows of a run in order, each with its annotation.
@@ -419,8 +423,8 @@ fn a_merge_keeps_order_and_leaves_out_refused_rows() {
 /// The sort orders candidates by row and keeps the candidates of one row in
 /// the order they were added, both below and above the count it sorts by
 /// comparison, and it spends the passes it makes. The run of the candidates
-/// leaves out the rows a held run holds, asks which candidate of each other
-/// row to keep and annotates the rows from the number it is given.
+/// leaves out the rows a held run holds and hands the candidates of each
+/// other row, in order, to the pick that annotates it.
 #[test]
 fn candidates_sort_by_row_and_keep_the_order_they_were_added() {
     let held = run_of(2, &[&[0, 0], &[0, 1]], 0);
@@ -440,11 +444,13 @@ fn candidates_sort_by_row_and_keep_the_order_they_were_added() {
         let pass = lines(16 * u64::from(count));
         let by_bytes = pass + (pass + 32 * 4) + 4 * 2 * pass;
         assert_eq!(steps, if count > 32 { by_bytes } else { 2 * pass });
+        let mut chosen = Vec::new();
         let mut pick = |group: &[u64], _: &mut _| {
             assert!(group.is_sorted());
-            Ok(group[group.len() - 1])
+            chosen.push(group[group.len() - 1]);
+            Ok(99 + chosen.len() as u64)
         };
-        let (run, chosen) = sorted.run(&[&held], 100, &mut pick, &mut free()).unwrap();
+        let run = sorted.run(&[&held], &mut pick, &mut free()).unwrap();
         let mut groups: BTreeMap<[u32; 2], Vec<u64>> = BTreeMap::new();
         for (number, row) in rows.iter().enumerate().filter(|(_, row)| row[0] != 0) {
             groups.entry(*row).or_default().push(number as u64);
@@ -457,6 +463,30 @@ fn candidates_sort_by_row_and_keep_the_order_they_were_added() {
             .collect();
         assert_eq!(chosen, last);
     }
+}
+
+/// Each row the run takes keeps the annotation its pick returned, whatever
+/// the value and in whatever order the values come. The pick is asked once
+/// for each row the held runs do not hold, in row order, and never for a
+/// held row.
+#[test]
+fn a_run_keeps_the_annotation_the_pick_returns() {
+    let held = run_of(1, &[&[2]], 0);
+    let mut records = Records::new(1);
+    for row in [[5_u32], [2], [9], [5], [0]] {
+        records.push(&row, &mut free()).unwrap();
+    }
+    let sorted = records.sort(&mut free()).unwrap();
+    let notes = [u64::MAX, 7, 1 << 40];
+    let mut groups = Vec::new();
+    let mut pick = |group: &[u64], _: &mut _| {
+        groups.push(group.to_vec());
+        Ok(notes[groups.len() - 1])
+    };
+    let run = sorted.run(&[&held], &mut pick, &mut free()).unwrap();
+    assert_eq!(groups, [vec![4], vec![0, 3], vec![2]]);
+    let expected = [(vec![0], u64::MAX), (vec![5], 7), (vec![9], 1 << 40)];
+    assert_eq!(rows_of(&run), expected);
 }
 
 /// What a pattern reads row by row: each binding one binding extends to
@@ -578,13 +608,13 @@ fn a_head_reads_a_candidate_from_each_solution() {
     assert_eq!(records.len(), solutions.len() as u64);
     let sorted = records.sort(&mut free()).unwrap();
     let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
-    let (run, chosen) = sorted.run(&[], 0, &mut pick, &mut free()).unwrap();
+    let run = sorted.run(&[], &mut pick, &mut free()).unwrap();
     let mut least: BTreeMap<Vec<u32>, u64> = BTreeMap::new();
     for (number, (values, _)) in solved(&solutions, 2).iter().enumerate() {
         let row = vec![values[2].unwrap(), 8, values[1].unwrap()];
         least.entry(row).or_insert(number as u64);
     }
-    let rows: Vec<_> = rows_of(&run).into_iter().map(|(row, _)| row).collect();
+    let (rows, chosen): (Vec<_>, Vec<_>) = rows_of(&run).into_iter().unzip();
     assert_eq!(rows, least.keys().cloned().collect::<Vec<_>>());
     assert_eq!(chosen, least.values().copied().collect::<Vec<_>>());
     assert!(rows.len() < solutions.len());

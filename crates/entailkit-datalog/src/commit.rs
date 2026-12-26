@@ -114,8 +114,13 @@ where
     }
     let held: Vec<&Run> = extent.rows.runs().collect();
     let sorted = records.sort(spend)?;
-    let mut only = |group: &[u64], _: &mut S| group.first().copied().ok_or(fault);
-    let (run, kept) = sorted.run(&held, first, &mut only, spend)?;
+    let mut kept = Vec::new();
+    let mut only = |group: &[u64], _: &mut S| {
+        let number = first.saturating_add(kept.len() as u64);
+        kept.push(group.first().copied().ok_or(fault)?);
+        Ok(number)
+    };
+    let run = sorted.run(&held, &mut only, spend)?;
     spend(2 * kept.len() as u64)?;
     let mut entries = Vec::with_capacity(kept.len());
     for number in kept {
@@ -171,8 +176,13 @@ where
     };
     let held: Vec<&Run> = extent.rows.runs().collect();
     let sorted = records.sort(spend)?;
-    let mut least = |group: &[u64], spend: &mut S| candidates.least(group, spend);
-    let (run, kept) = sorted.run(&held, first, &mut least, spend)?;
+    let mut kept = Vec::new();
+    let mut least = |group: &[u64], spend: &mut S| {
+        let number = first.saturating_add(kept.len() as u64);
+        kept.push(candidates.least(group, spend)?);
+        Ok(number)
+    };
+    let run = sorted.run(&held, &mut least, spend)?;
     let mut entries = Vec::with_capacity(kept.len());
     let mut kept = kept.into_iter();
     let mut record = |row: &[u32], _: u64, spend: &mut S| -> Result<(), Halt> {
