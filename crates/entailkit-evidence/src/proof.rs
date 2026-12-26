@@ -9,6 +9,8 @@ use entailkit_core::Digest;
 use entailkit_ir::Sign;
 use entailkit_terms::{SymbolId, TermId};
 
+use crate::chase::Chase;
+
 /// One step of a derivation.
 ///
 /// A step states how its conclusion is obtained and not the conclusion
@@ -105,6 +107,9 @@ pub enum Body {
     Explanation(Explanation),
     /// The question does not follow with each sign whose table lacks it.
     Interpretation(Interpretation),
+    /// The question follows with each sign whose table holds it and with no
+    /// other sign, by the completed chase of the whole theory.
+    Chase(Box<Chase>),
 }
 
 /// A proposal about one question of one theory.
@@ -143,7 +148,8 @@ impl Evidence {
     /// for each term and premise a step names, or one for each table, for
     /// each row and for each term of a row. An explanation has the entries
     /// of its derivation, one for each identity, one for each level and
-    /// those of the tables of its levels.
+    /// those of the tables of its levels. A chase has one for each rank,
+    /// witness, step, table and row, and one for each value they name.
     #[must_use]
     pub fn entries(&self) -> u64 {
         let named = |step: &Step| match step {
@@ -168,6 +174,7 @@ impl Evidence {
                 named + levels.sum::<usize>()
             }
             Body::Interpretation(interpretation) => tables(&interpretation.tables),
+            Body::Chase(chase) => chase.entries(),
         };
         entries as u64
     }

@@ -24,15 +24,18 @@
 //! levels, over the claims and over each way a rule body holds in the
 //! levels. It covers atoms whose
 //! arguments are constants or rule variables, reserves every step on the
-//! caller's [`Meter`] before it takes it, and reaches no host service. It
-//! covers no existential rule except in the check of a termination
-//! certificate: every other check of a theory that holds one is refused as
-//! unsupported.
+//! caller's [`Meter`] before it takes it, and reaches no host service. The
+//! check of a chase covers existential rules. It checks the termination
+//! certificate, passes once over the witnesses, the steps and the rows, and
+//! tests the head of each rule for each way its body holds in the rows.
+//! Every other check of evidence about a theory that holds an existential
+//! rule is refused as unsupported.
 
 #![no_std]
 
 extern crate alloc;
 
+mod chase;
 mod closure;
 mod derivation;
 mod height;
@@ -47,7 +50,7 @@ use core::fmt;
 
 use entailkit_core::Digest;
 use entailkit_evidence::{
-    Body, Charge, Closure, Evidence, Meter, Mismatch, Stop, Uncertain, Unsupported,
+    Body, Charge, ChaseFault, Closure, Evidence, Meter, Mismatch, Stop, Uncertain, Unsupported,
 };
 use entailkit_ir::{Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
@@ -100,6 +103,12 @@ impl From<Uncertain> for Refusal {
     }
 }
 
+impl From<ChaseFault> for Refusal {
+    fn from(fault: ChaseFault) -> Self {
+        Self::Mismatch(fault.into())
+    }
+}
+
 impl From<Stop> for Refusal {
     fn from(stop: Stop) -> Self {
         Self::Stopped(stop)
@@ -127,8 +136,12 @@ pub fn check(
     evidence: &Evidence,
     meter: &mut dyn Meter,
 ) -> Result<Judgment, Refusal> {
-    let mut reader = Reader::open(inputs.theory, inputs.premises, evidence.snapshot, meter)?;
     let question = &inputs.question;
+    let open = match &evidence.body {
+        Body::Chase(_) => Reader::about,
+        _ => Reader::open,
+    };
+    let mut reader = open(inputs.theory, inputs.premises, evidence.snapshot, meter)?;
     let (finding, height) = match &evidence.body {
         Body::Derivation(derivation) => {
             (derivation::check(&mut reader, question, derivation)?, None)
@@ -139,7 +152,7 @@ pub fn check(
                 Finding::Holds(sign) => {
                     Some(height::check(&mut reader, question, sign, explanation)?)
                 }
-                Finding::Fails { .. } => None,
+                Finding::Fails { .. } | Finding::Decided { .. } => None,
             };
             (finding, height)
         }
@@ -147,6 +160,7 @@ pub fn check(
             let finding = interpretation::check(&mut reader, question, interpretation)?;
             (finding, None)
         }
+        Body::Chase(chase) => (chase::check(&mut reader, question, chase)?, None),
     };
     Ok(Judgment::new(inputs, finding, height))
 }
@@ -214,8 +228,23 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// Opens the theory for the check of a proposal about `snapshot`.
+    /// Opens a theory with no existential rule for the check of a proposal
+    /// about `snapshot`.
     fn open(
+        theory: &'a PreparedTheory,
+        premises: &[ScopeId],
+        snapshot: Digest,
+        meter: &'a mut dyn Meter,
+    ) -> Result<Self, Refusal> {
+        let reader = Self::about(theory, premises, snapshot, meter)?;
+        match theory.existential_rule() {
+            Some(rule) => Err(existential(rule)),
+            None => Ok(reader),
+        }
+    }
+
+    /// Opens any theory for the check of a proposal about `snapshot`.
+    fn about(
         theory: &'a PreparedTheory,
         premises: &[ScopeId],
         snapshot: Digest,
@@ -225,15 +254,10 @@ impl<'a> Reader<'a> {
         if found != expected {
             return Err(Mismatch::Snapshot { expected, found }.into());
         }
-        // No check covers an existential rule, so none accepts evidence
-        // about a theory that holds one.
-        if let Some(rule) = theory.existential_rule() {
-            return Err(existential(rule));
-        }
         Self::read(theory, premises, meter)
     }
 
-    /// Reads the selected scopes for a check that covers every theory.
+    /// Reads the selected scopes.
     fn read(
         theory: &'a PreparedTheory,
         premises: &[ScopeId],

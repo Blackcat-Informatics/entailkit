@@ -19,9 +19,15 @@
 //! piece of evidence again and returns a [`Judgment`] or the [`Mismatch`]
 //! of the first obligation that fails. Both cover signed rules, recursive
 //! rule sets included, whose atoms apply a relation to constants and rule
-//! variables. An existential rule is admitted and not yet evaluated: a
-//! theory that holds one is reported as unsupported, and as uncertified
-//! when no [`TerminationCertificate`] shows that a chase of its rules ends.
+//! variables.
+//!
+//! A theory with an existential rule is answered by a restricted chase of
+//! the whole theory. The attempt runs only with a
+//! [`TerminationCertificate`] that the checker accepted, under one
+//! criterion, and refuses other theories as [`Unsupported::Uncertified`].
+//! Its evidence is a [`Chase`]: every row with the steps that conclude it,
+//! in which each [`Witness`] is a value of its own kind and no term. A
+//! stopped chase has no continuation, and no explanation covers one.
 //!
 //! The report of an attempt that ran to its end or stopped holds a
 //! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
@@ -103,9 +109,10 @@ pub mod entailment {
     };
 }
 pub use entailkit_evidence::{
-    Body, Charge, Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation,
-    Information, Interpretation, Mismatch, Position, Preservation, Rank, SCHEDULE, Spend, Step,
-    Stop, Table, TerminationCertificate, Uncertain, Unsupported, Work,
+    Body, Charge, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Closure, Completeness,
+    Criterion, Derivation, Evaluation, Evidence, Explanation, Information, Interpretation,
+    Mismatch, Position, Preservation, Rank, SCHEDULE, Spend, Step, Stop, Table,
+    TerminationCertificate, Uncertain, Unsupported, Value, Witness, Work, witness_identity,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,

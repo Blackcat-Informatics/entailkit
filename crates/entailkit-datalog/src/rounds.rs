@@ -47,30 +47,36 @@ pub(crate) struct Lowered {
 pub(crate) fn lower(
     plans: &[Plan],
     dictionary: &Dictionary,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
 ) -> Result<Vec<Lowered>, Halt> {
-    let mut ids = |pattern: &[Slot<TermId>]| -> Result<Vec<Slot<u32>>, Halt> {
-        let constant = |slot: &&Slot<TermId>| matches!(slot, Slot::Constant(_));
-        let constants = pattern.iter().filter(constant).count();
-        let steps = (pattern.len() as u64).saturating_add(constants as u64);
-        reader.meter.reserve(steps)?;
-        let id = |slot: &Slot<TermId>| match *slot {
-            Slot::Constant(term) => dictionary.id(term).map(Slot::Constant),
-            Slot::Variable(variable) => Some(Slot::Variable(variable)),
-        };
-        let lowered: Option<Vec<_>> = pattern.iter().map(id).collect();
-        lowered.ok_or(Halt::Failed(Mismatch::Foreign))
-    };
-    let mut lowered = Vec::with_capacity(plans.len());
+    let mut rules = Vec::with_capacity(plans.len());
     for plan in plans {
         let mut body = Vec::with_capacity(plan.body.len());
         for subgoal in &plan.body {
-            body.push(ids(&subgoal.pattern)?);
+            body.push(lowered(&subgoal.pattern, dictionary, reader)?);
         }
-        let head = ids(&plan.pattern)?;
-        lowered.push(Lowered { body, head });
+        let head = lowered(&plan.pattern, dictionary, reader)?;
+        rules.push(Lowered { body, head });
     }
-    Ok(lowered)
+    Ok(rules)
+}
+
+/// Gives one pattern the ids of its constants.
+pub(crate) fn lowered(
+    pattern: &[Slot<TermId>],
+    dictionary: &Dictionary,
+    reader: &mut Reader<'_, '_>,
+) -> Result<Vec<Slot<u32>>, Halt> {
+    let constant = |slot: &&Slot<TermId>| matches!(slot, Slot::Constant(_));
+    let constants = pattern.iter().filter(constant).count();
+    let steps = (pattern.len() as u64).saturating_add(constants as u64);
+    reader.meter.reserve(steps)?;
+    let id = |slot: &Slot<TermId>| match *slot {
+        Slot::Constant(term) => dictionary.id(term).map(Slot::Constant),
+        Slot::Variable(variable) => Some(Slot::Variable(variable)),
+    };
+    let lowered: Option<Vec<_>> = pattern.iter().map(id).collect();
+    lowered.ok_or(Halt::Failed(Mismatch::Foreign))
 }
 
 /// Takes the state to the end of its last stratum.
@@ -78,7 +84,7 @@ pub(crate) fn run(
     program: &Program<'_>,
     lowered: &[Vec<Lowered>],
     state: &mut Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
 ) -> Result<(), Halt> {
     while let Some(stratum) = program.strata.get(state.stratum) {
@@ -104,7 +110,7 @@ pub(crate) fn seed(
     program: &Program<'_>,
     stratum: &Stratum,
     state: &mut Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
 ) -> Result<(), Halt> {
     let fault = Halt::Failed(Mismatch::Foreign);
@@ -154,7 +160,7 @@ pub(crate) fn advance(
     stratum: &Stratum,
     lowered: &[Lowered],
     state: &mut Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
 ) -> Result<(), Halt> {
     let fault = Halt::Failed(Mismatch::Length);
     let commit = state.commit.checked_add(1).ok_or(fault)?;
@@ -232,7 +238,7 @@ fn window<'a>(
 /// the first body literal that leaves no way for the body to hold.
 fn derive(
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     plan: &Plan,
     lowered: &Lowered,
     delta: Option<usize>,

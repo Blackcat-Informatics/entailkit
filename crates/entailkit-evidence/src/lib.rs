@@ -12,7 +12,8 @@
 //! fails as a [`Mismatch`].
 //! A [`Closure`] proposes both about every row of its relations at once.
 //! A [`TerminationCertificate`] proposes that a chase of the rules of a
-//! theory ends under one [`SCHEDULE`], whatever the claims.
+//! theory ends under one [`SCHEDULE`], whatever the claims, and a [`Chase`]
+//! proposes every row of such a chase with the steps that conclude it.
 //! [`Evidence::identity`] identifies what a piece of evidence states by the
 //! content of the theory, with no handle and no position.
 //!
@@ -27,6 +28,7 @@
 extern crate alloc;
 
 mod certificate;
+mod chase;
 mod identity;
 mod mismatch;
 mod proof;
@@ -34,6 +36,9 @@ mod result;
 mod work;
 
 pub use certificate::{Criterion, Position, Rank, SCHEDULE, TerminationCertificate, Uncertain};
+pub use chase::{
+    Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
+};
 pub use mismatch::Mismatch;
 pub use proof::{Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table};
 pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};

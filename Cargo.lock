@@ -27,6 +27,7 @@ dependencies = [
  "entailkit-datalog",
  "entailkit-evidence",
  "entailkit-ir",
+ "entailkit-relations",
  "entailkit-terms",
 ]
 

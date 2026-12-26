@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Existential rules: the certificate that their chase ends.
+//! Existential rules: the certificate that their chase ends, the closure of
+//! the chase and its check.
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_chase::certify;
@@ -12,12 +13,16 @@ use entailkit_kernel::{Refusal, Terminating, check_termination};
 use entailkit_session::Ledger;
 
 use super::super::Order;
-use super::{GRANTED, asked, investigate, prepared};
+use super::{WIDE, asked, engine, investigate, prepared, refused};
 use crate::{
-    Cancellation, Completeness, Evaluation, Information, Literal, Mismatch, Position, Premise,
-    PreparedTheory, QueryRef, Rank, Sign, TermRef, TerminationCertificate, Uncertain, Unsupported,
-    VariableRef,
+    Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Completeness,
+    Evaluation, Evidence, Finding, Information, Investigation, Literal, Mismatch, Position,
+    Premise, PreparedTheory, QueryRef, Rank, Report, Request, Side, Sign, Stop, SymbolId, Term,
+    TermId, TermRef, TerminationCertificate, Uncertain, Unsupported, Unverified, Value,
+    VariableRef, Witness,
 };
+
+mod reference;
 
 /// A draft written as text. An atom is a relation and its operands, as in
 /// `p a` and `r x y`, and `-` before the relation is the negative sign. The
@@ -139,7 +144,7 @@ fn stated(rules: &[&str], facts: &[&str], questions: &[&str]) -> (PreparedTheory
 }
 
 fn ledger() -> Ledger {
-    Ledger::new(GRANTED.steps, &Cancellation::new())
+    Ledger::new(WIDE.steps, &Cancellation::new())
 }
 
 /// The certificate the analysis finds for some rules.
@@ -166,7 +171,7 @@ fn terminating(
 #[test]
 fn an_uncertified_theory_is_refused_before_any_pass() {
     let (theory, queries) = stated(&["r x y > r y z"], &["r a b"], &["r b a"]);
-    let report = investigate(&theory, &asked(queries[0], &["survey"], GRANTED.steps));
+    let report = investigate(&theory, &asked(queries[0], &["survey"], WIDE.steps));
     let part = Unsupported::Uncertified { rule: 0 };
     assert_eq!(report.evaluation, Evaluation::Unsupported(part));
     assert_eq!(report.information, Information::NotEvaluated);
@@ -282,4 +287,451 @@ fn a_rank_that_falls_from_a_write_to_a_read_is_refused() {
     }
     let refused = terminating(&theory, &forged);
     assert!(matches!(refused, Err(Uncertain::Flow { .. })));
+}
+
+/// The question of a theory asked under a ceiling that suffices.
+fn ask(theory: &PreparedTheory, query: QueryRef) -> Report {
+    investigate(theory, &asked(query, &["survey"], WIDE.steps))
+}
+
+/// The closure of a completed report.
+fn closure(report: &Report) -> &Chase {
+    let evidence = report.closure.as_ref().map(|evidence| &evidence.body);
+    let Some(Body::Chase(chase)) = evidence else {
+        panic!("expected a closure, found {:?}", report.evaluation);
+    };
+    chase
+}
+
+/// The number of witnesses the chase of some rules and facts creates.
+fn created(rules: &[&str], facts: &[&str]) -> usize {
+    let (theory, queries) = stated(rules, facts, &["c a"]);
+    closure(&ask(&theory, queries[0])).witnesses.len()
+}
+
+/// INVARIANT: an axiom that gives every member of a class a filler creates
+/// one witness for one member. The closure decides both sides of every
+/// question: a row holds and an atom outside the closure does not follow. A
+/// chase that forgot what it created would never close.
+#[test]
+fn a_certified_theory_closes_and_decides_both_sides() {
+    let questions = ["c a", "d a", "e a"];
+    let facts = ["c a", "-e a"];
+    let (theory, queries) = stated(&["c x > s x y, d y"], &facts, &questions);
+    let expected = [
+        Information::Supported,
+        Information::Neither,
+        Information::Opposed,
+    ];
+    for (&query, information) in queries.iter().zip(expected) {
+        let report = ask(&theory, query);
+        assert_eq!(report.evaluation, Evaluation::Completed);
+        assert_eq!(report.information, information);
+        assert!(matches!(report.completeness, Completeness::Complete { .. }));
+        assert_eq!(report.continuation, None);
+        let others = (&report.proof, &report.counterproof, &report.countermodel);
+        assert_eq!(others, (&None, &None, &None));
+        assert_eq!(closure(&report).witnesses.len(), 1);
+
+        let evidence = report.closure.as_ref().unwrap();
+        assert_eq!(report.identities.closure, evidence.identity(&theory).ok());
+        let request = asked(query, &["survey"], WIDE.steps);
+        let judgment = engine().verify(&theory, &request, evidence).unwrap();
+        assert_eq!(
+            judgment.supported(),
+            Some(information == Information::Supported)
+        );
+        assert_eq!(
+            judgment.opposed(),
+            Some(information == Information::Opposed)
+        );
+    }
+}
+
+/// INVARIANT: a trigger fires only when no rows satisfy its whole head in
+/// the closed instance. A chase that fired every trigger, or that tested one
+/// before the inverse role was derived, would create a witness in the first
+/// case. One that tested the head atoms apart would create none in the
+/// second.
+#[test]
+fn a_trigger_is_tested_against_the_whole_head_in_the_closed_rows() {
+    let inverse = ["c x > s x y", "h x y > s y x"];
+    assert_eq!(created(&inverse, &["c a", "h b a"]), 0);
+    assert_eq!(created(&inverse, &["c a", "h a b"]), 1);
+    let filled = ["c x > s x y, d y"];
+    assert_eq!(created(&filled, &["c a", "s a b", "d a"]), 1);
+    assert_eq!(created(&filled, &["c a", "s a b", "d b"]), 0);
+}
+
+/// INVARIANT: a rule fires once for one choice of its frontier, however many
+/// ways its body holds, and a rule with no body fires once. A chase that
+/// fired once for each way would create two witnesses, and one that read a
+/// rule with no body in each pass would not end.
+#[test]
+fn a_rule_fires_once_for_each_frontier() {
+    assert_eq!(created(&["c x > d y"], &["c a", "c b"]), 1);
+    assert_eq!(created(&["s x y > t x z"], &["s a b", "s a k", "c a"]), 1);
+    assert_eq!(created(&[" > d y", "d x > e x"], &["c a"]), 1);
+}
+
+/// INVARIANT: the triggers of one pass do not see each other, so the
+/// evidence does not depend on the order of the rules and the facts. The two
+/// rules over `c` each create a witness. A chase that fired them one after
+/// the other would create one or two for each member, by the order.
+#[test]
+fn every_order_of_a_program_gives_one_evidence_identity() {
+    let rules = [
+        "c x > s x y",
+        "c x > s x y, d y",
+        "s x y > e y",
+        "e x > f x y, g y",
+    ];
+    let facts = ["c a", "c b", "e a"];
+    let mut identities = BTreeSet::new();
+    for rules in permutations(&rules) {
+        for facts in permutations(&facts) {
+            let (theory, queries) = stated(&rules, &facts, &["c a"]);
+            let report = ask(&theory, queries[0]);
+            assert_eq!(closure(&report).witnesses.len(), 9);
+            identities.insert(report.identities.closure.unwrap());
+        }
+    }
+    assert_eq!(identities.len(), 1);
+}
+
+fn permutations<'a>(items: &[&'a str]) -> Vec<Vec<&'a str>> {
+    if items.is_empty() {
+        return [Vec::new()].into();
+    }
+    let mut found = Vec::new();
+    for at in 0..items.len() {
+        let mut rest = items.to_vec();
+        let first = rest.remove(at);
+        for mut order in permutations(&rest) {
+            order.push(first);
+            found.push(order);
+        }
+    }
+    found
+}
+
+/// INVARIANT: a chase that stops, at any ceiling below its work or on
+/// cancellation, is labelled as stopped. It reports no closure, no absence
+/// and no continuation. A report read from the rows found so far would say
+/// that `e a` does not follow.
+#[test]
+fn a_stopped_chase_reports_no_absence() {
+    let rules = ["c x > s x y", "s x y > d y", "d x > t x y"];
+    let (theory, queries) = stated(&rules, &["c a"], &["e a"]);
+    let whole = ask(&theory, queries[0]);
+    assert_eq!(whole.information, Information::Neither);
+    let work = whole.attempt.unwrap().work.steps;
+    let stopped = |report: Report| {
+        assert_eq!(report.information, Information::Undetermined);
+        assert_eq!(report.completeness, Completeness::Incomplete);
+        assert_eq!((report.closure, report.countermodel), (None, None));
+        assert_eq!(report.continuation, None);
+        report.evaluation
+    };
+    let request = |steps| asked(queries[0], &["survey"], steps);
+    for steps in (0..work).step_by(7).chain([work - 1]) {
+        let evaluation = stopped(investigate(&theory, &request(steps)));
+        let exhausted = Evaluation::Stopped(Stop::BudgetExhausted(Bound {
+            name: "steps",
+            limit: steps,
+            observed: 0,
+        }));
+        assert_eq!(
+            core::mem::discriminant(&evaluation),
+            core::mem::discriminant(&exhausted)
+        );
+    }
+    let last = investigate(&theory, &request(work));
+    assert_eq!(last.evaluation, Evaluation::Completed);
+
+    let cancellation = Cancellation::new();
+    cancellation.cancel();
+    let report = engine().investigate(&theory, &request(work), &cancellation);
+    assert_eq!(stopped(report), Evaluation::Stopped(Stop::Cancelled));
+}
+
+/// Two members, a role that one of them has filled, and a rule that reads
+/// what the chase creates. The chase fires once, for `a`.
+struct Accepted {
+    theory: PreparedTheory,
+    request: Request,
+    evidence: Evidence,
+}
+
+impl Accepted {
+    fn new() -> Self {
+        let rules = ["c x > s x y, d y", "s x y > e y"];
+        let facts = ["c a", "c b", "s b b", "d b"];
+        let (theory, queries) = stated(&rules, &facts, &["e a"]);
+        let request = asked(queries[0], &["survey"], WIDE.steps);
+        let evidence = investigate(&theory, &request).closure.unwrap();
+        Self {
+            theory,
+            request,
+            evidence,
+        }
+    }
+
+    /// What refuses the evidence once one part of it is changed.
+    fn after(&self, change: &dyn Fn(&mut Chase)) -> Mismatch {
+        let mut forged = self.evidence.clone();
+        let Body::Chase(chase) = &mut forged.body else {
+            panic!("expected a chase");
+        };
+        change(chase);
+        assert_ne!(forged, self.evidence);
+        refused(&self.theory, &self.request, &forged)
+    }
+
+    /// The relation at the head of an atom of the first rule.
+    fn role(&self) -> SymbolId {
+        self.theory.rules()[0].head[0].relation
+    }
+
+    fn derived(&self) -> SymbolId {
+        self.theory.rules()[1].head[0].relation
+    }
+
+    /// The value of `b`.
+    fn b(&self) -> Value {
+        let content = self.theory.claims()[1].content.term;
+        Value::Constant(self.theory.arguments(content).unwrap()[0])
+    }
+}
+
+/// Changes the rows of one relation.
+fn rows(chase: &mut Chase, relation: SymbolId, change: impl Fn(&mut Vec<ChaseRow>)) {
+    let mut tables = chase.tables.iter_mut();
+    let table = tables.find(|table| table.relation == relation).unwrap();
+    let mut listed = table.rows.to_vec();
+    change(&mut listed);
+    table.rows = listed.into();
+}
+
+fn witnessed(row: &ChaseRow) -> bool {
+    let held = |value: &Value| matches!(value, Value::Witness(_));
+    row.values.iter().any(held)
+}
+
+/// INVARIANT: the checker rereads every witness, step and row of a chase.
+/// Each case changes one part of a chase that is accepted, and a check that
+/// skipped the obligation it names would accept it.
+#[test]
+fn a_changed_chase_is_refused() {
+    let held = Accepted::new();
+    let accepted = engine().verify(&held.theory, &held.request, &held.evidence);
+    assert_eq!(accepted.unwrap().supported(), Some(false));
+    let at = |step: &dyn Fn(&ChaseStep) -> bool| {
+        let Body::Chase(chase) = &held.evidence.body else {
+            panic!("expected a chase");
+        };
+        u32::try_from(chase.steps.iter().position(step).unwrap()).unwrap()
+    };
+    let step = at(&|step| matches!(step, ChaseStep::Trigger { .. }));
+
+    let removed = held.after(&|chase| chase.witnesses = [].into());
+    assert_eq!(removed, ChaseFault::Created { step }.into());
+    let frontier = held.after(&|chase| chase.witnesses[0].frontier = [held.b()].into());
+    assert_eq!(frontier, ChaseFault::Created { step }.into());
+    let circular = held.after(&|chase| {
+        chase.witnesses[0].frontier = [Value::Witness(0)].into();
+    });
+    assert_eq!(circular, ChaseFault::Witness { witness: 0 }.into());
+    let twin = held.after(&|chase| {
+        let witness = chase.witnesses[0].clone();
+        chase.witnesses = [witness.clone(), witness].into();
+    });
+    assert_eq!(twin, ChaseFault::Twin { witness: 1 }.into());
+    let orphan = held.after(&|chase| {
+        let mut other = chase.witnesses[0].clone();
+        other.frontier = [held.b()].into();
+        chase.witnesses = [chase.witnesses[0].clone(), other].into();
+    });
+    assert_eq!(orphan, ChaseFault::Orphan { witness: 1 }.into());
+
+    // A row that the firing adds states the pass before it, and a row no
+    // step concludes is added.
+    let pass = held.after(&|chase| {
+        rows(chase, held.role(), |listed| {
+            listed.iter_mut().find(|row| witnessed(row)).unwrap().pass = 0;
+        });
+    });
+    assert!(matches!(pass, Mismatch::Chase(ChaseFault::Pass { .. })));
+    let row = ChaseRow {
+        values: [held.b(), held.b()].into(),
+        pass: 0,
+    };
+    let unsupported = held.after(&|chase| {
+        rows(chase, held.derived(), |listed| {
+            let values = [Value::Constant(constant(&held, "a"))].into();
+            listed.push(ChaseRow { values, pass: 0 });
+        });
+    });
+    assert!(matches!(unsupported, Mismatch::Unfounded { .. }));
+    let again = held.after(&|chase| rows(chase, held.role(), |listed| listed.push(row.clone())));
+    assert!(matches!(again, Mismatch::Repeated { .. }));
+
+    // The chase leaves out what the second rule concludes of the witness.
+    let last = at(&|step| match step {
+        ChaseStep::Rule { substitution, .. } => substitution
+            .iter()
+            .any(|value| matches!(value, Value::Witness(_))),
+        _ => false,
+    });
+    let open = held.after(&|chase| {
+        let mut steps = chase.steps.to_vec();
+        steps.remove(usize::try_from(last).unwrap());
+        chase.steps = steps.into();
+        rows(chase, held.derived(), |listed| {
+            listed.retain(|row| !witnessed(row));
+        });
+    });
+    assert_eq!(open, Mismatch::Law { rule: 1 });
+    let schedule = held.after(&|chase| chase.certificate.schedule = "other".into());
+    assert_eq!(schedule, Uncertain::Schedule.into());
+}
+
+/// A constant of the claims of a case.
+fn constant(case: &Accepted, name: &str) -> TermId {
+    let theory = &case.theory;
+    let claims = theory.claims().iter();
+    let mut terms = claims.flat_map(|claim| theory.arguments(claim.content.term).unwrap());
+    let named = |term: &&TermId| match theory.terms().term(**term).unwrap() {
+        Term::Const(symbol) => theory.terms().symbol_name(*symbol).unwrap() == name,
+        _ => false,
+    };
+    *terms.find(named).unwrap()
+}
+
+/// A chase of `c x > s x y` over the claims in order, written by hand: the
+/// claims, and a firing for `a` when it is asked for.
+fn by_hand(theory: &PreparedTheory, fires: bool) -> Evidence {
+    let certificate = certify(theory, &mut ledger()).unwrap();
+    let mut steps = Vec::new();
+    let mut tables: Vec<ChaseTable> = Vec::new();
+    for (claim, held) in (0..).zip(theory.claims()) {
+        steps.push(ChaseStep::Claim(claim));
+        let terms = theory.arguments(held.content.term).unwrap().iter();
+        let values = terms.copied().map(Value::Constant).collect();
+        let relation = held.content.relation;
+        tables.push(ChaseTable {
+            sign: Sign::Positive,
+            relation,
+            rows: [ChaseRow { values, pass: 0 }].into(),
+        });
+    }
+    let a = tables[0].rows[0].values[0];
+    let mut witnesses = Vec::new();
+    if fires {
+        witnesses.push(Witness {
+            rule: 0,
+            variable: 0,
+            frontier: [a].into(),
+        });
+        let trigger = u32::try_from(steps.len()).unwrap();
+        steps.push(ChaseStep::Trigger {
+            rule: 0,
+            substitution: [a].into(),
+            witnesses: [0].into(),
+            premises: [0].into(),
+        });
+        steps.push(ChaseStep::Head { trigger, atom: 0 });
+        tables.push(ChaseTable {
+            sign: Sign::Positive,
+            relation: theory.rules()[0].head[0].relation,
+            rows: [ChaseRow {
+                values: [a, Value::Witness(0)].into(),
+                pass: 1,
+            }]
+            .into(),
+        });
+    }
+    let chase = Chase {
+        certificate,
+        witnesses: witnesses.into(),
+        steps: steps.into(),
+        tables: tables.into(),
+    };
+    Evidence {
+        snapshot: theory.snapshot(),
+        body: Body::Chase(Box::new(chase)),
+    }
+}
+
+/// INVARIANT: the checker decides for itself whether a trigger is active.
+/// The evidence is written by hand, apart from any chase. Without a filler
+/// for `a` the chase that fires is accepted and the one that stops first is
+/// refused, so a false claim that the head was satisfied does not pass. With
+/// a filler among the claims the answers change places.
+#[test]
+fn a_trigger_left_active_and_a_firing_too_many_are_refused() {
+    let checked = |facts: &[&str], fires| {
+        let (theory, queries) = stated(&["c x > s x y"], facts, &["s a a"]);
+        let request = asked(queries[0], &["survey"], WIDE.steps);
+        let evidence = by_hand(&theory, fires);
+        engine().verify(&theory, &request, &evidence)
+    };
+    let refused = |fault: ChaseFault| Err(Unverified::Mismatch(fault.into()));
+    let decided = |facts: &[&str], fires| checked(facts, fires).map(|judgment| judgment.finding());
+    let absent = Finding::Decided {
+        supported: false,
+        opposed: false,
+    };
+    assert_eq!(decided(&["c a"], true), Ok(absent));
+    assert_eq!(
+        decided(&["c a"], false),
+        refused(ChaseFault::Active { rule: 0 })
+    );
+    let filled = ["c a", "s a b"];
+    assert_eq!(decided(&filled, false), Ok(absent));
+    assert_eq!(
+        decided(&filled, true),
+        refused(ChaseFault::Satisfied { step: 2 })
+    );
+}
+
+/// INVARIANT: a scope that the request does not select gives the chase
+/// nothing, and a claim it states is no row.
+#[test]
+fn an_unselected_scope_starts_no_chase() {
+    let mut text = Text::new();
+    text.rule("c x > s x y");
+    text.fact("d a");
+    let audit = text.order.draft.scope("audit").unwrap();
+    let held = text.atom("c a", &BTreeMap::new());
+    let source = crate::SourceRef::new("record-2");
+    let force = crate::Force::Asserted;
+    text.order.draft.claim(held, audit, force, source).unwrap();
+    let query = text.query("c a");
+    let theory = prepared(&text.order);
+    let count = |scopes: &[&str]| {
+        let report = investigate(&theory, &asked(query, scopes, WIDE.steps));
+        (closure(&report).witnesses.len(), report.information)
+    };
+    assert_eq!(count(&["survey"]), (0, Information::Neither));
+    assert_eq!(count(&["survey", "audit"]), (1, Information::Supported));
+}
+
+/// INVARIANT: an investigation pays for the closure it delivers and settles
+/// both obligations from it. An account that knew no entries of a chase
+/// would deliver it unpaid.
+#[test]
+fn an_investigation_charges_the_delivery_of_a_closure() {
+    let (theory, queries) = stated(&["c x > s x y"], &["c a"], &["c a"]);
+    let request = asked(queries[0], &["survey"], WIDE.steps);
+    let engine = engine();
+    let mut investigation = Investigation::open(&engine, &theory, request.clone()).unwrap();
+    let selection = &request.envelopes.epistemic;
+    let branch = investigation.begin(selection, WIDE.steps / 2, &Cancellation::new());
+    let outcome = investigation.run(branch.unwrap()).unwrap();
+    assert_eq!(outcome.obligations.support, Side::Holds);
+    assert_eq!(outcome.obligations.opposition, Side::Fails);
+    let evidence = outcome.report.closure.unwrap();
+    // One step more delivers the report itself.
+    assert_eq!(outcome.receipt.spent.output, evidence.entries() + 1);
 }

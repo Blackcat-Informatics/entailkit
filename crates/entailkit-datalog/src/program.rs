@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The part of a theory that one question depends on, read for evaluation.
+//! The part of a theory that one question depends on, or the whole theory,
+//! read for evaluation.
 //!
 //! Rules and claims are read in the order of their identities, and the
 //! signed relations are numbered in the order a walk from the question
@@ -176,12 +177,12 @@ impl Graph {
 }
 
 /// The theory an evaluation reads and the meter it charges.
-pub(crate) struct Reader<'a> {
+pub(crate) struct Reader<'a, 'm> {
     pub(crate) theory: &'a PreparedTheory,
-    pub(crate) meter: &'a mut dyn Meter,
+    pub(crate) meter: &'m mut dyn Meter,
 }
 
-impl<'a> Reader<'a> {
+impl<'a> Reader<'a, '_> {
     /// The arguments of the atom of a question.
     pub(crate) fn goal(&mut self, question: &Query) -> Result<Box<[TermId]>, Halt> {
         let asked = SignedAtom {
@@ -213,18 +214,71 @@ impl<'a> Reader<'a> {
         for part in &graph.parts {
             strata.push(self.stratum(&graph, &heads, part, &home)?);
         }
-        let about = |node: &Node| {
-            let listed = stated.get(node).into_iter().flatten();
-            listed.map(|(&(_, place), &claim)| (place, claim)).collect()
-        };
         Ok(Program {
-            claims: graph.nodes.iter().map(about).collect(),
+            claims: about(&graph.nodes, &stated),
             nodes: graph.nodes,
             reads: graph.reads,
             strata,
             home,
             sides: [positive, negative],
         })
+    }
+
+    /// Reads every rule with no existential variable and every asserted
+    /// claim of the theory, with every signed relation in one stratum, and
+    /// the constants that the existential rules name.
+    ///
+    /// The relations are numbered in the order of their content. The
+    /// existential rules conclude rows of any of them, so no relation is
+    /// complete before another.
+    pub(crate) fn whole(&mut self) -> Result<(Program<'a>, Vec<TermId>), Halt> {
+        let theory = self.theory;
+        let stated = self.stated()?;
+        let mut heads = Heads::new();
+        let mut named = Vec::new();
+        let mut content = BTreeMap::new();
+        let mut place = |node: Node| -> Result<(), Halt> {
+            let relation = theory.terms().symbol_digest(node.1)?;
+            content.insert((node.0, relation), node);
+            Ok(())
+        };
+        for &node in stated.keys() {
+            place(node)?;
+        }
+        for (position, rule) in (0_u32..).zip(theory.rules()) {
+            let atoms = rule.body.iter().chain(&rule.head);
+            let read = 1 + rule.body.len() + rule.head.len();
+            self.meter.reserve(read as u64)?;
+            for atom in atoms.clone() {
+                place((atom.sign, atom.relation))?;
+            }
+            if let Some(head) = rule.definite_head() {
+                let rules = heads.entry((head.sign, head.relation)).or_default();
+                rules.insert((rule.identity, position), rule);
+                continue;
+            }
+            let mut bound = vec![false; rule.variables.len()];
+            for atom in atoms {
+                named.extend(self.operands(atom, &mut bound)?.iter().filter_map(constant));
+            }
+        }
+        let mut graph = Graph::default();
+        for node in content.into_values() {
+            graph.index.insert(node, graph.nodes.len());
+            graph.nodes.push(node);
+        }
+        let part: Vec<usize> = (0..graph.nodes.len()).collect();
+        let home = vec![0; part.len()];
+        let strata = vec![self.stratum(&graph, &heads, &part, &home)?];
+        let program = Program {
+            claims: about(&graph.nodes, &stated),
+            reads: vec![Vec::new(); part.len()],
+            nodes: graph.nodes,
+            strata,
+            home,
+            sides: [0; 2],
+        };
+        Ok((program, named))
     }
 
     /// The key of a row.
@@ -276,7 +330,7 @@ impl<'a> Reader<'a> {
 
     /// The arguments of an atom of a rule. Marks in `bound` each variable
     /// of the rule that the atom reads.
-    fn operands(
+    pub(crate) fn operands(
         &mut self,
         atom: &SignedAtom,
         bound: &mut [bool],
@@ -469,10 +523,14 @@ impl<'a> Reader<'a> {
     ///
     /// The claims of every scope are read, so a later selection of scopes
     /// names no other constant. An argument of a claim that is no constant
-    /// is passed over: the claim is refused when it comes into force.
-    pub(crate) fn constants(&mut self, program: &Program<'_>) -> Result<Dictionary, Halt> {
+    /// is passed over: the claim is refused when it comes into force. The
+    /// constants in `named` get an id too.
+    pub(crate) fn constants(
+        &mut self,
+        program: &Program<'_>,
+        mut named: Vec<TermId>,
+    ) -> Result<Dictionary, Halt> {
         let theory = self.theory;
-        let mut named = Vec::new();
         for plan in program.strata.iter().flat_map(|stratum| &stratum.plans) {
             let body = plan.body.iter().map(|subgoal| &subgoal.pattern);
             for pattern in body.chain([&plan.pattern]) {
@@ -533,13 +591,27 @@ impl<'a> Reader<'a> {
             let rank = rank.filter(|&rank| rank != u32::MAX).ok_or(fault)?;
             *ranks.get_mut(place(term)?).ok_or(fault)? = rank;
         }
-        Ok(Dictionary { constants, ranks })
+        Ok(Dictionary {
+            constants,
+            ranks,
+            witnesses: Vec::new(),
+        })
     }
 
     /// The meter as the account an operator of the store spends from.
     pub(crate) fn spend(&mut self) -> impl FnMut(u64) -> Result<(), Halt> {
         move |steps| self.meter.reserve(steps).map_err(Halt::from)
     }
+}
+
+/// The asserted claims about each of some signed relations, each with its
+/// position.
+fn about<'a>(nodes: &[Node], stated: &Stated<'a>) -> Vec<Vec<(u32, &'a Claim)>> {
+    let about = |node: &Node| {
+        let listed = stated.get(node).into_iter().flatten();
+        listed.map(|(&(_, place), &claim)| (place, claim)).collect()
+    };
+    nodes.iter().map(about).collect()
 }
 
 /// The head of the rule at a position. Evaluation covers no existential

@@ -18,7 +18,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `constraints` | unify, session | Attributed variables, wake lists, arithmetic domains and propagation | No automatic closure on unfinished stores |
 | `theories` | sat, constraints | Combined equality, arithmetic and finite structure procedures | No unproved assumptions of theory independence |
 | `datalog` | core, terms, ir, evidence, relations, constraints, kernel | General Datalog, stratification, aggregates and maintenance | No operational cut or silent truncation |
-| `chase` | core, terms, ir, evidence, datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
+| `chase` | core, terms, ir, evidence, relations, datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
 | `resolution` | datalog, unify | Symbolic SLG tables, completion, delays and proof queries | No ground-only projection of a symbolic answer |
 | `prolog` | resolution | Ordered control, reader, dynamic predicates, modules and DCGs | No file access without host capabilities |
 | `rewrite` | session, kernel | Typed congruence and checked cost extraction | No unchecked equation crosses a context |

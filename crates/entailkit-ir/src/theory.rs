@@ -105,7 +105,7 @@ pub struct SignedAtom {
 /// which every head atom holds.
 ///
 /// A rule with no existential variable has one head atom. A rule with an
-/// existential variable is admitted and no evaluator or checker covers it.
+/// existential variable is evaluated by a chase alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     /// The types of the rule's variables, outermost first. The existential

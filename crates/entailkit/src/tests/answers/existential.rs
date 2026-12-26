@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Conjunctive heads in answers, and the refusal of existential rules.
+//! Conjunctive heads in answers, and the evidence that existential rules
+//! refuse.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -69,12 +70,12 @@ fn a_conjunctive_head_answers_as_the_hand_split_theory() {
     assert_ne!(found[2], found[1]);
 }
 
-/// INVARIANT: no evaluator or checker covers an existential rule. The
-/// attempt and the explanation report it, and the checker accepts neither a
-/// derivation nor an interpretation about its theory, so no countermodel
-/// that violates the rule passes.
+/// INVARIANT: a chase is the one evidence about a theory with an existential
+/// rule. An explanation is unsupported, and the checker accepts neither a
+/// derivation, an interpretation nor a closure of one relation, so no
+/// countermodel that violates the rule passes.
 #[test]
-fn an_existential_rule_is_unsupported_and_no_evidence_is_accepted() {
+fn no_evidence_but_a_chase_is_accepted_about_an_existential_rule() {
     let (mut world, [query, ..]) = mirrored(false);
     let (x, x_term) = world.order.variable("x");
     let (n, n_term) = world.order.variable("n");
@@ -88,15 +89,13 @@ fn an_existential_rule_is_unsupported_and_no_evidence_is_accepted() {
     let request = asked(query, &["survey"], GRANTED.steps);
     let part = Unsupported::Existential { rule: 2 };
 
-    let explained = engine().explain(&theory, &request, None, &Cancellation::new());
-    for report in [investigate(&theory, &request), explained] {
-        assert_eq!(report.evaluation, Evaluation::Unsupported(part));
-        assert_eq!(report.information, Information::NotEvaluated);
-        assert_eq!(report.completeness, Completeness::Unknown);
-        assert_eq!(report.preservation, Preservation::Inapplicable);
-        let evidence = (report.proof, report.counterproof, report.countermodel);
-        assert_eq!(evidence, (None, None, None));
-    }
+    let report = engine().explain(&theory, &request, None, &Cancellation::new());
+    assert_eq!(report.evaluation, Evaluation::Unsupported(part));
+    assert_eq!(report.information, Information::NotEvaluated);
+    assert_eq!(report.completeness, Completeness::Unknown);
+    assert_eq!(report.preservation, Preservation::Inapplicable);
+    let evidence = (report.proof, report.counterproof, report.countermodel);
+    assert_eq!((evidence, report.closure), ((None, None, None), None));
 
     let mismatch = Mismatch::Unsupported(part);
     let cited = derivation(&theory, vec![Step::Claim(0)]);

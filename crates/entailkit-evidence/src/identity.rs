@@ -15,7 +15,7 @@ use crate::mismatch::Mismatch;
 use crate::proof::{Body, Closure, Derivation, Evidence, Explanation, Step, Table};
 
 /// The version of the layout of every key written here.
-const VERSION: u8 = 1;
+pub(crate) const VERSION: u8 = 1;
 
 /// The field that opens the key of a step that uses a claim.
 const CLAIM: u64 = 0;
@@ -29,6 +29,9 @@ const INTERPRETATION: u64 = 3;
 const EXPLANATION: u64 = 4;
 /// The field that opens the key of a closure.
 const CLOSURE: u64 = 5;
+/// The field that opens the key of a chase. The keys of its parts open with
+/// the fields after it.
+const CHASE: u64 = 6;
 
 /// The rows of each signed relation, by the digests of their content.
 type Tables = BTreeMap<(Sign, Digest), BTreeSet<Box<[Digest]>>>;
@@ -49,7 +52,9 @@ impl Evidence {
     /// split over two tables and a repeated row leave it unchanged, and a
     /// table with no row changes it. The identity of an explanation covers
     /// what the identity of its derivation covers, and the rows of each
-    /// level.
+    /// level. The identity of a chase covers its certificate, its witnesses,
+    /// every step and every row with its pass. A witness is named by its
+    /// rule, its variable and its frontier, and not by its position.
     ///
     /// An identity identifies content. It does not show that a checker
     /// accepts the evidence.
@@ -71,8 +76,9 @@ impl Evidence {
     /// that of the claim or the rule its step uses, [`Mismatch::Open`] and
     /// [`Mismatch::Entry`] for a term with a variable in it,
     /// [`Mismatch::Foreign`] for a term or a symbol of another instance of
-    /// the theory, and [`Mismatch::Length`] for more steps or tables than a
-    /// position can name.
+    /// the theory, [`Mismatch::Length`] for more steps or tables than a
+    /// position can name, and [`Mismatch::Chase`] for a witness, a firing
+    /// or a head atom that a chase names and does not hold.
     pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
         let expected = theory.snapshot();
         if self.snapshot != expected {
@@ -99,6 +105,10 @@ impl Evidence {
                     write(&tabulated(theory, level, first)?, &mut key);
                     first += level.len();
                 }
+            }
+            Body::Chase(chase) => {
+                key.uint(CHASE).digest(&expected);
+                chase.write(theory, &mut key)?;
             }
         }
         Ok(key.finish().digest())
@@ -238,14 +248,18 @@ fn write(tables: &Tables, key: &mut KeyWriter) {
 
 /// The entry of a list at a position that evidence names. Returns
 /// `missing` for a position the list does not hold.
-fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&T, Mismatch> {
+pub(crate) fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&T, Mismatch> {
     let index = usize::try_from(position).ok();
     index.and_then(|index| entries.get(index)).ok_or(missing)
 }
 
 /// The digest of a closed term of the theory. Returns `open` for a term
 /// with a variable in it.
-fn content(theory: &PreparedTheory, term: TermId, open: Mismatch) -> Result<Digest, Mismatch> {
+pub(crate) fn content(
+    theory: &PreparedTheory,
+    term: TermId,
+    open: Mismatch,
+) -> Result<Digest, Mismatch> {
     theory.terms().digest(term).map_err(|error| match error {
         TermError::OpenTerm { .. } => open,
         _ => Mismatch::Foreign,

@@ -67,6 +67,8 @@ pub struct Identities {
     pub counterproof: Option<Digest>,
     /// The identity of the countermodel.
     pub countermodel: Option<Digest>,
+    /// The identity of the closure.
+    pub closure: Option<Digest>,
 }
 
 /// What a later attempt continues from: the facts an attempt derived for
@@ -219,13 +221,19 @@ pub struct Report {
     /// question does not follow with that sign. It does not show that the
     /// opposite follows.
     pub countermodel: Option<Evidence>,
+    /// The completed chase of a theory with an existential rule, which
+    /// settles both sides of the question. It holds every row that the
+    /// chase derived with the steps that conclude it, and it takes the place
+    /// of the proof, the counterproof and the countermodel.
+    pub closure: Option<Evidence>,
     /// The content identity of each piece of evidence.
     pub identities: Identities,
     /// What a later attempt continues from. It is present when the attempt
     /// ran to its end and when it stopped, and when a resumed request was
     /// refused, which returns the continuation it was given. It is absent
     /// for a first request that was refused, for a question that is not
-    /// supported and for a fault of the engine.
+    /// supported, for a fault of the engine and for a theory with an
+    /// existential rule.
     pub continuation: Option<Continuation>,
 }
 
@@ -243,6 +251,7 @@ impl Report {
             proof: None,
             counterproof: None,
             countermodel: None,
+            closure: None,
             identities: Identities::default(),
             continuation,
         }

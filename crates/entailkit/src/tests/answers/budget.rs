@@ -100,6 +100,7 @@ fn delivered<'a>(evidence: impl IntoIterator<Item = &'a Evidence>) -> u64 {
                 steps(&explanation.derivation) + named + levels.sum::<usize>()
             }
             Body::Interpretation(model) => rows(&model.tables),
+            Body::Chase(_) => panic!("no theory here is chased"),
         };
     }
     entries as u64

@@ -26,6 +26,14 @@ pub enum Finding {
         /// The question does not follow as opposed.
         negative: bool,
     },
+    /// Both sides are settled by a completed chase. The question follows
+    /// with a sign exactly when the chase holds it with that sign.
+    Decided {
+        /// The question follows as supported.
+        supported: bool,
+        /// The question follows as opposed.
+        opposed: bool,
+    },
 }
 
 /// A checked statement about one question of one theory under the scopes
@@ -94,6 +102,7 @@ impl Judgment {
         match self.finding {
             Finding::Holds(Sign::Positive) => Some(true),
             Finding::Fails { positive: true, .. } => Some(false),
+            Finding::Decided { supported, .. } => Some(supported),
             _ => None,
         }
     }
@@ -105,6 +114,7 @@ impl Judgment {
         match self.finding {
             Finding::Holds(Sign::Negative) => Some(true),
             Finding::Fails { negative: true, .. } => Some(false),
+            Finding::Decided { opposed, .. } => Some(opposed),
             _ => None,
         }
     }

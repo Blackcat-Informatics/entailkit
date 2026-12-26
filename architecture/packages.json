@@ -183,6 +183,7 @@
         "terms",
         "ir",
         "evidence",
+        "relations",
         "datalog"
       ],
       "goal": "Existential triggers, witnesses and termination analysis",

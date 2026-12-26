@@ -19,6 +19,7 @@ entailkit-core = { workspace = true }
 entailkit-datalog = { workspace = true }
 entailkit-evidence = { workspace = true }
 entailkit-ir = { workspace = true }
+entailkit-relations = { workspace = true }
 entailkit-terms = { workspace = true }
 
 [lints]
