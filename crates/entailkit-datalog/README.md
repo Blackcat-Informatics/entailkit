@@ -53,8 +53,14 @@ up to the height of the question. The state keeps nothing of it. The same
 order breaks ties, and the claims in force are its only input, so the
 derivation does not depend on earlier calls.
 
-The crate checks no proof, and it covers no negation as failure, no
-aggregate and no existential rule.
+An `Instance` runs the same rounds over a whole theory for
+[`entailkit-chase`](https://crates.io/crates/entailkit-chase). It closes
+the rows under the rules with no existential variable, finds the ways a
+body holds that read a row of the last pass, and takes rows from its caller
+as the start of the next pass.
+
+The crate checks no proof, and it covers no negation as failure and no
+aggregate. It refuses a question of a theory with an existential rule.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

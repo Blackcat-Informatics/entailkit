@@ -20,13 +20,29 @@ Admission refuses each of these by name:
 | `ExistentialNotInHead` | The head does not use an existential variable |
 | `ForbiddenHead` | The head concludes a relation that is declared never derived |
 
-Existential rules are admitted and not evaluated. A question of a theory that holds one is reported as unsupported, and the checker accepts no evidence about such a theory.
+A theory with an existential rule is evaluated by [the restricted chase](#the-restricted-chase) and by nothing else. An explanation of least height and a closure of one relation are not defined for it, and the checker refuses every derivation, explanation and interpretation about it.
 
 ## Saturation
 
 Compute strongly connected components. For each stratum, seed base facts, evaluate delta variants, consolidate candidates and commit the deterministic set of new derivations. Charge enumeration and memory independently of committed derivations. Negated reads and complete-group aggregates require completed dependencies. Reject an unstratified request under a stratified contract. Track complete provenance or disclose omitted evidence.
 
-Use the restricted chase with Datalog-first scheduling. Saturate ordinary consequences before testing existential triggers against the closed snapshot. Examine all deltas since the previous witness pass. Mint a stable witness only for a still-unsatisfied obligation. Record source rule, frontier, origin, equality dependencies and blocking reason. Resume before advancing a stratum.
+## The restricted chase
+
+`Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` stays planned in the [logic catalog](../contracts/logic-catalog.json), because the chase has these bounds: one termination criterion, no continuation of a stopped run and no certificate bound to a source.
+
+**Schedule.** The schedule is named `datalog-first/snapshot/v1`. Pass zero closes the claims under the rules with no existential variable. The chase then tests every trigger against that closed instance. All active triggers fire together, their head atoms start the next pass, and the pass closes the rows again under the rules with no existential variable. The chase ends with the first pass that leaves no trigger active.
+
+**Triggers.** The frontier of an existential rule is the list of the universal variables that its head uses. A trigger is a rule with a value for each frontier variable under which its body holds. It is active when no values of the existential variables make every head atom a row. A head that is satisfied in part fires whole. Two ways in which a body holds with one frontier are one trigger.
+
+**Witnesses.** A trigger that fires creates one witness for each existential variable. The identity of a witness is a digest of the identity of the rule, the ordinal of the variable and the identities of the frontier values in the order of the variables. A witness is a value of its own kind. It is no term of the theory, so no name of a constant can equal it.
+
+**Order.** The rows and the witnesses do not depend on the order of the rules, the claims or the triggers, and they do not depend on the question. The closure under the rules with no existential variable is a least model, which is one set in every order. Whether a trigger is active is a function of that set, and no trigger of a pass sees a row that another trigger of the pass adds. The rows of a pass are therefore a function of the rows of the pass before it.
+
+**Cost of the snapshot.** Two triggers of one pass can each create a witness where a chase that applies one trigger after another creates one. For `C(x) → ∃y R(x,y)` and `C(x) → ∃y R(x,y) ∧ D(y)`, the snapshot creates two witnesses for each member of `C`. A sequential chase that takes the second rule first creates one. The two results answer every question over constants alike, because each maps into the other with every constant kept.
+
+**Evaluation.** The rounds of the Datalog evaluator close each pass. They read the rows that the last pass gave as the newest facts, so no pass repeats the joins of an earlier one. A trigger is tested only when its body reads a row of the last pass: an earlier trigger was satisfied or has fired, and no row is removed.
+
+**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at its ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows, no absence and no continuation.
 
 ## Entailment regimes
 
@@ -57,6 +73,10 @@ The datatype regime, OWL RL, OWL Direct and RIF are not provided.
 The certificate of a closure is a table of every row and one derivation that concludes every row. The checker reads the admitted theory and the certificate and calls no search. It accepts when the table holds every asserted row and is closed under every rule, which refuses a missing row, when a step concludes each row, which refuses an extra one, and when it lists each row once. Closure under a rule is checked by nested passes over the table: each row that matches the first premise of a rule with two premises costs a pass over every row. The schema premise comes first, so this cost grows with the number of schema triples times the number of rows. The derivation is checked in one pass, and a step that several rows rest on is stated once.
 
 ## Certification
+
+The one implemented criterion is weak acyclicity over positions refined by constants. A position is a signed relation, a slot, and the constant that the atom has at each other slot. The analysis reads every rule of the theory, never the rules of one question, and ranks the positions. It looks for a cycle through the creation of a witness. When it finds one it refuses the theory before the first pass as `Uncertified`. The refusal states that termination is not certified and names a rule. It does not state that a chase diverges. [The certificate](../contracts/proof-and-evidence.md#termination) states what the kernel checks.
+
+The following directions are the design for the other criteria. None of them is implemented.
 
 Analyze the exact combined program, equality treatment, immutable source and active schedule. Check constant-refined weak acyclicity, joint acyclicity, restricted joint acyclicity, super-weak acyclicity and model-summarizing acyclicity with distinct checkers. The sequence is a search order. A certificate about one module cannot certify a union. Preserve incomparable results. Recheck every writer before specializing to a fixed source. Use complete critical-instance construction for the selected summary test.
 

@@ -12,9 +12,18 @@
   concludes. Admission refuses by name a disjunctive head, a head of no
   atom, negation as failure, a head variable that is neither in the body
   nor existential, an existential variable that is in the body or not in
-  the head, and a head of a never-derived relation. An existential rule is
-  admitted and not evaluated: a theory that holds one is reported as
-  unsupported, and the checker accepts no evidence about it.
+  the head, and a head of a never-derived relation.
+- `Engine::investigate` answers a question of a theory with an existential
+  rule by a restricted chase of the whole theory. The chase runs only with
+  a termination certificate that the checker accepted. One criterion is
+  implemented, weak acyclicity over positions refined by constants, and a
+  theory it does not certify is reported as `Unsupported::Uncertified`
+  before the first pass. The report carries one closure for both sides of
+  the question. The checker accepts it only when every row is derived,
+  every rule holds and no trigger was left active or fired without need. A
+  witness is a value of its own kind and no term. A chase that stops
+  reports no absence and has no continuation. No explanation covers a
+  theory with an existential rule.
 - The `entailkit` library admits a native typed theory of signed rules and
   scoped claims. `Engine::prepare` returns an immutable prepared theory
   with a snapshot identity, or diagnostics that give the kind, source

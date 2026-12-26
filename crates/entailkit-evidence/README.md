@@ -16,7 +16,10 @@ is a derivation with the identity of the claim or the rule of each step
 and with levels, which propose that no derivation of its conclusion is
 lower. An interpretation
 lists the rows of some signed relations and proposes that a question does
-not follow. Every field is public and the crate checks nothing: holding a
+not follow. A termination certificate ranks the positions of the rules of a
+theory and proposes that a chase of them ends. A chase lists every row of
+such a run with its pass, the witnesses it created and the steps that
+conclude the rows. Every field is public and the crate checks nothing: holding a
 piece of evidence proves nothing.
 
 The crate also names the first obligation a checker finds unmet, the

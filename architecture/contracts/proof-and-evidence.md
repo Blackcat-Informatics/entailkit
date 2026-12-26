@@ -6,7 +6,7 @@ The independent portable Rust kernel consumes admitted input, a selected calculu
 
 The trusted path includes input decoding, typing, primitive inference validation, arithmetic used by checks and the final scope comparison. Minimize it and publish its version. Expose a checked judgment only through successful verification. A checker budget stop leaves an unverified candidate. Reject malformed evidence with the first failed obligation and retain its diagnostic.
 
-The kernel covers rules with one head atom and no existential variable. A theory that holds an [existential rule](../calculi/datalog-and-chase.md#rules-and-admission) is unsupported: the kernel refuses every derivation, explanation, interpretation and closure about it, so it accepts no countermodel that violates such a rule.
+The kernel covers rules with one head atom and no existential variable in every form of evidence. It covers an [existential rule](../calculi/datalog-and-chase.md#rules-and-admission) in one form, the [chase](#chase). It refuses a derivation, an explanation, an interpretation and a closure of one relation about a theory that holds such a rule, so it accepts no countermodel that violates one.
 
 ## Certificate families
 
@@ -53,6 +53,40 @@ By induction on the height, a literal with a derivation of height `h` is then at
 **Production.** The engine stores no height and no provenance beside the one derivation it keeps for each fact. When a caller asks, it evaluates the relations the question depends on again, as one stratum from the claims of the selected scopes, and stops at the height of the question. That is one evaluation of those relations beyond the search. It is at most the work of a complete evaluation by height, and it is paid for each question again. Two signs that both follow share one evaluation.
 
 **Cost of checking.** The check needs a pass over the rule instances below the height of the question, because one that it did not read could conclude the question lower. It reads each level row once, each rule and each claim of the theory once, and each way a rule body holds in the levels once. It seeks the rows of a body literal by the operands already known at its start and reads the others in turn. Its work can exceed by far that of checking the derivation. The bytes of the levels grow with the number of literals below that height. A derivation of height one carries no level. Its check finds the relations the question depends on from the rules, reads the claims about them and tries no rule body. At height zero nothing can be lower, so the check of the height ends with the steps. The levels hold every row of a relation the question depends on. They are not cut down to the rows that the constants of the question can reach.
+
+## Termination
+
+A termination certificate proposes that the chase of the rules of a theory ends under one schedule, whatever the claims. It names the criterion, the version of the obligations of that criterion, the identity of the program, the schedule and the sources it reads beside the rules, which is an empty list. Its proof is a rank for each position. The identity of the program covers every rule and every never-derive declaration of the theory. A certificate about some of the rules therefore fails for all of them.
+
+The kernel reads the positions of every rule from the theory, looks up each rank and compares. It computes no rank and looks for no cycle. It checks that:
+
+- the version, the program and the schedule are those it expects, and no source is named
+- each position of the head that holds a universal variable has at least the rank of each position of the body that holds that variable
+- each position of the head that holds an existential variable has a higher rank than each position of the body that holds a variable the head uses
+- a position that a head writes has at most the rank of each compatible position that a body reads. Two positions of one slot are compatible when no slot holds two different constants in them
+- every rank is of a position of some rule, and no position has two.
+
+A value that a rule carries never falls in rank, and a witness has a higher rank than every value it is created for. By induction on the rank, finitely many values reach each position. The number of rows is then finite, and a chase that adds a row in each pass ends.
+
+## Chase
+
+The evidence of a chase holds the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
+
+The kernel reads each part once. The pass of a claim is zero, that of a rule step is the latest pass among its premises, and that of a firing is one later. The kernel checks that:
+
+- the termination certificate holds
+- each premise is an earlier step that concludes its body literal
+- each firing names the witnesses of its own rule, variables and frontier, no two witnesses are one, and each is created once
+- each row is concluded by exactly one step, in the pass the row states, and each selected asserted claim is a row of pass zero
+- for each way the body of a rule with no existential variable holds, with `r` the latest pass it reads, the head is a row of pass `r` or before
+- for each way the body of an existential rule holds, some rows of pass `r + 1` or before satisfy the whole head
+- no rows of the passes before a firing satisfy its whole head.
+
+The rows then satisfy every claim and every rule. Every interpretation that satisfies both holds an image of each row under one map that keeps the constants, because each step maps into it. An atom over constants therefore follows exactly when it is a row, and one judgment settles both signs of the question.
+
+A removed witness, a row that no step concludes, a false statement that a head was satisfied, a firing whose head held before it and a trigger that is still active each fail one of these obligations. The kernel calls neither the chase nor the analysis. It reads the ways a body holds with nested passes over the rows, and seeks the rows of an atom by the operands already known at its start. That part can cost more than the search.
+
+The identity of a chase covers its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
 
 ## Provenance columns
 

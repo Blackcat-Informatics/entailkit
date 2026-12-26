@@ -29,6 +29,14 @@ cancelled reports the stop and the work it consumed, and decides nothing.
 `Engine::verify` checks evidence that a caller presents and returns a
 judgment, or the first obligation that the evidence fails.
 
+A theory with an existential rule is chased whole, by `entailkit-chase`,
+once the checker accepts a certificate that the chase ends. One criterion
+is implemented, and a theory it does not certify is reported as unsupported
+before the first pass. The report carries one closure in place of the
+proof, the counterproof and the countermodel. A stopped chase reports no
+absence and has no continuation, and `Engine::explain` does not cover such
+a theory.
+
 The report of an attempt that ran to its end or stopped carries a
 continuation: the facts the attempt derived and the work consumed so far.
 `Engine::resume` takes it with a request for the same question and with

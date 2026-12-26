@@ -27,6 +27,7 @@
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
 | Existential rule | A rule whose head has a variable that stands for some individual that exists. The body does not use it |
 | Explanation | A derivation of least height with the evidence from which the kernel establishes that none is lower |
+| Frontier | The universal variables of an existential rule that its head uses, or the values a trigger gives them |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Glut | A valuation with both positive and negative support for the same proposition at one index |
 | Head | The conclusion of a rule: atoms that hold together when the body holds. The body is the conjunction of premises |
@@ -41,6 +42,8 @@
 | Never-derive declaration | A statement that no rule concludes a literal of a relation |
 | Occurrence | A particular use of term content, including its role, position, source and resource identity |
 | Materialization | The operation that returns every triple that follows from a graph under a regime, within the boundary its report states |
+| Pass | One round of a chase: the heads of the triggers that fired together, closed under the rules with no existential variable. Pass zero closes the claims |
+| Position | A slot of a signed relation in the rows that hold some constants at other slots |
 | Precision | A stated numerical error or representational bound. Distinguish it from confidence |
 | Precisification | One admissible way of making a vague interpretation precise |
 | Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
@@ -55,10 +58,12 @@
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
+| Termination certificate | A rank for each position of the rules of a theory, from which the kernel establishes that a chase of them ends under one schedule |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
+| Trigger | An existential rule with a value for each frontier variable under which its body holds. It is active when no rows satisfy its whole head |
 | Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |
 | Universal support | Positive support at every admitted reading, possibly accompanied by opposition |
 | Withheld conclusion | A row of a closure that RDF syntax cannot state as a triple. The output leaves it out and the report counts it |
-| Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim |
+| Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim. In a chase, the individual that a firing creates for one existential variable, which is no term of the theory |
 
 [Architecture index](README.md)

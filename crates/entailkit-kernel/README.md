@@ -22,8 +22,15 @@ claim of a tabled relation is a row, and a rule with a tabled head has a
 head row for every way its body holds. An
 explanation is checked as a derivation and then for its least height, in
 one pass over its levels, the claims and the ways a rule body holds in the
-levels: that pass shows that no derivation of the question is lower. The
-check covers atoms whose arguments are constants or rule variables. It
+levels: that pass shows that no derivation of the question is lower.
+
+A termination certificate is checked by comparing the ranks it states for
+the positions of every rule. A chase is checked with its certificate, its
+witnesses, its steps and its rows, in one pass over each and over the ways
+a rule body holds in the rows. It is the one form of evidence about a
+theory with an existential rule.
+
+The check covers atoms whose arguments are constants or rule variables. It
 reserves every step on the
 meter of its caller before it takes it.
 

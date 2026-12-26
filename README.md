@@ -39,12 +39,20 @@ least height, and the checker establishes that none is lower. An
 `Investigation` runs several attempts and
 branches on one question under one step ceiling and states what each spent
 and what remains. `Engine::verify` checks evidence that a caller
-presents. A question that depends on an atom with an
-applied operand, or on a rule whose body does not bind every variable of
-the rule, is reported as unsupported, and so is every question of a theory
-that holds an existential rule. A report carries the content
-identity of each piece of evidence it holds, and an answer does not depend
-on the order in which a theory is declared.
+presents. A question that depends on an atom with an applied operand, or
+on a rule whose body does not bind every universal variable of the rule,
+is reported as unsupported. A report carries the content identity of each
+piece of evidence it holds, and an answer does not depend on the order in
+which a theory is declared.
+
+A theory with an existential rule is answered by a restricted chase of the
+whole theory. The chase runs only when a checked certificate shows that it
+ends, under one criterion, and other theories are refused before the first
+pass. The checker accepts the whole closure or none of it, and only an
+accepted closure says that an atom does not follow. A stopped chase has no
+continuation, and no explanation of least height covers one. The
+[restricted chase](architecture/calculi/datalog-and-chase.md#the-restricted-chase)
+states the schedule and the bounds.
 
 The `entailkit-rdf` package reads a borrowed RDF 1.2 graph into the same
 typed theory. The caller binds each predicate to a relation and names the
@@ -66,7 +74,7 @@ blank node do not run. The datatype, OWL and RIF regimes are not provided.
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
 `terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`,
-`datalog`, `rdf` and `entailment` packages that the library is built
+`datalog`, `chase`, `rdf` and `entailment` packages that the library is built
 from.
 
 Read the documentation and the whole architecture book at
