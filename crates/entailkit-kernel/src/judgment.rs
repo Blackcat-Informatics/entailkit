@@ -38,16 +38,18 @@ pub struct Judgment {
     question: TermId,
     scopes: Box<[ScopeId]>,
     finding: Finding,
+    height: Option<u32>,
 }
 
 impl Judgment {
     /// The judgment of a check that discharged every obligation.
-    pub(crate) fn new(inputs: &Inputs<'_>, finding: Finding) -> Self {
+    pub(crate) fn new(inputs: &Inputs<'_>, finding: Finding, height: Option<u32>) -> Self {
         Self {
             snapshot: inputs.theory.snapshot(),
             question: inputs.question.goal,
             scopes: inputs.premises.into(),
             finding,
+            height,
         }
     }
 
@@ -73,6 +75,16 @@ impl Judgment {
     #[must_use]
     pub const fn finding(&self) -> Finding {
         self.finding
+    }
+
+    /// The least height of a derivation of the question with the sign of
+    /// the finding, or `None` when the evidence does not establish it. A
+    /// derivation alone shows that the question follows and leaves open
+    /// whether a lower one exists. An
+    /// [`Explanation`](entailkit_evidence::Explanation) establishes both.
+    #[must_use]
+    pub const fn height(&self) -> Option<u32> {
+        self.height
     }
 
     /// Whether the question follows as supported, or `None` when the

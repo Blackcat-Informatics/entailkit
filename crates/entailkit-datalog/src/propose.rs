@@ -14,24 +14,27 @@ use entailkit_ir::ScopeId;
 use entailkit_relations::{Relation, Run, Seek, Weight};
 use entailkit_terms::TermId;
 
-use crate::Halt;
+use crate::heights;
 use crate::program::{Program, Reader};
 use crate::state::{Entry, Materialization, Origin, rests_on};
+use crate::{Halt, Proofs};
 
 /// For each relation read so far, the first claim in force that states
 /// each of its rows.
 type Witnesses = BTreeMap<usize, Relation<u32>>;
 
-/// Proposes a derivation for each sign the question follows with, positive
-/// first, and then one interpretation when it does not follow with some
-/// sign.
+/// Proposes the derivation asked for, for each sign the question follows
+/// with, positive first, and then one interpretation when it does not
+/// follow with some sign.
 pub(crate) fn propose(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_>,
     selected: &BTreeSet<ScopeId>,
+    proofs: Proofs,
 ) -> Result<Vec<Body>, Halt> {
     let mut proposals = Vec::new();
+    let mut lowest = Vec::new();
     let mut open = Vec::new();
     reader.meter.reserve(program.goal.len() as u64)?;
     let id = |&term: &TermId| state.dictionary.id(term);
@@ -41,13 +44,18 @@ pub(crate) fn propose(
             Some(goal) => find(state, reader, side, goal)?,
             None => None,
         };
-        match fact {
-            Some(fact) => {
+        match (fact, proofs) {
+            (Some(fact), Proofs::Kept) => {
                 let steps = derivation(program, state, reader, selected, fact)?;
                 proposals.push(Body::Derivation(steps));
             }
-            None => open.push(side),
+            (Some(_), Proofs::LeastHeight) => lowest.push(side),
+            (None, _) => open.push(side),
         }
+    }
+    if let (false, Some(goal)) = (lowest.is_empty(), &goal) {
+        let found = heights::explain(program, state, reader, selected, &lowest, goal)?;
+        proposals.extend(found.into_iter().map(Body::Explanation));
     }
     if !open.is_empty() {
         let tables = interpretation(program, state, reader, open)?;
@@ -59,7 +67,7 @@ pub(crate) fn propose(
 /// The fact of a row of one relation, or `None` when the relation does not
 /// hold the row. A term that has no id is in no row, so a question about
 /// such a term follows with no sign.
-fn find(
+pub(crate) fn find(
     state: &Materialization,
     reader: &mut Reader<'_>,
     side: usize,
@@ -83,7 +91,7 @@ fn find(
 
 /// The derivation of one fact: the facts it rests on in the order they
 /// were recorded, renumbered from zero.
-fn derivation(
+pub(crate) fn derivation(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_>,
@@ -172,18 +180,9 @@ fn interpretation(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_>,
-    mut pending: Vec<usize>,
+    pending: Vec<usize>,
 ) -> Result<Interpretation, Halt> {
-    let mut reached = vec![false; program.nodes.len()];
-    while let Some(node) = pending.pop() {
-        reader.meter.reserve(1)?;
-        if let Some(flag) = reached.get_mut(node)
-            && !*flag
-        {
-            *flag = true;
-            pending.extend(program.reads.get(node).into_iter().flatten());
-        }
-    }
+    let reached = reached(program, reader, pending)?;
     let mut tables = Vec::new();
     for ((&(sign, relation), extent), _) in program
         .nodes
@@ -204,6 +203,26 @@ fn interpretation(
     Ok(Interpretation {
         tables: tables.into(),
     })
+}
+
+/// Marks each signed relation that some relation of a list depends on, and
+/// those of the list.
+pub(crate) fn reached(
+    program: &Program<'_>,
+    reader: &mut Reader<'_>,
+    mut pending: Vec<usize>,
+) -> Result<Vec<bool>, Halt> {
+    let mut reached = vec![false; program.nodes.len()];
+    while let Some(node) = pending.pop() {
+        reader.meter.reserve(1)?;
+        if let Some(flag) = reached.get_mut(node)
+            && !*flag
+        {
+            *flag = true;
+            pending.extend(program.reads.get(node).into_iter().flatten());
+        }
+    }
+    Ok(reached)
 }
 
 /// The rows of a run as terms, in order. A row costs a step and one more

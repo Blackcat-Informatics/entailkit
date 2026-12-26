@@ -24,14 +24,17 @@
 | Design point | The class of host for which performance and capacity are designed: the native 64-bit host. Every other target returns the same results within its own envelope |
 | Envelope | An independently specified set of constraints on resources, epistemic permission or values |
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
+| Explanation | A derivation of least height with the evidence from which the kernel establishes that none is lower |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Glut | A valuation with both positive and negative support for the same proposition at one index |
+| Height | The number of rule applications on the longest path of a derivation from a claim or a rule with no body to its conclusion. The least height of a literal is the least among its derivations from the selected premises |
 | Henkin model | A typed model whose function domains satisfy the selected interpretation and definability requirements |
 | Information | The state of positive and negative support under a contract, qualified by coverage |
 | Investigation | A question and the authorized tree of attempts, evidence and decisions about further work |
 | Judgment | A scoped assertion about derivability, model satisfaction, a bound, a calculation or a validation finding |
 | Kernel | The independent Rust checks required to admit evidence as establishing a judgment |
 | Lease | Steps of a budget reserved for one attempt before it runs. What the attempt leaves returns to the budget |
+| Level | The literals an explanation places at one height. Closed levels bound from below the height of every literal the question depends on |
 | Occurrence | A particular use of term content, including its role, position, source and resource identity |
 | Precision | A stated numerical error or representational bound. Distinguish it from confidence |
 | Precisification | One admissible way of making a vague interpretation precise |

@@ -10,7 +10,7 @@ use core::fmt;
 
 use entailkit_contract::EpistemicEnvelope;
 use entailkit_core::{Bound, Diagnostic, Digest, Generation, Kind, SourcePath};
-use entailkit_datalog::{Halt, Materialization};
+use entailkit_datalog::{Halt, Materialization, Proofs};
 use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop, Work};
 use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
@@ -44,8 +44,9 @@ struct Place {
 ///
 /// Evaluation is deterministic, so every attempt that starts from `from`
 /// under `toward`, or from a place on the route under `toward`, takes the
-/// same steps outside reading. How far the route is paid for is then one
-/// number, whichever attempts paid.
+/// same steps outside reading, up to the evidence it was asked for. How far
+/// the route is paid for is then one number for each kind of evidence,
+/// whichever attempts paid.
 #[derive(Debug)]
 struct Route {
     /// The place the route leaves, or `None` when it starts from nothing.
@@ -53,10 +54,24 @@ struct Route {
     toward: Box<[ScopeId]>,
     /// The most reading an attempt from nothing paid for.
     reading: u64,
-    /// The steps outside reading that are paid for.
-    reach: u64,
+    /// The steps outside reading that are paid for on the way to the
+    /// derivations the search kept.
+    kept: u64,
+    /// The steps outside reading that are paid for on the way to
+    /// explanations.
+    explained: u64,
     /// The furthest place at which a step was applied to the facts.
     applied: Option<u64>,
+}
+
+/// Where an attempt starts and what it was asked for.
+struct Start {
+    /// Where the facts it continues from stand.
+    place: Option<Place>,
+    route: usize,
+    /// The place on the route.
+    at: u64,
+    proofs: Proofs,
 }
 
 /// What one attempt repeated and added.
@@ -110,9 +125,20 @@ pub struct Branch {
     admitted: AdmittedRequest,
     selection: EpistemicEnvelope,
     continuation: Option<Continuation>,
+    proofs: Proofs,
 }
 
 impl Branch {
+    /// Asks the attempt for derivations of least height, as
+    /// [`Engine::explain`] gives them. The attempt pays for the evaluation
+    /// by height, the levels, their check and their delivery from its
+    /// lease.
+    #[must_use]
+    pub const fn explaining(mut self) -> Self {
+        self.proofs = Proofs::LeastHeight;
+        self
+    }
+
     /// The steps reserved for the attempt, its admission and the statement
     /// of its end included.
     #[must_use]
@@ -204,7 +230,10 @@ pub struct Receipt {
     /// from facts. The second is work on another route to the selection:
     /// before its facts are complete, an attempt from nothing and one that
     /// moved facts from another selection are not compared, and evidence
-    /// that is built again on another route does not count.
+    /// that is built again on another route does not count. The evidence of
+    /// an attempt that explains its answer repeats only that of an earlier
+    /// attempt that explained, and the derivations of any other attempt
+    /// repeat only those of its kind.
     pub replayed: u64,
     /// Whether the attempt did new useful work. It delivered evidence that
     /// the investigation had not delivered under the selection, or it moved
@@ -359,8 +388,9 @@ impl<'a> Investigation<'a> {
     /// Runs the attempt of a branch and records its receipt.
     ///
     /// The report is that of [`Engine::investigate`] or
-    /// [`Engine::resume`] under the ceiling the lease sets, with every
-    /// charge of the attempt. Each piece of evidence is paid for right
+    /// [`Engine::resume`], or that of [`Engine::explain`] for a branch that
+    /// is [`Branch::explaining`], under the ceiling the lease sets, with
+    /// every charge of the attempt. Each piece of evidence is paid for right
     /// after its check, one step for each of its entries. An attempt that
     /// stops before a piece is checked and paid for does not deliver it.
     ///
@@ -376,13 +406,15 @@ impl<'a> Investigation<'a> {
             admitted,
             selection,
             continuation,
+            proofs,
             ..
         } = branch;
         let (carried, state, origin) = match continuation {
             Some(held) => (held.work, held.state, held.origin),
             None => (Work::default(), Materialization::default(), None),
         };
-        let ran = run(self.theory, &admitted, state, Delivery::Priced, &mut lease);
+        let delivery = Delivery::Priced;
+        let ran = run(self.theory, &admitted, state, proofs, delivery, &mut lease);
         lease.end(matches!(ran.halt, Some(Halt::Stopped(_))));
 
         let stands = matches!(ran.halt, None | Some(Halt::Stopped(_)));
@@ -400,7 +432,14 @@ impl<'a> Investigation<'a> {
         let parent = origin.as_ref().map(|origin| origin.attempt);
         let ledger = lease.ledger();
         let place = origin.and_then(|origin| origin.place);
-        let progress = self.progress(place, &admitted.premises, &selection, &evidence, ledger);
+        let (route, start) = self.route(place, &admitted.premises);
+        let start = Start {
+            place,
+            route,
+            at: start,
+            proofs,
+        };
+        let progress = self.progress(&start, &selection, &evidence, ledger);
         let next = Origin {
             investigation: self.id,
             attempt: self.receipts.len(),
@@ -499,6 +538,7 @@ impl<'a> Investigation<'a> {
                 admitted,
                 selection: selection.clone(),
                 continuation,
+                proofs: Proofs::Kept,
             }),
             Err(denial) => Err(Box::new(Refused {
                 denial,
@@ -603,24 +643,24 @@ impl<'a> Investigation<'a> {
                 from: place,
                 toward: toward.into(),
                 reading: 0,
-                reach: 0,
+                kept: 0,
+                explained: 0,
                 applied: None,
             });
         }
         (number, 0)
     }
 
-    /// Compares an attempt from a place with what the investigation paid
+    /// Compares an attempt with what the investigation paid
     /// for before it, and records how far the attempt went.
     fn progress(
         &mut self,
-        place: Option<Place>,
-        toward: &[ScopeId],
+        from: &Start,
         selection: &EpistemicEnvelope,
         evidence: &[Digest],
         ledger: &Ledger,
     ) -> Progress {
-        let (number, start) = self.route(place, toward);
+        let (place, start) = (from.place, from.at);
         let earlier = self.receipts.iter();
         let earlier = earlier.filter(|receipt| receipt.selection == *selection);
         let complete = earlier.clone().any(|receipt| receipt.spent.evidence > 0);
@@ -634,15 +674,24 @@ impl<'a> Investigation<'a> {
         let mut progress = Progress {
             replayed: 0,
             useful: delivers,
-            place: applied.map(|at| Place { route: number, at }).or(place),
+            place: applied
+                .map(|at| Place {
+                    route: from.route,
+                    at,
+                })
+                .or(place),
         };
-        let Some(route) = self.routes.get_mut(number) else {
+        let Some(route) = self.routes.get_mut(from.route) else {
             return progress;
         };
         progress.useful |= applied > route.applied && !complete;
         // Both are lengths of a prefix of the steps outside reading, in
         // which maintenance and search come first.
-        let paid = route.reach.saturating_sub(start);
+        let reach = match from.proofs {
+            Proofs::Kept => route.kept,
+            Proofs::LeastHeight => route.explained,
+        };
+        let paid = reach.saturating_sub(start);
         let known = if complete {
             spend.maintenance.saturating_add(spend.search)
         } else {
@@ -657,7 +706,15 @@ impl<'a> Investigation<'a> {
         if place.is_none() {
             route.reading = route.reading.max(spend.reading);
         }
-        route.reach = route.reach.max(start.saturating_add(derived));
+        // Attempts for either kind of evidence take the same steps until
+        // the evidence begins.
+        let reached = start.saturating_add(derived);
+        if from.proofs == Proofs::Kept || spend.evidence == 0 {
+            route.kept = route.kept.max(reached);
+        }
+        if from.proofs == Proofs::LeastHeight || spend.evidence == 0 {
+            route.explained = route.explained.max(reached);
+        }
         route.applied = route.applied.max(applied);
         progress
     }

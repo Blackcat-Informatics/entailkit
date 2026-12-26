@@ -33,7 +33,9 @@ cancelled reports the stop and decides nothing. `Engine::resume`
 continues it from the continuation its report carries and ends as an
 attempt that was never interrupted. A resumed request that selects other
 scopes withdraws the claims of the scopes that left, and every fact that
-rested only on them goes. An `Investigation` runs several attempts and
+rested only on them goes. `Engine::explain` answers with a derivation of
+least height, and the checker establishes that none is lower. An
+`Investigation` runs several attempts and
 branches on one question under one step ceiling and states what each spent
 and what remains. `Engine::verify` checks evidence that a caller
 presents. A question that depends on an atom with an
