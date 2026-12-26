@@ -276,33 +276,33 @@ clause layered-512 flat explanations=true evaluation=false (1498/1000) withdrawa
 verdict columns [true, false, false]
 verdict flat [true, false, false]
 verdict refuse
-memory deep-128 load peak_kb=3832
-memory deep-128 none peak_kb=4056
-memory deep-128 every peak_kb=4100
-memory deep-128 columns peak_kb=4060
-memory deep-128 flat peak_kb=4060
-memory deep-512 load peak_kb=4588
-memory deep-512 none peak_kb=5964
-memory deep-512 every peak_kb=19856
-memory deep-512 columns peak_kb=7700
-memory deep-512 flat peak_kb=7700
-memory bulk-128 load peak_kb=4208
-memory bulk-128 none peak_kb=4700
-memory bulk-128 every peak_kb=8720
-memory bulk-128 columns peak_kb=5112
-memory bulk-128 flat peak_kb=5240
-memory bulk-512 load peak_kb=5600
-memory bulk-512 none peak_kb=23148
-memory bulk-512 every peak_kb=78684
-memory bulk-512 columns peak_kb=30868
-memory bulk-512 flat peak_kb=27172
-memory layered-128 load peak_kb=3992
-memory layered-128 none peak_kb=4224
-memory layered-128 every peak_kb=5768
-memory layered-128 columns peak_kb=4672
-memory layered-128 flat peak_kb=4316
-memory layered-512 load peak_kb=5184
-memory layered-512 none peak_kb=12048
-memory layered-512 every peak_kb=34268
-memory layered-512 columns peak_kb=13644
-memory layered-512 flat peak_kb=9600
+memory deep-128 load VmHWM:	    3832 kB
+memory deep-128 none VmHWM:	    4056 kB
+memory deep-128 every VmHWM:	    4100 kB
+memory deep-128 columns VmHWM:	    4060 kB
+memory deep-128 flat VmHWM:	    4060 kB
+memory deep-512 load VmHWM:	    4588 kB
+memory deep-512 none VmHWM:	    5964 kB
+memory deep-512 every VmHWM:	   19856 kB
+memory deep-512 columns VmHWM:	    7700 kB
+memory deep-512 flat VmHWM:	    7700 kB
+memory bulk-128 load VmHWM:	    4208 kB
+memory bulk-128 none VmHWM:	    4700 kB
+memory bulk-128 every VmHWM:	    8720 kB
+memory bulk-128 columns VmHWM:	    5112 kB
+memory bulk-128 flat VmHWM:	    5240 kB
+memory bulk-512 load VmHWM:	    5600 kB
+memory bulk-512 none VmHWM:	   23148 kB
+memory bulk-512 every VmHWM:	   78684 kB
+memory bulk-512 columns VmHWM:	   30868 kB
+memory bulk-512 flat VmHWM:	   27172 kB
+memory layered-128 load VmHWM:	    3992 kB
+memory layered-128 none VmHWM:	    4224 kB
+memory layered-128 every VmHWM:	    5768 kB
+memory layered-128 columns VmHWM:	    4672 kB
+memory layered-128 flat VmHWM:	    4316 kB
+memory layered-512 load VmHWM:	    5184 kB
+memory layered-512 none VmHWM:	   12048 kB
+memory layered-512 every VmHWM:	   34268 kB
+memory layered-512 columns VmHWM:	   13644 kB
+memory layered-512 flat VmHWM:	    9600 kB

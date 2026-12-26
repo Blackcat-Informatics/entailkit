@@ -219,7 +219,13 @@ every height arrive at once and the commits by height take them apart.
 The verdict is **refused**. Every explanation of both forms is accepted
 at the reference height, before and after the withdrawal, and is the one
 of `Engine::explain`. Both forms fail both clauses on work on the layered
-family, at both sizes. The prediction holds.
+family, at both sizes.
+
+The prediction covers two results, and both occur: both forms meet the
+bound on the closure family, and `columns` fails it for the evaluation of
+the layered family. It does not foresee that `flat` fails there too, or
+that the withdrawal of both forms fails on the layered family, by greater
+factors than the evaluation.
 
 The table gives steps. A ratio is against `none` on the same input.
 
@@ -255,9 +261,12 @@ The table gives steps. A ratio is against `none` on the same input.
   array beside the rows adds between 0.6 and 1.6 percent.
 - **Layered family.** `none` takes the facts of the first stratum into
   the second in one commit. The candidate adds them one height at a time,
-  in 125 further commits at 128 nodes and 509 at 512, and each commit
-  merges sorted runs. The heights themselves cost little: 32,704 logging
-  steps of 4,441,745.
+  and each commit merges sorted runs. `columns` keeps the strata and takes
+  125 more commits than `none` at 128 nodes and 509 more at 512. `flat`
+  takes four commits fewer than `none` at both sizes, because it ends
+  one stratum where `none` ends four, and it still adds the second
+  relation one height at a time. The heights themselves cost
+  `columns` little: 32,704 logging steps of 4,441,745 at 512 nodes.
 - **Withdrawal.** On the closure family every stratum with a rule
   changes, so a withdrawal costs an arm that evaluates again as much as
   its rebuild. On the layered family `none` evaluates only the second
@@ -320,7 +329,7 @@ damaged ones. `round` fails on every counterexample and agrees on every
 closure instance. The WebAssembly build gives the same counts.
 
 The output of `check`, `arms` and `memory` is in `results.txt`
-(`6e49e650c9122b3e7a3b69bd8ec75f64496bf36a1f28a0d4c2e50a2dede2fdbe`), with
+(`3d34747e78c47b3432ec5c4e727654de00541db81c24adf955c74936f48deb0d`), with
 the figures at 128 nodes that the second table leaves out. They come from
 an AMD Ryzen AI Max+ 395 that ran other work, with
 `rustc 1.103.0-nightly (47a8f579a 2026-12-20)`. `arms` took 59 seconds
@@ -336,16 +345,29 @@ and `check` 96 seconds.
   with the engine.
 - `Engine::resume` maintains the held facts through a withdrawal by the
   derivation each keeps. The arms other than `every` evaluate strata
-  again.
+  again. Its maintenance and search take 118,977 steps on layered 128 and
+  2,061,415 on layered 512, which is 9.09 and 9.23 times the withdrawal of
+  `none`. That is more than the withdrawal of `columns` on both and less
+  than that of `flat` on layered 512. On the closure family the ratio is
+  0.52 to 1.37.
+- The engine compares the candidates of a row and keeps the least, by the
+  order of the rules, then by the place of the literal that reads the
+  newest facts, then by the rows the body reads. `none` and `every` take
+  the first candidate. The candidate forms take, of those with the
+  least height, the first by the order of the rules. The comparison is
+  part of the engine's search and of no arm's.
 - `Engine::explain` evaluates only the relations the question depends on,
   which here are all, and stops at the height of the question. The arms
   evaluate to the fixpoint. That is why the engine takes fewer steps for
   the explanation of height 3.
 - `Engine::explain` applies a rule once for each body literal in each
   commit, also when that literal has no newest row. The arms leave such
-  an application out. With it, the evaluation of `flat` on layered 512
-  takes 36,557,511 steps in place of 4,412,500, which accounts for most
-  of what the engine spends on that explanation.
+  an application out. The explanation of height 512 on layered 512, after
+  the withdrawal, shows the cost: the engine spends 39,982,133 steps on
+  it. An evaluation of `flat` under `survey`, which is the rebuild in the
+  table, takes 4,230,834 steps, and 36,420,920 when it applies those rules
+  too. These applications account for most of what the engine spends
+  there.
 - The engine charges for reading rules and claims, and reserves each step
   under a ceiling. The package counts the first in no phase and has no
   ceiling.
@@ -358,8 +380,8 @@ and `check` 96 seconds.
 
 - **A caller that asks often.** On these inputs one evaluation by
   height costs less than one shipped explanation, except where the height
-  is 3. The rule bounds the
-  work of every evaluation and does not weigh how many are explained.
+  is 3. The rule bounds the work of every evaluation and does not weigh
+  how many facts are explained.
 - **Another way to keep least heights.** Both forms commit by height. A
   form that adds a fact at once and lowers its height later, with each
   fact that rests on it, is not measured.
