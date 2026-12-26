@@ -124,8 +124,14 @@ readings. Its three techniques are three layouts of the readings in what
 the engine reads, and its oracle is a program written from the
 definitions that shares no code with them. The
 [study](../../measurements/indexed-readings/README.md) states the
-meaning, the layouts and the comparison. The record has no pilot values
-and no evaluation.
+meaning, the layouts and the comparison. The record is in version 2. Its
+pilot fields are fixed on the tuning split, which has 90 seeds, and its
+evaluation split has 252 seeds that share no draw with it. Its six strata
+are the shares 0, 50 and 100 of the common account, each with and without
+a bridge. Each holds 84 sources, the minimum that the simulation gives.
+Its grid ends at its operating point, the least ceiling at which every arm
+settles every tuning judgment and no run stops. Its load run prepares
+nothing. No evaluation is made.
 
 ## Budget
 

@@ -12,7 +12,10 @@
 //! prepares nothing and asks nothing. With the word `split` after the
 //! ceiling, each attempt that runs to its end is resumed once under the
 //! same request, and the steps of the resumes are printed as `again` and
-//! charged to no ceiling. The
+//! charged to no ceiling. The line of the work states the steps of every
+//! attempt by the charge of the engine, with null for a charge that an
+//! attempt outside an investigation does not make, and the entries of the
+//! evidence that the attempts delivered. The
 //! status is 0 for a run, refused theories included, and 2 for a usage,
 //! source or internal error. The program knows no expected answer.
 
@@ -26,7 +29,10 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use entailkit::TheoryDraft;
-use entailkit::{ClosureKey, Engine, HostGrant, Negation, ResourceEnvelope, ScopeGrant, Selection};
+use entailkit::{
+    ClosureKey, Engine, HostGrant, Negation, ResourceEnvelope, ScopeGrant, Selection,
+    Spend as Charges,
+};
 use withdrawal_pilot::{costs, quoted};
 
 use crate::arms::{Arm, Found, Separate, Spend, Whole};
@@ -282,6 +288,16 @@ fn requests(theory: &Theory) -> Vec<(String, bool, &Asked, bool)> {
     all
 }
 
+/// The steps by charge as a JSON object. Admission, output and the stop are
+/// charges that an investigation alone makes. No arm opens one, so they are
+/// not counted, which null states.
+fn charges(spend: &Charges) -> String {
+    format!(
+        "{{\"admission\":null,\"reading\":{},\"maintenance\":{},\"search\":{},\"evidence\":{},\"checking\":{},\"output\":null,\"stop\":null}}",
+        spend.reading, spend.maintenance, spend.search, spend.evidence, spend.checking
+    )
+}
+
 /// The lines of one admitted theory.
 fn lines(theory: &Theory, run: Run, out: &mut Vec<String>) -> Result<(), String> {
     if theory.defaults {
@@ -320,11 +336,13 @@ fn lines(theory: &Theory, run: Run, out: &mut Vec<String>) -> Result<(), String>
     }
     let spend = arm.spend();
     out.push(format!(
-        "{{\"theory\":{},\"kind\":\"spend\",\"arm\":{},\"policy\":{},\"steps\":{},\"requests\":{},\"prepares\":{},\"again\":{},\"stopped\":{}}}",
+        "{{\"theory\":{},\"kind\":\"spend\",\"arm\":{},\"policy\":{},\"steps\":{},\"charges\":{},\"entries\":{},\"requests\":{},\"prepares\":{},\"again\":{},\"stopped\":{}}}",
         quoted(&theory.name),
         quoted(run.arm),
         quoted(run.policy.name),
         spend.steps,
+        charges(&spend.charges),
+        spend.entries,
         spend.requests,
         spend.prepares,
         spend.again,

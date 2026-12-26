@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use entailkit::{
-    Body, Cancellation, Engine, Envelopes, EpistemicEnvelope, Evaluation, Evidence, Force,
+    Attempt, Body, Cancellation, Engine, Envelopes, EpistemicEnvelope, Evaluation, Evidence, Force,
     HandleError, HostGrant, Information, Input, Literal, PreparedTheory, QueryRef, Request,
-    ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Step, TermRef, TheoryDraft,
-    TypeRef, ValueEnvelope, VariableRef,
+    ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Spend, Step, TermRef,
+    TheoryDraft, TypeRef, ValueEnvelope, VariableRef,
 };
 
 use crate::source::{Atom, Mark, Reads, Theory, is_variable};
@@ -438,6 +438,10 @@ pub(crate) struct Ran {
     pub(crate) information: Option<Information>,
     /// The steps of the attempt.
     pub(crate) steps: u64,
+    /// The steps of the attempt by what they paid for.
+    pub(crate) charges: Spend,
+    /// The entries of the evidence that the attempt delivered.
+    pub(crate) entries: u64,
     /// The steps of a resume of the completed attempt under the same
     /// request, where the run asks for it. The resume finds nothing new
     /// to derive, proposes the evidence again and checks it again.
@@ -594,6 +598,8 @@ impl Bench {
             other => return Err(format!("the attempt ended as {other:?}")),
         };
         let (proof, counterproof) = (report.proof.as_ref(), report.counterproof.as_ref());
+        let delivered = [proof, counterproof, report.countermodel.as_ref()];
+        let entries = delivered.into_iter().flatten().map(Evidence::entries).sum();
         let model = report.countermodel.is_some();
         let checked = match report.information {
             Information::Supported => proof.is_some() && model,
@@ -616,6 +622,8 @@ impl Bench {
         Ok(Ran {
             information: (!stopped).then_some(report.information),
             steps: attempt.work.steps,
+            charges: charges(&attempt)?,
+            entries,
             again,
             depends,
         })
@@ -640,6 +648,18 @@ impl Bench {
             }
         }
         Ok(())
+    }
+}
+
+/// The steps of an attempt that starts from nothing, by what they paid
+/// for. Only an investigation pays for admission, output and a stop, so the
+/// five other charges are all of its steps.
+fn charges(attempt: &Attempt) -> Result<Spend, String> {
+    let (spend, steps) = (attempt.spend, attempt.work.steps);
+    if spend.total() == steps && spend.work().steps == steps {
+        Ok(spend)
+    } else {
+        Err("the charges of an attempt are not its steps".to_owned())
     }
 }
 

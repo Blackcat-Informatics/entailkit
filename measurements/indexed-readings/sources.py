@@ -13,9 +13,9 @@ set of rules. The space has two readings, two atoms without operands, each
 claim state of each atom in each reading, seven sets of rules and four
 sets of bridges. `development`, `tuning` and `evaluation` write the
 sources of accounts, one file for each source, from three sets of seeds
-that share no seed. The
-README states the space and the accounts. The program runs no engine and
-computes no answer.
+that share no seed. Two sources of accounts have one seed only when they
+differ in the bridge alone. The README states the space and the accounts.
+The program runs no engine and computes no answer.
 """
 
 import itertools
@@ -99,11 +99,19 @@ rule each -is(X,C) :- -is(X,D), +sub(C,D)
 CLASSES = 48
 THINGS = 24
 APART = 6
-# The numbers of readings, the shares of an account that every reading
-# keeps of the common account, in hundredths, and the seeds of each split.
+# The numbers of readings, and the shares of an account that every reading
+# keeps of the common account, in hundredths.
 READINGS = (2, 4, 8)
 SHARES = (0, 50, 100)
-SEEDS = {"development": (1, 2), "tuning": (11, 12), "evaluation": (101, 102)}
+# The ranges of seeds of each split: the first seed of a range, and the seeds
+# that the range gives to each number of readings at each share. An even count
+# holds as many odd seeds as even ones, and an odd seed adds the denial. A
+# split grows by a range of its own, so no seed of another range moves.
+SEEDS = {
+    "development": ((1001, 2),),
+    "tuning": ((2001, 10),),
+    "evaluation": ((3001, 14), (3127, 14)),
+}
 
 
 def drawn(common, own, share, rng):
@@ -173,16 +181,28 @@ def account(name, readings, share, bridge, seed):
     return "\n".join(lines) + "\n"
 
 
+def split_sources(split):
+    """The sources of one split: each name with its readings, share, bridge
+    and seed.
+
+    Each seed serves one number of readings and one share, and gives one
+    source without a bridge and its twin with one.
+    """
+    ranges = [(itertools.count(first), number) for first, number in SEEDS[split]]
+    for share in SHARES:
+        for readings in READINGS:
+            taken = [itertools.islice(seeds, number) for seeds, number in ranges]
+            for seed in itertools.chain.from_iterable(taken):
+                for bridge in (0, 1):
+                    name = f"accounts_{readings}_{share}_{bridge}_{seed}"
+                    yield name, (readings, share, bridge, seed)
+
+
 def accounts(folder, split):
     """Write the sources of accounts of one split."""
     folder.mkdir(parents=True, exist_ok=True)
-    for readings in READINGS:
-        for share in SHARES:
-            for bridge in (0, 1):
-                for seed in SEEDS[split]:
-                    name = f"accounts_{readings}_{share}_{bridge}_{seed}"
-                    text = account(name, readings, share, bridge, seed)
-                    (folder / f"{name}.txt").write_text(text, encoding="utf-8")
+    for name, shape in split_sources(split):
+        (folder / f"{name}.txt").write_text(account(name, *shape), encoding="utf-8")
 
 
 def main(arguments):
