@@ -17,11 +17,11 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Charge | Pays for | Made by |
 |---|---|---|
 | Admission | Checking what an attempt asks for: one step for the question, for each selected scope, for each negation operator and for each closure assumption | The investigation, once for itself and once for each attempt |
-| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a materialization, also stating the graph, the axioms and the rules as a theory | Evaluation, and the materialization |
+| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a chase, also the search for the certificate, and the check of a certificate that a continuation holds. For a materialization, also stating the graph, the axioms and the rules as a theory | Evaluation, and the materialization |
 | Maintenance | Moving held facts to another selection of scopes, with the sorted runs it rebuilds | Evaluation |
 | Search | Deriving facts, with the sorted runs that index them | Evaluation |
 | Evidence | Building derivations and interpretations. For an explanation, also the evaluation by height and its levels | Evaluation |
-| Checking | Checking evidence | The kernel |
+| Checking | Checking evidence, and the first check of the certificate of a chase | The kernel |
 | Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation and four for each row of the closure | The investigation, and the materialization |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
 
@@ -42,6 +42,7 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 **Replay.** The replayed steps of an attempt are those that reach a point the investigation had already paid to reach under the same selection of scopes, whichever attempt paid: the one it continues, another branch or an earlier first attempt. They are part of the charges above and not a charge of their own.
 
 - The reading of an attempt that continues from facts is replay in full, also where the attempt before it stopped inside its reading. The reading of an attempt that starts from nothing is replay as far as an earlier attempt from nothing under the selection read.
+- The reading of an attempt that continues a chase includes a check of the certificate it holds, and is replay in full. A continuation holds a chase only once the theory was read whole, so none of that reading is new. An attempt that stopped before leaves nothing, and the next one starts from nothing.
 - Every other step is replay as far as an earlier attempt from the same facts under the selection went.
 - Once an attempt has built evidence under a selection, the facts of the selection are complete, and all reading, maintenance and search under it are replay.
 

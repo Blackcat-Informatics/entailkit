@@ -28,7 +28,7 @@ Compute strongly connected components. For each stratum, seed base facts, evalua
 
 ## The restricted chase
 
-`Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` stays planned in the [logic catalog](../contracts/logic-catalog.json), because the chase has these bounds: three termination criteria, no continuation of a stopped run and no certificate bound to a source.
+`Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` stays planned in the [logic catalog](../contracts/logic-catalog.json), because the chase has these bounds: three termination criteria, no maintenance when the selected scopes change, no explanation of least height and no certificate bound to a source.
 
 **Schedule.** The schedule is named `datalog-first/snapshot/v1`. Pass zero closes the claims under the rules with no existential variable. The chase then tests every trigger against that closed instance. All active triggers fire together, their head atoms start the next pass, and the pass closes the rows again under the rules with no existential variable. The chase ends with the first pass that leaves no trigger active.
 
@@ -42,7 +42,20 @@ Compute strongly connected components. For each stratum, seed base facts, evalua
 
 **Evaluation.** The rounds of the Datalog evaluator close each pass. They read the rows that the last pass gave as the newest facts, so no pass repeats the joins of an earlier one. A trigger is tested only when its body reads a row of the last pass: an earlier trigger was satisfied or has fired, and no row is removed.
 
-**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at its ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows, no absence and no continuation.
+**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at its ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows and no absence, and it carries a continuation.
+
+**Stopping and resuming.** `Engine::resume` and `Investigation::extend` continue a chase from the continuation of an earlier attempt. The state of a chase changes only in whole steps whose work is reserved first:
+
+- The opening. The theory is certified, the kernel accepts the certificate, the theory is read and pass zero opens. An attempt that stops before all of this is done keeps none of it.
+- A commit. One round of the rules with no existential variable adds its rows.
+- A firing of a pass. The witnesses and the head atoms of all active triggers open the next pass together. An attempt that stops before all of them are reserved keeps none of them, and the next attempt tests the triggers of the pass again.
+- The end. The last pass is found to leave no trigger active.
+
+A resumed chase repeats no whole step. It ends with the rows, the passes, the witnesses, the evidence and the evidence identity of an uninterrupted chase, wherever the attempts before it stopped. The work after the last whole step is taken again. An attempt that stops in the certification is stopped and refuses nothing: the search keeps no part of its result, and the next attempt starts it again.
+
+The continuation holds the accepted certificate and the state of the chase. The kernel checks that certificate again in each resumed attempt, before any pass and as part of the [reading](../contracts/envelopes.md#implemented-step-account) that every attempt pays. A certificate that fails ends the attempt as a failure that names the first obligation at fault. The attempt that completes the chase builds the evidence and has the kernel check all of it.
+
+A continuation is bound to the prepared theory, the question and the scopes its chase began with. A request that names another is refused, and the continuation comes back unchanged. A chase over other scopes starts from nothing. When a claim leaves, a trigger that it satisfied can become active and a witness can lose its trigger, and no operation here maintains either.
 
 ## Entailment regimes
 

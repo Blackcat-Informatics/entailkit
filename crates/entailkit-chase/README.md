@@ -22,7 +22,12 @@ The limits are part of the contract:
   tried in this order, and the certificate names the first that covers the
   rules. A theory that none covers is refused before the first pass, and the
   refusal does not state that a chase diverges.
-- A chase that stops returns nothing and has no continuation.
+- A chase that stops proposes nothing. Its `State`, which the caller keeps,
+  changes only in whole steps, and a later call over the same theory and
+  scopes continues from it and ends with the proposal of an uninterrupted
+  chase. A state is not maintained when the scopes change.
+- A certification that stops keeps nothing, and a later call starts it
+  again.
 - A certificate reads the rules alone and is bound to no source.
 
 The crate is `no_std`, depends on no package outside the EntailKit

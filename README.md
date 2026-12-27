@@ -49,8 +49,9 @@ A theory with an existential rule is answered by a restricted chase of the
 whole theory. The chase runs only when a checked certificate shows that it
 ends, under one of three criteria, and other theories are refused before the first
 pass. The checker accepts the whole closure or none of it, and only an
-accepted closure says that an atom does not follow. A stopped chase has no
-continuation, and no explanation of least height covers one. The
+accepted closure says that an atom does not follow. A stopped chase is
+resumed from its last whole step over the scopes it began with. No
+explanation of least height covers a chase. The
 [restricted chase](architecture/calculi/datalog-and-chase.md#the-restricted-chase)
 states the schedule and the bounds.
 

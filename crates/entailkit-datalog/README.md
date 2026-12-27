@@ -57,7 +57,9 @@ An `Instance` runs the same rounds over a whole theory for
 [`entailkit-chase`](https://crates.io/crates/entailkit-chase). It closes
 the rows under the rules with no existential variable, finds the ways a
 body holds that read a row of the last pass, and takes rows from its caller
-as the start of the next pass.
+as the start of the next pass. Its `Passes` live with the caller and change
+only in whole steps, as a `Materialization` does. No instance maintains
+them under another selection.
 
 The crate checks no proof, and it covers no negation as failure and no
 aggregate. It refuses a question of a theory with an existential rule.

@@ -23,7 +23,11 @@
   the question. The checker accepts it only when every row is derived,
   every rule holds and no trigger was left active or fired without need. A
   witness is a value of its own kind and no term. A chase that stops
-  reports no absence and has no continuation. No explanation covers a
+  reports no absence. `Engine::resume` and `Investigation::extend`
+  continue it from its last whole step, under the certificate that the
+  checker accepts again, and end with the evidence of a chase that was
+  never interrupted. A continuation of a chase over other scopes is
+  refused as `RequestError::ChasedSelection`. No explanation covers a
   theory with an existential rule.
 - The `entailkit` library admits a native typed theory of signed rules and
   scoped claims. `Engine::prepare` returns an immutable prepared theory

@@ -35,8 +35,10 @@ criteria are weak acyclicity, joint acyclicity and restricted joint
 acyclicity. A theory that none of them covers is reported as unsupported
 before the first pass. The report carries one closure in place of the
 proof, the counterproof and the countermodel. A stopped chase reports no
-absence and has no continuation, and `Engine::explain` does not cover such
-a theory.
+absence. `Engine::resume` continues it from its last whole step and checks
+its certificate again first. A resumed request that selects other scopes is
+refused, because a chase is not maintained. `Engine::explain` does not
+cover such a theory.
 
 The report of an attempt that ran to its end or stopped carries a
 continuation: the facts the attempt derived and the work consumed so far.
@@ -47,8 +49,8 @@ interrupted, and the work of the attempts it continues counts toward its
 step ceiling. Each attempt lists every rule and every claim of the theory
 again, reads the rules its question depends on and charges that reading.
 A chain of attempts advances only when the ceiling exceeds the work so far
-by at least that reading and the next whole step. A resumed request that
-selects other scopes withdraws the claims of the scopes that left and adds
+by at least that reading and the next whole step. Without an existential
+rule, a resumed request that selects other scopes withdraws the claims of the scopes that left and adds
 those of the scopes that joined. Every fact that rested only on a
 withdrawn claim is removed, and the answer is that of a fresh attempt
 under the new selection. A continuation presented with another question or
