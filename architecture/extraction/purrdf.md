@@ -40,9 +40,9 @@ PurRDF's code for reasoning moves to EntailKit. The adapter lives in PurRDF and 
 
 **Rules of shapes.** SHACL Rules and SPARQL RL lower onto PurRDF's clause form and run on PurRDF's evaluator until the shapes part switches. After the switch they are stated as a typed theory and run on the Datalog evaluator of this workspace, behind PurRDF's SHACL entry. The `shacl` package is planned. `crates/datalog` stays in PurRDF while a PurRDF crate calls it and leaves with its last caller.
 
-**RIF.** The engine takes RIF Core rules as typed input. No package of this workspace reads RIF XML, and the evaluation core excludes that reader.
+**RIF.** The engine takes RIF Core rules as typed input and reads no RIF XML. The reader of RIF XML does not move to this workspace. It stays in PurRDF until Isotrip, which owns file codecs, takes it.
 
-**Surfaces.** PurRDF decides what its command, C, WebAssembly and Python surfaces do for a regime it no longer holds. EntailKit offers each regime it holds through its library. Its command reports its version, and its npm and Python packages register their names; none of them offers a regime. PurRDF removes a part only after a caller of equal function is installed, in PurRDF's entry or in a surface of EntailKit.
+**Surfaces.** PurRDF decides what its command, C, WebAssembly and Python surfaces do for a regime it no longer holds. EntailKit offers each regime it holds through its library. Its command reports its version, and its npm and Python packages register their names; none of them offers a regime. PurRDF removes a part only after a caller of equal function is installed. A PurRDF surface that calls EntailKit through PurRDF's adapter is such a caller, and so is a surface of EntailKit.
 
 ## Regimes and query behavior
 
