@@ -42,6 +42,10 @@
   memory also covers the admission of a theory, the checker and the
   delivery of a result, and `Engine::verify` and `Engine::verify_closure`
   stop at it.
+- The ceiling on memory of an investigation holds for its attempts, its
+  branches and its continuations together. `Statement::peak_memory` and
+  `Statement::retained_state` are `Measure::Counted`, and `Balance` states
+  `memory`, `peak_memory` and `retained`.
 
 ## 0.1.1
 

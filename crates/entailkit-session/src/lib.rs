@@ -14,7 +14,9 @@
 //! A [`Budget`] is the account of one investigation. It grants a [`Lease`]
 //! before an attempt runs, and the attempt charges the lease and cannot
 //! pass it. The steps a lease leaves return to the budget when it is
-//! dropped. A [`Balance`] states what is spent, reserved and left.
+//! dropped. A [`Balance`] states what is spent, reserved and left, and the
+//! memory that the investigation holds and held at most. A value that
+//! outlives its lease states its memory with a [`Retained`].
 //!
 //! The package holds no state outside the values a caller owns.
 
@@ -30,7 +32,7 @@ use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
 
 mod budget;
 
-pub use budget::{Balance, Budget, Lease, STOP};
+pub use budget::{Balance, Budget, Lease, Retained, STOP};
 
 /// A flag a host sets to stop an attempt.
 ///

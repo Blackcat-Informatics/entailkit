@@ -9,14 +9,18 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use entailkit_contract::EpistemicEnvelope;
-use entailkit_core::{Bound, Diagnostic, Digest, Generation, Kind, SourcePath};
+use entailkit_core::{
+    Account, Bound, Diagnostic, Digest, Generation, Kind, Quantity, SourcePath, bytes_of, grow,
+    map_bytes,
+};
 use entailkit_datalog::{Halt, Proofs};
 use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop};
 use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
-use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger};
+use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger, Retained};
 
 use crate::engine::{Delivery, Engine, Used, conclude, inputs, invalid, run};
+use crate::held::opened;
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
 use crate::request::{AdmittedRequest, Request, RequestError};
@@ -30,6 +34,8 @@ pub(crate) struct Origin {
     /// Where the facts of the continuation stand, or `None` when it holds
     /// nothing.
     place: Option<Place>,
+    /// The memory of the continuation, on the budget of the investigation.
+    retained: Retained,
 }
 
 /// A point of a route: the state after so many of its steps outside
@@ -85,9 +91,9 @@ struct Progress {
 /// One question, the budget its attempts share and the receipt of each.
 ///
 /// The request an investigation is opened with sets its three limits, and
-/// they stay independent. Its ceilings on steps and joins are the aggregate
-/// that every attempt, branch and check draws on, and its other ceilings
-/// hold for each of them. Its epistemic envelope is the
+/// they stay independent. Its ceilings on steps, joins and memory are the
+/// aggregate that every attempt, branch and check draws on, and its other
+/// ceilings hold for each of them. Its epistemic envelope is the
 /// permission boundary: an attempt selects scopes inside it, however many
 /// steps are left. Its value envelope and its contract hold for every
 /// attempt. An attempt states only which scopes it reads and how many
@@ -113,6 +119,8 @@ pub struct Investigation<'a> {
     budget: Budget,
     receipts: Vec<Receipt>,
     routes: Vec<Route>,
+    /// The memory of the receipts and the routes.
+    records: Retained,
 }
 
 /// An admitted attempt that holds its lease and has not run.
@@ -274,6 +282,8 @@ pub struct Outcome {
 pub enum Measure {
     /// Nothing counts the quantity. It is not known to be zero.
     NotCounted,
+    /// The amount, in bytes, as the account counts it.
+    Counted(u64),
 }
 
 /// The aggregate account of an investigation.
@@ -293,9 +303,15 @@ pub struct Statement {
     /// The number of attempts that did no new useful work, first attempts
     /// included.
     pub idle: usize,
-    /// The greatest memory in use at one time.
+    /// The greatest memory held at one time by the attempts, the checks,
+    /// the branches, the continuations and the records of the
+    /// investigation together, with the control space of each. The prepared
+    /// theory and the evidence that was delivered belong to the host and are
+    /// not part of it.
     pub peak_memory: Measure,
-    /// The memory that facts and continuations hold.
+    /// The memory held now by every continuation that the investigation
+    /// returned and that still exists, each clone and each branch included,
+    /// and by its records.
     pub retained_state: Measure,
 }
 
@@ -311,8 +327,9 @@ impl<'a> Investigation<'a> {
     /// # Errors
     ///
     /// Returns the [`Rejection`] of [`Engine::admit`], or one with
-    /// [`RequestError::Unfunded`] when the ceiling does not cover the
-    /// admission and a typed stop.
+    /// [`RequestError::Unfunded`] when the ceiling on steps does not cover
+    /// the admission and a typed stop, or that on memory does not cover the
+    /// control space.
     pub fn open(
         engine: &'a Engine,
         theory: &'a PreparedTheory,
@@ -328,6 +345,7 @@ impl<'a> Investigation<'a> {
             theory,
             request,
             id: Generation::fresh(),
+            records: budget.retain(),
             budget,
             receipts: Vec::new(),
             routes: Vec::new(),
@@ -420,6 +438,11 @@ impl<'a> Investigation<'a> {
             Some(held) => (Some(held.state), held.origin),
             None => (None, None),
         };
+        let parent = origin.as_ref().map(|origin| origin.attempt);
+        let place = origin.as_ref().and_then(|origin| origin.place);
+        if let Some(origin) = origin {
+            lease.take_over(origin.retained);
+        }
         let delivery = Delivery::Priced;
         let ran = run(self.theory, &admitted, state, proofs, delivery, &mut lease);
         lease.end(matches!(ran.halt, Some(Halt::Stopped(_))));
@@ -436,9 +459,7 @@ impl<'a> Investigation<'a> {
         } else {
             Obligations::OPEN
         };
-        let parent = origin.as_ref().map(|origin| origin.attempt);
         let ledger = lease.ledger();
-        let place = origin.and_then(|origin| origin.place);
         let (route, start) = self.route(place, &admitted.premises);
         let start = Start {
             place,
@@ -447,12 +468,6 @@ impl<'a> Investigation<'a> {
             proofs,
         };
         let progress = self.progress(&start, &selection, &evidence, ledger);
-        let next = Origin {
-            investigation: self.id,
-            attempt: self.receipts.len(),
-            place: progress.place,
-        };
-
         let spent = lease.spend();
         let used = Used {
             carried: carried.unwrap_or_default(),
@@ -461,7 +476,12 @@ impl<'a> Investigation<'a> {
         };
         let (mut report, surviving) = conclude(self.theory, &admitted, &used, ran);
         if let Some(held) = &mut report.continuation {
-            held.origin = Some(next);
+            held.origin = Some(Origin {
+                investigation: self.id,
+                attempt: self.receipts.len(),
+                place: progress.place,
+                retained: lease.hand_over(held.memory()),
+            });
         }
         let receipt = Receipt {
             parent,
@@ -474,7 +494,7 @@ impl<'a> Investigation<'a> {
             information: report.information,
             evidence,
         };
-        self.receipts.push(receipt.clone());
+        self.record(receipt.clone());
         Ok(Outcome {
             report,
             surviving,
@@ -507,7 +527,9 @@ impl<'a> Investigation<'a> {
                     Denial::Stopped(stop) => Unverified::Stopped(stop),
                     Denial::Rejected(rejection) => Unverified::Input(rejection),
                 })?;
-        let found = check(&inputs(self.theory, &admitted), evidence, &mut lease);
+        let found = opened(&mut lease)
+            .map_err(Refusal::Stopped)
+            .and_then(|()| check(&inputs(self.theory, &admitted), evidence, &mut lease));
         lease.end(matches!(found, Err(Refusal::Stopped(_))));
         Ok(found?)
     }
@@ -524,16 +546,29 @@ impl<'a> Investigation<'a> {
     pub fn statement(&self) -> Statement {
         let receipts = self.receipts.iter();
         let idle = |receipt: &&Receipt| !receipt.useful;
+        let balance = self.budget.balance();
         Statement {
-            balance: self.budget.balance(),
+            balance,
             replayed: receipts
                 .clone()
                 .map(|receipt| receipt.replayed)
                 .fold(0, u64::saturating_add),
             idle: receipts.filter(idle).count(),
-            peak_memory: Measure::NotCounted,
-            retained_state: Measure::NotCounted,
+            peak_memory: Measure::Counted(balance.peak_memory),
+            retained_state: Measure::Counted(balance.retained),
         }
+    }
+
+    /// Adds a receipt to the records.
+    fn record(&mut self, receipt: Receipt) {
+        let scopes = receipt.selection.scopes.iter();
+        let text: u64 = scopes.map(|name| name.len() as u64).sum();
+        let boxed = text
+            + map_bytes::<Box<str>>(receipt.selection.scopes.len())
+            + bytes_of::<Digest>(receipt.evidence.capacity());
+        let Ok(()) = self.records.hold(Quantity::Memory, boxed);
+        let Ok(()) = grow(&mut self.receipts, 1, &mut self.records);
+        self.receipts.push(receipt);
     }
 
     fn branch(
@@ -661,6 +696,9 @@ impl<'a> Investigation<'a> {
         let known = routes.position(|route| route.from == place && *route.toward == *toward);
         let number = known.unwrap_or(self.routes.len());
         if known.is_none() {
+            let boxed = bytes_of::<ScopeId>(toward.len());
+            let Ok(()) = self.records.hold(Quantity::Memory, boxed);
+            let Ok(()) = grow(&mut self.routes, 1, &mut self.records);
             self.routes.push(Route {
                 from: place,
                 toward: toward.into(),
@@ -752,10 +790,11 @@ fn admission(request: &Request, selection: &EpistemicEnvelope) -> u64 {
 
 /// The rejection of a ceiling that cannot open an investigation.
 fn unfunded(stop: Stop) -> Rejection {
+    let ceiling = stop.quantity().map_or("steps", Quantity::name);
     let path = SourcePath::root()
         .field("envelopes")
         .field("resource")
-        .field("steps");
+        .field(ceiling);
     let cause = Cause::Request(RequestError::Unfunded);
     let fault = Diagnostic::new(Kind::LimitExceeded, path, cause);
     let bound: Option<Bound> = match stop {

@@ -8,6 +8,9 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use entailkit_core::Quantity;
+use entailkit_session::CONTROL;
+
 use super::super::{fault, faults};
 use super::recursion::{BACK, FACTS, FAR, LINE, RULES, line, place};
 use super::{Relation, WIDE, asked, capped, chosen, engine, generated, investigate};
@@ -239,8 +242,118 @@ fn small_extensions_end_as_an_uninterrupted_attempt_and_state_their_replay() {
     let (alone, end) = spent(single.receipts());
     assert!(statement.replayed > 0);
     assert_eq!(total - ends, alone - end + statement.replayed);
-    let unmeasured = (statement.peak_memory, statement.retained_state);
-    assert_eq!(unmeasured, (Measure::NotCounted, Measure::NotCounted));
+}
+
+/// The peak memory and the retained state of a statement.
+fn memory(investigation: &Investigation<'_>) -> (u64, u64) {
+    let statement = investigation.statement();
+    let measures = (statement.peak_memory, statement.retained_state);
+    let (Measure::Counted(peak), Measure::Counted(retained)) = measures else {
+        panic!("the statement counts both");
+    };
+    (peak, retained)
+}
+
+/// INVARIANT: the retained state is the memory of every continuation that
+/// exists and of the records, whoever holds it. A clone adds its facts, a
+/// dropped one takes them away, a branch holds what it was made from until
+/// it ends, and an attempt replaces the facts it took over by those it
+/// leaves. When no continuation is left the records are, which only grow.
+/// The peak covers competing branches together and never falls. A
+/// statement that summed the attempts would not see the clones, and one
+/// that took the greatest attempt would not see the branches beside it.
+#[test]
+fn a_statement_counts_every_continuation_while_it_exists() {
+    let (theory, request) = signed();
+    let engine = engine();
+    let mut investigation = open(&engine, &theory, &request);
+    assert_eq!(memory(&investigation), (CONTROL, 0));
+    let (survey, never) = (scopes(&["survey"]), Cancellation::new());
+    let first = attempt(&mut investigation, None, &["survey"], 1 << 16);
+    let (peak, one) = memory(&investigation);
+    assert!(peak >= CONTROL + first.report.attempt.unwrap().peak.of(Quantity::Memory));
+    let held = first.report.continuation.unwrap();
+    let facts = held.memory();
+    let records = one - facts;
+    assert!(facts > 0 && records > 0);
+
+    let clones: Vec<_> = (0..3).map(|_| held.clone()).collect();
+    assert_eq!(memory(&investigation).1, records + 4 * facts);
+    let live = |investigation: &Investigation<'_>| investigation.statement().balance.memory;
+    assert_eq!(live(&investigation), CONTROL + records + 4 * facts);
+    let mut branches: Vec<_> = clones
+        .into_iter()
+        .map(|clone| investigation.extend(clone, &survey, 1 << 16, &never))
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(memory(&investigation).1, records + 4 * facts);
+    assert_eq!(live(&investigation), 4 * CONTROL + records + 4 * facts);
+    drop(branches.pop());
+    let back = branches.pop().unwrap().release().unwrap();
+    assert_eq!(live(&investigation), 2 * CONTROL + records + 3 * facts);
+
+    let ran = investigation.run(branches.pop().unwrap()).unwrap();
+    let (most, retained) = memory(&investigation);
+    let beside = CONTROL + records + 2 * facts;
+    let alone = ran.report.attempt.unwrap().peak.of(Quantity::Memory);
+    assert!(most >= beside + alone && most > peak);
+    let left = ran.report.continuation.unwrap();
+    let later = retained - 2 * facts - left.memory();
+    assert!(later > records);
+    drop((held, back, left));
+    assert_eq!(memory(&investigation), (most, later));
+    assert_eq!(live(&investigation), CONTROL + later);
+}
+
+/// BOUNDARY: the memory ceiling of an investigation holds for everything it
+/// keeps together. At the peak it states, the same calls end in the same
+/// answer. One byte below, an attempt stops, decides nothing, and is
+/// answered once a clone that competes with it is dropped. A ceiling that
+/// held for each attempt alone would let every attempt here end.
+#[test]
+fn the_memory_ceiling_holds_for_attempts_and_continuations_together() {
+    let (theory, request) = signed();
+    let engine = engine();
+    let both = ["survey", "audit"];
+    let under = |ceiling: u64| {
+        let mut request = request.clone();
+        request.envelopes.resource.memory = ceiling;
+        let mut investigation = open(&engine, &theory, &request);
+        let first = attempt(&mut investigation, None, &["survey"], 1 << 16);
+        let held = first.report.continuation.unwrap();
+        let competing: Vec<_> = (0..8).map(|_| held.clone()).collect();
+        let outcome = attempt(&mut investigation, Some(held), &both, 1 << 16);
+        let peak = memory(&investigation).0;
+        (investigation, competing, outcome, peak)
+    };
+    let (_, _, whole, peak) = under(u64::MAX);
+    assert_eq!(whole.report.information, Information::Both);
+    let (_, _, exact, same) = under(peak);
+    assert_eq!(answer(&exact.report), answer(&whole.report));
+    assert_eq!(same, peak);
+
+    let (mut investigation, competing, stopped, most) = under(peak - 1);
+    let Evaluation::Stopped(stop) = stopped.report.evaluation else {
+        panic!("the ceiling holds for the clones too");
+    };
+    assert_eq!(stop.quantity(), Some(Quantity::Memory));
+    assert_eq!(stopped.report.information, Information::Undetermined);
+    assert!(most < peak);
+    drop(competing);
+    let done = attempt(
+        &mut investigation,
+        stopped.report.continuation,
+        &both,
+        1 << 16,
+    );
+    assert_eq!(answer(&done.report), answer(&whole.report));
+
+    let mut request = request.clone();
+    request.envelopes.resource.memory = CONTROL - 1;
+    let rejection = Investigation::open(&engine, &theory, request).unwrap_err();
+    let cause = Cause::Request(RequestError::Unfunded);
+    let expected = fault(Kind::LimitExceeded, "envelopes.resource.memory", cause);
+    assert_eq!(faults(&rejection), [expected]);
 }
 
 /// INVARIANT: an extension that adds nothing is charged and is recorded as

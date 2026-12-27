@@ -111,6 +111,11 @@ impl Continuation {
         }
     }
 
+    /// The memory of the facts held.
+    pub(crate) fn memory(&self) -> u64 {
+        self.state.memory()
+    }
+
     /// The snapshot identity of the theory the facts were derived from.
     #[must_use]
     pub const fn snapshot(&self) -> Digest {

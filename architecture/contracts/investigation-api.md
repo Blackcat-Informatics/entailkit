@@ -32,7 +32,7 @@ The library implements `prepare`, `admit`, `investigate`, `resume`, `explain` an
 | `explaining` | Asks the attempt of a branch for derivations of least height |
 | `run` | Runs a branch and returns its outcome |
 | `verify` | Checks presented evidence within the budget |
-| `statement`, `receipts` | The aggregate account, and what each attempt was given, spent and established |
+| `statement`, `receipts` | The aggregate account with the peak memory and the retained state, and what each attempt was given, spent and established |
 
 `Engine::explain` answers the question of a request as `investigate` does, or as `resume` does when it is given a continuation, and gives an explanation in place of each derivation. An explanation is a derivation of [least height](proof-and-evidence.md#least-height) with the evidence the kernel checks for it. `Branch::explaining` asks the same of an attempt of an investigation. After a scope leaves, the explanation is the one a fresh attempt gives under the scopes that stay. A side that does not follow has a countermodel, and a search that finds no derivation decides nothing by itself.
 

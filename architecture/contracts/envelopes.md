@@ -72,7 +72,9 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 
 **Leases.** The step ceiling of the opening request is the aggregate ceiling. An attempt runs only under a lease, which leaves the budget before the attempt starts. Each step below the ceiling is spent, reserved or remaining. Of two branches that ask for the same last steps, one receives them and the other receives a typed stop. What a lease leaves returns to the budget. A branch is speculative work and is charged whether or not its result is used.
 
-**Joins.** The ceiling on joins of the opening request is an aggregate ceiling too. Joins are counted when they are made and no lease holds any, so a lease can stop because its siblings used what was left. `Balance::joins` states the sum. The other ceilings on quantities bind each attempt alone.
+**Joins.** The ceiling on joins of the opening request is an aggregate ceiling too. Joins are counted when they are made and no lease holds any, so a lease can stop because its siblings used what was left. `Balance::joins` states the sum. The ceilings on facts, term bytes and proof bytes bind each attempt alone.
+
+**Memory of an investigation.** The ceiling on memory holds for all that the investigation keeps at one time: every attempt and check in progress, every branch, every continuation, the receipts and one control space beside that of each lease. No lease reserves memory. Each byte counts once: an attempt takes over the memory of the continuation it starts from and hands the memory of the one it leaves to that value. A clone of a continuation counts again at the size of its original, and a dropped one stops counting. A clone cannot be refused, so clones and receipts can pass the ceiling. The next attempt then stops at once and decides nothing, and it can be extended after something is dropped. The statement gives the greatest memory held at one time as the peak memory, and what the continuations and the records hold now as the retained state. A continuation that `Engine::resume` takes leaves the account.
 
 **Room for a stop.** The budget holds back one step to state that a lease was refused. The first refusal spends it, and a later refusal states the same fact and spends nothing. Each lease holds back one step to state how its attempt ended, which a cancelled attempt can still spend. No attempt can take either.
 
@@ -99,7 +101,7 @@ Two repetitions are not recognized. Work repeated under another selection is not
 
 **Independence.** The scopes of the opening request are the permission boundary. An attempt that selects another scope is refused, whatever steps remain and whatever the host grants. An attempt states only its scopes and its steps, so it cannot change the question, the contract or the value envelope. A request with a hard value constraint is refused, because nothing enforces one.
 
-**Not counted.** The statement of an investigation marks peak memory and retained state as not counted. Preparation of a theory precedes the investigation and is bounded by the host grant. The engine performs no external acquisition and calls no model, so the account has no field for either. Each gains a charge with the operation that makes it.
+**Not counted.** Preparation of a theory precedes the investigation and is bounded by the host grant. The prepared theory, the requests and the evidence that an attempt delivered belong to the host, and the peak memory and the retained state of a statement leave them out. The engine performs no external acquisition and calls no model, so the account has no field for either. Each gains a charge with the operation that makes it.
 
 ## Epistemic
 
