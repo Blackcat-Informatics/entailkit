@@ -21,7 +21,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.101.0"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
@@ -30,18 +30,18 @@ publish = ["crates-io"]
 
 # Internal packages. Each states the release version once, here.
 [workspace.dependencies]
-entailkit-chase = { path = "crates/entailkit-chase", version = "0.1.1" }
-entailkit-contract = { path = "crates/entailkit-contract", version = "0.1.1" }
-entailkit-core = { path = "crates/entailkit-core", version = "0.1.1" }
-entailkit-datalog = { path = "crates/entailkit-datalog", version = "0.1.1" }
-entailkit-entailment = { path = "crates/entailkit-entailment", version = "0.1.1" }
-entailkit-evidence = { path = "crates/entailkit-evidence", version = "0.1.1" }
-entailkit-ir = { path = "crates/entailkit-ir", version = "0.1.1" }
-entailkit-kernel = { path = "crates/entailkit-kernel", version = "0.1.1" }
-entailkit-rdf = { path = "crates/entailkit-rdf", version = "0.1.1" }
-entailkit-relations = { path = "crates/entailkit-relations", version = "0.1.1" }
-entailkit-session = { path = "crates/entailkit-session", version = "0.1.1" }
-entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.1" }
+entailkit-chase = { path = "crates/entailkit-chase", version = "0.1.2" }
+entailkit-contract = { path = "crates/entailkit-contract", version = "0.1.2" }
+entailkit-core = { path = "crates/entailkit-core", version = "0.1.2" }
+entailkit-datalog = { path = "crates/entailkit-datalog", version = "0.1.2" }
+entailkit-entailment = { path = "crates/entailkit-entailment", version = "0.1.2" }
+entailkit-evidence = { path = "crates/entailkit-evidence", version = "0.1.2" }
+entailkit-ir = { path = "crates/entailkit-ir", version = "0.1.2" }
+entailkit-kernel = { path = "crates/entailkit-kernel", version = "0.1.2" }
+entailkit-rdf = { path = "crates/entailkit-rdf", version = "0.1.2" }
+entailkit-relations = { path = "crates/entailkit-relations", version = "0.1.2" }
+entailkit-session = { path = "crates/entailkit-session", version = "0.1.2" }
+entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.2" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
