@@ -12,8 +12,8 @@ pub enum Direction {
     RightToLeft,
 }
 
-/// An RDF literal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// An RDF literal. Equality ignores ASCII case in the language tag alone.
+#[derive(Debug, Clone, Copy, Eq)]
 pub struct Literal<'a> {
     /// The lexical form.
     pub lexical: &'a str,
@@ -23,6 +23,19 @@ pub struct Literal<'a> {
     pub language: Option<&'a str>,
     /// The base direction, for a literal that has one.
     pub direction: Option<Direction>,
+}
+
+impl PartialEq for Literal<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.lexical == other.lexical
+            && self.datatype == other.datatype
+            && self.direction == other.direction
+            && match (self.language, other.language) {
+                (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+                (None, None) => true,
+                _ => false,
+            }
+    }
 }
 
 /// An RDF 1.2 term.

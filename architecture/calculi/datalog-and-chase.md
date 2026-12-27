@@ -114,7 +114,7 @@ A closure has this boundary. The fragment that the report names states each boun
 - **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
 - **Stopped runs.** A run that stops returns no part of a closure and has no continuation. A later run starts from the graph.
 
-Terms are compared by their text, as the RDF view compares them, and no reader folds the case of a language tag. RDF 1.2 takes tags that differ only in case as one tag. A closure takes `"x"@en` and `"x"@EN` as two literals: triples that differ only there are listed and counted apart, and no rule joins one with the other, so a conclusion that needs both is missing. A caller that spells each tag in one way has the literals of RDF 1.2. The fragment that a report names does not state this limit.
+[RDF 1.2 literal equality](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/#dfn-literal-term-equality) ignores ASCII case in language tags alone. The lexical form, datatype and base direction must match exactly. The literals `"x"@en` and `"x"@EN` name one constant, including inside a triple term. Their triples join in rules, and a triple stated in both spellings counts once. The output borrows the lexicographically least tag spelling present for each term so that input order cannot change it.
 
 The datatype regime, OWL RL, OWL Direct and RIF are not provided.
 
