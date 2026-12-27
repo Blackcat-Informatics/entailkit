@@ -54,10 +54,10 @@ def intervals(pairs):
 
 def classify(triples, fields, margin):
     work, elapsed, peak = triples
-    if work[2] < 1 - margin and elapsed[2] < 1 - margin and peak[2] < 1 + margin:
-        return "faster"
     if fields:
         return "extra fields"
+    if work[2] < 1 - margin and elapsed[2] < 1 - margin and peak[2] < 1 + margin:
+        return "faster"
     if all(1 - margin < low and high < 1 + margin for low, _, high in triples):
         return "equivalent"
     if any(low > 1 + margin for low, _, _ in triples):

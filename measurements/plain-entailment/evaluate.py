@@ -36,11 +36,13 @@ def run(binary, target):
     for path, wanted in versions["files"].items():
         if study.digest(path) != wanted:
             raise ValueError(f"changed program {path}")
-    if study.digest(binary) != versions["builds"]["entailkit"]:
+    build = versions["builds"]["entailkit"]
+    if study.digest(binary) != build:
         raise ValueError("unregistered build")
     grid = [point["ceiling"] for point in case["grid"]]
     with target.open("x", encoding="utf-8") as stream:
-        for stats in study.collect(binary, "evaluation", case["minimum_sources"], grid, case["replications"]):
+        for stats in study.collect(binary, "evaluation", case["minimum_sources"], grid,
+                                   case["replications"], build=build):
             print(json.dumps(record(case, stats), separators=(",", ":")), file=stream, flush=True)
 
 

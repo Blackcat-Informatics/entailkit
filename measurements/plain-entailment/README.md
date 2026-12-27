@@ -163,9 +163,9 @@ enabled. Scheduling and clock variation
 can widen elapsed intervals.
 
 Require equal complete verified coverage. Equivalence requires zero extra
-fields and **all three** intervals strictly inside 0.97 to 1.03. A faster
-result requires both time upper bounds below 0.97 and a peak upper bound
-below 1.03. Report extra fields even when timing is inconclusive.
+fields and **all three** intervals strictly inside 0.97 to 1.03. Extra
+fields also rule out a faster verdict. A faster result requires upper
+bounds below 0.97 for work and elapsed time and below 1.03 for peak.
 Otherwise a lower bound above 1.03 indicates a loss. Retain plain where
 the evidence is inconclusive.
 
@@ -227,9 +227,10 @@ the independent path enumeration without duplicates.
   numbers and run the two positive Datalog rules with default
   optimizations and `-e idb -D DIRECTORY`. Decode both exported CSV
   relations. Measure allocations and peak heap in a separate replay
-  with Heaptrack 1.5.0. Check the replay and all exported IDs before
-  accepting any comparison. The translation admits no blank nodes,
-  literals, quoted triples or other RDF constructs.
+  with Heaptrack 1.5.0. Each replay directory must contain exactly one
+  trace, either `alloc.zst` or `alloc.gz`. Check the replay and all
+  exported IDs before accepting any comparison. The translation admits
+  no blank nodes, literals, quoted triples or other RDF constructs.
 - RDFox is a [missing comparison](../../architecture/research/comparators.md).
   Publication requires prior written approval.
 
@@ -272,17 +273,30 @@ python3 -B test_study.py "$PROGRAM"
 python3 -B report.py
 ```
 
-Use a disposable checkout when registering another study.
-Before using the sequence below, set a fresh version, the actual host
-and build in [register.py](register.py) and use fresh evaluation seeds.
-Keep the published record and journals intact. The qualification seeds
-and build pins are specific to the registered study.
+The published `case.json` pins the [collection sources](https://github.com/Blackcat-Informatics/entailkit/tree/3e3a43d9c3f57325ff8f9c7918fce4d8d9df20ac/measurements/plain-entailment)
+used for its journals. The present `study.py` and `evaluate.py` run
+all loads and measurements from one private copy verified against the
+expected build digest. The present `qualify.py` accepts both trace
+formats. Their digests differ from the published pins. Replaying the
+journal with `report.py` requires no new collection. Running `evaluate.py`
+or `certify.py` with these sources requires a new registration.
+
+Use a disposable checkout when registering another study. The commands
+below preserve the published artifacts in a separate directory and
+stop on a failed step. Set a fresh version, the actual host and build
+in [register.py](register.py) and use fresh evaluation seeds. Keep the
+qualification seeds in `certify.py` and the case description aligned
+with the new study.
 
 ```sh
+set -eu
+mkdir published
+mv case.json minimum.txt pilot.jsonl.xz evaluation.jsonl.xz qualification.json published/
 python3 -B study.py pilot "$PROGRAM" > pilot.jsonl
 python3 -B minimum.py pilot.jsonl > minimum.txt
 python3 -B register.py "$PROGRAM" "$DONOR" "$NMO" pilot.jsonl minimum.txt > case.json
 python3 -B evaluate.py "$PROGRAM" evaluation.jsonl
 xz evaluation.jsonl
+python3 -B report.py
 python3 -B certify.py "$PROGRAM" "$DONOR" "$NMO" "$FIXTURES" > qualification.json
 ```

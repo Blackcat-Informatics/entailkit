@@ -13,7 +13,9 @@ import unittest
 
 import cases
 import certify
+import qualify
 import report
+import study
 
 TYPE, SUB = cases.TYPE, cases.SUB
 
@@ -72,6 +74,33 @@ class Experiment(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     certify.check_ids(path, 2)
 
+    def test_collection_keeps_the_registered_binary_when_the_source_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source"
+            source.write_bytes(b"registered")
+            pin = study.digest(source)
+            program = study.freeze(source, root, pin)
+            source.write_bytes(b"replacement")
+            self.assertEqual(study.digest(program), pin)
+            with tempfile.TemporaryDirectory() as other, self.assertRaises(ValueError):
+                study.freeze(source, Path(other), pin)
+
+    def test_trace_requires_exactly_one_supported_format(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "alloc"
+            with self.assertRaises(ValueError):
+                qualify.trace_file(log)
+            for suffix in (".gz", ".zst"):
+                trace = log.with_suffix(suffix)
+                trace.touch()
+                self.assertEqual(qualify.trace_file(log), trace)
+                trace.unlink()
+            log.with_suffix(".gz").touch()
+            log.with_suffix(".zst").touch()
+            with self.assertRaises(ValueError):
+                qualify.trace_file(log)
+
     def test_strict_equivalence_and_faster_path(self):
         margin = Fraction(3, 100)
         equal = (1, 1, 1)
@@ -81,6 +110,7 @@ class Experiment(unittest.TestCase):
         self.assertEqual(report.classify([equal] * 3, True, margin), "extra fields")
         self.assertEqual(report.classify([equal, equal, boundary], False, margin), "inconclusive")
         self.assertEqual(report.classify([faster, faster, equal], False, margin), "faster")
+        self.assertEqual(report.classify([faster, faster, equal], True, margin), "extra fields")
 
 
 if __name__ == "__main__":

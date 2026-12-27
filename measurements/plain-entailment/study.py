@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,16 +76,26 @@ def jobs(split, size, grid, repeats):
     return order
 
 
-def collect(binary, split, size, grid, repeats):
-    build = digest(binary)
+def freeze(binary, folder, build):
+    """Keep one verified executable for the loads and measurements of a collection."""
+    program = folder / "program"
+    shutil.copyfile(binary, program)
+    program.chmod(0o500)
+    if digest(program) != build:
+        raise ValueError("executable differs from the expected build")
+    return program
+
+
+def collect(binary, split, size, grid, repeats, *, build):
     with tempfile.TemporaryDirectory() as folder:
+        program = freeze(binary, Path(folder), build)
         path = Path(folder) / "input"
         for shape, seed, ceiling, repeat, layout in jobs(split, size, grid, repeats):
             profile = "simple" if shape == "simple" else "six"
             snapshots = cases.source(shape, seed)
             path.write_text(cases.encode(snapshots), encoding="utf-8")
             expected = cases.answers(snapshots, profile)
-            stats = run(binary, layout, profile, ceiling, path, expected)
+            stats = run(program, layout, profile, ceiling, path, expected)
             yield dict(shape=shape, seed=seed, ceiling=ceiling, repeat=repeat, layout=layout,
                        build=build, source_sha256=digest(path), **stats)
 
@@ -92,5 +103,5 @@ def collect(binary, split, size, grid, repeats):
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] != "pilot":
         raise SystemExit("usage: python3 -B study.py pilot BINARY")
-    for record in collect(sys.argv[2], "tuning", TUNING, [CAP], 1):
+    for record in collect(sys.argv[2], "tuning", TUNING, [CAP], 1, build=digest(sys.argv[2])):
         print(json.dumps(record), flush=True)

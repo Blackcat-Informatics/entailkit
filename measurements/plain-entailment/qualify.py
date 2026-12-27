@@ -80,13 +80,21 @@ def nemo_rows(result, terms):
     return rows
 
 
+def trace_file(log):
+    """Heaptrack can write either Zstandard or gzip data."""
+    files = [path for path in (log.with_suffix(".zst"), log.with_suffix(".gz")) if path.is_file()]
+    if len(files) != 1:
+        raise ValueError(f"expected exactly one Heaptrack trace at {log}.zst or {log}.gz")
+    return files[0]
+
+
 def heap(command, folder):
     log = folder / "alloc"
     subprocess.run(["heaptrack", "--record-only", "-o", log, *command],
                    capture_output=True, check=True, timeout=30)
     stacks = folder / "peak"
     report = subprocess.run(
-        ["heaptrack_print", "-f", log.with_suffix(".zst"), "-F", stacks,
+        ["heaptrack_print", "-f", trace_file(log), "-F", stacks,
          "--flamegraph-cost-type", "peak", "-p0", "-a0", "-T0"],
         text=True, capture_output=True, check=True, timeout=30)
     calls = re.search(r"calls to allocation functions: (\d+)", report.stdout)
