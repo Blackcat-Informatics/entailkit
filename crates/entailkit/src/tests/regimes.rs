@@ -458,7 +458,7 @@ fn only_the_members_the_graph_names_have_axioms() {
     let graph = Graph::new(stated);
     let done = complete(Profile::Rdf, &graph.triples());
     assert_eq!(done.report.members, [format!("{RDF}_7")]);
-    assert_eq!(done.report.unrun, [Rule::RdfD1]);
+    assert_eq!(done.report.unrun, []);
     let tally = done.report.tally.as_ref().expect("counts");
     assert_eq!((tally.graph, tally.axioms), (4, 10));
     assert_eq!(fired(&done), [(Rule::RdfD1a, 3), (Rule::RdfD2, 1)]);
@@ -670,7 +670,7 @@ fn rdfs_gives_the_terms_of_a_graph_their_whole_closure() {
     ]);
     assert_eq!(held, expected);
     let unrun: Vec<&str> = Profile::Rdfs.unrun().iter().map(|rule| rule.id()).collect();
-    assert_eq!(unrun, ["rdfD1", "rdfs14"]);
+    assert_eq!(unrun, ["rdfs14"]);
 }
 
 /// INVARIANT: the output and the report follow the content of a graph and
@@ -716,11 +716,11 @@ fn the_identity_of_a_rule_contract_is_stable() {
         ),
         (
             Profile::Rdf,
-            "a7f7715b0499ecb1531a124ea1c5afc7920a589a70fad28566eb9ecd64aaf3ba",
+            "ae7784cd162cecb80c93e4037c1b5af9c54741e4f08f3ad75863669a0d4342e7",
         ),
         (
             Profile::Rdfs,
-            "25dde76b00b09aab96fbb871001be14e280297f3c37c798564548ce7bf778265",
+            "6251f2d3d37e5e08265b7e2040ac92719be239e37080c6d27f3ca84ff209e95a",
         ),
         (
             Profile::RdfsSix,
@@ -1234,5 +1234,242 @@ fn the_regimes_that_create_nodes_are_certified() {
             panic!("{profile:?} creates a node");
         };
         assert_eq!(chase.certificate.criterion(), Criterion::WeakAcyclicity);
+    }
+}
+
+/// The lines about a created node with each label replaced by a number, in
+/// the order in which `labels` lists it.
+fn numbered(done: &Materialized<'_>, labels: &[String]) -> BTreeSet<String> {
+    let numbered = |line: String| {
+        let labels = labels.iter().enumerate();
+        labels.fold(line, |line, (at, label)| {
+            line.replace(label.as_str(), &at.to_string())
+        })
+    };
+    written(done).into_iter().map(numbered).collect()
+}
+
+/// The label of the created node that stands as an object of a subject and
+/// a predicate.
+fn node_at(done: &Materialized<'_>, start: &str) -> Vec<String> {
+    let label = |line: String| Some(line.strip_prefix(start)?.strip_prefix("_:")?.to_string());
+    let held = written(done).into_iter().filter(|line| created(line));
+    held.filter_map(label).collect()
+}
+
+fn tagged<'a>(datatype: &'a str, language: &'a str) -> Literal<'a> {
+    Literal {
+        datatype,
+        language: Some(language),
+        ..plain("x")
+    }
+}
+
+/// INVARIANT: `rdfD1` creates one node for a literal of a recognized
+/// datatype, which has the type and stands in each triple that has the
+/// literal as its object. An implementation of the rule for each occurrence
+/// would create two nodes for `"x"`, and one that compared the lexical form
+/// alone would create one for the two literals.
+#[test]
+fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
+    let language = full("rdf:langString");
+    let stated = Graph::new(["a p \"x\"", "a q \"x\"", "b p \"x\""]);
+    let mut graph = stated.triples();
+    graph.push(Triple {
+        subject: Term::Iri("c"),
+        predicate: "p",
+        object: Term::Literal(tagged(&language, "en")),
+    });
+    let done = complete(Profile::Rdf, &graph);
+    assert_eq!(creating(&done), [(Rule::RdfD1, 2), (Rule::RdfD1a, 3)]);
+    let [node] = &node_at(&done, "a p ")[..] else {
+        panic!("the literal has one node");
+    };
+    let [other] = &node_at(&done, "c p ")[..] else {
+        panic!("the other literal has one node");
+    };
+    let held = numbered(&done, &[node.clone(), other.clone()]);
+    let expected = [
+        "a p _:0",
+        "a q _:0",
+        "b p _:0",
+        "c p _:1",
+        &format!("_:0 rdf:type {XSD_STRING}"),
+        "_:1 rdf:type rdf:langString",
+    ];
+    let about = |line: &&String| line.contains("_:0") || line.contains("_:1");
+    assert_eq!(
+        held.iter().filter(about).cloned().collect::<BTreeSet<_>>(),
+        lines(expected)
+    );
+    for profile in [Profile::Simple, Profile::RdfsSix] {
+        assert_eq!(creating(&complete(profile, &graph)), []);
+    }
+}
+
+/// COUNTEREXAMPLE: `rdfD1` has a premise that is a literal, that it is the
+/// object of a triple of the graph and that its datatype is recognized. A
+/// rule that typed the literal of an unknown datatype would conclude what
+/// the regime does not entail.
+#[test]
+fn no_node_is_created_without_a_literal_of_a_recognized_datatype() {
+    let object = |object| Triple {
+        subject: Term::Iri("a"),
+        predicate: "p",
+        object,
+    };
+    let unknown = Literal {
+        datatype: "http://www.w3.org/2001/XMLSchema#integer",
+        ..plain("1")
+    };
+    let inner = object(Term::Literal(plain("x")));
+    let run = |term| complete(Profile::Rdf, &[object(term)]);
+    let of = |term| creating(&run(term));
+    let both = [(Rule::RdfD1, 1), (Rule::RdfD1a, 3)];
+    assert_eq!(of(Term::Literal(plain("x"))), both);
+    for term in [
+        Term::Iri("x"),
+        Term::Blank("x"),
+        Term::Literal(unknown),
+        Term::Triple(&inner),
+    ] {
+        assert_eq!(of(term), both[1..]);
+    }
+}
+
+/// INVARIANT: the rules of RDFS reach the node of a literal, and the
+/// conclusion about the literal itself stays withheld. A literal that is a
+/// class above its own datatype makes its node a member of itself, and the
+/// run ends. A form that created a node for each triple would not.
+#[test]
+fn the_rules_of_a_schema_reach_the_node_of_a_literal() {
+    let graph = Graph::new(["p rdfs:range C", "C rdfs:subClassOf D", "a p \"x\""]);
+    let done = complete(Profile::Rdfs, &graph.triples());
+    let [node] = &node_at(&done, "a p ")[..] else {
+        panic!("the literal has one node");
+    };
+    let held = numbered(&done, core::slice::from_ref(node));
+    let typed = format!("_:0 rdf:type {XSD_STRING}");
+    for line in [
+        "_:0 rdf:type C",
+        "_:0 rdf:type D",
+        "_:0 rdf:type rdfs:Literal",
+        "_:0 rdf:type rdfs:Resource",
+        &typed,
+    ] {
+        assert!(held.contains(line), "{line}");
+    }
+    // The literal itself is a member of C, D and rdfs:Resource.
+    assert_eq!(withheld(&done).literal_subject, 3);
+
+    let above = format!("{XSD_STRING} rdfs:subClassOf \"x\"");
+    let graph = Graph::new([above.as_str()]);
+    let done = complete(Profile::Rdfs, &graph.triples());
+    let [node] = &node_at(&done, &format!("{XSD_STRING} rdfs:subClassOf "))[..] else {
+        panic!("the literal has one node");
+    };
+    let held = numbered(&done, core::slice::from_ref(node));
+    assert!(held.contains("_:0 rdf:type \"x\""));
+    assert!(held.contains("_:0 rdf:type _:0"));
+}
+
+/// COUNTEREXAMPLE: the checker refuses a node that two literals share, a
+/// triple of a node that no step concludes and a chase without the node of
+/// one literal. The rows of the first are closed under every rule, so a
+/// check of the rows alone would accept them.
+#[test]
+fn a_shared_an_unsupported_and_a_missing_node_are_refused() {
+    let graph = Graph::new(["a p \"x\"", "a p \"y\""]);
+    let graph = graph.triples();
+    let of = |chase: &Chase| -> Vec<u32> {
+        let nodes = (0_u32..).zip(&chase.witnesses);
+        let nodes = nodes.filter(|(_, witness)| !witness.frontier.is_empty());
+        nodes.map(|(at, _)| at).collect()
+    };
+    let shared = forged(Profile::Rdf, &graph, |_, chase| {
+        let [kept, gone] = of(chase)[..] else {
+            panic!("each literal has a node");
+        };
+        let share = |value: &mut Value| {
+            if *value == Value::Witness(gone) {
+                *value = Value::Witness(kept);
+            }
+        };
+        for table in &mut chase.tables {
+            let mut seen = BTreeSet::new();
+            let mut rows = table.rows.to_vec();
+            rows.iter_mut()
+                .flat_map(|row| &mut row.values)
+                .for_each(share);
+            rows.retain(|row| seen.insert(row.values.clone()));
+            table.rows = rows.into();
+        }
+        for step in &mut chase.steps {
+            match step {
+                ChaseStep::Rule { substitution, .. } => substitution.iter_mut().for_each(share),
+                ChaseStep::Trigger { witnesses, .. } if **witnesses == [gone] => {
+                    *witnesses = [kept].into();
+                }
+                _ => {}
+            }
+        }
+    });
+    assert!(matches!(
+        shared,
+        Mismatch::Chase(ChaseFault::Created { .. })
+    ));
+
+    let unsupported = forged(Profile::Rdf, &graph, |_, chase| {
+        let node = Value::Witness(of(chase)[0]);
+        let mut tables = chase.tables.iter_mut();
+        let triples = tables.find(|table| table.rows[0].values.len() == 3);
+        let triples = triples.expect("the triples");
+        let mut rows = triples.rows.to_vec();
+        let mut row = rows[0].clone();
+        row.values = [node; 3].into();
+        rows.push(row);
+        triples.rows = rows.into();
+    });
+    assert!(matches!(unsupported, Mismatch::Unfounded { .. }));
+
+    // The witnesses are in the order of their identities, so the firing of a
+    // literal is taken by its frontier.
+    let missing = forged(Profile::Rdf, &graph, |_, chase| {
+        let node = of(chase)[0];
+        let last = u32::try_from(chase.witnesses.len() - 1).expect("a small chase");
+        swap(chase, node, last);
+        drop_witness(chase);
+    });
+    assert!(matches!(
+        missing,
+        Mismatch::Chase(ChaseFault::Active { .. })
+    ));
+}
+
+/// Exchanges two witnesses of a chase wherever they are named.
+fn swap(chase: &mut Chase, one: u32, other: u32) {
+    let turn = |witness: u32| match witness {
+        _ if witness == one => other,
+        _ if witness == other => one,
+        _ => witness,
+    };
+    let turned = |value: &mut Value| {
+        if let Value::Witness(witness) = value {
+            *witness = turn(*witness);
+        }
+    };
+    chase.witnesses.swap(one as usize, other as usize);
+    let rows = chase.tables.iter_mut().flat_map(|table| &mut table.rows);
+    rows.flat_map(|row| &mut row.values).for_each(turned);
+    for step in &mut chase.steps {
+        match step {
+            ChaseStep::Rule { substitution, .. } => substitution.iter_mut().for_each(turned),
+            ChaseStep::Trigger { witnesses, .. } => {
+                witnesses
+                    .iter_mut()
+                    .for_each(|witness| *witness = turn(*witness));
+            }
+            ChaseStep::Claim(_) | ChaseStep::Head { .. } => {}
+        }
     }
 }

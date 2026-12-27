@@ -20,12 +20,13 @@ use entailkit_rdf::{Direction, Term, Triple};
 use entailkit_terms::SymbolId;
 
 use crate::output::is_reserved;
-use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member};
+use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member, is_recognized};
 
 /// The relation that holds of the subject, the predicate and the object of
 /// a triple. No name of a constant is equal to it.
 const RELATION: &str = "triple";
-/// The scope of the triples of the graph.
+/// The scope of the triples of the graph and of what the rules read of its
+/// terms.
 const GRAPH: &str = "graph";
 /// The scope of the axioms.
 const AXIOMS: &str = "axioms";
@@ -148,6 +149,7 @@ impl<'a> Program<'a> {
             return Err(Unread::Faults(faults));
         }
         let stated = reader.rows.len() as u64;
+        reader.objects(profile).map_err(Unread::whole)?;
         reader.laws(profile).map_err(Unread::whole)?;
         let members = reader.members.into_iter();
         Ok(Self {
@@ -383,6 +385,42 @@ impl<'a, 'm> Reader<'a, 'm> {
         Ok(())
     }
 
+    /// States what the rules read of the terms of the graph. A constant that
+    /// is a literal is an object of a triple of the graph, because no other
+    /// place of a triple holds one, and a term inside a triple term has no
+    /// constant of its own.
+    fn objects(&mut self, profile: Profile) -> Result<(), Fault> {
+        if !profile.reads(Relation::Literal) {
+            return Ok(());
+        }
+        self.meter.reserve(self.terms.len() as u64)?;
+        let mut stated = Vec::new();
+        for (name, term) in &self.terms {
+            if let Term::Literal(literal) = *term
+                && is_recognized(literal.datatype)
+                && let Some(&constant) = self.constants.get(name)
+            {
+                stated.push((constant, literal.datatype));
+            }
+        }
+        for (constant, datatype) in stated {
+            let datatype = self.iri(datatype)?;
+            self.given(Relation::Literal, &[constant, datatype])?;
+        }
+        Ok(())
+    }
+
+    /// Asserts a row beside the triples in the scope of the graph.
+    fn given(&mut self, relation: Relation, row: &[TermRef]) -> Result<(), Fault> {
+        self.meter.reserve(1)?;
+        let relation = self.marking(relation, row.len())?;
+        let atom = Signed::positive(self.draft.apply(relation, row)?);
+        let source = self.source.clone();
+        self.draft
+            .claim(atom, self.graph, Force::Asserted, source)?;
+        Ok(())
+    }
+
     /// States the axioms and the rules of a profile.
     fn laws(&mut self, profile: Profile) -> Result<(), Fault> {
         for &[subject, predicate, object] in profile.axioms() {
@@ -412,9 +450,12 @@ impl<'a, 'm> Reader<'a, 'm> {
             variables.push(variable);
             references.push(self.draft.reference(variable)?);
         }
-        let mut literals = Vec::with_capacity(clause.body.len());
+        let mut literals = Vec::with_capacity(clause.body.len().saturating_add(1));
         for pattern in clause.body {
             literals.push(self.literal(pattern, &references)?);
+        }
+        if let Some(mark) = &clause.beside {
+            literals.push(self.mark(mark, &references)?);
         }
         let head = self.literal(&clause.head, &references)?;
         let Some(mark) = &clause.node else {
@@ -460,6 +501,9 @@ impl<'a, 'm> Reader<'a, 'm> {
             ty = self.draft.arrow(self.ty, ty)?;
         }
         let symbol = self.draft.symbol(relation.name(), ty)?;
+        if relation.is_stated() {
+            self.draft.never_derive(symbol)?;
+        }
         let stated = self.draft.constant(symbol)?;
         self.marks.insert(relation, stated);
         Ok(stated)

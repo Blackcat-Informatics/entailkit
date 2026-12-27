@@ -66,7 +66,8 @@ const LABEL: &str = rdfs!("label");
 /// `rdfs1` types each recognized datatype. Each is one rule under one name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
-    /// `rdfD1`: a literal has a node of its datatype. It is not run.
+    /// `rdfD1`: a literal of a recognized datatype has a node of that
+    /// datatype, which takes its place in each triple.
     RdfD1,
     /// `rdfD1a`: a recognized datatype has a node of it.
     RdfD1a,
@@ -164,6 +165,12 @@ pub(crate) type Pattern = [Slot; 3];
 /// and no output holds a row of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Relation {
+    /// An object of a triple of the graph that is a literal of a recognized
+    /// datatype, and the datatype. The program states these rows, and no
+    /// rule concludes one.
+    Literal,
+    /// The literal and the node that was created for it.
+    LiteralNode,
     /// The datatype and the node that was created for it.
     DatatypeNode,
     /// The node that was created as a proposition.
@@ -175,9 +182,16 @@ impl Relation {
     /// to it.
     pub(crate) const fn name(self) -> &'static str {
         match self {
+            Self::Literal => "literal",
+            Self::LiteralNode => "literal-node",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
         }
+    }
+
+    /// Whether the program states the rows and no rule may conclude one.
+    pub(crate) const fn is_stated(self) -> bool {
+        matches!(self, Self::Literal)
     }
 }
 
@@ -193,9 +207,11 @@ pub(crate) struct Mark {
 pub(crate) struct Clause {
     /// The rule the clause states.
     pub(crate) rule: Rule,
-    /// The premises. They name the variables of the clause from zero with
-    /// no gap.
+    /// The premises that are triples.
     pub(crate) body: &'static [Pattern],
+    /// The premise beside them, which comes last. The premises name the
+    /// variables of the clause from zero with no gap.
+    pub(crate) beside: Option<Mark>,
     /// The conclusion. It names only variables of the premises and the node
     /// that the clause creates.
     pub(crate) head: Pattern,
@@ -210,7 +226,8 @@ pub(crate) struct Clause {
 impl Clause {
     /// The number of variables.
     pub(crate) fn width(&self) -> u32 {
-        let slots = self.body.iter().chain([&self.head]).flatten();
+        let marks = self.beside.iter().flat_map(|mark| mark.slots);
+        let slots = self.body.iter().chain([&self.head]).flatten().chain(marks);
         let named = slots.filter_map(|slot| match slot {
             Slot::Variable(variable) => Some(variable + 1),
             Slot::Iri(_) => None,
@@ -223,6 +240,7 @@ const fn clause(rule: Rule, body: &'static [Pattern], head: Pattern) -> Clause {
     Clause {
         rule,
         body,
+        beside: None,
         head,
         node: None,
     }
@@ -233,6 +251,7 @@ const fn member(rule: Rule, class: &'static str, node: Mark) -> Clause {
     Clause {
         rule,
         body: &[],
+        beside: None,
         head: [A, IS_A, is(class)],
         node: Some(node),
     }
@@ -265,7 +284,26 @@ const ANY: Pattern = [A, B, C];
 //
 // The package ships the text of that license as `LICENSE-W3C`.
 
-const RDF_RULES: [Clause; 4] = [
+/// The node of a term takes the place of the term as the object of a triple.
+const fn replace(rule: Rule, node: Relation) -> Clause {
+    Clause {
+        rule,
+        body: &[ANY],
+        beside: Some(mark(node, &[C, D])),
+        head: [A, B, D],
+        node: None,
+    }
+}
+
+const RDF_RULES: [Clause; 6] = [
+    Clause {
+        rule: Rule::RdfD1,
+        body: &[],
+        beside: Some(mark(Relation::Literal, &[A, B])),
+        head: [C, IS_A, B],
+        node: Some(mark(Relation::LiteralNode, &[A, C])),
+    },
+    replace(Rule::RdfD1, Relation::LiteralNode),
     clause(Rule::RdfD2, &[ANY], [B, IS_A, is(PROPERTY)]),
     member(
         Rule::RdfD1a,
@@ -418,10 +456,10 @@ pub enum Profile {
     /// Simple entailment. It has no rule and no axiom, so the closure of a
     /// graph is the graph.
     Simple,
-    /// RDF entailment: its axioms, `rdfD1a` and `rdfD2`.
+    /// RDF entailment: its axioms, `rdfD1`, `rdfD1a` and `rdfD2`.
     Rdf,
-    /// RDFS entailment: the axioms of RDF and RDFS, `rdfD1a`, `rdfD2`,
-    /// `rdfs1` to `rdfs13` and `rdfs14a`.
+    /// RDFS entailment: the axioms of RDF and RDFS, `rdfD1`, `rdfD1a`,
+    /// `rdfD2`, `rdfs1` to `rdfs13` and `rdfs14a`.
     Rdfs,
     /// Exactly the rules `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and
     /// `rdfs11` of RDFS, with no axiom.
@@ -455,10 +493,10 @@ impl Profile {
         match self {
             Self::Simple => "simple entailment",
             Self::Rdf => {
-                "RDF entailment without rdfD1, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDF entailment with one node for each literal that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
             Self::Rdfs => {
-                "RDFS entailment without rdfD1 and rdfs14, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDFS entailment without rdfs14, with one node for each literal that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
             Self::RdfsSix => "the rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11",
         }
@@ -469,8 +507,9 @@ impl Profile {
     pub const fn rules(self) -> &'static [Rule] {
         match self {
             Self::Simple => &[],
-            Self::Rdf => &[Rule::RdfD1a, Rule::RdfD2],
+            Self::Rdf => &[Rule::RdfD1, Rule::RdfD1a, Rule::RdfD2],
             Self::Rdfs => &[
+                Rule::RdfD1,
                 Rule::RdfD1a,
                 Rule::RdfD2,
                 Rule::Rdfs1,
@@ -503,9 +542,8 @@ impl Profile {
     #[must_use]
     pub const fn unrun(self) -> &'static [Rule] {
         match self {
-            Self::Simple => &[],
-            Self::Rdf => &[Rule::RdfD1],
-            Self::Rdfs => &[Rule::RdfD1, Rule::Rdfs14],
+            Self::Simple | Self::Rdf => &[],
+            Self::Rdfs => &[Rule::Rdfs14],
             Self::RdfsSix => &[
                 Rule::RdfD1,
                 Rule::RdfD1a,
@@ -554,9 +592,11 @@ impl Profile {
         }
         // A profile that creates no node ends its key here.
         for (position, clause) in (0_u64..).zip(self.clauses()) {
-            if let Some(mark) = &clause.node {
-                key.uint(position).text(mark.relation.name());
-                mark.slots.iter().for_each(|slot| slot.write(&mut key));
+            for (part, mark) in [(0, &clause.beside), (1, &clause.node)] {
+                if let Some(mark) = mark {
+                    key.uint(position).uint(part).text(mark.relation.name());
+                    mark.slots.iter().for_each(|slot| slot.write(&mut key));
+                }
             }
         }
         key.finish().digest()
@@ -567,6 +607,12 @@ impl Profile {
     #[must_use]
     pub fn creates_nodes(self) -> bool {
         self.clauses().any(|clause| clause.node.is_some())
+    }
+
+    /// Whether some rule of the profile reads a relation.
+    pub(crate) fn reads(self, relation: Relation) -> bool {
+        let mut read = self.clauses().filter_map(|clause| clause.beside.as_ref());
+        read.any(|mark| mark.relation == relation)
     }
 
     /// The clauses of the rules that run. RDFS entailment includes the
@@ -600,6 +646,12 @@ impl Profile {
         };
         parts.into_iter().flatten()
     }
+}
+
+/// Whether a datatype is recognized. The value of a literal of any other
+/// datatype is unknown, and no rule types it.
+pub(crate) fn is_recognized(datatype: &str) -> bool {
+    [LANG_STRING, DIR_LANG_STRING, STRING].contains(&datatype)
 }
 
 /// Whether an identifier is an `rdf:_n`: a decimal number from one up with
