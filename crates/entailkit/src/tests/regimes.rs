@@ -796,6 +796,75 @@ fn a_profile_that_creates_no_node_keeps_its_steps_and_identities() {
     }
 }
 
+/// The nodes that RDF creates over the graph of the test below, and the two
+/// that RDFS creates besides.
+const LABELS: [&str; 6] = [
+    "_:ek3ac47b89cf89fa2b9ce565373f6a45957ee2a37cf7882e2c2ad524e2b56c0435",
+    "_:ek3f8e5c1a1931424d15f1b5d8cc0da75389b569f431b939c44f3fa42e62618a0d",
+    "_:ek7fb2a2fa7faf248b541d68739d5b15a729fcb696273e8163124dc2c72c6e89be",
+    "_:ekc44bf8d1243f2b267772228d407f8fd31a417d3d9f3e9361aa829cf2e0df4e4d",
+    "_:ekdb985e4f4d7f4314f7971fef847870c1aee341c0f86d7d04d785015e6d207696",
+    "_:ekeadd85baef95936199068b32cf52dd8eaf75ab9233dd59c5922ec5bac0d2b740",
+];
+
+/// INVARIANT: an uninterrupted chase of a graph with literals and a triple
+/// term takes the same steps, by charge, gives the same identities and
+/// labels each node it creates alike. A ceiling that is never reached and a
+/// continuation that is never used change none of them.
+#[test]
+fn a_chased_profile_keeps_its_steps_identities_and_labels() {
+    let stated = Graph::new(["p rdfs:range C", "a p \"x\"", "_:b p a"]);
+    let inner = Triple {
+        subject: Term::Blank("b"),
+        predicate: "p",
+        object: Term::Literal(plain("y")),
+    };
+    let mut graph = stated.triples();
+    graph.push(quoting(&inner));
+    let known = [
+        (
+            Profile::Rdf,
+            [1063, 749, 346, 1053, 115],
+            [
+                "8694db42c5218d33b226b1addf7602676ae9308e108dd6871fb770b839266b9c",
+                "c4f0d0e743674515ef48b6f4102bd87711ed69f6113013a081d9760e9ccefdd0",
+            ],
+            &LABELS[..4],
+        ),
+        (
+            Profile::Rdfs,
+            [4774, 15139, 2323, 104_110, 1028],
+            [
+                "f77fb539074328a3a4caf7802035358322a5086ab0334314806044c779eb828b",
+                "55a37f1038c60152466441e523301efe346e7867e494b20f1e9e7d191c77006e",
+            ],
+            &LABELS[..],
+        ),
+    ];
+    for (profile, steps, identities, labels) in known {
+        let done = complete(profile, &graph);
+
+        let run = done.report.run.expect("a run");
+        let charges = [
+            Charge::Reading,
+            Charge::Search,
+            Charge::Evidence,
+            Charge::Checking,
+            Charge::Output,
+        ];
+        assert_eq!(charges.map(|charge| run.spend.of(charge)), steps);
+        assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
+        let found = [run.snapshot, done.report.closure];
+        let found = found.map(|found| found.expect("ended").to_string());
+        assert_eq!(found, identities);
+        let held = written(&done);
+        let words = held.iter().flat_map(|line| line.split(' '));
+        let nodes = words.filter(|word| created(word) && !word.starts_with("<<"));
+        let nodes: BTreeSet<&str> = nodes.collect();
+        assert_eq!(nodes, labels.iter().copied().collect());
+    }
+}
+
 /// INVARIANT: a report names the procedure that ran, and a chased run
 /// charges its output one step for each step of the chase, one for each
 /// created node and each term it was created for, and four for each triple
