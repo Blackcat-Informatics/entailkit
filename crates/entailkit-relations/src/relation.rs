@@ -98,9 +98,21 @@ impl<A> Relation<A> {
         }
     }
 
-    /// Removes the row under a key and returns it with its annotation.
+    /// The annotation of the row under a key.
+    pub(crate) fn annotation(&mut self, key: &[Digest]) -> Option<&mut A> {
+        let (_, annotation) = self.rows.get_mut(key)?;
+        Some(annotation)
+    }
+
+    /// Removes the row under a key and returns it with its annotation. A
+    /// relation that loses its last row requests no memory.
     pub fn remove(&mut self, key: &[Digest]) -> Option<(Box<[TermId]>, A)> {
-        self.rows.remove(key)
+        let removed = self.rows.remove(key);
+        // A map keeps its last node when it loses its last entry.
+        if self.rows.is_empty() {
+            self.rows = BTreeMap::new();
+        }
+        removed
     }
 
     /// The rows in the order of their keys, each with its annotation.

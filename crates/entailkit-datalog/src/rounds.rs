@@ -143,12 +143,11 @@ pub(crate) fn seed(
         taken.push((extent.rows.push(run, account)?, entries));
     }
     grow(&mut state.facts, added, account)?;
-    for ((node, batch), (push, entries)) in batches.iter().zip(taken) {
-        let extent = state.extents.get_mut(*node).ok_or(fault)?;
+    for ((node, batch), (push, entries)) in batches.into_iter().zip(taken) {
+        let extent = state.extents.get_mut(node).ok_or(fault)?;
         state_rows(&mut extent.base, batch, account).ok_or(fault)?;
         extent.seeded = true;
         extent.rows.install(push, account);
-        account.release(Quantity::Memory, batch.memory());
         state.record(entries, account);
     }
     scratch.end(account);
@@ -167,17 +166,20 @@ pub(crate) fn stating<A: Account + ?Sized>(
     account.hold(Quantity::Memory, more)
 }
 
-/// Applies a batch to the stated rows of a relation, and gives back what
-/// [`stating`] held beyond their memory. Returns `None` for a batch that
-/// withdraws what no row holds.
+/// Applies a batch to the stated rows of a relation. Gives back what
+/// [`stating`] held beyond their memory, and the memory of the batch.
+/// Returns `None` for a batch that withdraws what no row holds.
 pub(crate) fn state_rows<A: Account + ?Sized>(
     base: &mut Relation<u64>,
-    batch: &Batch,
+    batch: Batch,
     account: &mut A,
 ) -> Option<()> {
-    let most = base.moved(batch).max(base.memory());
-    base.apply(batch).ok()?;
+    let most = base.moved(&batch).max(base.memory());
+    let read = batch.memory();
+    base.apply(&batch).ok()?;
+    drop(batch);
     account.release(Quantity::Memory, most.saturating_sub(base.memory()));
+    account.release(Quantity::Memory, read);
     Some(())
 }
 

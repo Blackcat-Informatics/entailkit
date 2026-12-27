@@ -119,6 +119,7 @@ fn the_weights_of_a_batch_add_up_and_cancel() {
     assert_eq!(batch.get(&key(&store, &leaves).unwrap()), None);
     weigh(&mut batch, &store, &stays, -3);
     assert!(batch.is_empty());
+    assert_eq!(batch.memory(), 0);
 }
 
 /// A batch moves the support of rows. A row appears when its support
@@ -132,18 +133,19 @@ fn a_batch_moves_support_and_names_what_appeared_and_vanished() {
     let mut seed = Batch::new();
     weigh(&mut seed, &store, &once, 1);
     weigh(&mut seed, &store, &twice, 2);
-    let appeared = relation.apply(&seed).unwrap();
+    let appeared = relation.change(&seed).unwrap();
     assert_eq!(appeared.appeared.len(), 2);
     assert_eq!(appeared.vanished.len(), 0);
+    relation.apply(&seed).unwrap();
 
     let mut withdrawal = Batch::new();
     weigh(&mut withdrawal, &store, &once, -1);
     weigh(&mut withdrawal, &store, &twice, -1);
     // What a batch would change is read without moving any support.
     let before = relation.clone();
-    let planned = relation.change(&withdrawal).unwrap();
+    let change = relation.change(&withdrawal).unwrap();
     assert_eq!(relation, before);
-    let change = relation.apply(&withdrawal).unwrap();
+    relation.apply(&withdrawal).unwrap();
     let gone = key(&store, &once).unwrap();
     assert_eq!(
         change,
@@ -152,8 +154,12 @@ fn a_batch_moves_support_and_names_what_appeared_and_vanished() {
             vanished: vec![gone]
         }
     );
-    assert_eq!(planned, change);
     assert_eq!(held(&relation), [(twice.into(), 1)]);
+    assert!(relation.memory() > 0);
+    let mut last = Batch::new();
+    weigh(&mut last, &store, &twice, -1);
+    relation.apply(&last).unwrap();
+    assert_eq!((relation.len(), relation.memory()), (0, 0));
 }
 
 /// A batch that withdraws a row more often than it is held is refused and

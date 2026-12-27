@@ -9,7 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::{self, Write as _};
 
-use entailkit_core::{Diagnostic, Digest, HandleError, Kind, Sha256, SourcePath, SourceRef};
+use entailkit_core::{Diagnostic, HandleError, Kind, SourcePath, SourceRef};
 use entailkit_datalog::{Halt, Materialization, saturate};
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
 use entailkit_ir::{
@@ -103,9 +103,6 @@ pub struct Program<'a> {
     /// The labels of the graph that a new blank node could have, those
     /// inside a triple term included.
     pub(crate) labels: BTreeSet<&'a str>,
-    /// The digest of the names of the terms of the graph, in the order the
-    /// graph gives them.
-    graph: Digest,
 }
 
 impl<'a> Program<'a> {
@@ -115,7 +112,8 @@ impl<'a> Program<'a> {
     /// states. The order of the triples does not change the theory. The
     /// reading reserves a step for each term, for each line of 64 bytes of
     /// its name, for each triple and for each place of a rule or an axiom,
-    /// charged to [`Charge::Reading`].
+    /// charged to [`Charge::Reading`]. The steps of a triple are reserved
+    /// before its text is read and before a fault in it is recorded.
     ///
     /// # Errors
     ///
@@ -165,56 +163,7 @@ impl<'a> Program<'a> {
                 .filter(|_| profile.member_axioms().next().is_some())
                 .collect(),
             labels: reader.labels,
-            graph: reader.names.finish(),
         })
-    }
-
-    /// The identity of a graph that no program was read from: a digest of
-    /// the names of its terms, in the order of the triples. It is `None` for
-    /// triples that are no graph.
-    ///
-    /// It is one pass over text that the caller holds. It requests no memory
-    /// and takes no account.
-    #[must_use]
-    pub fn named(graph: &[Triple<'_>]) -> Option<Digest> {
-        let mut names = Names(Sha256::new());
-        for triple in graph {
-            names.triple(triple).ok()?;
-        }
-        Some(names.0.finish())
-    }
-
-    /// The identity of the graph, as [`Program::named`] gives it.
-    #[must_use]
-    pub const fn graph(&self) -> Digest {
-        self.graph
-    }
-
-    /// Whether a graph is the one this program was read from: the same
-    /// triples, compared by their text, in the same order.
-    ///
-    /// The comparison names every term again and reserves what
-    /// [`Program::read`] reserves for the triples of the graph.
-    ///
-    /// # Errors
-    ///
-    /// Returns the [`Stop`] of a meter that refuses a reservation.
-    pub fn is_of(&self, graph: &[Triple<'_>], meter: &mut dyn Meter) -> Result<bool, Stop> {
-        meter.attribute(Charge::Reading);
-        let mut names = Sha256::new();
-        for triple in graph {
-            let row = match row(triple, meter, &mut |_| {}) {
-                Ok(row) => row,
-                Err((Fault::Stopped(stop), _)) => return Err(stop),
-                Err((Fault::Graph(_), _)) => return Ok(false),
-            };
-            for name in &row {
-                priced(name, meter)?;
-                names.update(name.as_bytes());
-            }
-            meter.reserve(1)?;
-        }
-        Ok(names.finish() == self.graph)
     }
 
     /// The theory, for admission.
@@ -329,8 +278,6 @@ struct Reader<'a, 'm> {
     labels: BTreeSet<&'a str>,
     /// The relations beside that of the triples that the rules use.
     marks: BTreeMap<Relation, TermRef>,
-    /// The digest of the names of the terms of the graph so far.
-    names: Sha256,
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
@@ -357,7 +304,6 @@ impl<'a, 'm> Reader<'a, 'm> {
             members: BTreeSet::new(),
             labels: BTreeSet::new(),
             marks: BTreeMap::new(),
-            names: Sha256::new(),
         })
     }
 
@@ -379,9 +325,6 @@ impl<'a, 'm> Reader<'a, 'm> {
             }
             _ => {}
         })?;
-        for name in &names {
-            self.names.update(name.as_bytes());
-        }
         let whole = |fault| (fault, 0);
         let [subject, predicate, object] = names;
         let subject = self.constant(subject, triple.subject).map_err(whole)?;
@@ -393,9 +336,8 @@ impl<'a, 'm> Reader<'a, 'm> {
             .map_err(whole)
     }
 
-    /// The constant of a term. It is stated once.
+    /// The constant of a term, by its name. It is stated once.
     fn constant(&mut self, name: String, term: Term<'a>) -> Result<TermRef, Fault> {
-        priced(&name, self.meter)?;
         if let Some(&known) = self.constants.get(name.as_str()) {
             return Ok(known);
         }
@@ -409,7 +351,9 @@ impl<'a, 'm> Reader<'a, 'm> {
 
     fn iri(&mut self, iri: &'a str) -> Result<TermRef, Fault> {
         let term = Term::Iri(iri);
-        self.constant(name(term), term)
+        let size = length(term);
+        priced(size, self.meter)?;
+        self.constant(name(term, size, &mut |_| {}), term)
     }
 
     /// Asserts a row in a scope unless it is stated already.
@@ -576,9 +520,56 @@ impl<'a, 'm> Reader<'a, 'm> {
     }
 }
 
-/// Reserves the reading of a term with its name.
-fn priced(name: &str, meter: &mut dyn Meter) -> Result<(), Stop> {
-    let lines = (name.len() as u64).div_ceil(64);
+/// Whether two graphs are the same triples in the same order.
+///
+/// Terms are compared as [`Term`] compares them. A slice is equal to itself,
+/// which reads no triple and reserves nothing. For any other pair the
+/// comparison reserves, before it reads a term, what [`Program::read`]
+/// reserves for the name of a term of that size, charged to
+/// [`Charge::Reading`]. Two triple terms are equal as subjects whatever they
+/// hold, because no graph has either.
+///
+/// # Errors
+///
+/// Returns the [`Stop`] of a meter that refuses a reservation.
+pub fn same_graph<'a>(
+    given: &[Triple<'a>],
+    held: &[Triple<'a>],
+    meter: &mut dyn Meter,
+) -> Result<bool, Stop> {
+    meter.attribute(Charge::Reading);
+    if core::ptr::eq(given, held) {
+        return Ok(true);
+    }
+    if given.len() != held.len() {
+        return Ok(false);
+    }
+    for (given, held) in given.iter().zip(held) {
+        let (mut given, mut held) = (*given, *held);
+        // A triple term nests by its object, so one pass compares any depth.
+        loop {
+            let predicate = Term::Iri(given.predicate);
+            for term in [given.subject, predicate, given.object] {
+                priced(length(term), meter)?;
+            }
+            let subjects = (given.subject, held.subject);
+            let quoted = matches!(subjects, (Term::Triple(_), Term::Triple(_)));
+            if given.predicate != held.predicate || !(quoted || subjects.0 == subjects.1) {
+                return Ok(false);
+            }
+            match (given.object, held.object) {
+                (Term::Triple(inner), Term::Triple(other)) => (given, held) = (*inner, *other),
+                (object, other) if object == other => break,
+                _ => return Ok(false),
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Reserves the reading of a term with a name of a size.
+fn priced(size: usize, meter: &mut dyn Meter) -> Result<(), Stop> {
+    let lines = (size as u64).div_ceil(64);
     meter.reserve(lines.saturating_add(1))
 }
 
@@ -586,65 +577,84 @@ fn priced(name: &str, meter: &mut dyn Meter) -> Result<(), Stop> {
 /// term that has a name of its own goes to `note`, those inside a triple term
 /// included. A subject at fault comes with the number of triple terms it
 /// lies in.
+///
+/// The steps of the three names are reserved before a subject is refused and
+/// before the text of a term is read or copied.
 fn row<'a>(
     triple: &Triple<'a>,
     meter: &mut dyn Meter,
     note: &mut dyn FnMut(Term<'a>),
 ) -> Result<[String; 3], (Fault, usize)> {
-    let object = object(triple.object, meter, note)?;
-    let subject = named(triple.subject).ok_or((Fault::Graph(GraphFault::Subject), 0))?;
+    let stopped = |stop: Stop| (stop.into(), 0);
     let predicate = Term::Iri(triple.predicate);
-    note(triple.subject);
-    note(predicate);
-    Ok([subject, name(predicate), object])
+    let object = object(triple.object, meter)?;
+    let (subject, relation) = (length(triple.subject), length(predicate));
+    for size in [subject, relation, object] {
+        priced(size, meter).map_err(stopped)?;
+    }
+    if !is_resource(triple.subject) {
+        return Err((Fault::Graph(GraphFault::Subject), 0));
+    }
+    Ok([
+        name(triple.subject, subject, note),
+        name(predicate, relation, note),
+        name(triple.object, object, note),
+    ])
 }
 
-/// The name of an object. A triple term nests only by its object, so one
-/// pass reads any depth.
-fn object<'a>(
-    mut object: Term<'a>,
-    meter: &mut dyn Meter,
-    note: &mut dyn FnMut(Term<'a>),
-) -> Result<String, (Fault, usize)> {
-    let mut text = String::new();
+/// The size of the name of an object. A triple term nests only by its
+/// object, so one pass measures any depth. It reads no text.
+fn object(mut object: Term<'_>, meter: &mut dyn Meter) -> Result<usize, (Fault, usize)> {
+    let mut size = 0_usize;
     let mut depth = 0;
     while let Term::Triple(inner) = object {
         depth += 1;
-        let subject = named(inner.subject);
-        let subject = subject.ok_or((Fault::Graph(GraphFault::Subject), depth))?;
-        let predicate = Term::Iri(inner.predicate);
         meter.reserve(3).map_err(|stop| (stop.into(), depth))?;
-        note(inner.subject);
-        note(predicate);
-        text.push('t');
-        text.push_str(&subject);
-        text.push_str(&name(predicate));
+        if !is_resource(inner.subject) {
+            return Err((Fault::Graph(GraphFault::Subject), depth));
+        }
+        for term in [object, inner.subject, Term::Iri(inner.predicate)] {
+            size = size.saturating_add(length(term));
+        }
         object = inner.object;
     }
-    note(object);
-    text.push_str(&name(object));
-    Ok(text)
+    Ok(size.saturating_add(length(object)))
 }
 
-/// The name of a term that can be a subject.
-fn named(term: Term<'_>) -> Option<String> {
-    match term {
-        Term::Iri(_) | Term::Blank(_) => Some(name(term)),
-        Term::Literal(_) | Term::Triple(_) => None,
-    }
+/// Whether a term can be a subject.
+const fn is_resource(term: Term<'_>) -> bool {
+    matches!(term, Term::Iri(_) | Term::Blank(_))
 }
 
-/// The name of the constant of a term that is no triple term.
+/// The name of the constant of a term, which has a size. The term, or each
+/// term inside a triple term, goes to `note`.
 ///
 /// A name opens with a letter for the kind of the term and holds each text
 /// after its length, so no name is the start of another and two terms of
 /// one name are equal. The name of a triple term is the letter `t` and the
 /// names of its parts.
-fn name(term: Term<'_>) -> String {
-    let mut text = String::new();
+fn name<'a>(mut term: Term<'a>, size: usize, note: &mut dyn FnMut(Term<'a>)) -> String {
+    let mut text = String::with_capacity(size);
     // Writing to a string does not fail.
+    while let Term::Triple(inner) = term {
+        let _ = spell(term, &mut text);
+        for part in [inner.subject, Term::Iri(inner.predicate)] {
+            let _ = spell(part, &mut text);
+            note(part);
+        }
+        term = inner.object;
+    }
     let _ = spell(term, &mut text);
+    note(term);
     text
+}
+
+/// The size of what [`spell`] writes for a term. It copies no text.
+fn length(term: Term<'_>) -> usize {
+    let mut length = Length(0);
+    // Counting does not fail.
+    let _ = spell(term, &mut length);
+    length.0
 }
 
 /// Writes the name of a term, or the first letter of that of a triple term.
@@ -673,36 +683,12 @@ fn spell(term: Term<'_>, text: &mut dyn fmt::Write) -> fmt::Result {
     }
 }
 
-/// The digest of the names that are written to it.
-struct Names(Sha256);
+/// The number of bytes that are written to it.
+struct Length(usize);
 
-impl fmt::Write for Names {
+impl fmt::Write for Length {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0.update(text.as_bytes());
+        self.0 = self.0.saturating_add(text.len());
         Ok(())
-    }
-}
-
-impl Names {
-    /// Adds the names of the terms of a triple, as [`row`] gives them.
-    /// Refuses a triple that [`row`] refuses.
-    fn triple(&mut self, triple: &Triple<'_>) -> fmt::Result {
-        self.resource(triple.subject)?;
-        spell(Term::Iri(triple.predicate), self)?;
-        let mut object = triple.object;
-        while let Term::Triple(inner) = object {
-            spell(object, self)?;
-            self.resource(inner.subject)?;
-            spell(Term::Iri(inner.predicate), self)?;
-            object = inner.object;
-        }
-        spell(object, self)
-    }
-
-    fn resource(&mut self, term: Term<'_>) -> fmt::Result {
-        match term {
-            Term::Iri(_) | Term::Blank(_) => spell(term, self),
-            Term::Literal(_) | Term::Triple(_) => Err(fmt::Error),
-        }
     }
 }

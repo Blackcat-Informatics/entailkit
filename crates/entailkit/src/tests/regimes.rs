@@ -113,14 +113,14 @@ fn line(triple: &Triple<'_>) -> String {
     )
 }
 
-fn capped<'a>(profile: Profile, graph: &[Triple<'a>], steps: u64) -> Materialized<'a> {
+fn capped<'g, 'a>(profile: Profile, graph: &'g [Triple<'a>], steps: u64) -> Materialized<'g, 'a> {
     let resource = ResourceEnvelope { steps, ..WIDE };
     Engine::new(GRANT).materialize(graph, &Regime { profile, resource }, &Cancellation::new())
 }
 
 /// Materializes a graph to its end and checks that the report accounts for
-/// each triple of the output.
-fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
+/// each triple of the output. A complete run keeps no borrow of the graph.
+fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a, 'a> {
     let done = capped(profile, graph, WIDE.steps);
     let report = &done.report;
     assert_eq!(report.input, Input::Valid);
@@ -148,7 +148,13 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
     let created: u64 = tally.fired.iter().map(|fired| fired.created).sum();
     assert_eq!(held.difference(&stated).count() as u64, created);
     assert!(stated.is_subset(&held));
-    done
+    assert!(done.continuation.is_none());
+    Materialized {
+        continuation: None,
+        triples: done.triples,
+        certificate: done.certificate,
+        report: done.report,
+    }
 }
 
 /// The output of a materialization of some lines, as lines.
@@ -162,7 +168,7 @@ fn closure(profile: Profile, lines: &[&str]) -> BTreeSet<String> {
 }
 
 /// The output of a complete materialization, as lines.
-fn written(done: &Materialized<'_>) -> BTreeSet<String> {
+fn written(done: &Materialized<'_, '_>) -> BTreeSet<String> {
     let triples = done.triples.as_ref().expect("a complete run has triples");
     triples.iter().map(|triple| line(&triple)).collect()
 }
@@ -198,19 +204,19 @@ fn lines<'t>(lines: impl IntoIterator<Item = &'t str>) -> BTreeSet<String> {
     lines.into_iter().map(ToString::to_string).collect()
 }
 
-fn withheld(done: &Materialized<'_>) -> Withheld {
+fn withheld(done: &Materialized<'_, '_>) -> Withheld {
     done.report.tally.as_ref().expect("counts").withheld
 }
 
 /// The rules that concluded something, with their counts.
-fn fired(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
+fn fired(done: &Materialized<'_, '_>) -> Vec<(Rule, u64)> {
     let tally = done.report.tally.as_ref().expect("counts");
     let fired = tally.fired.iter().filter(|fired| fired.concluded > 0);
     fired.map(|fired| (fired.rule, fired.concluded)).collect()
 }
 
 /// The rules that created a node, with the number of nodes.
-fn creating(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
+fn creating(done: &Materialized<'_, '_>) -> Vec<(Rule, u64)> {
     let tally = done.report.tally.as_ref().expect("counts");
     let fired = tally.fired.iter().filter(|fired| fired.created > 0);
     fired.map(|fired| (fired.rule, fired.created)).collect()
@@ -536,7 +542,7 @@ fn a_member_that_is_only_a_predicate_has_axioms() {
 /// complete for a fragment that names both bounds.
 #[test]
 fn the_fragment_names_what_the_closure_leaves_out() {
-    let fragment = |done: &Materialized<'_>| match done.report.completeness {
+    let fragment = |done: &Materialized<'_, '_>| match done.report.completeness {
         Completeness::Complete { fragment } => fragment,
         other => panic!("the run is complete: {other:?}"),
     };
@@ -692,7 +698,7 @@ fn the_order_of_a_graph_changes_nothing() {
     let mut triples = graph.triples();
     triples.push(quoting(&inner));
     let first = complete(Profile::Rdfs, &triples);
-    let snapshot = |done: &Materialized<'_>| done.report.run.and_then(|run| run.snapshot);
+    let snapshot = |done: &Materialized<'_, '_>| done.report.run.and_then(|run| run.snapshot);
     let same = |triples: &[Triple<'_>]| {
         let other = complete(Profile::Rdfs, triples);
         assert_eq!(first.triples, other.triples);
@@ -1092,7 +1098,7 @@ fn stopped(profile: Profile) {
 /// path of the fault and no output.
 #[test]
 fn an_input_that_is_not_admitted_is_refused_with_its_path() {
-    let refused = |done: Materialized<'_>| -> Vec<(Kind, String, Cause)> {
+    let refused = |done: Materialized<'_, '_>| -> Vec<(Kind, String, Cause)> {
         assert!(done.triples.is_none() && done.report.run.is_none());
         assert_eq!(done.report.evaluation, Evaluation::Inapplicable);
         let Input::Invalid(rejection) = done.report.input else {
@@ -1146,7 +1152,7 @@ fn an_input_that_is_not_admitted_is_refused_with_its_path() {
 }
 
 /// The labels of the created nodes that a complete run gives a class.
-fn members(done: &Materialized<'_>, class: &str) -> Vec<String> {
+fn members(done: &Materialized<'_, '_>, class: &str) -> Vec<String> {
     let class = format!(" rdf:type {class}");
     let held = written(done).into_iter();
     let label = |line: String| {
@@ -1191,7 +1197,7 @@ fn a_rule_with_no_premise_creates_its_node_once() {
 /// starts like a derived one changes none.
 #[test]
 fn a_label_that_the_graph_holds_is_not_given_to_a_new_node() {
-    let label = |done: &Materialized<'_>| -> String {
+    let label = |done: &Materialized<'_, '_>| -> String {
         let [label] = &members(done, XSD_STRING)[..] else {
             panic!("one node is created for the datatype");
         };
@@ -1392,7 +1398,7 @@ fn the_regimes_that_create_nodes_are_certified() {
 
 /// The lines about a created node with each label replaced by a number, in
 /// the order in which `labels` lists it.
-fn numbered(done: &Materialized<'_>, labels: &[String]) -> BTreeSet<String> {
+fn numbered(done: &Materialized<'_, '_>, labels: &[String]) -> BTreeSet<String> {
     let numbered = |line: String| {
         let labels = labels.iter().enumerate();
         labels.fold(line, |line, (at, label)| {
@@ -1404,7 +1410,7 @@ fn numbered(done: &Materialized<'_>, labels: &[String]) -> BTreeSet<String> {
 
 /// The label of the created node that stands as an object of a subject and
 /// a predicate.
-fn node_at(done: &Materialized<'_>, start: &str) -> Vec<String> {
+fn node_at(done: &Materialized<'_, '_>, start: &str) -> Vec<String> {
     let label = |line: String| Some(line.strip_prefix(start)?.strip_prefix("_:")?.to_string());
     let held = written(done).into_iter().filter(|line| created(line));
     held.filter_map(label).collect()

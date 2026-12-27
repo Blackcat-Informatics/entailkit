@@ -50,6 +50,10 @@ impl Batch {
                 }
             }
         }
+        // A map keeps its last node when it loses its last entry.
+        if self.changes.is_empty() {
+            self.changes = BTreeMap::new();
+        }
     }
 
     /// The bytes the batch requests besides itself.
@@ -131,6 +135,16 @@ impl fmt::Display for Underflow {
 
 impl core::error::Error for Underflow {}
 
+/// The support of a row that is held some times once a batch gives it a
+/// weight.
+fn supported(held: u64, row: &[TermId], weight: Weight) -> Result<u64, Underflow> {
+    if weight < 0 && weight.unsigned_abs() > held {
+        let row = row.into();
+        return Err(Underflow { row, held, weight });
+    }
+    Ok(held.saturating_add_signed(weight))
+}
+
 impl Relation<u64> {
     /// The most bytes that the relation requests once a batch is applied.
     #[must_use]
@@ -154,11 +168,7 @@ impl Relation<u64> {
         let mut change = Change::default();
         for (key, row, weight) in batch.changes() {
             let held = self.get(key).map_or(0, |(_, support)| *support);
-            if weight < 0 && weight.unsigned_abs() > held {
-                let row = row.into();
-                return Err(Underflow { row, held, weight });
-            }
-            let support = held.saturating_add_signed(weight);
+            let support = supported(held, row, weight)?;
             if held == 0 && support > 0 {
                 change.appeared.push(key.into());
             } else if held > 0 && support == 0 {
@@ -168,26 +178,33 @@ impl Relation<u64> {
         Ok(change)
     }
 
-    /// Moves the support counts of the relation by a batch and returns
-    /// what [`Relation::change`] returns for it.
+    /// Moves the support counts of the relation by a batch.
     ///
     /// A row whose support reaches zero leaves the relation, and a row the
-    /// relation did not hold enters it with the weight of the batch.
+    /// relation did not hold enters it with the weight of the batch. Only
+    /// the rows that enter request memory. [`Relation::change`] names the
+    /// rows that enter and leave, before the batch is applied.
     ///
     /// # Errors
     ///
     /// Returns [`Underflow`] for the first row, in key order, that the
     /// batch withdraws more often than the relation holds it. The relation
     /// is then unchanged.
-    pub fn apply(&mut self, batch: &Batch) -> Result<Change, Underflow> {
-        let change = self.change(batch)?;
+    pub fn apply(&mut self, batch: &Batch) -> Result<(), Underflow> {
         for (key, row, weight) in batch.changes() {
-            let held = self.remove(key).map_or(0, |(_, support)| support);
-            let support = held.saturating_add_signed(weight);
-            if support > 0 {
-                self.insert(key.into(), row.into(), support);
+            let held = self.get(key).map_or(0, |(_, support)| *support);
+            supported(held, row, weight)?;
+        }
+        for (key, row, weight) in batch.changes() {
+            if let Some(held) = self.annotation(key) {
+                *held = supported(*held, row, weight)?;
+                if *held == 0 {
+                    self.remove(key);
+                }
+            } else {
+                self.insert(key.into(), row.into(), supported(0, row, weight)?);
             }
         }
-        Ok(change)
+        Ok(())
     }
 }

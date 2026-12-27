@@ -6,7 +6,7 @@
 use alloc::vec::Vec;
 
 use super::{GRANT, Graph, WIDE, capped, complete};
-use crate::entailment::{Profile, Triple};
+use crate::entailment::{Profile, Term, Triple};
 use crate::{
     Cancellation, Cause, Completeness, Engine, Evaluation, Grounds, Input,
     MaterializationContinuation, Materialized, Quantity, Regime, RequestError, ResourceEnvelope,
@@ -25,32 +25,32 @@ fn capping(quantity: Option<Quantity>, amount: u64) -> ResourceEnvelope {
 }
 
 /// The least ceiling under which a complete run ends.
-fn need(whole: &Materialized<'_>, quantity: Option<Quantity>) -> u64 {
+fn need(whole: &Materialized<'_, '_>, quantity: Option<Quantity>) -> u64 {
     let run = whole.report.run.expect("a run");
     quantity.map_or(run.spend.total(), |quantity| run.peak.of(quantity))
 }
 
-fn start<'a>(
-    graph: &[Triple<'a>],
+fn start<'g, 'a>(
+    graph: &'g [Triple<'a>],
     profile: Profile,
     resource: ResourceEnvelope,
-) -> Materialized<'a> {
+) -> Materialized<'g, 'a> {
     let regime = Regime { profile, resource };
     Engine::new(GRANT).materialize(graph, &regime, &Cancellation::new())
 }
 
-fn resume<'a>(
-    graph: &[Triple<'a>],
+fn resume<'g, 'a>(
+    graph: &'g [Triple<'a>],
     profile: Profile,
     resource: ResourceEnvelope,
-    continuation: MaterializationContinuation<'a>,
-) -> Materialized<'a> {
+    continuation: MaterializationContinuation<'g, 'a>,
+) -> Materialized<'g, 'a> {
     let regime = Regime { profile, resource };
     Engine::new(GRANT).resume_materialization(graph, &regime, continuation, &Cancellation::new())
 }
 
 /// Checks that a run that continued others returns what one run returns.
-fn same(done: &Materialized<'_>, whole: &Materialized<'_>) {
+fn same(done: &Materialized<'_, '_>, whole: &Materialized<'_, '_>) {
     assert_eq!(done.report.evaluation, Evaluation::Completed);
     assert_eq!(done.triples, whole.triples);
     let (found, expected) = (&done.report, &whole.report);
@@ -58,14 +58,14 @@ fn same(done: &Materialized<'_>, whole: &Materialized<'_>) {
     assert_eq!(found.tally, expected.tally);
     assert_eq!(found.members, expected.members);
     assert_eq!(found.closure, expected.closure);
-    let snapshot = |done: &Materialized<'_>| done.report.run.expect("a run").snapshot;
+    let snapshot = |done: &Materialized<'_, '_>| done.report.run.expect("a run").snapshot;
     assert_eq!(snapshot(done), snapshot(whole));
     assert!(done.continuation.is_none());
 }
 
 /// The ceiling at which a stopped run would have taken one reservation
 /// more. Every ceiling below it stops the run at the same place.
-fn next(stopped: &Materialized<'_>, quantity: Option<Quantity>) -> u64 {
+fn next(stopped: &Materialized<'_, '_>, quantity: Option<Quantity>) -> u64 {
     let Evaluation::Stopped(stop @ Stop::BudgetExhausted(bound)) = stopped.report.evaluation else {
         panic!("the run stopped at its ceiling");
     };
@@ -195,7 +195,7 @@ fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
 /// triple alone, the same triples in another order, triples that are no
 /// graph and another profile are refused, and each returns the continuation
 /// as it was given. A binding by what the stopped run had read would take
-/// the first of them.
+/// the first of them. A copy of the graph is the graph.
 #[test]
 fn a_run_that_stopped_before_admission_is_bound_to_its_graph() {
     let owned = graph();
@@ -213,10 +213,10 @@ fn a_run_that_stopped_before_admission_is_bound_to_its_graph() {
         assert!(continuation.snapshot().is_none());
         let work = continuation.work();
         let cases = [
-            (&tail, profile, Some(RequestError::OtherGraph)),
-            (&reversed, profile, Some(RequestError::OtherGraph)),
-            (&faulty, profile, None),
-            (&graph, Profile::Simple, Some(RequestError::OtherProfile)),
+            (&tail, profile, RequestError::OtherGraph),
+            (&reversed, profile, RequestError::OtherGraph),
+            (&faulty, profile, RequestError::OtherGraph),
+            (&graph, Profile::Simple, RequestError::OtherProfile),
         ];
         for (graph, profile, expected) in cases {
             let done = resume(graph, profile, WIDE, continuation);
@@ -225,12 +225,133 @@ fn a_run_that_stopped_before_admission_is_bound_to_its_graph() {
                 panic!("the continuation is refused");
             };
             let cause = rejection.diagnostics()[0].cause();
-            match expected {
-                Some(error) => assert_eq!(cause, &Cause::Request(error)),
-                None => assert!(!matches!(cause, Cause::Request(_))),
-            }
+            assert_eq!(cause, &Cause::Request(expected));
             continuation = done.continuation.expect("it is returned");
             assert_eq!(continuation.work(), work);
+        }
+        let copy = graph.clone();
+        same(&resume(&copy, profile, WIDE, continuation), &whole);
+    }
+}
+
+/// BOUNDARY: a run that no step is left for, or that is cancelled before it
+/// begins, does no work for its graph: it takes no step, holds the control
+/// space alone and is still bound to every triple. What a comparison with
+/// another copy reads is charged to the run that asks for it. That run stops
+/// in the comparison at any ceiling below its size and returns the
+/// continuation. A last triple that differs is found when the ceiling
+/// covers the comparison, and not before.
+#[test]
+fn a_stop_does_no_work_for_the_graph_it_leaves() {
+    let owned = graph();
+    let graph = alloc::vec![owned.triples()[0]; 500];
+    let mut other = graph.clone();
+    *other.last_mut().unwrap() = owned.triples()[2];
+    let profile = Profile::RdfsSix;
+    let stopped = |done: &Materialized<'_, '_>, stop: Option<Stop>| {
+        match (done.report.evaluation, stop) {
+            (Evaluation::Stopped(found), Some(stop)) => assert_eq!(found, stop),
+            _ => assert!(next(done, None) > 0),
+        }
+        let run = done.report.run.expect("a run");
+        assert_eq!(run.spend.total(), 0);
+        assert_eq!(run.peak.of(Quantity::Memory), entailkit_session::CONTROL);
+    };
+    let idle = start(&graph, profile, capping(None, 0));
+    stopped(&idle, None);
+    let cancellation = Cancellation::new();
+    cancellation.cancel();
+    let regime = Regime {
+        profile,
+        resource: WIDE,
+    };
+    let cancelled = Engine::new(GRANT).materialize(&graph, &regime, &cancellation);
+    stopped(&cancelled, Some(Stop::Cancelled));
+
+    for done in [idle, cancelled] {
+        let continuation = done.continuation.expect("a stopped run continues");
+        let unread = resume(&other, profile, capping(None, 0), continuation);
+        stopped(&unread, None);
+        let mut continuation = unread.continuation.expect("it continues");
+        for ceiling in [400, 800] {
+            let part = resume(&other, profile, capping(None, ceiling), continuation);
+            assert!(next(&part, None) > ceiling);
+            continuation = part.continuation.expect("it continues");
+        }
+        let refused = resume(&other, profile, WIDE, continuation);
+        let Input::Invalid(rejection) = &refused.report.input else {
+            panic!("the last triple differs");
+        };
+        let cause = Cause::Request(RequestError::OtherGraph);
+        assert_eq!(rejection.diagnostics()[0].cause(), &cause);
+    }
+}
+
+/// BOUNDARY: a fault in a triple is recorded once the steps of the triple are
+/// reserved. A graph of many triples at fault, by a literal as the subject
+/// and by one inside a triple term, stops at a ceiling of no step with no
+/// diagnostic. At the ceiling that the first triple needs it stops at the
+/// second, and at one that all of them need each is reported.
+#[test]
+fn a_fault_is_recorded_once_its_triple_is_paid_for() {
+    let owned = graph();
+    let mut plain = owned.triples()[2];
+    plain.subject = plain.object;
+    plain.object = Term::Iri("b");
+    let mut nested = owned.triples()[2];
+    nested.object = Term::Triple(&plain);
+    for triple in [plain, nested] {
+        let faulty = alloc::vec![triple; 100];
+        for whole in [&faulty[..], &faulty[..1]] {
+            let mut ceiling = 0;
+            let mut stops = 0;
+            let rejection = loop {
+                let done = start(whole, Profile::RdfsSix, capping(None, ceiling));
+                match done.report.input {
+                    Input::Valid => {
+                        let run = done.report.run.expect("a run");
+                        assert!(run.spend.total() <= ceiling);
+                        ceiling = next(&done, None);
+                        stops += 1;
+                    }
+                    Input::Invalid(rejection) => break rejection,
+                }
+            };
+            assert_eq!(rejection.diagnostics().len(), whole.len());
+            assert!(stops >= whole.len() && ceiling >= 3 * whole.len() as u64);
+        }
+    }
+}
+
+/// BOUNDARY: a resumed run copies the list of members for its report once
+/// its ceilings cover what it takes over and the steps of the copy. Below
+/// that it stops with an empty list and holds no more than it took over.
+#[test]
+fn a_resumed_run_without_room_copies_no_member() {
+    let owned = Graph::new(["a rdf:_1 b", "a rdf:_2 b", "a rdf:_3 b"]);
+    let graph = owned.triples();
+    for profile in [Profile::Rdf, Profile::Rdfs] {
+        let whole = complete(profile, &graph);
+        assert_eq!(whole.report.members.len(), 3);
+        let need = whole.report.run.expect("a run").spend.total();
+        let stopped = capped(profile, &graph, need - 1).continuation;
+        let mut continuation = stopped.expect("a stopped run continues");
+        assert!(continuation.snapshot().is_some());
+        let taken = continuation.taken();
+        let level = taken.held.of(Quantity::Memory) + entailkit_session::CONTROL;
+        let cases = [
+            (Some(Quantity::Memory), level - 1),
+            (None, taken.work.steps),
+            (None, taken.work.steps + 2),
+        ];
+        for (limit, ceiling) in cases {
+            let done = resume(&graph, profile, capping(limit, ceiling), continuation);
+            assert!(next(&done, limit) > ceiling);
+            assert_eq!(done.report.members, Vec::<&str>::new());
+            let run = done.report.run.expect("a run");
+            assert_eq!(run.spend.total(), 0);
+            assert_eq!(run.peak.of(Quantity::Memory), level);
+            continuation = done.continuation.expect("it continues");
         }
         same(&resume(&graph, profile, WIDE, continuation), &whole);
     }

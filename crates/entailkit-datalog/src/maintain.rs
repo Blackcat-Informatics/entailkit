@@ -124,10 +124,9 @@ pub(crate) fn rebase(
         }
         None => None,
     };
-    for (batch, extent) in batches.iter().zip(&mut state.extents) {
+    for (batch, extent) in batches.into_iter().zip(&mut state.extents) {
         if let Some(batch) = batch {
             state_rows(&mut extent.base, batch, reader.meter).ok_or(fault)?;
-            reader.meter.release(Quantity::Memory, batch.memory());
         }
     }
     if let Some(moved) = moved {

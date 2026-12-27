@@ -12,7 +12,9 @@ use entailkit_contract::{
 };
 use entailkit_core::{Amounts, Digest, Quantity, SourcePath};
 use entailkit_datalog::Halt;
-use entailkit_entailment::{Profile, Program, Results, Rule, Tally, Triple, Triples, Unread};
+use entailkit_entailment::{
+    Profile, Program, Results, Rule, Tally, Triple, Triples, Unread, same_graph,
+};
 use entailkit_evidence::{
     Charge, Chase, Closure, Completeness, Evaluation, Information, Meter, Preservation, Spend,
     Stop, Work,
@@ -116,7 +118,8 @@ pub struct MaterializationReport<'a> {
     /// that names no `rdf:_n`: with `rdf:type rdfs:range K`, the triple
     /// `rdfs:ContainerMembershipProperty rdf:type K` is in the output only
     /// if the graph names some `rdf:_n`. The list is empty for a profile with
-    /// no axiom of an `rdf:_n`.
+    /// no axiom of an `rdf:_n`, and for a run that stopped before it read or
+    /// recognized its graph.
     pub members: Vec<&'a str>,
     /// Where the triples of the output come from, with the count of each
     /// rule and of the conclusions withheld. It is present exactly when the
@@ -170,21 +173,24 @@ impl Grounds {
 /// materialization derived, and the steps they took.
 ///
 /// [`Engine::resume_materialization`] takes it with the graph and the
-/// profile of the run that returned it. A run that stopped before its theory
-/// was admitted leaves only its steps, and a later run reads the graph from
-/// the start. Any other owns the admitted theory, because its facts name the
-/// terms of that preparation. It is a value of one process and has no stored
-/// form. Holding one proves nothing: a resumed run checks its whole result.
+/// profile of the run that returned it. It borrows the triples of that run
+/// for `'g`, which is what binds it to the graph, so a stop reads no triple.
+/// A run that stopped before its theory was admitted leaves only its steps,
+/// and a later run reads the graph from the start. Any other owns the
+/// admitted theory, because its facts name the terms of that preparation. It
+/// is a value of one process and has no stored form. Holding one proves
+/// nothing: a resumed run checks its whole result.
 #[derive(Debug)]
-pub struct MaterializationContinuation<'a> {
+pub struct MaterializationContinuation<'g, 'a> {
     profile: Profile,
     /// The steps and the joins of the runs so far.
     carried: Carried,
-    graph: Named,
+    /// The graph of the first run. Every later run reads this one.
+    graph: &'g [Triple<'a>],
     begun: Option<Box<Begun<'a>>>,
 }
 
-impl MaterializationContinuation<'_> {
+impl MaterializationContinuation<'_, '_> {
     /// The profile the runs so far ran under.
     #[must_use]
     pub const fn profile(&self) -> Profile {
@@ -215,12 +221,17 @@ struct Begun<'a> {
     held: Held,
 }
 
-/// The identity of the graph of a run that did not admit it, or `None` for
-/// triples that are no graph and for a run that admitted its graph.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Named(Option<Digest>);
+impl<'a> Begun<'a> {
+    /// The members for the report of a run that continues this one. Its
+    /// steps are reserved before the list is copied.
+    fn listed(&self, meter: &mut dyn Meter) -> Result<Vec<&'a str>, Stop> {
+        let members = self.program.members();
+        meter.reserve(members.len() as u64)?;
+        Ok(members.into())
+    }
+}
 
-impl MaterializationContinuation<'_> {
+impl MaterializationContinuation<'_, '_> {
     /// What a run that continues from here takes over.
     pub(crate) fn taken(&self) -> Carried {
         let kept = self.begun.as_ref().map(|begun| {
@@ -237,7 +248,7 @@ impl MaterializationContinuation<'_> {
 
 /// The result of a materialization.
 #[derive(Debug)]
-pub struct Materialized<'a> {
+pub struct Materialized<'g, 'a> {
     /// The triples of the closure, the graph included. Terms are compared by
     /// their text, so two triples that differ only in the case of a language
     /// tag are both listed, although RDF 1.2 takes them as one. Each is
@@ -252,7 +263,7 @@ pub struct Materialized<'a> {
     /// What a later run continues from. It is present when the run stopped,
     /// and when a resumed run was refused, which returns the continuation it
     /// was given.
-    pub continuation: Option<MaterializationContinuation<'a>>,
+    pub continuation: Option<MaterializationContinuation<'g, 'a>>,
 }
 
 impl Engine {
@@ -287,30 +298,32 @@ impl Engine {
     /// a theory above a size ceiling give a report with the diagnostics and
     /// no output.
     #[must_use]
-    pub fn materialize<'a>(
+    pub fn materialize<'g, 'a>(
         &self,
-        graph: &[Triple<'a>],
+        graph: &'g [Triple<'a>],
         regime: &Regime,
         cancellation: &Cancellation,
-    ) -> Materialized<'a> {
+    ) -> Materialized<'g, 'a> {
         let mut meter = Account::carrying(regime, Carried::default(), cancellation);
-        let mut read = Read::default();
+        let mut read = Read::of(graph);
         let mut begun: Option<Box<Begun<'a>>> = None;
         let admitted = self.permitted(regime, &mut read);
         let ran = admitted
-            .and_then(|contract| self.begin(graph, regime, &contract, None, &mut meter, &mut read))
+            .and_then(|contract| {
+                opened(&mut meter)?;
+                self.begin(regime, &contract, &mut meter, &mut read)
+            })
             .and_then(|started| finish(begun.insert(started), &mut meter));
-        if begun.is_none() && matches!(ran, Err(End::Halted(Halt::Stopped(_)))) {
-            read.graph = Named(Program::named(graph));
-        }
         conclude(regime, read, ran, begun, &meter)
     }
 
     /// Continues a stopped materialization of a graph.
     ///
     /// `graph` and the profile of `regime` are those of the run that
-    /// returned the continuation. The run names every term of the graph
-    /// again to establish that, as part of its reading. It then continues
+    /// returned the continuation. The continuation borrows the triples of that
+    /// run, so the same slice is recognized without a read of a triple. Any
+    /// other slice is compared with it, as part of the reading and under
+    /// the ceilings of this run. The run then continues
     /// from the facts of the continuation, builds its evidence, and the
     /// checker reads the whole of it. The output, the counts, the snapshot
     /// and the closure identity are those of a run that was never
@@ -326,20 +339,18 @@ impl Engine {
     /// theory, another profile and another graph give an invalid report that
     /// returns the continuation unchanged. A graph with the same triples in
     /// another order is another graph. This also holds for a continuation of
-    /// a run that stopped before its theory was admitted. Such a run states
-    /// the identity of its graph when it stops: one pass over the text of
-    /// the graph, which the caller holds, that is charged to no account and
-    /// is not cancelled.
+    /// a run that stopped before its theory was admitted. A run that stops in
+    /// the comparison returns the continuation too.
     #[must_use]
-    pub fn resume_materialization<'a>(
+    pub fn resume_materialization<'g, 'a>(
         &self,
-        graph: &[Triple<'a>],
+        graph: &'g [Triple<'a>],
         regime: &Regime,
-        continuation: MaterializationContinuation<'a>,
+        continuation: MaterializationContinuation<'g, 'a>,
         cancellation: &Cancellation,
-    ) -> Materialized<'a> {
+    ) -> Materialized<'g, 'a> {
         let mut meter = Account::carrying(regime, continuation.taken(), cancellation);
-        let mut read = Read::default();
+        let mut read = Read::of(continuation.graph);
         let admitted = self
             .permitted(regime, &mut read)
             .and_then(|contract| fits(regime, &continuation).map(|()| contract));
@@ -347,21 +358,17 @@ impl Engine {
             Ok(contract) => contract,
             Err(end) => return refused(regime, read, end, continuation, &meter),
         };
-        let (mut begun, named) = (continuation.begun, continuation.graph);
-        read.graph = named;
-        let ran = if let Some(started) = &mut begun {
-            read.members = started.program.members().into();
-            read.snapshot = Some(started.theory.snapshot());
-            let opened = opened(&mut meter);
-            match opened.and_then(|()| started.program.is_of(graph, &mut meter)) {
-                Ok(true) => finish(started, &mut meter),
-                Ok(false) => Err(foreign(RequestError::OtherGraph)),
-                Err(stop) => Err(End::Halted(Halt::Stopped(stop))),
+        let mut begun = continuation.begun;
+        let started = begun.as_ref();
+        read.snapshot = started.map(|started| started.theory.snapshot());
+        let ran = read.recognizes(graph, &mut meter).and_then(|()| {
+            if let Some(started) = &mut begun {
+                read.members = started.listed(&mut meter)?;
+                return finish(started, &mut meter);
             }
-        } else {
-            self.begin(graph, regime, &contract, Some(named), &mut meter, &mut read)
-                .and_then(|started| finish(begun.insert(started), &mut meter))
-        };
+            let started = self.begin(regime, &contract, &mut meter, &mut read)?;
+            finish(begun.insert(started), &mut meter)
+        });
         match ran {
             Err(end @ End::Rejected(_)) => {
                 let continuation = MaterializationContinuation {
@@ -396,7 +403,7 @@ impl Engine {
 
     /// Checks the ceilings of a regime against the host grant, and resolves
     /// the contract the rules are read under.
-    fn permitted(&self, regime: &Regime, read: &mut Read<'_>) -> Result<Contract, End> {
+    fn permitted(&self, regime: &Regime, read: &mut Read<'_, '_>) -> Result<Contract, End> {
         let faults = self.grant().check(&Envelopes {
             resource: regime.resource,
             epistemic: EpistemicEnvelope::default(),
@@ -417,22 +424,16 @@ impl Engine {
     /// before an end stays in `read`.
     fn begin<'a>(
         &self,
-        graph: &[Triple<'a>],
         regime: &Regime,
         contract: &Contract,
-        named: Option<Named>,
         meter: &mut dyn Meter,
-        read: &mut Read<'a>,
+        read: &mut Read<'_, 'a>,
     ) -> Result<Box<Begun<'a>>, End> {
-        opened(meter).map_err(|stop| End::Halted(Halt::Stopped(stop)))?;
         let program =
-            Program::read(regime.profile, graph, meter).map_err(|unread| match unread {
-                Unread::Stopped(stop) => End::Halted(Halt::Stopped(stop)),
+            Program::read(regime.profile, read.graph, meter).map_err(|unread| match unread {
+                Unread::Stopped(stop) => stop.into(),
                 Unread::Faults(faults) => rejected(faults, Cause::Graph),
             })?;
-        if named.is_some_and(|named| named != Named(Some(program.graph()))) {
-            return Err(foreign(RequestError::OtherGraph));
-        }
         read.members = program.members().into();
         let ceilings = ResourceEnvelope {
             steps: self.grant().resource.steps,
@@ -440,7 +441,7 @@ impl Engine {
         };
         let theory = compile(program.draft(), contract, &ceilings, meter);
         let theory = theory.map_err(|unprepared| match unprepared {
-            Unprepared::Stopped(stop) => End::Halted(Halt::Stopped(stop)),
+            Unprepared::Stopped(stop) => stop.into(),
             Unprepared::Faults(faults) => rejected(faults, Cause::Theory),
         })?;
         read.snapshot = Some(theory.snapshot());
@@ -478,7 +479,7 @@ fn finish<'a>(begun: &mut Begun<'a>, meter: &mut dyn Meter) -> Result<Done<'a>, 
 
 /// Checks that a continuation is of the profile of a regime, and that its
 /// theory is within the ceilings.
-fn fits(regime: &Regime, continuation: &MaterializationContinuation<'_>) -> Result<(), End> {
+fn fits(regime: &Regime, continuation: &MaterializationContinuation<'_, '_>) -> Result<(), End> {
     if continuation.profile != regime.profile {
         return Err(foreign(RequestError::OtherProfile));
     }
@@ -501,13 +502,13 @@ fn foreign(error: RequestError) -> End {
 
 /// The result of a resumed run that was refused, with the continuation it
 /// was given.
-fn refused<'a>(
+fn refused<'g, 'a>(
     regime: &Regime,
-    read: Read<'a>,
+    read: Read<'g, 'a>,
     end: End,
-    continuation: MaterializationContinuation<'a>,
+    continuation: MaterializationContinuation<'g, 'a>,
     meter: &Account,
-) -> Materialized<'a> {
+) -> Materialized<'g, 'a> {
     let mut done = conclude(regime, read, Err(end), None, meter);
     done.continuation = Some(continuation);
     done
@@ -528,12 +529,33 @@ fn accept(
 }
 
 /// What a run read before it ended.
-#[derive(Default)]
-struct Read<'a> {
+struct Read<'g, 'a> {
     contract: Option<Digest>,
     snapshot: Option<Digest>,
     members: Vec<&'a str>,
-    graph: Named,
+    graph: &'g [Triple<'a>],
+}
+
+impl<'g, 'a> Read<'g, 'a> {
+    const fn of(graph: &'g [Triple<'a>]) -> Self {
+        Self {
+            contract: None,
+            snapshot: None,
+            members: Vec::new(),
+            graph,
+        }
+    }
+
+    /// Checks that what a run takes over is within its ceilings and that
+    /// `given` is its graph.
+    fn recognizes(&self, given: &[Triple<'a>], meter: &mut dyn Meter) -> Result<(), End> {
+        opened(meter)?;
+        if same_graph(given, self.graph, meter)? {
+            Ok(())
+        } else {
+            Err(foreign(RequestError::OtherGraph))
+        }
+    }
 }
 
 /// What a run that ended with a checked closure returns.
@@ -547,6 +569,12 @@ struct Done<'a> {
 enum End {
     Rejected(Rejection),
     Halted(Halt),
+}
+
+impl From<Stop> for End {
+    fn from(stop: Stop) -> Self {
+        Self::Halted(Halt::Stopped(stop))
+    }
 }
 
 impl From<Halt> for End {
@@ -600,7 +628,7 @@ impl Meter for Account {
 
 /// What a run was given and what it used. A run whose request was not
 /// admitted has none.
-fn account(regime: &Regime, read: &Read<'_>, meter: &Account) -> Option<Run> {
+fn account(regime: &Regime, read: &Read<'_, '_>, meter: &Account) -> Option<Run> {
     let spend = meter.ledger.spend();
     read.contract.map(|contract| Run {
         snapshot: read.snapshot,
@@ -621,13 +649,13 @@ fn account(regime: &Regime, read: &Read<'_>, meter: &Account) -> Option<Run> {
 
 /// The result of a run. `begun` is the admitted theory of a run that had
 /// one.
-fn conclude<'a>(
+fn conclude<'g, 'a>(
     regime: &Regime,
-    read: Read<'a>,
+    read: Read<'g, 'a>,
     ran: Result<Done<'a>, End>,
     begun: Option<Box<Begun<'a>>>,
     meter: &Account,
-) -> Materialized<'a> {
+) -> Materialized<'g, 'a> {
     let profile = regime.profile;
     let run = account(regime, &read, meter);
     let mut report = MaterializationReport {

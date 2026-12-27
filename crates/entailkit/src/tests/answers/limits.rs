@@ -8,13 +8,13 @@ use alloc::vec::Vec;
 use core::mem::size_of;
 
 use entailkit_datalog::{Halt, Proofs};
-use entailkit_session::{CONTROL, Ledger};
+use entailkit_session::{CONTROL, Carried, Ledger};
 
 use super::super::capping;
 use super::budget::{answer, attempt, open};
 use super::chase::stated;
-use super::recursion::{BACK, FAR, line, resumed};
-use super::{WIDE, asked, engine, investigate};
+use super::recursion::{BACK, FACTS, FAR, LINE, line, place, resumed};
+use super::{Relation, WIDE, asked, chosen, engine, generated, investigate};
 use crate::engine::{Delivery, run};
 use crate::held::Held;
 use crate::{
@@ -141,12 +141,43 @@ fn an_attempt_leaves_the_memory_of_what_it_keeps() {
     }
 }
 
+/// BOUNDARY: a relation of one row whose only support is withdrawn gives back
+/// the memory of its rows. The account then holds the bytes of the state and
+/// the control space, before the withdrawal and after it.
+#[test]
+fn a_relation_that_loses_its_last_row_gives_back_its_memory() {
+    let (theory, queries) = generated(&[], &chosen(&FACTS, 0b1000), &LINE);
+    let query = queries[place(Relation::Lt, &[3, 0])];
+    let mut state: Option<Held> = None;
+    let mut left = Vec::new();
+    for scopes in [["audit"], ["survey"], ["audit"]] {
+        let admitted = engine().admit(&theory, &asked(query, &scopes, WIDE.steps));
+        let admitted = admitted.unwrap();
+        let carried = Carried {
+            held: state.as_ref().map_or_default(Held::amounts),
+            ..Carried::default()
+        };
+        let cancellation = Cancellation::new();
+        let limits = Amounts::UNBOUNDED;
+        let mut ledger = Ledger::carrying(WIDE.steps, limits, carried, &cancellation);
+        let (kept, unpriced) = (Proofs::Kept, Delivery::Unpriced);
+        let ran = run(&theory, &admitted, state, kept, unpriced, &mut ledger);
+        assert_eq!(ran.halt, None);
+        let held = ledger.levels().held();
+        assert_eq!(held.of(Quantity::Memory), CONTROL + ran.state.memory());
+        left.push((ran.state.facts(), ran.state.memory()));
+        state = Some(ran.state);
+    }
+    assert_eq!([left[0].0, left[1].0, left[2].0], [1, 0, 1]);
+    assert!(left[1].1 < left[0].1);
+}
+
 /// BOUNDARY: the control space covers what states the end of an attempt, and
 /// a memory ceiling below it stops the attempt before its first step.
 #[test]
 fn the_control_space_covers_the_report_of_a_stop() {
     let stated = size_of::<Report>() + size_of::<Continuation>() + size_of::<Held>();
-    let run = size_of::<Materialized<'_>>() + size_of::<MaterializationContinuation<'_>>();
+    let run = size_of::<Materialized<'_, '_>>() + size_of::<MaterializationContinuation<'_, '_>>();
     assert!(stated.max(run) as u64 <= CONTROL);
     let (theory, request) = questions().swap_remove(0);
     let request = limited(&request, Quantity::Memory, CONTROL - 1);
