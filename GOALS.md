@@ -69,7 +69,8 @@ Keep the dependency profile as close to zero as the goals allow. Every
 third-party crate is code this project does not control, must audit and
 must compile on every target.
 
-- The `entailkit` library has no dependencies. A package gains one only
+- The `entailkit` library has no dependencies outside this workspace. A
+  package gains one only
   when the pull request states the need, the alternatives and the cost of
   writing the function here.
 - Prefer, in order, the Rust core and allocation libraries and code in

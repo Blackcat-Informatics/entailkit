@@ -18,6 +18,10 @@ The caller builds one `Triple` for each triple it passes and holds each triple t
 - For each triple that states a relation, and each reifying triple, search for both individuals by identifier and type, add an application term to the draft and add a claim that holds its own copy of the source name. A reifying triple adds one claim for each scope that annotates its reifier, or one quoted claim.
 - For each distinct identifier at each type it is read at, copy its text into the draft once as a symbol name and add one constant.
 
+Limits cross the border as a `ResourceEnvelope` under a host grant, and the stop signal as a `Cancellation`. An adapter maps the controls of its consumer onto them. A ceiling that is reached or a cancellation gives a typed stop that names its bound, and no stopped result is called complete. [The envelope contract](../contracts/envelopes.md) states which quantities the envelope limits. No operation runs work in parallel, and a result depends on no worker count.
+
+Evidence crosses the border as a typed value with content identities of this workspace. It has no serialized form. The engine reads no proof or certificate in the stored format of a consumer. A consumer that keeps records in its earlier format keeps its own checker for them, and a translation of new evidence into another format belongs to the adapter and is qualified by the consumer.
+
 Both ways keep the rule above. Two of these copies are avoidable and leave before the interface is fixed: the reader then interns the source name once for all claims and the text of an identifier once for all the types it is read at. A measurement then compares the borrowed view with direct interned input at one million and at ten million triples, in time and in peak memory, and chooses between them.
 
 Each side keeps its own identity digests. EntailKit's are SHA-256. The entry of a consumer can compute its own digest over an EntailKit proof.
