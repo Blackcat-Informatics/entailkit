@@ -249,10 +249,10 @@ impl MaterializationContinuation<'_, '_> {
 /// The result of a materialization.
 #[derive(Debug)]
 pub struct Materialized<'g, 'a> {
-    /// The triples of the closure, the graph included. Terms are compared by
-    /// their text, so two triples that differ only in the case of a language
-    /// tag are both listed, although RDF 1.2 takes them as one. Each is
-    /// listed once, in an order that follows their content. The value owns
+    /// The triples of the closure, the graph included. Each is listed once
+    /// in content order. When a term has several spellings of a language
+    /// tag that differ only in ASCII case, the output borrows the
+    /// lexicographically least spelling for that term. The value owns
     /// the labels of its blank nodes. It is `None` for a run that did not end
     /// with a checked closure: no part of a closure is returned.
     pub triples: Option<Triples<'a>>,

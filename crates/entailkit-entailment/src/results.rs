@@ -62,8 +62,8 @@ impl Withheld {
 /// `fired`, less those `withheld`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
-    /// The triples of the graph that differ in their text. Two triples that
-    /// differ only in the case of a language tag count as two.
+    /// The number of distinct RDF triples in the graph. Triples that
+    /// differ only in the ASCII case of a language tag count once.
     pub graph: u64,
     /// The axioms that the graph does not state.
     pub axioms: u64,

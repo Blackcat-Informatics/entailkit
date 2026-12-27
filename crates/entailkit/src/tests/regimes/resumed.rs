@@ -3,9 +3,11 @@
 
 //! Materializations that stop and are continued.
 
+use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 
-use super::{GRANT, Graph, WIDE, capped, complete};
+use super::{GRANT, Graph, WIDE, capped, complete, full, tagged};
 use crate::entailment::{Profile, Term, Triple};
 use crate::{
     Cancellation, Cause, Completeness, Engine, Evaluation, Grounds, Input,
@@ -231,6 +233,38 @@ fn a_run_that_stopped_before_admission_is_bound_to_its_graph() {
         }
         let copy = graph.clone();
         same(&resume(&copy, profile, WIDE, continuation), &whole);
+    }
+}
+
+/// BOUNDARY: a graph that spells a language tag in another case is the same
+/// graph, before the stopped run admitted it and after. The output spells
+/// the tag as an uninterrupted run over the graph of the first run does,
+/// byte for byte, whatever spelling the resumed run is given.
+#[test]
+fn a_resumed_run_keeps_the_spelling_of_the_graph_it_began_with() {
+    let language = full("rdf:langString");
+    let english = |tag| Triple {
+        subject: Term::Iri("a"),
+        predicate: "p",
+        object: Term::Literal(tagged(&language, tag)),
+    };
+    let (first, second) = ([english("eN"), english("en")], [english("EN"); 2]);
+    let spelled = |done: &Materialized<'_, '_>| -> Vec<String> {
+        let triples = done.triples.as_ref().expect("a complete run has triples");
+        triples.iter().map(|triple| format!("{triple:?}")).collect()
+    };
+    for profile in [Profile::Simple, Profile::Rdf] {
+        let whole = complete(profile, &first);
+        assert_ne!(spelled(&whole), spelled(&complete(profile, &second)));
+        let need = whole.report.run.expect("a run").spend.total();
+        for (ceiling, admitted) in [(1, false), (need - 1, true)] {
+            let stopped = capped(profile, &first, ceiling).continuation;
+            let continuation = stopped.expect("a stopped run continues");
+            assert_eq!(continuation.snapshot().is_some(), admitted);
+            let done = resume(&second, profile, WIDE, continuation);
+            same(&done, &whole);
+            assert_eq!(spelled(&done), spelled(&whole));
+        }
     }
 }
 

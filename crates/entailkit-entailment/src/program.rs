@@ -85,10 +85,9 @@ pub enum Unread {
 ///
 /// The theory has one sort, whose members are the terms of the graph and of
 /// the rules, and one relation of three operands. A term is a constant
-/// named by its content: two terms have one constant exactly when they are
-/// equal, compared by their text. Language tags that differ only in case
-/// name two constants, although RDF 1.2 takes them as one tag. The table
-/// from constants to terms stays in the program, so results are read with no
+/// named by its content. Equal RDF terms have one constant, including
+/// literals whose language tags differ only in ASCII case. The table from
+/// constants to terms stays in the program, so results are read with no
 /// text of a term parsed.
 #[derive(Debug)]
 pub struct Program<'a> {
@@ -96,7 +95,7 @@ pub struct Program<'a> {
     draft: TheoryDraft,
     /// The term each constant names.
     pub(crate) terms: BTreeMap<Box<str>, Term<'a>>,
-    /// The triples of the graph that differ in their text. The claims of the
+    /// The distinct triples of the graph. The claims of the
     /// theory state them first and the axioms after them.
     pub(crate) stated: u64,
     members: Vec<&'a str>,
@@ -339,6 +338,14 @@ impl<'a, 'm> Reader<'a, 'm> {
     /// The constant of a term, by its name. It is stated once.
     fn constant(&mut self, name: String, term: Term<'a>) -> Result<TermRef, Fault> {
         if let Some(&known) = self.constants.get(name.as_str()) {
+            // Borrow the least spelling present so input order cannot
+            // choose the case of a tag in the output.
+            if let Some(tag) = language_tag(term)
+                && let Some(held) = self.terms.get_mut(name.as_str())
+                && language_tag(*held).is_some_and(|previous| tag < previous)
+            {
+                *held = term;
+            }
             return Ok(known);
         }
         let symbol = self.draft.symbol(&name, self.ty)?;
@@ -626,6 +633,17 @@ const fn is_resource(term: Term<'_>) -> bool {
     matches!(term, Term::Iri(_) | Term::Blank(_))
 }
 
+/// Only the final object of a chain of triple terms can carry a tag.
+fn language_tag(mut term: Term<'_>) -> Option<&str> {
+    while let Term::Triple(inner) = term {
+        term = inner.object;
+    }
+    match term {
+        Term::Literal(literal) => literal.language,
+        _ => None,
+    }
+}
+
 /// The name of the constant of a term, which has a size. The term, or each
 /// term inside a triple term, goes to `note`.
 ///
@@ -649,7 +667,8 @@ fn name<'a>(mut term: Term<'a>, size: usize, note: &mut dyn FnMut(Term<'a>)) -> 
     text
 }
 
-/// The size of what [`spell`] writes for a term. It copies no text.
+/// The size of what [`spell`] writes for a term. It reads and copies no
+/// text: a tag has one length in every case.
 fn length(term: Term<'_>) -> usize {
     let mut length = Length(0);
     // Counting does not fail.
@@ -658,19 +677,23 @@ fn length(term: Term<'_>) -> usize {
 }
 
 /// Writes the name of a term, or the first letter of that of a triple term.
-fn spell(term: Term<'_>, text: &mut dyn fmt::Write) -> fmt::Result {
-    let mut part = |kind: char, held: &str| write!(text, "{kind}{}:{held}", held.len());
+/// Equal terms have one name, so a language tag is in lower case.
+fn spell(term: Term<'_>, text: &mut dyn Spelled) -> fmt::Result {
     match term {
-        Term::Iri(iri) => part('i', iri),
-        Term::Blank(label) => part('b', label),
+        Term::Iri(iri) => part(text, 'i', iri),
+        Term::Blank(label) => part(text, 'b', label),
         Term::Literal(literal) => {
-            part('l', literal.lexical)?;
-            part('^', literal.datatype)?;
+            part(text, 'l', literal.lexical)?;
+            part(text, '^', literal.datatype)?;
             match literal.language {
-                Some(language) => part('@', language)?,
-                None => part('-', "")?,
+                Some(language) => {
+                    write!(text, "@{}:", language.len())?;
+                    text.tag(language)?;
+                }
+                None => part(text, '-', "")?,
             }
             part(
+                text,
                 match literal.direction {
                     None => '-',
                     Some(Direction::LeftToRight) => '>',
@@ -680,6 +703,30 @@ fn spell(term: Term<'_>, text: &mut dyn fmt::Write) -> fmt::Result {
             )
         }
         Term::Triple(_) => text.write_char('t'),
+    }
+}
+
+/// Writes one text of a name after its kind and its length.
+fn part(text: &mut dyn Spelled, kind: char, held: &str) -> fmt::Result {
+    write!(text, "{kind}{}:{held}", held.len())
+}
+
+/// What a name is written to.
+trait Spelled: fmt::Write {
+    /// Writes a language tag in lower case.
+    fn tag(&mut self, tag: &str) -> fmt::Result;
+}
+
+impl Spelled for String {
+    fn tag(&mut self, tag: &str) -> fmt::Result {
+        self.extend(tag.chars().map(|letter| letter.to_ascii_lowercase()));
+        Ok(())
+    }
+}
+
+impl Spelled for Length {
+    fn tag(&mut self, tag: &str) -> fmt::Result {
+        self.write_str(tag)
     }
 }
 
