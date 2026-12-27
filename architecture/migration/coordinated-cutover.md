@@ -16,7 +16,7 @@ A part moves in this order, and the order repeats for each part:
 1. Publish the `thin-rust` foundation packages that the part takes. Put independent syntax or view services that would otherwise form a reverse edge into those packages or this workspace. Check the published packages with no consumer crate in their graph.
 2. Land the part on EntailKit's main with its checker and qualify it.
 3. Publish the library crates of the workspace as one version when a consumer is ready to switch a part. One version carries every part that is ready, and a part that no consumer is ready to take waits for the next version.
-4. Switch that part in the top crate of each consumer that holds it, through [its adapter](../extraction/consumers.md), and remove the consumer's own implementation of the part from its main. PurRDF and Isotrip switch only to a published version, because each publishes its own crates and the registry takes no crate that depends on a Git revision. GMEOW may pin a revision of EntailKit's main until a version exists. Adopt the designated pin-group revisions in their coordinated window.
+4. Switch that part in the top crate of each consumer that holds it, through [its adapter](../extraction/consumers.md), and remove the consumer's own implementation of the part from its main. PurRDF and Isotrip publish their own crates, and the registry takes no crate that depends on a Git revision, so a release of either depends on a published version. Between two of its releases PurRDF may pin a revision of EntailKit's main. GMEOW may pin a revision of EntailKit's main until a version exists. Adopt the designated pin-group revisions in their coordinated window.
 
 The coordinated release of a consumer follows when every part it needs has moved:
 
