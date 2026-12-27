@@ -919,36 +919,56 @@ fn an_explanation_is_charged_and_stops_at_every_ceiling_below_its_work() {
     assert_eq!(asked.attempt.unwrap().spend, plain.attempt.unwrap().spend);
 }
 
-/// INVARIANT: an application of a rule whose newest relation gained no row
-/// in the last commit reads no row. The second rule joins a relation with
-/// itself that no commit adds to and that no join of the chain reads. One
-/// more commit, for one more link of the chain, therefore costs the same
-/// whether that relation holds one row or many, in the search and in the
-/// evaluation by height. An evaluation that applied the rule in every
-/// commit would read all of its rows once more.
-#[test]
-fn a_commit_joins_no_relation_that_gained_no_row() {
-    let rules = [
-        "s x y > t x y",
-        "b x y, b y z > t x z",
-        "t x y, s y z > t x z",
-        "t x y, stop x > b x y",
-    ];
-    let spent = |links: usize, beside: usize| {
+/// A chain beside a relation `b` that gains no row. The last two rules each
+/// join `b` with itself.
+const IDLE: [&str; 5] = [
+    "s x y > t x y",
+    "t x y, s y z > t x z",
+    "t x y, stop x > b x y",
+    "b x y, b y z > t x z",
+    "b x y, b y z > t z x",
+];
+
+/// The search and the evidence steps that one more link of a chain takes,
+/// and so one more commit, beside a number of rows of the idle relation.
+fn commit(rules: &[&str], beside: usize) -> [u64; 2] {
+    let spent = |links: usize| {
         let link = |at: usize| format!("s n{at} n{}", at + 1);
         let pair = |at: usize| format!("b l{at} r{at}");
         let facts: Vec<String> = (0..links).map(link).chain((0..beside).map(pair)).collect();
         let facts: Vec<&str> = facts.iter().map(String::as_str).collect();
-        let (theory, queries) = stated(&rules, &facts, &[&format!("t n0 n{links}")]);
+        let (theory, queries) = stated(rules, &facts, &[&format!("t n0 n{links}")]);
         let request = asked(queries[0], &["survey"], WIDE.steps);
         let report = explain(&theory, &request, None);
         assert_eq!(report.information, Information::Supported);
         let spend = report.attempt.unwrap().spend;
         [spend.search, spend.evidence]
     };
-    let commit = |beside| {
-        let (short, long) = (spent(12, beside), spent(13, beside));
-        [long[0] - short[0], long[1] - short[1]]
-    };
-    assert_eq!(commit(96), commit(1));
+    let (short, long) = (spent(12), spent(13));
+    [long[0] - short[0], long[1] - short[1]]
+}
+
+/// INVARIANT: an application of a rule whose newest relation gained no row
+/// in the last commit reads no row. The last rule joins a relation with
+/// itself that no commit adds to and that no join of the chain reads. One
+/// more commit therefore costs the same whether that relation holds one row
+/// or many, in the search and in the evaluation by height. An evaluation
+/// that applied the rule in every commit would read all of its rows once
+/// more.
+#[test]
+fn a_commit_joins_no_relation_that_gained_no_row() {
+    assert_eq!(commit(&IDLE[..4], 96), commit(&IDLE[..4], 1));
+}
+
+/// INVARIANT: an application that is left out costs one step, in the search
+/// and in the evaluation by height. A commit spends one step on each rule.
+/// A second rule that joins the idle relation has two literals over it, so
+/// each commit spends that step and leaves out two applications more. An
+/// evaluation that left them out unmetered would do work in the number of
+/// rules that no ceiling sees.
+#[test]
+fn an_application_that_is_left_out_costs_one_step() {
+    let (one, two) = (commit(&IDLE[..4], 1), commit(&IDLE, 1));
+    let (rule, left_out) = (1, 2);
+    assert_eq!(two, one.map(|steps| steps + rule + left_out));
 }

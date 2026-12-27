@@ -26,6 +26,12 @@ A theory with an existential rule is evaluated by [the restricted chase](#the-re
 
 Compute strongly connected components. For each stratum, seed base facts, evaluate delta variants, consolidate candidates and commit the deterministic set of new derivations. Charge enumeration and memory independently of committed derivations. Negated reads and complete-group aggregates require completed dependencies. Reject an unstratified request under a stratified contract. Track complete provenance or disclose omitted evidence.
 
+`Engine::investigate` evaluates positive rules to their least model over the claims of the selected scopes. The kernel replays each derivation, and it accepts an absence only from an interpretation of the relations the question depends on that holds each of their selected claims and is closed under each of their rules. The logic `datalog.positive` is limited in the [logic catalog](../contracts/logic-catalog.json). It has these bounds:
+
+- A question is one atom over constants. No operation returns the bindings of an open question.
+- Each operand of a rule atom is a constant or a rule variable, and each operand of a claim is a constant. The body of a rule binds every universal variable of the rule.
+- A stopped attempt returns no unchecked fact. `Investigation` delivers the evidence that the kernel checked before the stop, and the other side of the question stays open.
+
 ## The restricted chase
 
 `Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` is limited in the [logic catalog](../contracts/logic-catalog.json). It has these bounds:

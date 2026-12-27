@@ -71,7 +71,7 @@
       "id": "datalog.positive",
       "component": "datalog",
       "document": "calculi/datalog-and-chase.md",
-      "status": "planned",
+      "status": "limited",
       "domain": "Finite admitted relations and positive function-free rules",
       "verification": "Replay derivations and saturation",
       "distinguishingCase": "Retain a certified prefix on interruption"

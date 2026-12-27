@@ -115,7 +115,7 @@ engine. Start with these documents.
 | What does a caller ask for and receive? | [Investigation API](architecture/contracts/investigation-api.md) and [results and alternatives](architecture/contracts/results-and-alternatives.md) |
 | What bounds an investigation? | [Resource, epistemic and value envelopes](architecture/contracts/envelopes.md) |
 | How is a result trusted? | [Proof and evidence](architecture/contracts/proof-and-evidence.md) |
-| Which logics are planned? | [Logic catalog](architecture/contracts/logic-catalog.json) and the calculi listed in the [index](architecture/README.md#calculi) |
+| Which logics are planned or limited? | [Logic catalog](architecture/contracts/logic-catalog.json) and the calculi listed in the [index](architecture/README.md#calculi) |
 | What does the Rust interface look like? | [Rust library contract](architecture/interfaces/rust.md) |
 | How is it made fast? | [Optimization strategy](architecture/execution/optimization-strategy.md) and [audited primitives](architecture/execution/audited-primitives.md) |
 | In what order is it built? | [Delivery sequence](architecture/migration/delivery-sequence.md) |
