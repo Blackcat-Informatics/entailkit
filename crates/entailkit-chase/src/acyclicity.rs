@@ -20,7 +20,7 @@ use alloc::vec::Vec;
 use entailkit_core::Digest;
 use entailkit_datalog::Halt;
 use entailkit_evidence::{
-    Argument, Charge, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Unsupported,
+    Argument, Aside, Charge, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Unsupported,
 };
 use entailkit_ir::{Operand, PreparedTheory, Rule, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
@@ -45,6 +45,9 @@ use crate::joint;
 /// compared. The search for a block takes the steps of the evaluation of
 /// the rules with no existential variable over the rows of two rules.
 ///
+/// A stopped search leaves nothing behind. A later call starts it again and
+/// ends with the same certificate or the same refusal.
+///
 /// # Errors
 ///
 /// Returns [`Halt::Unsupported`] with [`Unsupported::Uncertified`] for
@@ -56,6 +59,8 @@ pub fn certify(
     meter: &mut dyn Meter,
 ) -> Result<TerminationCertificate, Halt> {
     meter.attribute(Charge::Reading);
+    // The search keeps nothing, so no part of it is a step of the caller.
+    let meter = &mut Aside::new(meter);
     let argument = match weak(theory, meter)? {
         Some(argument) => argument,
         None => joint::argue(theory, meter)?,

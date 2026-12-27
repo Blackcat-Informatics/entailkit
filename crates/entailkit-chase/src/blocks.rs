@@ -14,7 +14,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_core::Digest;
-use entailkit_datalog::{Ground, Halt, Instance, Pattern, spend};
+use entailkit_datalog::{Ground, Halt, Instance, Passes, Pattern, spend};
 use entailkit_evidence::{
     Block, BlockStep, Meter, Mismatch, Placeholder, Support, Value, witness_identity,
 };
@@ -42,7 +42,8 @@ pub(crate) fn search(
     meter: &mut dyn Meter,
 ) -> Result<Option<Block>, Halt> {
     let (position, rule) = firing.rule;
-    let mut instance = Instance::open(theory, &[], meter)?;
+    let mut passes = Passes::default();
+    let mut instance = Instance::open(theory, &[], &mut passes, meter)?;
     // The rules with an empty body hold in the first pass alone.
     instance.close(meter)?;
     let presumed = Presumed::add(&mut instance, firing, meter)?;
@@ -121,7 +122,7 @@ impl Presumed {
             }
         };
         let identities: Vec<_> = names.iter().map(identity).collect();
-        let first = instance.issue(&identities, meter)?;
+        let first = instance.next()?;
         let ids: BTreeMap<Placeholder, u32> = names.iter().copied().zip(first..).collect();
         let created = creator.universals().saturating_add(firing.witness);
         let value = |variable| {
@@ -163,7 +164,7 @@ impl Presumed {
             .iter()
             .map(|(pattern, row)| (pattern, row.clone()))
             .collect();
-        instance.add(&given, meter)?;
+        instance.add(&identities, &given, meter)?;
         Ok(Self {
             first,
             values,

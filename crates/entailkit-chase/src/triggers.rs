@@ -220,25 +220,39 @@ impl Law {
     }
 }
 
+/// A trigger that fired.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Firing {
+    /// The position of the rule in the theory.
+    pub(crate) rule: u32,
+    /// The id of the value of each universal variable.
+    pub(crate) substitution: Box<[u32]>,
+    /// The number of the fact each body literal reads.
+    pub(crate) premises: Box<[usize]>,
+    /// The id of the witness of each existential variable.
+    pub(crate) witnesses: Box<[u32]>,
+}
+
 /// Everything that fired so far.
-#[derive(Default)]
-pub(crate) struct Fired<'a> {
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Fired {
     /// The witnesses in the order of their ids.
     pub(crate) witnesses: Vec<Witness>,
-    pub(crate) triggers: Vec<Trigger<'a>>,
+    pub(crate) triggers: Vec<Firing>,
     /// The trigger and the head atom of each row given to the instance.
     pub(crate) heads: Vec<(usize, u32)>,
 }
 
-impl<'a> Fired<'a> {
+impl Fired {
     /// Creates the witnesses of the active triggers and adds the heads as
-    /// the rows of the next pass.
+    /// the rows of the next pass, all in one step. A refused reservation
+    /// leaves the record and the instance as they were.
     ///
     /// The witnesses of one pass get their ids in the order of their
     /// identities, so an id follows the content of the theory.
     pub(crate) fn fire(
         &mut self,
-        mut active: Vec<Trigger<'a>>,
+        mut active: Vec<Trigger<'_>>,
         instance: &mut Instance<'_>,
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
@@ -257,13 +271,14 @@ impl<'a> Fired<'a> {
         }
         created.sort_unstable();
         let identities: Vec<Digest> = created.iter().map(|&(identity, ..)| identity).collect();
-        let first = instance.issue(&identities, meter)?;
+        let first = instance.next()?;
+        let mut witnesses = Vec::with_capacity(created.len());
         let mut ids = BTreeMap::new();
         for (id, &(_, place, variable)) in (first..).zip(&created) {
             let trigger = active.get(place).ok_or(fault)?;
             let values = trigger.frontier()?;
             let values = values.iter().map(|&id| instance.value(id));
-            self.witnesses.push(Witness {
+            witnesses.push(Witness {
                 rule: trigger.law.rule,
                 variable,
                 frontier: values.collect::<Result<_, _>>()?,
@@ -275,16 +290,26 @@ impl<'a> Fired<'a> {
             trigger.witnesses.push(id);
         }
         let mut rows = Vec::new();
-        for trigger in active {
-            let law = trigger.law;
-            for (atom, pattern) in (0_u32..).zip(&law.head) {
+        let mut heads = Vec::new();
+        for (place, trigger) in (self.triggers.len()..).zip(&active) {
+            for (atom, pattern) in (0_u32..).zip(&trigger.law.head) {
                 meter.reserve(1_u64.saturating_add(pattern.slots().len() as u64))?;
                 let row = pattern.bound(|variable| trigger.value(variable)).row();
                 rows.push((pattern, row.ok_or(fault)?));
-                self.heads.push((self.triggers.len(), atom));
+                heads.push((place, atom));
             }
-            self.triggers.push(trigger);
         }
-        instance.add(&rows, meter)
+        instance.add(&identities, &rows, meter)?;
+        self.witnesses.append(&mut witnesses);
+        self.heads.append(&mut heads);
+        self.triggers
+            .extend(active.into_iter().map(|trigger| Firing {
+                rule: trigger.law.rule,
+                substitution: trigger.substitution,
+                premises: trigger.premises,
+                witnesses: trigger.witnesses.into(),
+            }));
+        meter.applied();
+        Ok(())
     }
 }

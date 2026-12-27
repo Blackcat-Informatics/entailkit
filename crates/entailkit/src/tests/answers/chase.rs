@@ -25,6 +25,7 @@ use crate::{
 
 mod criteria;
 mod reference;
+mod resume;
 
 /// A draft written as text. An atom is a relation and its operands, as in
 /// `p a` and `r x y`, and `-` before the relation is the negative sign. The
@@ -388,7 +389,6 @@ fn a_certified_theory_closes_and_decides_both_sides() {
         assert_eq!(report.evaluation, Evaluation::Completed);
         assert_eq!(report.information, information);
         assert!(matches!(report.completeness, Completeness::Complete { .. }));
-        assert_eq!(report.continuation, None);
         let others = (&report.proof, &report.counterproof, &report.countermodel);
         assert_eq!(others, (&None, &None, &None));
         assert_eq!(closure(&report).witnesses.len(), 1);
@@ -476,8 +476,8 @@ fn permutations<'a>(items: &[&'a str]) -> Vec<Vec<&'a str>> {
 }
 
 /// INVARIANT: a chase that stops, at any ceiling below its work or on
-/// cancellation, is labelled as stopped. It reports no closure, no absence
-/// and no continuation. A report read from the rows found so far would say
+/// cancellation, is labelled as stopped. It reports no closure and no
+/// absence. A report read from the rows found so far would say
 /// that `e a` does not follow.
 #[test]
 fn a_stopped_chase_reports_no_absence() {
@@ -490,7 +490,6 @@ fn a_stopped_chase_reports_no_absence() {
         assert_eq!(report.information, Information::Undetermined);
         assert_eq!(report.completeness, Completeness::Incomplete);
         assert_eq!((report.closure, report.countermodel), (None, None));
-        assert_eq!(report.continuation, None);
         report.evaluation
     };
     let request = |steps| asked(queries[0], &["survey"], steps);

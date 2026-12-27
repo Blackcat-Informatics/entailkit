@@ -10,7 +10,7 @@ use core::fmt;
 
 use entailkit_contract::EpistemicEnvelope;
 use entailkit_core::{Bound, Diagnostic, Digest, Generation, Kind, SourcePath};
-use entailkit_datalog::{Halt, Materialization, Proofs};
+use entailkit_datalog::{Halt, Proofs};
 use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop, Work};
 use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
@@ -358,7 +358,7 @@ impl<'a> Investigation<'a> {
     /// The attempt starts from the facts of the continuation, as
     /// [`Engine::resume`] does, and takes at most `steps` new steps. A
     /// selection other than that of the earlier attempt withdraws the
-    /// claims of the scopes that left. Two branches from clones of one
+    /// claims of the scopes that left, and is refused for a chase. Two branches from clones of one
     /// continuation are two attempts, and each is charged in full.
     ///
     /// Evidence is no part of a continuation. The attempt that delivers it
@@ -372,9 +372,11 @@ impl<'a> Investigation<'a> {
     /// continuation unchanged. A continuation is rejected with
     /// [`RequestError::StaleSnapshot`] when its theory has another
     /// snapshot, with [`RequestError::Continuation`] when it belongs to
-    /// another preparation or another question, and with
+    /// another preparation or another question, with
     /// [`RequestError::Unaccounted`] when this investigation did not run
-    /// the attempt that returned it.
+    /// the attempt that returned it, and with
+    /// [`RequestError::ChasedSelection`] when it holds a chase over other
+    /// scopes.
     pub fn extend(
         &self,
         continuation: Continuation,
@@ -410,8 +412,8 @@ impl<'a> Investigation<'a> {
             ..
         } = branch;
         let (carried, state, origin) = match continuation {
-            Some(held) => (held.work, held.state, held.origin),
-            None => (Work::default(), Materialization::default(), None),
+            Some(held) => (held.work, Some(held.state), held.origin),
+            None => (Work::default(), None, None),
         };
         let delivery = Delivery::Priced;
         let ran = run(self.theory, &admitted, state, proofs, delivery, &mut lease);
@@ -567,7 +569,7 @@ impl<'a> Investigation<'a> {
             return Err(Denial::Stopped(stop));
         }
         let mut faults = self.outside(selection);
-        faults.extend(continuation.and_then(|held| self.foreign(held)));
+        faults.extend(continuation.and_then(|held| self.foreign(held, selection)));
         let admitted = if faults.is_empty() {
             let mut request = self.request.clone();
             request.envelopes.epistemic = selection.clone();
@@ -605,10 +607,17 @@ impl<'a> Investigation<'a> {
     }
 
     /// Why a continuation does not belong to the investigation.
-    fn foreign(&self, held: &Continuation) -> Option<Diagnostic<Cause>> {
+    fn foreign(
+        &self,
+        held: &Continuation,
+        selection: &EpistemicEnvelope,
+    ) -> Option<Diagnostic<Cause>> {
         let query = self.theory.query(self.request.question).ok()?;
         let question = self.theory.terms().digest(query.goal).ok();
         let expected = self.theory.snapshot();
+        let selected = selection.scopes.iter();
+        // A scope the theory does not declare is a fault of its own.
+        let selected: Option<Vec<ScopeId>> = selected.map(|name| self.theory.scope(name)).collect();
         let accounted = held.origin.as_ref().map(|origin| origin.investigation);
         let error = if held.snapshot != expected {
             RequestError::StaleSnapshot {
@@ -619,6 +628,8 @@ impl<'a> Investigation<'a> {
             RequestError::Continuation
         } else if accounted != Some(self.id) {
             RequestError::Unaccounted
+        } else if selected.is_some_and(|premises| !held.state.continues(&premises)) {
+            RequestError::ChasedSelection
         } else {
             return None;
         };

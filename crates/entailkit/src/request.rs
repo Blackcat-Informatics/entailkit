@@ -32,6 +32,9 @@ pub enum RequestError {
     /// The continuation was returned for another prepared theory or
     /// another question.
     Continuation,
+    /// The continuation holds a chase over other scopes than the request
+    /// selects. A chase is not maintained when the scopes change.
+    ChasedSelection,
     /// A scope is named that the theory does not declare.
     UnknownScope {
         /// The name of the scope.
@@ -95,6 +98,9 @@ impl fmt::Display for RequestError {
             Self::CeilingReached => formatter.write_str("the theory exceeds a resource ceiling"),
             Self::Continuation => {
                 formatter.write_str("the continuation is of another prepared theory or question")
+            }
+            Self::ChasedSelection => {
+                formatter.write_str("the continuation is of a chase over other scopes")
             }
             Self::StaleSnapshot { expected, found } => write!(
                 formatter,

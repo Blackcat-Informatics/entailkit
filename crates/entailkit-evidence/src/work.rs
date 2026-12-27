@@ -169,3 +169,29 @@ pub trait Meter {
     /// account that tells no repeated work apart ignores it.
     fn applied(&mut self) {}
 }
+
+/// The account of work beside the operation that asks for it.
+///
+/// The steps go to the account of the operation, under the charge it has
+/// stated. What the work states of its own charges and of the steps it
+/// applies is dropped, because the operation keeps no state of it.
+pub struct Aside<'a>(&'a mut dyn Meter);
+
+impl<'a> Aside<'a> {
+    /// Opens an account beside another.
+    pub fn new(meter: &'a mut dyn Meter) -> Self {
+        Self(meter)
+    }
+}
+
+impl fmt::Debug for Aside<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Aside").finish_non_exhaustive()
+    }
+}
+
+impl Meter for Aside<'_> {
+    fn reserve(&mut self, steps: u64) -> Result<(), Stop> {
+        self.0.reserve(steps)
+    }
+}

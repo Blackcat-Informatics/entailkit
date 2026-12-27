@@ -30,7 +30,7 @@ const JOINT: [&str; 4] = [
 
 /// Every member has a neighbour that is a member, and neighbours are mutual.
 /// A witness has the member it was created for as its neighbour.
-const MUTUAL: [&str; 2] = ["p x > r x y, p y", "r x y > r y x"];
+pub(super) const MUTUAL: [&str; 2] = ["p x > r x y, p y", "r x y > r y x"];
 
 /// The criterion of some rules, whose certificate the kernel accepts, or
 /// `None` for rules that no criterion covers.

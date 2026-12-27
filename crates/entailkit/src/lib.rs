@@ -26,13 +26,14 @@
 //! [`TerminationCertificate`] that the checker accepted, under one
 //! [`Criterion`] of three, and refuses other theories as [`Unsupported::Uncertified`].
 //! Its evidence is a [`Chase`]: every row with the steps that conclude it,
-//! in which each [`Witness`] is a value of its own kind and no term. A
-//! stopped chase has no continuation, and no explanation covers one.
+//! in which each [`Witness`] is a value of its own kind and no term. No
+//! explanation covers a chase.
 //!
 //! The report of an attempt that ran to its end or stopped holds a
 //! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
 //! it under a higher ceiling, and maintains a completed one when the
-//! request selects other scopes.
+//! request selects other scopes. A chase is resumed over the scopes it began
+//! with and is not maintained.
 //!
 //! [`Engine::explain`] answers as either of them does with an
 //! [`Explanation`] in place of each derivation: a derivation of least
@@ -71,6 +72,7 @@
 extern crate alloc;
 
 mod engine;
+mod held;
 mod investigation;
 mod materialize;
 mod rejection;

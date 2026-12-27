@@ -7,7 +7,6 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_chase::{certify, chase};
 use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
@@ -15,12 +14,13 @@ use entailkit_core::{Bound, Diagnostic, Digest, Kind, SourcePath};
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
-    Spend, Unsupported, Work,
+    Spend, Work,
 };
-use entailkit_ir::{PreparedTheory, Query, ScopeId, Sign, TheoryDraft, compile};
-use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check, check_termination};
+use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, compile};
+use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
 use entailkit_session::{Cancellation, Ledger};
 
+use crate::held::Held;
 use crate::rejection::{Cause, Rejection};
 use crate::report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
@@ -30,9 +30,9 @@ use crate::request::{AdmittedRequest, Request, RequestError};
 /// The operations of an engine with the status of each.
 ///
 /// An operation is listed as available only when it can be called and its
-/// result does not rest on an unchecked search. `investigate` and `verify`
-/// are limited to the fragments named by [`FRAGMENT`] and [`CHASED`],
-/// `resume` and `explain` to [`FRAGMENT`] alone, and `materialize` and
+/// result does not rest on an unchecked search. `investigate`, `resume` and
+/// `verify` are limited to the fragments named by [`FRAGMENT`] and
+/// [`CHASED`], `explain` to [`FRAGMENT`] alone, and `materialize` and
 /// `verify_closure` to the profiles of the entailment package.
 const OPERATIONS: [Operation; 8] = [
     Operation {
@@ -73,11 +73,11 @@ const OPERATIONS: [Operation; 8] = [
 /// `verify` checks.
 const FRAGMENT: &str = "signed rules over constants and rule variables";
 
-/// The fragment that `investigate` decides and `verify` checks for a theory
-/// with an existential rule, with the bounds of the procedure.
+/// The fragment that `investigate` and `resume` decide and `verify` checks
+/// for a theory with an existential rule, with the bounds of the procedure.
 const CHASED: &str = "signed and existential rules over constants and rule variables, \
     whose chase constant-refined weak, joint or restricted joint acyclicity certifies to end; \
-    a stopped chase has no continuation, and the certificate binds no source";
+    a chase is resumed over the scopes it began with, and the certificate binds no source";
 
 /// The procedure that searches for evidence.
 pub(crate) const STRATEGY: &str = "bottom-up derivation to a fixpoint by stratum";
@@ -235,8 +235,7 @@ impl Engine {
     /// The attempt stops at the first reservation after `cancellation` is
     /// set, and at the first reservation that would pass the step ceiling.
     /// A stopped attempt reports the work it consumed, no evidence, an
-    /// undetermined answer and a continuation. A stopped chase has no
-    /// continuation, and a later attempt starts it again.
+    /// undetermined answer and a continuation.
     #[must_use]
     pub fn investigate(
         &self,
@@ -261,7 +260,8 @@ impl Engine {
     /// levels from which the checker establishes that no derivation of the
     /// question with that sign is lower. A question that does not follow
     /// with a sign has a countermodel for it and no explanation. A question
-    /// of a theory with an existential rule is reported as unsupported.
+    /// of a theory with an existential rule is reported as unsupported, and
+    /// that report returns no continuation, also when it was given one.
     ///
     /// The explanation follows the theory, the question and the selected
     /// scopes. The attempts a continuation came from do not change it.
@@ -327,11 +327,24 @@ impl Engine {
     /// removed, a cycle of facts that rested on each other included. The
     /// attempt then answers the question from the new selection.
     ///
+    /// The continuation of a theory with an existential rule holds the
+    /// certificate the checker accepted and the committed passes of the
+    /// chase. It holds the pass in progress up to its last commit, and
+    /// either every trigger that fires in a pass or none. The certificate,
+    /// the reading of the theory and the start of the first pass are one
+    /// whole step, so an attempt that stops before their end leaves a
+    /// continuation from which the certification starts again. A resumed
+    /// attempt checks the held certificate before any pass, as part of its
+    /// reading. A chase is not maintained: a request that selects other
+    /// scopes is refused, because a row that left could make a trigger
+    /// active that had not fired.
+    ///
     /// A continuation belongs to the prepared theory whose attempt
     /// returned it, because its facts name the terms of that preparation.
-    /// A request that is not admitted, a continuation of another question
-    /// and a continuation of another prepared theory give an invalid
-    /// report that returns the continuation unchanged. A second
+    /// A request that is not admitted, a continuation of another question,
+    /// a continuation of another prepared theory and a chase over other
+    /// scopes give an invalid report that returns the continuation
+    /// unchanged. A second
     /// preparation of the same theory has the same snapshot and is
     /// another prepared theory.
     #[must_use]
@@ -350,7 +363,8 @@ impl Engine {
 
     /// Admits a request with the continuation it comes with. A request that
     /// is refused, or whose continuation is of another preparation or
-    /// question, gives the invalid report that returns the continuation.
+    /// question or is a chase over other scopes, gives the invalid report
+    /// that returns the continuation.
     fn continued(
         &self,
         theory: &PreparedTheory,
@@ -364,11 +378,16 @@ impl Engine {
         let question = theory.terms().digest(admitted.question.goal).ok();
         let preparation = admitted.question.goal.generation();
         let foreign = |held: &Continuation| {
-            held.preparation != preparation || Some(held.question) != question
+            if held.preparation != preparation || Some(held.question) != question {
+                Some(RequestError::Continuation)
+            } else if held.state.continues(&admitted.premises) {
+                None
+            } else {
+                Some(RequestError::ChasedSelection)
+            }
         };
-        if continuation.as_ref().is_some_and(foreign) {
-            let path = SourcePath::root().field("continuation");
-            let fault = invalid(path, RequestError::Continuation);
+        if let Some(error) = continuation.as_ref().and_then(foreign) {
+            let fault = invalid(SourcePath::root().field("continuation"), error);
             let rejection = Rejection::new(vec![fault]);
             return Err(Box::new(Report::invalid(rejection, continuation)));
         }
@@ -420,8 +439,8 @@ fn attempt(
     cancellation: &Cancellation,
 ) -> Report {
     let (carried, state) = match continuation {
-        Some(continuation) => (continuation.work, continuation.state),
-        None => (Work::default(), Materialization::default()),
+        Some(continuation) => (continuation.work, Some(continuation.state)),
+        None => (Work::default(), None),
     };
     let mut ledger = Ledger::carrying(admitted.resource.steps, carried, cancellation);
     let delivery = Delivery::Unpriced;
@@ -435,20 +454,19 @@ pub(crate) struct Ran {
     /// another theory.
     question: Option<Digest>,
     proofs: Proofs,
-    /// The facts of a search that a later attempt can continue. A chase has
-    /// none.
-    state: Option<Materialization>,
+    /// What a later attempt can continue from.
+    state: Held,
     /// The evidence the checker accepted, before a halt when there was one.
     pub(crate) settled: Settled,
     pub(crate) halt: Option<Halt>,
 }
 
-/// Searches for evidence from a state and checks what the search proposes.
-/// Both charge the meter.
+/// Searches for evidence, from what an earlier attempt left or from nothing,
+/// and checks what the search proposes. Both charge the meter.
 pub(crate) fn run(
     theory: &PreparedTheory,
     admitted: &AdmittedRequest,
-    mut state: Materialization,
+    held: Option<Held>,
     proofs: Proofs,
     delivery: Delivery,
     meter: &mut dyn Meter,
@@ -456,54 +474,31 @@ pub(crate) fn run(
     let inputs = inputs(theory, admitted);
     let question = theory.terms().digest(admitted.question.goal).ok();
     let (goal, premises) = (&admitted.question, &admitted.premises);
+    let mut state = held.unwrap_or_else(|| Held::new(theory, premises));
+    let mut settled = Settled::default();
     // No derivation of least height is defined over the rows of a chase, so a
     // request for one reaches the evaluator, which refuses the theory.
-    let chased = theory.existential_rule().is_some() && proofs == Proofs::Kept;
-    let mut settled = Settled::default();
-    let found = match question {
-        Some(_) if chased => closed(&inputs, meter),
-        Some(_) => evaluate(theory, goal, premises, &mut state, proofs, meter),
-        None => Err(Halt::Failed(Mismatch::Foreign)),
+    let mut refused = Materialization::default();
+    let found = match (&mut state, question) {
+        (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
+        (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.close(&inputs, meter),
+        (Held::Chase(_), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
+        (Held::Facts(facts), _) => evaluate(theory, goal, premises, facts, proofs, meter),
     };
     let found =
         found.and_then(|proposals| accept(&inputs, proposals, delivery, meter, &mut settled));
     Ran {
         question,
         proofs,
-        state: (!chased).then_some(state),
+        state,
         settled,
         halt: found.err(),
     }
 }
 
-/// Chases the whole theory of a question. No pass runs before the checker
-/// accepts the certificate that the chase ends.
-fn closed(inputs: &Inputs<'_>, meter: &mut dyn Meter) -> Result<Vec<Body>, Halt> {
-    let theory = inputs.theory;
-    ground(theory, &inputs.question, meter)?;
-    let certificate = certify(theory, meter)?;
-    check_termination(theory, &certificate, meter).map_err(halt)?;
-    let chase = chase(theory, inputs.premises, certificate, meter)?;
-    Ok(vec![Body::Chase(Box::new(chase))])
-}
-
-/// Refuses a question with an argument that is no constant.
-fn ground(theory: &PreparedTheory, question: &Query, meter: &mut dyn Meter) -> Result<(), Halt> {
-    let arguments = theory.arguments(question.goal)?;
-    meter.attribute(Charge::Reading);
-    meter.reserve(arguments.len() as u64)?;
-    for (position, &argument) in (0_u32..).zip(arguments) {
-        if theory.operand(argument, 0)?.is_none() {
-            let atom = question.occurrence;
-            return Err(Unsupported::Operand { atom, position }.into());
-        }
-    }
-    Ok(())
-}
-
 /// The halt of an attempt whose own proposal the checker refused, which is a
 /// fault of the engine, or whose check stopped.
-const fn halt(refusal: Refusal) -> Halt {
+pub(crate) const fn halt(refusal: Refusal) -> Halt {
     match refusal {
         Refusal::Stopped(stop) => Halt::Stopped(stop),
         Refusal::Mismatch(mismatch) => Halt::Failed(mismatch),
@@ -512,7 +507,7 @@ const fn halt(refusal: Refusal) -> Halt {
 
 /// The report of an attempt, and the evidence the checker accepted before
 /// the attempt stopped. The report holds a continuation when the attempt
-/// ran to its end and when it stopped, unless the attempt was a chase.
+/// ran to its end and when it stopped.
 pub(crate) fn conclude(
     theory: &PreparedTheory,
     admitted: &AdmittedRequest,
@@ -532,20 +527,20 @@ pub(crate) fn conclude(
         carried,
         spend,
         strategy: match (&ran.state, ran.proofs) {
-            (None, _) => BY_CHASE,
-            (Some(_), Proofs::Kept) => STRATEGY,
-            (Some(_), Proofs::LeastHeight) => BY_HEIGHT,
+            (Held::Chase(_), Proofs::Kept) => BY_CHASE,
+            (Held::Facts(_), Proofs::Kept) => STRATEGY,
+            (_, Proofs::LeastHeight) => BY_HEIGHT,
         },
         engine: ENGINE,
     });
     let kept = matches!(ran.halt, None | Some(Halt::Stopped(_)));
-    let held = ran.question.filter(|_| kept).zip(ran.state);
-    let continuation = held.map(|(question, state)| Continuation {
+    let held = ran.question.filter(|_| kept);
+    let continuation = held.map(|question| Continuation {
         preparation: admitted.question.goal.generation(),
         snapshot: theory.snapshot(),
         question,
         work,
-        state,
+        state: ran.state,
         origin: None,
     });
     let (found, surviving) = match ran.halt {

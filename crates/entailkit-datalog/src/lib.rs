@@ -41,7 +41,8 @@
 //! An [`Instance`] runs the same rounds over a whole theory for a chase. It
 //! closes the rows under the rules with no existential variable, finds the
 //! ways a body holds, and takes rows that a caller gives as the start of the
-//! next pass. It covers no existential rule itself.
+//! next pass. It covers no existential rule itself. Its rows live in
+//! [`Passes`] that the caller keeps, and a stopped run continues from them.
 //!
 //! A step of work is a term, a claim or a rule read, a part of a fact
 //! built, or a line of 64 bytes of a run, of solutions or of candidate
@@ -67,7 +68,7 @@ use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupport
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
 
-pub use instance::{Ground, Instance, Pattern, spend};
+pub use instance::{Ground, Instance, Passes, Pattern, spend};
 pub use state::Materialization;
 
 /// Why an evaluation proposes nothing.

@@ -10,17 +10,21 @@ use alloc::vec::Vec;
 use entailkit_datalog::{Ground, Halt, Instance};
 use entailkit_evidence::{Chase, ChaseStep, Meter, Mismatch, TerminationCertificate, Value};
 
-use crate::triggers::{Fired, Trigger};
+use crate::triggers::{Fired, Firing};
 
 /// Writes a step for each fact, in the order of the facts, and one for
 /// each firing before its first head.
 pub(crate) fn build(
     instance: &Instance<'_>,
-    fired: Fired<'_>,
-    certificate: TerminationCertificate,
+    fired: &Fired,
+    certificate: &TerminationCertificate,
     meter: &mut dyn Meter,
 ) -> Result<Chase, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
+    let named = fired.witnesses.iter();
+    let named = named.map(|witness| 1 + witness.frontier.len());
+    let copied = named.sum::<usize>().saturating_add(certificate.entries());
+    meter.reserve(copied as u64)?;
     let mut steps = Steps {
         instance,
         listed: Vec::new(),
@@ -56,8 +60,8 @@ pub(crate) fn build(
     }
     let steps = steps.listed.into();
     Ok(Chase {
-        certificate,
-        witnesses: fired.witnesses.into(),
+        certificate: certificate.clone(),
+        witnesses: fired.witnesses.as_slice().into(),
         steps,
         tables: instance.tables(meter)?,
     })
@@ -79,7 +83,7 @@ impl Steps<'_> {
         place.map_err(|_overflow| Halt::Failed(Mismatch::Length))
     }
 
-    fn fire(&mut self, trigger: &Trigger<'_>, meter: &mut dyn Meter) -> Result<u32, Halt> {
+    fn fire(&mut self, trigger: &Firing, meter: &mut dyn Meter) -> Result<u32, Halt> {
         meter.reserve(trigger.witnesses.len() as u64)?;
         let witness = |&id: &u32| match self.instance.value(id)? {
             Value::Witness(witness) => Ok(witness),
@@ -87,7 +91,7 @@ impl Steps<'_> {
         };
         let witnesses = trigger.witnesses.iter().map(witness);
         let step = ChaseStep::Trigger {
-            rule: trigger.law.rule,
+            rule: trigger.rule,
             witnesses: witnesses.collect::<Result<_, Halt>>()?,
             substitution: self.values(&trigger.substitution, meter)?,
             premises: self.premises(&trigger.premises, meter)?,

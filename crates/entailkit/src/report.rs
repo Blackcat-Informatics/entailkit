@@ -7,12 +7,12 @@ use core::fmt;
 
 use entailkit_contract::ResourceEnvelope;
 use entailkit_core::{Digest, Generation};
-use entailkit_datalog::Materialization;
 use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
 use entailkit_kernel::{Judgment, Refusal};
 
+use crate::held::Held;
 use crate::investigation::Origin;
 use crate::rejection::Rejection;
 
@@ -78,7 +78,9 @@ pub struct Identities {
 /// request for the same question and with the prepared theory whose
 /// attempt returned it. The facts name the terms of that prepared theory,
 /// so a continuation does not pass to another preparation of the same
-/// theory, which has the same snapshot. A continuation is a value of one
+/// theory, which has the same snapshot. For a theory with an existential
+/// rule the facts are the passes of a chase over the selected scopes, held
+/// with the certificate that it ends. A continuation is a value of one
 /// process and has no stored form. Holding one proves nothing: a resumed
 /// attempt checks every piece of evidence it reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +90,7 @@ pub struct Continuation {
     pub(crate) snapshot: Digest,
     pub(crate) question: Digest,
     pub(crate) work: Work,
-    pub(crate) state: Materialization,
+    pub(crate) state: Held,
     /// The attempt of an investigation that returned it, or `None` when no
     /// investigation accounts for its work.
     pub(crate) origin: Option<Origin>,
@@ -232,8 +234,8 @@ pub struct Report {
     /// ran to its end and when it stopped, and when a resumed request was
     /// refused, which returns the continuation it was given. It is absent
     /// for a first request that was refused, for a question that is not
-    /// supported, for a fault of the engine and for a theory with an
-    /// existential rule.
+    /// supported, an uncertified theory included, and for a fault of the
+    /// engine.
     pub continuation: Option<Continuation>,
 }
 

@@ -257,7 +257,8 @@ impl TerminationCertificate {
     /// The number of entries a reader of the certificate reads: one for
     /// each rank, reach, position, block and step, and one for each
     /// constant, value and row these name.
-    pub(crate) fn entries(&self) -> usize {
+    #[must_use]
+    pub fn entries(&self) -> usize {
         let sites = |reaches: &[Reach]| {
             let positions = reaches.iter().flat_map(|reach| &reach.positions);
             let positions = positions.map(|position| 1 + position.constants.len());

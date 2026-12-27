@@ -169,7 +169,7 @@ pub(super) fn line() -> (PreparedTheory, Vec<QueryRef>) {
     generated(&chosen(&RULES, 0b11), &chosen(&FACTS, 0b111), &CHAINS)
 }
 
-fn resumed(theory: &PreparedTheory, request: &Request, held: Continuation) -> Report {
+pub(super) fn resumed(theory: &PreparedTheory, request: &Request, held: Continuation) -> Report {
     engine().resume(theory, request, held, &Cancellation::new())
 }
 
