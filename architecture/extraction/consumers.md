@@ -2,9 +2,13 @@
 
 Qualify the path a real consumer uses. Keep data publication, hosting, product content and unrelated tracker work with their current owners. The top crate of each consumer calls EntailKit through an adapter that lives with the consumer: [PurRDF's](purrdf.md), [Isotrip's](isotrip.md) and [GMEOW's](gmeow.md).
 
+A consumer removes its implementation of a part only under the [removal test](../migration/coordinated-cutover.md#removal-test): for each operation through its installed caller, the output of the adapter gives the same answers, independently checked proofs, and the conformance result of each case with the counts. Equal totals alone do not pass.
+
+The document of the part names each intended difference of semantics, and the comparison states it as such. Under the [RDF and RDFS regimes](../calculi/datalog-and-chase.md#entailment-regimes), EntailKit returns the blank nodes that `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` create, and a literal or triple term that stands only inside a triple term gets no node.
+
 | Consumer | Switch | Required evidence |
 |---|---|---|
-| PurRDF CLI, validation facade, Python, C and browser bindings | Route selected reasoning and validation operations through [PurRDF's entry](purrdf.md) | Identical scoped data and findings or a documented intentional semantic correction, structured stops and retained ownership |
+| PurRDF CLI, validation facade, Python, C and browser bindings | Route each reasoning and validation operation that PurRDF keeps through [its entry](purrdf.md) | The [removal test](../migration/coordinated-cutover.md#removal-test), structured stops and retained ownership |
 | PurRDF SPARQL and SHACL conformance runners | Split general-query behavior from regime and rule checks | Separate denominators by edition, positive and negative fixtures |
 | GMEOW pipeline and bundle assembly | Prepare one canon, reuse shared state and carry binary proof receipts | Cold and warm build evidence, coverage inventory, actual memory use and authenticated readback |
 | GMEOW CLI and development CLI | Replace private compiler and reasoner calls | Installed run with no checkout, distinct refusal and execution-failure outputs |

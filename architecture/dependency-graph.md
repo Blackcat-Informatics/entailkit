@@ -64,7 +64,6 @@ flowchart TD
   Iso --> Codec[Isotrip model, RDF and wire]
   IsoAdapter --> Codec
   Entry[PurRDF entry]
-  General[PurRDF SPARQL algebra and evaluation]
   Adapter --> Public[EntailKit facade]
   Adapter --> Corr[EntailKit correspondence]
   Adapter --> Shapes[EntailKit SHACL]
@@ -78,7 +77,7 @@ flowchart TD
   Entry --> Shapes
   Entry --> ShEx
   Entry --> Ent
-  General --> Regime
+  Entry --> Regime
   Shapes --> Regime
   ShEx --> Rdf
   Regime --> Ent
@@ -87,12 +86,14 @@ flowchart TD
   Corr --> Native
   Ent --> Native
   Rdf --> Native
-  Native --> Thin[thin-rust foundation packages]
+  Native -. "only under the dependency rule" .-> Thin[thin-rust foundation packages]
 ```
 
-No package of this workspace takes a PurRDF, Isotrip or GMEOW crate. [The border](representation/rdf12.md#the-border) governs how a consumer reaches the engine. Beside the packages of its workspace, the library takes only first-party foundation packages of `thin-rust`, from crates.io.
+No package of this workspace takes a PurRDF, Isotrip or GMEOW crate. [The border](representation/rdf12.md#the-border) governs how a consumer reaches the engine.
 
-Only the RDF integration layer and its consumers require the graph carrier. The facade is one of those consumers: it reaches the RDF views through `entailment`, for the operation that takes a graph. A native solver takes low-level lexical, numeric and hashing primitives from this workspace or from `thin-rust` foundation packages and links no RDF evaluator. Direct native invocation must run with no graph or file parser. Keep the declaration codecs and syntax trees that shape evaluation needs in this workspace, below every consumer. Split shared syntax into a leaf if necessary.
+The `entailkit` library has no dependencies outside this workspace, and no package of this workspace takes a `thin-rust` package. The [dependency rule of the goals](../GOALS.md#minimal-third-party-crates-and-dependencies) governs an addition: the pull request states the need, the alternatives and the cost of writing the function here. The only packages from outside the workspace that the library can gain are first-party foundation packages of `thin-rust`, from crates.io.
+
+Only the RDF integration layer and its consumers require the graph carrier. The facade is one of those consumers: it reaches the RDF views through `entailment`, for the operation that takes a graph. A native solver takes low-level lexical, numeric and hashing primitives from this workspace, or from a `thin-rust` foundation package added under that rule, and links no RDF evaluator. Direct native invocation must run with no graph or file parser. Keep the declaration codecs and syntax trees that shape evaluation needs in this workspace, below every consumer. Split shared syntax into a leaf if necessary.
 
 The host build assembles the public facade with selected integration packages. Expose the same profile registry on every host. Separate worker executables, driver integrations, generated ABI packaging, benchmarks and certification from portable libraries. Check the resolved Cargo graph for cycles and forbidden reverse paths including transitive edges at each supplier cut.
 
