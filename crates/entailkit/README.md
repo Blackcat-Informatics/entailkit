@@ -91,8 +91,11 @@ graph under a regime: simple entailment, RDF, RDFS or a selection of six
 RDFS rules. A caller fills the triples of the `entailment` module, and the
 crate has no parser. The report states the rules that ran and those that
 did not, the count of each, the axioms and the conclusions that RDF syntax
-cannot state, which the output leaves out. The checker accepts the closure
-only when no row is missing and a derivation concludes every row, and
+cannot state, which the output leaves out. The RDF and RDFS regimes create
+blank nodes for literals, triple terms and classes that must have a member,
+through a chase. The output owns their labels, and none is a label of the
+graph. The checker accepts the result
+only when no row is missing and a step concludes every row, and
 `Engine::verify_closure` checks the certificate again. A run that reaches
 its ceiling returns no triple and names the work that remains.
 

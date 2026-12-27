@@ -91,7 +91,7 @@ The identity of a certificate covers the criterion, the version, the program, th
 
 ## Chase
 
-The evidence of a chase holds the identity of the question, the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
+The evidence of a chase holds the identity of the question, or none for a materialization, the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
 
 The kernel reads each part once. The pass of a claim is zero, that of a rule step is the latest pass among its premises, and that of a firing is one later. The kernel checks that:
 
@@ -109,6 +109,8 @@ The rows then satisfy every claim and every rule. Every interpretation that sati
 The kernel does not establish that the rows are all those of the schedule. A trigger is satisfied when some rows of the next pass satisfy its head, and the rows of another firing of that pass can do so. Evidence that leaves such a trigger out is accepted. It holds a model of the claims and the rules that sound firings reach, so its answers over constants are the same, and its identity is another. The chase of this engine fires every trigger that is active in the closed instance.
 
 A removed witness, a row that no step concludes, a false statement that a head was satisfied, a firing whose head held before it and a trigger that is still active each fail one of these obligations. The kernel calls neither the chase nor the analysis. It reads the ways a body holds with nested passes over the rows, and seeks the rows of an atom by the operands already known at its start. That part can cost more than the search.
+
+A [materialization](../calculi/datalog-and-chase.md#entailment-regimes) asks nothing, so its chase names no question. The kernel then checks every obligation but that of the question, and states that the rows are closed. It refuses a chase that names a question in that check, and a chase that names none as an answer to a question.
 
 The identity of a chase covers its question, its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
 

@@ -67,7 +67,8 @@ const LABEL: &str = rdfs!("label");
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
     /// `rdfD1`: a literal of a recognized datatype has a node of that
-    /// datatype, which takes its place in each triple.
+    /// datatype. Each triple with the literal as its object also holds with
+    /// the node in its place.
     RdfD1,
     /// `rdfD1a`: a recognized datatype has a node of it.
     RdfD1a,
@@ -100,8 +101,9 @@ pub enum Rule {
     Rdfs12,
     /// `rdfs13`: a datatype is a subclass of the class of literals.
     Rdfs13,
-    /// `rdfs14`: a triple term has a node that is a proposition, which takes
-    /// its place in each triple.
+    /// `rdfs14`: a triple term has a node that is a proposition. Each
+    /// triple with the triple term as its object also holds with the node in
+    /// its place.
     Rdfs14,
     /// `rdfs14a`: some node is a proposition.
     Rdfs14a,
@@ -291,7 +293,8 @@ const ANY: Pattern = [A, B, C];
 //
 // The package ships the text of that license as `LICENSE-W3C`.
 
-/// The node of a term takes the place of the term as the object of a triple.
+/// Each triple with a term as its object also holds with the node of the
+/// term in its place.
 const fn replace(rule: Rule, node: Relation) -> Clause {
     Clause {
         rule,

@@ -9,22 +9,41 @@ a Rust logic engine in early development. Use it through
 library, which checks each closure before it returns one.
 
 It states an RDF 1.2 graph, the axioms and the rules of a regime as one
-typed theory over a relation of three operands, proposes the closure
-through the EntailKit Datalog evaluator and reads the triples and their
-counts from a closure that the checker accepted. A profile names the regime
-and the rules that run:
+typed theory over a relation of three operands and reads the triples and
+their counts from a closure or a chase that the checker accepted. It
+proposes a closure through the EntailKit Datalog evaluator. A theory with a
+rule that creates a blank node is chased by the library. A profile names the
+regime and the rules that run:
 
 - `Simple` has no rule. The closure of a graph is the graph.
-- `Rdf` has the RDF axioms and the rule `rdfD2`.
-- `Rdfs` has the RDF and RDFS axioms and the rules `rdfD2` and `rdfs1` to
-  `rdfs13`.
+- `Rdf` has the RDF axioms and the rules `rdfD1`, `rdfD1a` and `rdfD2`.
+- `Rdfs` has the RDF and RDFS axioms, the rules of `Rdf` and the rules
+  `rdfs1` to `rdfs14a`.
 - `RdfsSix` has exactly the rules `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`,
   `rdfs9` and `rdfs11` and no axiom.
 
+Four rules create blank nodes:
+
+- `rdfD1` creates one node for each literal of a recognized datatype that is
+  an object of a triple of the graph, and `rdfs14` one for each triple term
+  that is. The node has the datatype or `rdfs:Proposition` as its type. Each
+  triple with the term as its object also holds with the node in its place.
+- `rdfD1a` creates one node of each recognized datatype and `rdfs14a` one
+  that is a proposition, whether or not the graph has a member of the class.
+- The label of a node is a function of the rule, of the terms the node was
+  created for and of the labels of the graph. It differs from every label of
+  the graph, those inside a triple term included. The output owns it.
+
 The limits of a closure are part of its contract:
 
-- The rules `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude about a new
-  blank node. No profile runs them.
+- The rule patterns of RDF 1.2 Semantics are informative. One node for each
+  literal, and not for each of its triples, is the choice of this crate. The
+  results for each triple follow from it by simple entailment.
+- A literal or a triple term inside a triple term has no node of its own.
+- A literal of a datatype that is not recognized has no node. The recognized
+  datatypes are `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
+- A label is scoped to one output. A materialization of an output creates
+  further nodes that are equivalent to those it holds.
 - The axioms of an `rdf:_n` are asserted for each `rdf:_n` the graph names
   and for no other. What follows only from the others is left out, and it
   can be a triple that names no `rdf:_n`.

@@ -66,6 +66,6 @@
 | Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |
 | Universal support | Positive support at every admitted reading, possibly accompanied by opposition |
 | Withheld conclusion | A row of a closure that RDF syntax cannot state as a triple. The output leaves it out and the report counts it |
-| Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim. In a chase, the individual that a firing creates for one existential variable, which is no term of the theory |
+| Witness | Material that establishes a particular existential, counterexample, reconstruction or computational claim. In a chase, the individual that a firing creates for one existential variable, which is no term of the theory. A materialization returns it as a blank node |
 
 [Architecture index](README.md)

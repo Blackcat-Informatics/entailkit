@@ -17,12 +17,12 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Charge | Pays for | Made by |
 |---|---|---|
 | Admission | Checking what an attempt asks for: one step for the question, for each selected scope, for each negation operator and for each closure assumption | The investigation, once for itself and once for each attempt |
-| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a chase, also the search for the certificate, and the check of a certificate that a continuation holds. For a materialization, also stating the graph, the axioms and the rules as a theory | Evaluation, and the materialization |
+| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a chase, also the search for the certificate, and the check of a certificate that a continuation holds. For a materialization, also stating the graph, the axioms and the rules as a theory, and the check of the certificate of its chase | Evaluation, and the materialization |
 | Maintenance | Moving held facts to another selection of scopes, with the sorted runs it rebuilds | Evaluation |
 | Search | Deriving facts, with the sorted runs that index them | Evaluation |
 | Evidence | Building derivations and interpretations. For an explanation, also the evaluation by height and its levels | Evaluation |
 | Checking | Checking evidence, and the first check of the certificate of a chase | The kernel |
-| Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation and four for each row of the closure | The investigation, and the materialization |
+| Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation or the chase, one for each created node and each term it was created for, and four for each triple of the closure | The investigation, and the materialization |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
 
 Indexing has no charge of its own. The lists of rules and claims are part of reading, and the sorted runs of a relation are part of the search or the maintenance that builds them.
