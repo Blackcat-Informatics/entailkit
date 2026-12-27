@@ -103,7 +103,7 @@
       "disposition": "evaluation",
       "component": "math",
       "document": "domains/mathematics.md",
-      "acceptance": "Check declared argument modes, dimensions, lifted model roles and residuals. Reject unevaluable validation inputs."
+      "acceptance": "Check declared argument modes, dimensions, the model roles of lifted structures and residuals. Reject unevaluable validation inputs."
     },
     "G-1649": {
       "disposition": "evaluation",
@@ -145,7 +145,7 @@
       "disposition": "evaluation",
       "component": "language",
       "document": "domains/language.md",
-      "acceptance": "Round trip the admitted GMN and controlled language fragments. Preserve direction, ambiguity, prior editions and declared compression losses."
+      "acceptance": "Check that admitted GMN and controlled language fragments keep their meaning across a round trip, including direction, ambiguity, prior editions and declared compression losses. Isotrip holds the structural round trip."
     },
     "G-2650": {
       "disposition": "evaluation",

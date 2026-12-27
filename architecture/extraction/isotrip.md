@@ -14,6 +14,15 @@ The adapter lives in Isotrip and reaches EntailKit across [the border](../repres
 
 The current field mapper uses PurRDF Datalog options and RDFS materialization. Port it to the EntailKit API. Retain exact-property precedence, the selected default graph, malformed declaration failures and rejection of missing or ambiguous inferred matches. Test two inferred matches with an exact match present, then remove the exact match. Preserve the caller's limits and cancellation.
 
+## Structural exchange and evaluation
+
+Structural exchange and codecs belong to Isotrip. Evaluation and proof belong to EntailKit. Isotrip's [interchange architecture](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/architecture/README.md) governs its side.
+
+| Input | Isotrip | EntailKit |
+|---|---|---|
+| R expressions, ONNX graphs and proof artifacts | Read them as data, lift their structure into typed values, write them and compare reopened structures. Run no program, evaluate no model and verify no proof. Imported syntax keeps its evidence grade. | Evaluate the lifted structure. Prove or check that it has the same meaning as its source. |
+| GMN notation | Read and write it under its pinned dialect, codebook, glyph and vocabulary dependencies, including the structural round trip of a file. | Evaluate what was read. Prove or check that a round-tripped structure has the same meaning. |
+
 ## Exchange
 
 1. Open a declared logical unit containing the explicit RDF dataset and ordered assets. Preserve media, source bytes, dependencies, profiles and expansion ownership.

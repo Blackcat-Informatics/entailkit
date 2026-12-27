@@ -28,14 +28,14 @@ Before moving a component, refresh open and recently closed records, diff by rep
 | PurRDF 2043 | [entailment](../qualification/benchmarks.md) | Bound OWL-RL intermediates, report built-in vocabulary separately and return a governed outcome before allocation failure. |
 | EntailKit 79, 80 | [shex](../extraction/purrdf.md) | Share compact imported schema plans, evaluate nested continuations and retain invocation-local proof paths. |
 | GMEOW 1452, 2747 | [shacl](../extraction/gmeow.md) | Compile canonical constraints to findings, account for residue, and execute node-kind and lowered-statement counterexamples. |
-| GMEOW 2643 | [math](../domains/mathematics.md) | Check declared argument modes, dimensions, lifted model roles and residuals. Reject unevaluable validation inputs. |
+| GMEOW 2643 | [math](../domains/mathematics.md) | Check declared argument modes, dimensions, the model roles of lifted structures and residuals. Reject unevaluable validation inputs. |
 | GMEOW 2924 | [planner](../representation/neurosymbolic-input.md) | Track provider identity, recursive dependencies, topology-derived candidates, reranking and selected evidence through cache replay. |
 | GMEOW 1774, 3017 | [correspondence](../domains/correspondence.md) | Check each law domain, composite premises, witness and projection loss on an installed consumer. Preserve source scope and declared comparisons. |
 | GMEOW 2775 | [ir](../extraction/gmeow.md) | Account for the complete selected source, including blocked units. Attribute imported and fanned-out scopes and prove a nonvacuous slice judgment. |
 | GMEOW 3554, 3608, 3630 | [gmeow](../qualification/internal-testing.md) | Exercise the actual consumer on a bounded fixture with data selection, exact findings and nonzero executed cases. |
 | GMEOW 2885 | [entailkit](../migration/api-migration.md) | Run the installed product without a checkout, preserve selected targets, and distinguish malformed input, undecided evaluation and operational failure. |
 | GMEOW 3625 | [entailkit](../migration/coordinated-cutover.md) | Remove duplicate generic mechanisms and verify the new owners in each production caller. |
-| GMEOW 1858 | [language](../domains/language.md) | Round trip the admitted GMN and controlled language fragments. Preserve direction, ambiguity, prior editions and declared compression losses. |
+| GMEOW 1858 | [language](../domains/language.md) | Check that admitted GMN and controlled language fragments keep their meaning across a round trip, including direction, ambiguity, prior editions and declared compression losses. Isotrip holds the structural round trip. |
 | GMEOW 2650 | [probability](../calculi/modal-and-probabilistic.md) | Check joint mass and conditional independence, including incomplete declarations. Bind complete claims to the certified fragment and budget. |
 | GMEOW 2797 | [action](../domains/actions-and-enactment.md) | Check recorded reads, typed time and digest comparisons, trace order, missed declarations and finality. |
 | GMEOW 2842 | [truth](../contracts/epistemic-truth.md) | Check live scope, explicit evidence for role loss and properly attributed corrections. Silence in another graph is insufficient. |
