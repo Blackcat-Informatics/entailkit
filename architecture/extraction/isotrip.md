@@ -16,7 +16,7 @@ The current field mapper uses PurRDF Datalog options and RDFS materialization. P
 
 ## Structural exchange and evaluation
 
-Structural exchange and codecs belong to Isotrip. Evaluation and proof belong to EntailKit. Isotrip's [interchange architecture](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/architecture/README.md) governs its side.
+Structural exchange and codecs belong to Isotrip. Evaluation and proof belong to EntailKit. Isotrip's [interchange architecture](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/architecture/README.md) governs the format boundary. The rows below state the integration behavior that EntailKit requires at that boundary.
 
 | Input | Isotrip | EntailKit |
 |---|---|---|

@@ -88,7 +88,7 @@ Take workers from an executor the host grants. A native host runs morsels on thr
 
 Reserve capacity before queue expansion and before allocating results. Account retained indexes, dictionaries, table variants, proof edges, scratch, spill buffers and outstanding host transfers. Request spill only through an authorized host service. Spill is an append-only interface to immutable runs read at offsets. If spill is unavailable, choose another admitted plan or stop before exceeding a cap. Reuse typed arenas across rounds. The host binary chooses the global allocator and its build options. Large output uses paged or streamed delivery. A validation view over an empty rule must reuse the base graph.
 
-Disallow nested blocking waits on the same worker pool. Use cooperative progress, bounded in-flight tasks, cancellation polling and rollback at safe points. Hold no engine lock across a host callback. Test one-worker execution, exhausted leases, cancellation at a barrier, a slow sink and two mutually dependent recursive queues.
+Disallow nested blocking waits on the same worker pool. Use cooperative progress, bounded in-flight tasks, cancellation polling and rollback at safe points. Hold no engine lock across a host callback. Test one-worker execution, exhausted leases, cancellation at a barrier, a slow sink and two mutually dependent recursive queues. At saturation, cancel a blocked worker and verify that recovery is bounded and charges no work twice.
 
 ## Observability
 
