@@ -53,7 +53,8 @@ accepted closure says that an atom does not follow. A stopped chase is
 resumed from its last whole step over the scopes it began with. No
 explanation of least height covers a chase. The
 [restricted chase](architecture/calculi/datalog-and-chase.md#the-restricted-chase)
-states the schedule and the bounds.
+states the schedule, the binding of the evidence to its theory, scopes and
+question, and the bounds.
 
 The `entailkit-rdf` package reads a borrowed RDF 1.2 graph into the same
 typed theory. The caller binds each predicate to a relation and names the
@@ -241,8 +242,8 @@ The `entailkit` crate is the library. It is published together with the
 `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
 `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
 `entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
-`entailkit-rdf` and `entailkit-entailment` crates it depends on, at one
-version.
+`entailkit-chase`, `entailkit-rdf` and `entailkit-entailment` crates it
+depends on, at one version.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

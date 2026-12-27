@@ -70,17 +70,24 @@ impl Chased {
         inputs: &Inputs<'_>,
         meter: &mut dyn Meter,
     ) -> Result<Vec<Body>, Halt> {
-        let theory = inputs.theory;
+        let (theory, premises) = (inputs.theory, inputs.premises);
         ground(theory, &inputs.question, meter)?;
         let certificate = if let Some(held) = &self.certificate {
-            check_termination(theory, held, &mut Aside::new(meter)).map_err(halt)?;
+            check_termination(theory, premises, held, &mut Aside::new(meter)).map_err(halt)?;
             held
         } else {
-            let found = certify(theory, meter)?;
-            check_termination(theory, &found, meter).map_err(halt)?;
+            let found = certify(theory, premises, meter)?;
+            check_termination(theory, premises, &found, meter).map_err(halt)?;
             self.certificate.insert(found)
         };
-        let chase = chase(theory, inputs.premises, certificate, &mut self.state, meter);
+        let chase = chase(
+            theory,
+            &inputs.question,
+            premises,
+            certificate,
+            &mut self.state,
+            meter,
+        );
         // The certificate, the reading of the theory and the opening of pass
         // zero are one step, so what each attempt repeats is accounted for.
         if !self.state.begun() {

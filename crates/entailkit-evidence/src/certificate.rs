@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use entailkit_core::{Digest, Domain, KeyWriter};
-use entailkit_ir::{PreparedTheory, Rule, Sign};
+use entailkit_ir::{PreparedTheory, Rule, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::identity::{VERSION, at, content, set};
@@ -221,13 +221,36 @@ pub enum Argument {
     },
 }
 
+/// The identity of what a chase starts from: the snapshot of a theory and
+/// the scopes whose asserted claims it reads.
+///
+/// The snapshot covers every claim, so a claim more or less, in any scope,
+/// gives another identity, and so does another selection. The order of the
+/// scopes and a scope listed twice leave it unchanged.
+///
+/// # Errors
+///
+/// Returns [`Mismatch::Foreign`] for a scope of another theory.
+pub fn source_identity(
+    theory: &PreparedTheory,
+    scopes: impl IntoIterator<Item = ScopeId>,
+) -> Result<Digest, Mismatch> {
+    let scopes = scopes.into_iter().map(|scope| theory.scope_digest(scope));
+    let scopes: Result<BTreeSet<Digest>, _> = scopes.collect();
+    let mut key = KeyWriter::new(Domain::Source, VERSION);
+    key.digest(&theory.snapshot());
+    set(&scopes.map_err(|_error| Mismatch::Foreign)?, &mut key);
+    Ok(key.finish().digest())
+}
+
 /// A proposal that the chase of the rules of a theory ends under one
-/// schedule, whatever the claims.
+/// schedule, from one source.
 ///
 /// The certificate is about every rule and every never-derive declaration
 /// of the theory together. It says nothing about another set of rules, a
-/// larger one included. It holds nothing about a source beside the theory,
-/// so `sources` is empty.
+/// larger one included. Its argument reads the rules alone and no claim. It
+/// is bound to the source of its chase all the same, so it does not pass to
+/// a chase from other claims or other scopes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminationCertificate {
     /// The version of the obligations, which is [`Criterion::law`].
@@ -237,8 +260,9 @@ pub struct TerminationCertificate {
     pub program: Digest,
     /// The name of the schedule, which is [`SCHEDULE`].
     pub schedule: Box<str>,
-    /// The identities of the sources the argument reads beside the rules.
-    pub sources: Box<[Digest]>,
+    /// The identity of what the chase starts from, which is
+    /// [`source_identity`].
+    pub source: Digest,
     /// The argument, which is in the form of its criterion.
     pub argument: Argument,
 }
@@ -292,7 +316,7 @@ impl TerminationCertificate {
         key.uint(u64::from(self.law));
         key.digest(&self.program);
         key.text(&self.schedule);
-        set(&self.sources.iter().copied().collect(), key);
+        key.digest(&self.source);
         match &self.argument {
             Argument::Ranks(ranks) => {
                 let rank = |rank: &Rank| {
@@ -448,8 +472,14 @@ pub enum Uncertain {
     },
     /// The certificate is stated for another schedule.
     Schedule,
-    /// The certificate rests on a source beside the rules.
-    Source,
+    /// The certificate is for a chase from another snapshot or from other
+    /// scopes.
+    Source {
+        /// The identity of the source that is read.
+        expected: Digest,
+        /// The identity the certificate names.
+        found: Digest,
+    },
     /// An entry ranks a position that an earlier entry ranks or that no
     /// rule has.
     Position {
@@ -539,9 +569,10 @@ impl fmt::Display for Uncertain {
             Self::Schedule => {
                 formatter.write_str("termination certificate is stated for another schedule")
             }
-            Self::Source => {
-                formatter.write_str("termination certificate rests on a source beside the rules")
-            }
+            Self::Source { expected, found } => write!(
+                formatter,
+                "termination certificate for source {found}, not {expected}"
+            ),
             Self::Position { entry } => write!(
                 formatter,
                 "rank {entry} is of a repeated position or of one that no rule has"

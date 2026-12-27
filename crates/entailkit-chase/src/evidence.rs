@@ -7,6 +7,7 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::Digest;
 use entailkit_datalog::{Ground, Halt, Instance};
 use entailkit_evidence::{Chase, ChaseStep, Meter, Mismatch, TerminationCertificate, Value};
 
@@ -15,6 +16,7 @@ use crate::triggers::{Fired, Firing};
 /// Writes a step for each fact, in the order of the facts, and one for
 /// each firing before its first head.
 pub(crate) fn build(
+    question: Digest,
     instance: &Instance<'_>,
     fired: &Fired,
     certificate: &TerminationCertificate,
@@ -60,6 +62,7 @@ pub(crate) fn build(
     }
     let steps = steps.listed.into();
     Ok(Chase {
+        question,
         certificate: certificate.clone(),
         witnesses: fired.witnesses.as_slice().into(),
         steps,

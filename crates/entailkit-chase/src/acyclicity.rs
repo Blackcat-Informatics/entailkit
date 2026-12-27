@@ -13,7 +13,6 @@
 //! cycle has a creating edge, and the rank of a position is then the
 //! greatest number of creating edges on a path to it.
 
-use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
@@ -21,14 +20,19 @@ use entailkit_core::Digest;
 use entailkit_datalog::Halt;
 use entailkit_evidence::{
     Argument, Aside, Charge, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Unsupported,
+    source_identity,
 };
-use entailkit_ir::{Operand, PreparedTheory, Rule, Sign, SignedAtom};
+use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::cycles::Steps;
 use crate::joint;
 
-/// Searches for a certificate that the chase of the rules of a theory ends.
+/// Searches for a certificate that the chase of the rules of a theory ends,
+/// and binds it to the asserted claims of the selected scopes.
+///
+/// The search reads no claim. Under another selection or over other claims
+/// it finds the same argument, and the certificate names another source.
 ///
 /// The criteria are tried in one order, and the certificate is stated under
 /// the first that the rules satisfy: weak acyclicity, joint acyclicity and
@@ -59,9 +63,12 @@ use crate::joint;
 /// [`Halt::Stopped`] when the meter refuses a reservation.
 pub fn certify(
     theory: &PreparedTheory,
+    premises: &[ScopeId],
     meter: &mut dyn Meter,
 ) -> Result<TerminationCertificate, Halt> {
     meter.attribute(Charge::Reading);
+    meter.reserve(1_u64.saturating_add(premises.len() as u64))?;
+    let source = source_identity(theory, premises.iter().copied()).map_err(Halt::Failed)?;
     // The search keeps nothing, so no part of it is a step of the caller.
     let meter = &mut Aside::new(meter);
     let argument = match weak(theory, meter)? {
@@ -72,7 +79,7 @@ pub fn certify(
         law: 0,
         program: theory.program(),
         schedule: SCHEDULE.into(),
-        sources: Box::default(),
+        source,
         argument,
     };
     let law = certificate.criterion().law();

@@ -52,8 +52,8 @@ impl Evidence {
     /// split over two tables and a repeated row leave it unchanged, and a
     /// table with no row changes it. The identity of an explanation covers
     /// what the identity of its derivation covers, and the rows of each
-    /// level. The identity of a chase covers its certificate, its witnesses,
-    /// every step and every row with its pass. A witness is named by its
+    /// level. The identity of a chase covers its question, its certificate,
+    /// its witnesses, every step and every row with its pass. A witness is named by its
     /// rule, its variable and its frontier, and not by its position.
     ///
     /// An identity identifies content. It does not show that a checker

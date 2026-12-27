@@ -77,7 +77,7 @@ const FRAGMENT: &str = "signed rules over constants and rule variables";
 /// for a theory with an existential rule, with the bounds of the procedure.
 const CHASED: &str = "signed and existential rules over constants and rule variables, \
     whose chase constant-refined weak, joint or restricted joint acyclicity certifies to end; \
-    a chase is resumed over the scopes it began with, and the certificate binds no source";
+    a chase is resumed over the scopes it began with, and no derivation of it is explained";
 
 /// The procedure that searches for evidence.
 pub(crate) const STRATEGY: &str = "bottom-up derivation to a fixpoint by stratum";

@@ -283,6 +283,15 @@ impl PreparedTheory {
         Ok(&self.scopes.get(scope)?.name)
     }
 
+    /// The digest of the name of a scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`HandleError`] for a handle of another theory.
+    pub fn scope_digest(&self, scope: ScopeId) -> Result<Digest, HandleError> {
+        Ok(self.scopes.get(scope)?.digest)
+    }
+
     /// One occurrence.
     ///
     /// # Errors

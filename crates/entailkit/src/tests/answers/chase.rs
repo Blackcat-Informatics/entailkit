@@ -9,7 +9,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_chase::certify;
-use entailkit_evidence::witness_identity;
+use entailkit_evidence::{source_identity, witness_identity};
 use entailkit_kernel::{Refusal, Terminating, check_termination};
 use entailkit_session::Ledger;
 
@@ -19,10 +19,11 @@ use crate::{
     Argument, Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
     Completeness, Evaluation, Evidence, Finding, Information, Investigation, Literal, Mismatch,
     Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, SCHEDULE, Side, Sign,
-    SignedAtom, Stop, SymbolId, Term, TermId, TermRef, TerminationCertificate, Uncertain,
-    Unsupported, Unverified, Value, VariableRef, Witness,
+    SignedAtom, Stop, SymbolId, SymbolRef, Term, TermId, TermRef, TerminationCertificate,
+    Uncertain, Unsupported, Unverified, Value, VariableRef, Witness,
 };
 
+mod binding;
 mod criteria;
 mod reference;
 mod resume;
@@ -34,7 +35,7 @@ mod resume;
 /// that its body lacks is existential.
 struct Text {
     order: Order,
-    relations: BTreeMap<Box<str>, TermRef>,
+    relations: BTreeMap<Box<str>, (SymbolRef, TermRef)>,
     constants: BTreeMap<Box<str>, TermRef>,
 }
 
@@ -47,7 +48,7 @@ impl Text {
         }
     }
 
-    fn relation(&mut self, name: &str, arity: usize) -> TermRef {
+    fn relation(&mut self, name: &str, arity: usize) -> (SymbolRef, TermRef) {
         let draft = &mut self.order.draft;
         let mut ty = draft.prop().unwrap();
         for _ in 0..arity {
@@ -55,7 +56,7 @@ impl Text {
         }
         *self.relations.entry(name.into()).or_insert_with(|| {
             let symbol = draft.symbol(name, ty).unwrap();
-            draft.constant(symbol).unwrap()
+            (symbol, draft.constant(symbol).unwrap())
         })
     }
 
@@ -74,7 +75,7 @@ impl Text {
                 term
             }));
         }
-        let relation = self.relation(name, operands.len());
+        let (_, relation) = self.relation(name, operands.len());
         let atom = self.order.draft.apply(relation, &operands).unwrap();
         if positive == text {
             Literal::positive(atom)
@@ -153,7 +154,7 @@ fn ledger() -> Ledger {
 /// The certificate the analysis finds for some rules.
 fn certified(rules: &[&str]) -> (PreparedTheory, TerminationCertificate) {
     let (theory, _) = stated(rules, &[], &[]);
-    let certificate = certify(&theory, &mut ledger()).unwrap();
+    let certificate = certify(&theory, &[], &mut ledger()).unwrap();
     (theory, certificate)
 }
 
@@ -169,7 +170,7 @@ fn terminating(
     theory: &PreparedTheory,
     certificate: &TerminationCertificate,
 ) -> Result<Terminating, Uncertain> {
-    match check_termination(theory, certificate, &mut ledger()) {
+    match check_termination(theory, &[], certificate, &mut ledger()) {
         Ok(terminating) => Ok(terminating),
         Err(Refusal::Mismatch(Mismatch::Termination(fault))) => Err(fault),
         Err(other) => panic!("expected a fault of the certificate, found {other:?}"),
@@ -203,7 +204,7 @@ fn an_uncertified_theory_is_refused_before_any_pass() {
 fn a_certificate_does_not_compose() {
     let parts = ["p x > r x y", "r x y > p y"];
     let (union, _) = stated(&parts, &[], &[]);
-    let refused = certify(&union, &mut ledger());
+    let refused = certify(&union, &[], &mut ledger());
     let part = Unsupported::Uncertified { rule: 0 };
     assert_eq!(refused, Err(part.into()));
     for part in parts {
@@ -215,6 +216,9 @@ fn a_certificate_does_not_compose() {
         let refused = terminating(&union, &certificate);
         assert!(matches!(refused, Err(Uncertain::Program { .. })));
         certificate.program = union.program();
+        let refused = terminating(&union, &certificate);
+        assert!(matches!(refused, Err(Uncertain::Source { .. })));
+        certificate.source = source_identity(&union, []).unwrap();
         assert!(terminating(&union, &certificate).is_err());
     }
 }
@@ -228,7 +232,7 @@ fn constants_part_the_positions_of_a_slot() {
     assert!(terminating(&theory, &certificate).is_ok());
     let (theory, _) = stated(&["r x a > r y a, s x y"], &[], &[]);
     let part = Unsupported::Uncertified { rule: 0 };
-    assert_eq!(certify(&theory, &mut ledger()), Err(part.into()));
+    assert_eq!(certify(&theory, &[], &mut ledger()), Err(part.into()));
 }
 
 /// INVARIANT: the kernel rereads every obligation of a certificate. Each
@@ -254,8 +258,9 @@ fn a_forged_certificate_is_refused() {
     assert_eq!(schedule, Uncertain::Schedule);
     let law = forged(&|forged| forged.law += 1);
     assert!(matches!(law, Uncertain::Law { .. }));
-    let source = forged(&|forged| forged.sources = [theory.snapshot()].into());
-    assert_eq!(source, Uncertain::Source);
+    let source = forged(&|forged| forged.source = theory.snapshot());
+    let (expected, found) = (certificate.source, theory.snapshot());
+    assert_eq!(source, Uncertain::Source { expected, found });
 
     // The created position of the first rule, in the second slot of `r`.
     let head = theory.rules()[0].head[0].relation;
@@ -286,7 +291,7 @@ fn a_forged_certificate_is_refused() {
 fn a_witness_below_one_of_the_values_it_is_created_for_is_refused() {
     let (theory, _) = stated(&["p x, q y > t x y z, q z"], &[], &[]);
     let part = Unsupported::Uncertified { rule: 0 };
-    assert_eq!(certify(&theory, &mut ledger()), Err(part.into()));
+    assert_eq!(certify(&theory, &[], &mut ledger()), Err(part.into()));
     let rule = &theory.rules()[0];
     let first = rule.body[0].relation;
     let mut listed: Vec<Rank> = Vec::new();
@@ -324,7 +329,7 @@ fn proposal(theory: &PreparedTheory, argument: Argument) -> TerminationCertifica
         law: 1,
         program: theory.program(),
         schedule: SCHEDULE.into(),
-        sources: [].into(),
+        source: source_identity(theory, []).unwrap(),
         argument,
     }
 }
@@ -731,7 +736,7 @@ fn fires(
 /// Evidence written by hand, apart from any chase. A witness is the first
 /// of its rule with a frontier, and a row is an atom with its pass.
 fn by_hand(
-    theory: &PreparedTheory,
+    (theory, query): (&PreparedTheory, QueryRef),
     witnesses: &[(u32, &str)],
     steps: &[ChaseStep],
     rows: &[(&str, u32)],
@@ -750,8 +755,11 @@ fn by_hand(
             rows: [ChaseRow { values, pass }].into(),
         }
     };
+    let goal = theory.query(query).unwrap().goal;
+    let survey = theory.scope("survey").unwrap();
     let chase = Chase {
-        certificate: certify(theory, &mut ledger()).unwrap(),
+        question: theory.terms().digest(goal).unwrap(),
+        certificate: certify(theory, &[survey], &mut ledger()).unwrap(),
         witnesses: witnesses.iter().map(witness).collect(),
         steps: steps.into(),
         tables: rows.iter().map(table).collect(),
@@ -775,7 +783,12 @@ fn mismatch(theory: &PreparedTheory, queries: &[QueryRef], evidence: &Evidence) 
 fn a_premise_that_is_another_row_is_refused() {
     let (theory, queries) = stated(&["d x > e x", "d x > s x y"], &["c a"], &["e a"]);
     let steps = [ChaseStep::Claim(0), applies(&theory, 0, "a", &[0])];
-    let forged = by_hand(&theory, &[], &steps, &[("c a", 0), ("e a", 0)]);
+    let forged = by_hand(
+        (&theory, queries[0]),
+        &[],
+        &steps,
+        &[("c a", 0), ("e a", 0)],
+    );
     let premise = Mismatch::Premise { step: 1, port: 0 };
     assert_eq!(mismatch(&theory, &queries, &forged), premise);
 }
@@ -786,7 +799,7 @@ fn a_premise_that_is_another_row_is_refused() {
 #[test]
 fn a_chase_that_leaves_out_a_claim_is_refused() {
     let (theory, queries) = stated(&["c x > s x y", "c x > e x"], &["c a"], &["e a"]);
-    let forged = by_hand(&theory, &[], &[], &[]);
+    let forged = by_hand((&theory, queries[0]), &[], &[], &[]);
     let asserted = Mismatch::Asserted { claim: 0 };
     assert_eq!(mismatch(&theory, &queries, &forged), asserted);
 }
@@ -807,7 +820,7 @@ fn a_row_of_a_later_pass_than_its_rule_is_refused() {
         applies(&theory, 1, "a 0", &[step]),
     ];
     let rows = [("c a", 0), ("s a 0", 1), ("e a", 1)];
-    let forged = by_hand(&theory, &[(2, "a")], &steps, &rows);
+    let forged = by_hand((&theory, queries[0]), &[(2, "a")], &steps, &rows);
     assert_eq!(
         mismatch(&theory, &queries, &forged),
         Mismatch::Law { rule: 0 }
@@ -837,7 +850,7 @@ fn a_trigger_satisfied_after_the_next_pass_is_refused() {
         applies(&theory, 3, "a 1", &[4]),
     ];
     let rows = [("c a", 0), ("r a 0", 1), ("t a 1", 2), ("s a 1", 2)];
-    let forged = by_hand(&theory, &[(1, "a"), (2, "a")], &steps, &rows);
+    let forged = by_hand((&theory, queries[0]), &[(1, "a"), (2, "a")], &steps, &rows);
     let active = ChaseFault::Active { rule: 0 };
     assert_eq!(mismatch(&theory, &queries, &forged), active.into());
 }
@@ -909,7 +922,7 @@ fn a_trigger_left_active_and_a_firing_too_many_are_refused() {
             steps.push(ChaseStep::Head { trigger, atom });
             rows.push(("s a 0", 1));
         }
-        let evidence = by_hand(&theory, &witnesses, &steps, &rows);
+        let evidence = by_hand((&theory, queries[0]), &witnesses, &steps, &rows);
         engine().verify(&theory, &request, &evidence)
     };
     let refused = |fault: ChaseFault| Err(Unverified::Mismatch(fault.into()));

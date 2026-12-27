@@ -28,7 +28,8 @@ The limits are part of the contract:
   chase. A state is not maintained when the scopes change.
 - A certification that stops keeps nothing, and a later call starts it
   again.
-- A certificate reads the rules alone and is bound to no source.
+- A certificate argues from the rules alone. It names the snapshot and the
+  selected scopes of its chase, and the checker refuses it for others.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

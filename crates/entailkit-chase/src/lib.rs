@@ -48,7 +48,7 @@ use alloc::vec::Vec;
 
 use entailkit_datalog::{Halt, Instance, Passes};
 use entailkit_evidence::{Charge, Chase, Meter, Mismatch, TerminationCertificate, Uncertain};
-use entailkit_ir::{PreparedTheory, ScopeId};
+use entailkit_ir::{PreparedTheory, Query, ScopeId};
 
 pub use acyclicity::certify;
 
@@ -83,6 +83,9 @@ impl State {
 
 /// Chases a whole theory from the asserted claims of the selected scopes.
 ///
+/// The question changes nothing in the chase. The proposal names it, and is
+/// evidence about that question alone.
+///
 /// The call continues from the state. A stopped call leaves a state that a
 /// later call with the same theory and scopes continues, and the later call
 /// takes the steps an uninterrupted call takes from that point and returns
@@ -94,8 +97,8 @@ impl State {
 /// the passes to [`Charge::Search`] and the proposal to
 /// [`Charge::Evidence`]. It reports each step it applies to the state with
 /// [`Meter::applied`]. The certificate is copied into the proposal and
-/// compared with the rules of the theory by identity alone, so a caller
-/// checks it first.
+/// compared with the rules of the theory by identity alone, and its source is not compared,
+/// so a caller checks it first.
 ///
 /// # Errors
 ///
@@ -107,6 +110,7 @@ impl State {
 /// other scopes.
 pub fn chase(
     theory: &PreparedTheory,
+    question: &Query,
     premises: &[ScopeId],
     certificate: &TerminationCertificate,
     state: &mut State,
@@ -142,5 +146,6 @@ pub fn chase(
         }
     }
     meter.attribute(Charge::Evidence);
-    evidence::build(&instance, &state.fired, certificate, meter)
+    let question = theory.terms().digest(question.goal)?;
+    evidence::build(question, &instance, &state.fired, certificate, meter)
 }

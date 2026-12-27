@@ -14,19 +14,21 @@ use alloc::vec::Vec;
 use entailkit_core::Digest;
 use entailkit_evidence::{
     Argument, Criterion, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Uncertain,
+    source_identity,
 };
-use entailkit_ir::{Operand, PreparedTheory, Rule, Sign, SignedAtom};
+use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::{Reader, Refusal, count, joint};
 
 /// A checked statement that the chase of the rules of one theory ends under
-/// the schedule [`SCHEDULE`], whatever the claims.
+/// the schedule [`SCHEDULE`] from one source.
 ///
 /// Only a successful [`check_termination`] creates one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Terminating {
     program: Digest,
+    source: Digest,
     criterion: Criterion,
 }
 
@@ -37,6 +39,13 @@ impl Terminating {
         self.program
     }
 
+    /// The identity of the snapshot and the scopes the chase starts from,
+    /// which is [`source_identity`].
+    #[must_use]
+    pub const fn source(&self) -> Digest {
+        self.source
+    }
+
     /// The criterion the rules satisfy.
     #[must_use]
     pub const fn criterion(&self) -> Criterion {
@@ -44,7 +53,11 @@ impl Terminating {
     }
 }
 
-/// Checks a termination certificate against the rules of a theory.
+/// Checks a termination certificate against the rules of a theory, for a
+/// chase from the asserted claims of the selected scopes.
+///
+/// The certificate names the program, the schedule and the source, and each
+/// is the one the theory and the scopes give.
 ///
 /// The obligations follow the criterion of the certificate, over positions
 /// refined by constants, and are read from the rules.
@@ -80,10 +93,11 @@ impl Terminating {
 /// [`Refusal::Stopped`] when the meter refuses a reservation.
 pub fn check_termination(
     theory: &PreparedTheory,
+    premises: &[ScopeId],
     certificate: &TerminationCertificate,
     meter: &mut dyn Meter,
 ) -> Result<Terminating, Refusal> {
-    let mut reader = Reader::read(theory, &[], meter)?;
+    let mut reader = Reader::read(theory, premises, meter)?;
     check(&mut reader, certificate)
 }
 
@@ -92,7 +106,7 @@ pub(crate) fn check(
     reader: &mut Reader<'_>,
     certificate: &TerminationCertificate,
 ) -> Result<Terminating, Refusal> {
-    stated(reader.theory, certificate)?;
+    stated(reader, certificate)?;
     match &certificate.argument {
         Argument::Ranks(ranks) => ranked(reader, ranks)?,
         Argument::Joint(reaches) => joint::check(reader, reaches, &[])?,
@@ -100,6 +114,7 @@ pub(crate) fn check(
     }
     Ok(Terminating {
         program: certificate.program,
+        source: certificate.source,
         criterion: certificate.criterion(),
     })
 }
@@ -115,20 +130,25 @@ fn ranked(reader: &mut Reader<'_>, ranks: &[Rank]) -> Result<(), Refusal> {
 }
 
 /// Checks what the certificate says it is about.
-fn stated(theory: &PreparedTheory, certificate: &TerminationCertificate) -> Result<(), Uncertain> {
+fn stated(reader: &mut Reader<'_>, certificate: &TerminationCertificate) -> Result<(), Refusal> {
     let (expected, found) = (certificate.criterion().law(), certificate.law);
     if found != expected {
-        return Err(Uncertain::Law { expected, found });
+        return Err(Uncertain::Law { expected, found }.into());
     }
-    let (expected, found) = (theory.program(), certificate.program);
+    let (expected, found) = (reader.theory.program(), certificate.program);
     if found != expected {
-        return Err(Uncertain::Program { expected, found });
+        return Err(Uncertain::Program { expected, found }.into());
     }
     if &*certificate.schedule != SCHEDULE {
-        return Err(Uncertain::Schedule);
+        return Err(Uncertain::Schedule.into());
     }
-    if !certificate.sources.is_empty() {
-        return Err(Uncertain::Source);
+    let scopes = reader.scopes.iter().copied();
+    reader
+        .meter
+        .reserve(1_u64.saturating_add(scopes.len() as u64))?;
+    let (expected, found) = (source_identity(reader.theory, scopes)?, certificate.source);
+    if found != expected {
+        return Err(Uncertain::Source { expected, found }.into());
     }
     Ok(())
 }

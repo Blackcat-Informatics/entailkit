@@ -41,6 +41,8 @@ pub enum Domain {
     /// The rules and the never-derive declarations of a theory, without its
     /// claims.
     Program,
+    /// The asserted claims of some scopes of a theory.
+    Source,
 }
 
 impl Domain {
@@ -61,6 +63,7 @@ impl Domain {
             Self::Regime => 11,
             Self::Witness => 12,
             Self::Program => 13,
+            Self::Source => 14,
         }
     }
 }

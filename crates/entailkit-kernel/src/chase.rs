@@ -7,7 +7,9 @@
 //! and the tables, each once, and then passes over the rules against the
 //! tables. It accepts when
 //!
-//! - the certificate holds for the rules of the theory
+//! - the evidence is about the question
+//! - the certificate holds for the rules of the theory and names the
+//!   snapshot and the selected scopes
 //! - each step follows from earlier steps, and each firing creates the
 //!   witnesses of its own rule, variables and frontier
 //! - the rows and the steps that conclude them correspond one to one, and
@@ -63,6 +65,11 @@ pub(crate) fn check(
     question: &Query,
     chase: &Chase,
 ) -> Result<Finding, Refusal> {
+    let asked = reader.theory.terms().digest(question.goal)?;
+    let (expected, found) = (asked, chase.question);
+    if found != expected {
+        return Err(ChaseFault::Question { expected, found }.into());
+    }
     termination::check(reader, &chase.certificate)?;
     let laws = laws(reader)?;
     witnesses(reader, &laws, &chase.witnesses)?;

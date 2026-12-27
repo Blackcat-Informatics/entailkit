@@ -89,9 +89,9 @@
       "id": "chase.restricted",
       "component": "chase",
       "document": "calculi/datalog-and-chase.md",
-      "status": "planned",
-      "domain": "Datalog-first schedule and explicit termination criterion or work bound",
-      "verification": "Check source writers, triggers, blocking and witnesses",
+      "status": "limited",
+      "domain": "Datalog-first schedule and rules that one of three termination criteria certifies",
+      "verification": "Check the program, source, criterion, blocks, witnesses, derivations and triggers",
       "distinguishingCase": "Reassess the union of separately certified programs"
     },
     {

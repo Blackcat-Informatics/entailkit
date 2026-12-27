@@ -22,7 +22,10 @@
   reported as `Unsupported::Uncertified` before the first pass. The report carries one closure for both sides of
   the question. The checker accepts it only when every row is derived,
   every rule holds and no trigger was left active or fired without need. A
-  witness is a value of its own kind and no term. A chase that stops
+  witness is a value of its own kind and no term. The certificate names
+  the program, the snapshot and the selected scopes, and the evidence names
+  the question. `Engine::verify` refuses them for any other, and replays
+  the evidence without the chase or the certification. A chase that stops
   reports no absence. `Engine::resume` and `Investigation::extend`
   continue it from its last whole step, under the certificate that the
   checker accepts again, and end with the evidence of a chase that was

@@ -22,15 +22,15 @@ use crate::{
 
 /// Three passes. Two triggers fire together in the first pass and one is
 /// satisfied by a claim. What they create fires the last rule twice.
-const RULES: [&str; 4] = [
+pub(super) const RULES: [&str; 4] = [
     "c x > s x y, d y",
     "s x y > e y",
     "d x, e x > t x y",
     "t x y > f y x",
 ];
-const FACTS: [&str; 5] = ["c a", "c b", "c k", "s k k", "d k"];
+pub(super) const FACTS: [&str; 5] = ["c a", "c b", "c k", "s k k", "d k"];
 
-fn survey(query: QueryRef) -> Request {
+pub(super) fn survey(query: QueryRef) -> Request {
     asked(query, &["survey"], WIDE.steps)
 }
 
@@ -62,7 +62,7 @@ fn chased(held: &mut Continuation) -> &mut Chased {
 }
 
 /// The attempt under half of the work that the whole chase needs.
-fn halfway(theory: &PreparedTheory, request: &Request) -> Continuation {
+pub(super) fn halfway(theory: &PreparedTheory, request: &Request) -> Continuation {
     let whole = investigate(theory, request);
     let report = investigate(theory, &capped(request, work(&whole) / 2));
     let mut held = report.continuation.unwrap();

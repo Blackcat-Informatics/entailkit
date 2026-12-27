@@ -56,9 +56,9 @@ By induction on the height, a literal with a derivation of height `h` is then at
 
 ## Termination
 
-A termination certificate proposes that the chase of the rules of a theory ends under one schedule, whatever the claims. It names the criterion, the version of the obligations of that criterion, the identity of the program, the schedule and the sources it reads beside the rules, which is an empty list. Its argument has the form of its criterion. The identity of the program covers every rule and every never-derive declaration of the theory. A certificate about some of the rules therefore fails for all of them.
+A termination certificate proposes that the chase of the rules of a theory ends under one schedule, from one source. It names the criterion, the version of the obligations of that criterion, the identity of the program, the schedule and the identity of the source, which covers the snapshot of the theory and the selected scopes. Its argument has the form of its criterion. The identity of the program covers every rule and every never-derive declaration of the theory. A certificate about some of the rules therefore fails for all of them.
 
-The kernel checks that the version, the program and the schedule are those it expects and that no source is named. It then reads the positions of every rule from the theory and checks the obligations of the criterion. It runs no analysis. Two positions of one slot are compatible when no slot holds two different constants in them.
+The kernel checks that the version, the program, the schedule and the source are those it expects. The argument reads no claim. The source binds the certificate to one chase, so a certificate for other claims or other scopes is refused, whatever its argument. It then reads the positions of every rule from the theory and checks the obligations of the criterion. It runs no analysis. Two positions of one slot are compatible when no slot holds two different constants in them.
 
 **Weak acyclicity.** The argument is a rank for each position. The kernel looks up each rank and compares. It computes no rank and looks for no cycle. It checks that:
 
@@ -87,15 +87,16 @@ By induction on the steps of a chase, a witness stands only at positions of its 
 
 [The schedule](../calculi/datalog-and-chase.md#certification) then never fires the blocked rule with that value.
 
-The identity of a certificate covers the criterion, the version, the program, the schedule, the sources and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
+The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
 ## Chase
 
-The evidence of a chase holds the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
+The evidence of a chase holds the identity of the question, the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
 
 The kernel reads each part once. The pass of a claim is zero, that of a rule step is the latest pass among its premises, and that of a firing is one later. The kernel checks that:
 
-- the termination certificate holds
+- the evidence names the question that is asked
+- the termination certificate holds for the theory and the selected scopes
 - each premise is an earlier step that concludes its body literal
 - each firing names the witnesses of its own rule, variables and frontier, no two witnesses are one, and each is created once
 - each row is concluded by exactly one step, in the pass the row states, and each selected asserted claim is a row of pass zero
@@ -109,7 +110,7 @@ The kernel does not establish that the rows are all those of the schedule. A tri
 
 A removed witness, a row that no step concludes, a false statement that a head was satisfied, a firing whose head held before it and a trigger that is still active each fail one of these obligations. The kernel calls neither the chase nor the analysis. It reads the ways a body holds with nested passes over the rows, and seeks the rows of an atom by the operands already known at its start. That part can cost more than the search.
 
-The identity of a chase covers its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
+The identity of a chase covers its question, its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
 
 ## Provenance columns
 

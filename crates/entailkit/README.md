@@ -34,7 +34,9 @@ once the checker accepts a certificate that the chase ends. The
 criteria are weak acyclicity, joint acyclicity and restricted joint
 acyclicity. A theory that none of them covers is reported as unsupported
 before the first pass. The report carries one closure in place of the
-proof, the counterproof and the countermodel. A stopped chase reports no
+proof, the counterproof and the countermodel. The closure is evidence for
+its theory, its scopes and its question alone, and `Engine::verify` checks
+it without a chase. A stopped chase reports no
 absence. `Engine::resume` continues it from its last whole step and checks
 its certificate again first. A resumed request that selects other scopes is
 refused, because a chase is not maintained. `Engine::explain` does not

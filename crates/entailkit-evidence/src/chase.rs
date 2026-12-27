@@ -131,6 +131,10 @@ pub struct ChaseTable {
 /// those of one prepared theory in one process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chase {
+    /// The content identity of the atom the chase was asked about. The
+    /// tables settle other atoms too, and evidence about another atom names
+    /// that atom.
+    pub question: Digest,
     /// Why the chase of these rules ends.
     pub certificate: TerminationCertificate,
     /// The witnesses. Each names only earlier ones.
@@ -145,6 +149,13 @@ pub struct Chase {
 /// fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChaseFault {
+    /// The evidence is about another question.
+    Question {
+        /// The identity of the atom asked about.
+        expected: Digest,
+        /// The identity the evidence names.
+        found: Digest,
+    },
     /// A witness names no existential variable of a rule, has a frontier
     /// that does not fit the rule, or rests on a witness that is not
     /// earlier.
@@ -212,6 +223,9 @@ pub enum ChaseFault {
 impl fmt::Display for ChaseFault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Question { expected, found } => {
+                write!(formatter, "a chase about question {found}, not {expected}")
+            }
             Self::Witness { witness } => {
                 write!(formatter, "witness {witness} does not fit its rule")
             }
@@ -308,6 +322,7 @@ impl Chase {
         theory: &PreparedTheory,
         key: &mut KeyWriter,
     ) -> Result<(), Mismatch> {
+        key.digest(&self.question);
         self.certificate.write(theory, key)?;
         let mut named = Named {
             theory,
