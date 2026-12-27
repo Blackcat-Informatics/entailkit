@@ -64,9 +64,9 @@ pub struct Unfinished {
     /// Why the run stopped.
     pub stop: Stop,
     /// The work that was in progress. A run reads the graph, with the
-    /// certificate that a chase of its rules ends, searches,
-    /// builds its evidence, checks it and delivers the output, in this
-    /// order, so the rest of this charge and every later one remain.
+    /// certificate that a chase of its rules ends, searches, builds its
+    /// evidence, checks it and delivers the output, in this order, so the
+    /// rest of this charge and every later one remain.
     pub charge: Charge,
 }
 
@@ -161,10 +161,9 @@ pub struct Materialized<'a> {
     /// The triples of the closure, the graph included. Terms are compared by
     /// their text, so two triples that differ only in the case of a language
     /// tag are both listed, although RDF 1.2 takes them as one. Each is
-    /// listed once, in an
-    /// order that follows their content. The value owns the labels of its
-    /// blank nodes. It is `None` for a run that did
-    /// not end with a checked closure: no part of a closure is returned.
+    /// listed once, in an order that follows their content. The value owns
+    /// the labels of its blank nodes. It is `None` for a run that did not end
+    /// with a checked closure: no part of a closure is returned.
     pub triples: Option<Triples<'a>>,
     /// The evidence of the closure, when `triples` is present.
     pub certificate: Option<Certificate>,
@@ -179,10 +178,9 @@ impl Engine {
     /// The graph, the axioms and the rules of the profile are admitted as
     /// one theory. The evaluator of [`Engine::investigate`] derives its
     /// least model, or chases it when a rule of the profile creates a node.
-    /// The checker accepts the result only when no triple
-    /// is missing and a step concludes every triple. The checker calls
-    /// no search. A triple of the output that the graph does not state is
-    /// an axiom or a conclusion.
+    /// The checker accepts the result only when no triple is missing and a
+    /// step concludes every triple. The checker calls no search. A triple of
+    /// the output that the graph does not state is an axiom or a conclusion.
     ///
     /// The blank nodes of the graph keep their labels. The label of a new
     /// blank node is a function of the rule, of the terms the node was

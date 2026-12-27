@@ -87,16 +87,17 @@ pub enum Unread {
 /// the rules, and one relation of three operands. A term is a constant
 /// named by its content: two terms have one constant exactly when they are
 /// equal, compared by their text. Language tags that differ only in case
-/// name two constants, although RDF 1.2 takes them as one tag. The table from constants to terms stays
-/// in the program, so results are read with no text of a term parsed.
+/// name two constants, although RDF 1.2 takes them as one tag. The table
+/// from constants to terms stays in the program, so results are read with no
+/// text of a term parsed.
 #[derive(Debug)]
 pub struct Program<'a> {
     pub(crate) profile: Profile,
     draft: TheoryDraft,
     /// The term each constant names.
     pub(crate) terms: BTreeMap<Box<str>, Term<'a>>,
-    /// The triples of the graph that differ in their text. The claims of the theory state
-    /// them first and the axioms after them.
+    /// The triples of the graph that differ in their text. The claims of the
+    /// theory state them first and the axioms after them.
     pub(crate) stated: u64,
     members: Vec<&'a str>,
     /// The labels of the graph that a new blank node could have, those
@@ -387,8 +388,8 @@ impl<'a, 'm> Reader<'a, 'm> {
 
     /// States what the rules read of the terms of the graph. A constant that
     /// is a literal or a triple term is an object of a triple of the graph,
-    /// because no other place of a triple holds one, and a term inside a triple term has no
-    /// constant of its own.
+    /// because no other place of a triple holds one, and a term inside a
+    /// triple term has no constant of its own.
     fn objects(&mut self, profile: Profile) -> Result<(), Fault> {
         let literals = profile.reads(Relation::Literal);
         let quoted = profile.reads(Relation::TripleTerm);

@@ -20,11 +20,12 @@
 //!
 //! Four rules create blank nodes. `rdfD1` creates one for each literal of a
 //! recognized datatype that is an object of a triple of the graph, and
-//! `rdfs14` one for each such triple term. Each triple with the
-//! term as its object also holds with the node in its place. `rdfD1a` creates one node of each recognized
-//! datatype and `rdfs14a` one proposition, whatever the graph holds. A
-//! relation beside that of the triples names what each node is for, so one
-//! term has one node and the chase ends. [`Triples`] owns the labels.
+//! `rdfs14` one for each such triple term. Each triple with the term as its
+//! object also holds with the node in its place. `rdfD1a` creates one node
+//! of each recognized datatype and `rdfs14a` one proposition, whatever the
+//! graph holds. A relation beside that of the triples names what each node
+//! is for, so one term has one node and the chase ends. [`Triples`] owns the
+//! labels.
 //!
 //! A closure is bounded in six ways. [`Profile::fragment`] names each bound
 //! of the regime that it covers, and [`Withheld`] counts the conclusions
