@@ -156,7 +156,8 @@ fn forged(
         },
         _ => Argument::Joint(reaches.into()),
     };
-    assert_ne!(&forged, certificate);
+    let unchanged = forged == *certificate;
+    assert!(!unchanged);
     terminating(theory, &forged).unwrap_err()
 }
 
@@ -467,7 +468,8 @@ fn a_forged_block_is_refused() {
     let Argument::Restricted { blocks, .. } = &held.1.argument else {
         panic!("expected a restricted argument");
     };
-    assert_eq!(**blocks, [block()]);
+    let expected = **blocks == [block()];
+    assert!(expected);
     let changed = |change: &dyn Fn(&mut Block)| forged(&held, &|_, blocks| change(&mut blocks[0]));
     let removed = forged(&held, &|_, blocks| blocks.clear());
     assert_eq!(removed, Uncertain::Precedence { entry: 0, rule: 0 });

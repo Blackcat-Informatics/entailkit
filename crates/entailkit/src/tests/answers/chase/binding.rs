@@ -43,7 +43,7 @@ fn build(rules: &[&str], facts: &[&str], never: &[&str]) -> (PreparedTheory, [Qu
 fn chase(evidence: &mut Evidence) -> &mut Chase {
     match &mut evidence.body {
         Body::Chase(chase) => chase,
-        other => panic!("expected a chase, found {other:?}"),
+        _ => panic!("expected the evidence of a chase"),
     }
 }
 

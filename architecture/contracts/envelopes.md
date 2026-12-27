@@ -6,7 +6,7 @@ An envelope constrains a single attempt. The investigation also carries an immut
 
 Support deterministic ceilings on source units, expanded occurrences, steps, joins, facts, generated terms, branches, queue sizes, memory, proof bytes, numeric precision, communication and output. Include time, workers, devices and spill space where available. Account for admission, indexing, proof creation, checking, delivery and speculative work. Reserve before allocating, hold or release leases explicitly, and charge repeated attempts to the shared aggregate. Reserve enough control space to report stops. Measure a source in units that bound every pass over it: its declarations, the entries of the lists they hold and the bytes of its names. Charge each diagnostic to the step ceiling, so that a rejection is bounded like any other result. A deadline uses a host-supplied monotonic stop source. A missing required clock is an unavailable capability.
 
-Distinguish a consumed proof premise from a unit of computing effort. Available capacity for an action is checked separately by its authority. Equal work ceilings are comparable only for the same accounting version.
+Distinguish a consumed proof premise from a unit of computing effort. Available capacity for an action is checked separately by its authority. Equal work ceilings are comparable only for the same accounting version. The version of a released engine, which each attempt names in `Attempt::engine`, is its accounting version. Two builds between releases can name one version and count differently, so a comparison of such builds names the build.
 
 ### Implemented step account
 

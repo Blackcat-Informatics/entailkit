@@ -155,7 +155,11 @@ impl Law {
         active: &mut Vec<Trigger<'a>>,
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
+        // A batch is of the width of the rule, which is reserved with it.
         let batches = instance.matches(&self.body, self.width, meter)?;
+        if batches.is_empty() {
+            return Ok(());
+        }
         let shared = self.frontier.iter().copied().map(Slot::Variable);
         let shared: Vec<Slot<u32>> = shared.collect();
         let mut records = Records::new(shared.len());
@@ -165,9 +169,6 @@ impl Law {
         for batch in &batches {
             matches.batches.push((records.len(), batch.probe()));
             records.extend(batch, &shared, &mut spend(meter))?;
-        }
-        if records.is_empty() {
-            return Ok(());
         }
         let sorted = records.sort(&mut spend(meter))?;
         let (run, kept) = {
@@ -198,6 +199,7 @@ impl Law {
         frontiers: usize,
         meter: &mut dyn Meter,
     ) -> Result<Vec<bool>, Halt> {
+        meter.reserve(1_u64.saturating_add(self.width as u64))?;
         let start = Solutions::start(self.width);
         let mut solutions = start.extend(shared, &[run], &mut spend(meter))?;
         for atom in &self.head {

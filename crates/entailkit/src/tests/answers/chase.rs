@@ -26,6 +26,7 @@ use crate::{
 
 mod binding;
 mod criteria;
+mod instance;
 mod reference;
 mod resume;
 
@@ -167,7 +168,9 @@ fn certified(rules: &[&str]) -> (PreparedTheory, TerminationCertificate) {
 fn ranks(certificate: &mut TerminationCertificate) -> &mut Box<[Rank]> {
     match &mut certificate.argument {
         Argument::Ranks(ranks) => ranks,
-        other => panic!("expected ranks, found {other:?}"),
+        Argument::Joint(_) | Argument::Restricted { .. } => {
+            panic!("expected a certificate of weak acyclicity")
+        }
     }
 }
 
@@ -178,7 +181,9 @@ fn terminating(
     match check_termination(theory, &[], certificate, &mut ledger()) {
         Ok(terminating) => Ok(terminating),
         Err(Refusal::Mismatch(Mismatch::Termination(fault))) => Err(fault),
-        Err(other) => panic!("expected a fault of the certificate, found {other:?}"),
+        Err(Refusal::Mismatch(_) | Refusal::Stopped(_)) => {
+            panic!("expected a fault of the termination argument")
+        }
     }
 }
 
@@ -251,7 +256,8 @@ fn a_forged_certificate_is_refused() {
     let forged = |change: &dyn Fn(&mut TerminationCertificate)| {
         let mut forged = certificate.clone();
         change(&mut forged);
-        assert_ne!(forged, certificate);
+        let unchanged = forged == certificate;
+        assert!(!unchanged);
         terminating(&theory, &forged).unwrap_err()
     };
 
@@ -572,7 +578,8 @@ impl Accepted {
             panic!("expected a chase");
         };
         change(chase);
-        assert_ne!(forged, self.evidence);
+        let unchanged = forged == self.evidence;
+        assert!(!unchanged);
         refused(&self.theory, &self.request, &forged)
     }
 

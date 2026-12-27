@@ -230,7 +230,7 @@ fn a_stop_in_the_certification_refuses_no_theory() {
             searching += 1;
             assert_eq!(spend.search, 0);
             let mut held = report.continuation.unwrap();
-            assert_eq!(chased(&mut held).certificate, None);
+            assert!(chased(&mut held).certificate.is_none());
             let ended = resumed(&theory, &request, held);
             assert_eq!(answer(&ended), answer(&whole));
         }

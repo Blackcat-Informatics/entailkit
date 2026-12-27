@@ -100,8 +100,9 @@ type Given<'r> = [(&'r Pattern, Box<[u32]>)];
 /// bound to the prepared theory and the selected scopes of that instance.
 /// Once an instance has opened, it changes only in whole steps whose work is
 /// reserved first: the entry of the claims of one stratum, a commit of a
-/// pass, and the rows that open the next pass with their witnesses. After a refused reservation it is as the last whole
-/// step left it, and an instance opened on it later continues from there.
+/// pass, and the rows that open the next pass with their witnesses. After a
+/// refused reservation it is as the last whole step left it, and an instance
+/// opened on it later continues from there.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Passes {
     state: Materialization,
@@ -116,9 +117,9 @@ pub struct Passes {
 ///
 /// The value opens at the start of pass zero, or from the [`Passes`] an
 /// earlier one left. [`Instance::close`] ends the pass. In pass zero it
-/// first enters the asserted claims of the selected scopes. After it, each [`Instance::add`] opens the next pass with rows that rest on no
-/// rule here. The facts are numbered in the order they were added, from
-/// zero.
+/// first enters the asserted claims of the selected scopes. After it, each
+/// [`Instance::add`] opens the next pass with rows that rest on no rule
+/// here. The facts are numbered in the order they were added, from zero.
 ///
 /// Every operation reserves its steps before it takes them.
 pub struct Instance<'a> {
@@ -209,6 +210,7 @@ impl<'a> Instance<'a> {
         meter: &mut dyn Meter,
     ) -> Result<Pattern, Halt> {
         let fault = Halt::Failed(Mismatch::Foreign);
+        meter.reserve(variables as u64)?;
         let mut reader = self.reader(meter);
         let slots = reader.operands(atom, &mut vec![false; variables])?;
         let node = self.index.get(&(atom.sign, atom.relation)).copied();
@@ -268,9 +270,11 @@ impl<'a> Instance<'a> {
             self.part(pattern.node, meter)?;
         }
         if body.is_empty() {
-            let opening = self.passes.starts.len() == 1;
-            let once = opening.then(|| Solutions::start(variables));
-            return Ok(once.into_iter().collect());
+            if self.passes.starts.len() != 1 {
+                return Ok(Vec::new());
+            }
+            meter.reserve(1_u64.saturating_add(variables as u64))?;
+            return Ok(vec![Solutions::start(variables)]);
         }
         let mut batches = Vec::with_capacity(body.len());
         for (newest, read) in body.iter().enumerate() {
@@ -443,7 +447,8 @@ impl<'a> Instance<'a> {
     ) -> Result<(Run, Vec<Entry>), Halt> {
         let fault = Halt::Failed(Mismatch::Length);
         let row = |&number: &usize| rows.get(number).map(|(_, row)| &**row);
-        let Some(arity) = numbers.first().and_then(row).map(<[u32]>::len) else {
+        let atom = numbers.first().and_then(|&number| rows.get(number));
+        let Some(arity) = atom.map(|(pattern, _)| pattern.slots().len()) else {
             return Ok((Run::default(), Vec::new()));
         };
         let mut records = Records::new(arity);

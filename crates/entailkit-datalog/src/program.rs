@@ -257,6 +257,7 @@ impl<'a> Reader<'a, '_> {
                 rules.insert((rule.identity, position), rule);
                 continue;
             }
+            self.meter.reserve(rule.variables.len() as u64)?;
             let mut bound = vec![false; rule.variables.len()];
             for atom in atoms {
                 named.extend(self.operands(atom, &mut bound)?.iter().filter_map(constant));
