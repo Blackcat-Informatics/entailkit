@@ -358,8 +358,9 @@ impl<'a> Investigation<'a> {
     /// The attempt starts from the facts of the continuation, as
     /// [`Engine::resume`] does, and takes at most `steps` new steps. A
     /// selection other than that of the earlier attempt withdraws the
-    /// claims of the scopes that left, and is refused for a chase. Two branches from clones of one
-    /// continuation are two attempts, and each is charged in full.
+    /// claims of the scopes that left, and is refused for a chase. Two
+    /// branches from clones of one continuation are two attempts, and each is
+    /// charged in full.
     ///
     /// Evidence is no part of a continuation. The attempt that delivers it
     /// builds, checks and delivers it whole, so a chain of extensions ends

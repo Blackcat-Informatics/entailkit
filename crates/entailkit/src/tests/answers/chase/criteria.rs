@@ -15,8 +15,8 @@ use super::{
     ask, certified, closure, ledger, permutations, positions, proposal, stated, terminating,
 };
 use crate::{
-    Argument, Block, BlockStep, Criterion, Evaluation, Information, Placeholder, PreparedTheory,
-    Reach, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
+    Argument, Block, BlockStep, Criterion, Evaluation, Information, Placeholder, Position,
+    PreparedTheory, Reach, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
 };
 
 /// A witness of the first rule reaches `r` and `s` and never `p`, because
@@ -408,6 +408,54 @@ fn a_block_excuses_no_witness_of_another_rule() {
     };
     let fault = Uncertain::Precedence { entry: 1, rule: 1 };
     assert_eq!(excused(&rules, block), fault);
+}
+
+/// INVARIANT: a block excuses the one rule it names from the witness and no
+/// other rule. A witness of the first rule satisfies that rule with itself,
+/// and it is a `c`, so it fires the last rule. That rule creates a `p`,
+/// which fires the first again, and the chase of `p a` does not end. Every
+/// other obligation holds: the first rule has the higher rank and each
+/// reach is closed. A check that excused the witness from every rule would certify
+/// the chase.
+#[test]
+fn a_block_excuses_no_other_rule_from_its_witness() {
+    let rules = ["p x > r x y, p y, c y", "r x y > r y y", "c x > t x y, p y"];
+    let (theory, _) = stated(&rules, &[], &[]);
+    assert!(certify(&theory, &[], &mut ledger()).is_err());
+    let written = |rule: usize, atom: usize| positions(&theory, &theory.rules()[rule].head[atom]);
+    let (near, member, chosen) = (written(0, 0), written(0, 1), written(0, 2));
+    let far = written(2, 0);
+    let reach = |rule, rank, reached: [&[Position]; 4]| Reach {
+        rule,
+        variable: 0,
+        positions: reached.concat().into(),
+        rank,
+    };
+    let first = reach(0, 1, [&near, &member, &chosen, &far[..1]]);
+    let last = reach(2, 0, [&far[1..], &member, &near[..1], &[]]);
+    let itself = Placeholder::Creator(1);
+    let block = Block {
+        steps: [BlockStep {
+            rule: 1,
+            ..block().steps[0].clone()
+        }]
+        .into(),
+        values: [itself].into(),
+        head: [
+            Support::Step(0),
+            Support::CreatorHead(1),
+            Support::CreatorHead(2),
+        ]
+        .into(),
+        ..block()
+    };
+    let argument = Argument::Restricted {
+        reaches: [first, last].into(),
+        blocks: [block].into(),
+    };
+    let fault = Uncertain::Precedence { entry: 0, rule: 2 };
+    let found = terminating(&theory, &proposal(&theory, argument));
+    assert_eq!(found.unwrap_err(), fault);
 }
 
 /// INVARIANT: the kernel replays each step of a block and rereads its head.

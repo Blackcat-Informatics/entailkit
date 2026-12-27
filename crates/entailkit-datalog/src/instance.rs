@@ -99,8 +99,8 @@ type Given<'r> = [(&'r Pattern, Box<[u32]>)];
 /// A value starts empty and is filled by the instance opened on it. It is
 /// bound to the prepared theory and the selected scopes of that instance.
 /// Once an instance has opened, it changes only in whole steps whose work is
-/// reserved first: a commit of a pass, and the rows that open the next pass
-/// with their witnesses. After a refused reservation it is as the last whole
+/// reserved first: the entry of the claims of one stratum, a commit of a
+/// pass, and the rows that open the next pass with their witnesses. After a refused reservation it is as the last whole
 /// step left it, and an instance opened on it later continues from there.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Passes {
@@ -114,9 +114,9 @@ pub struct Passes {
 /// The rows of every signed relation of a theory, closed under its rules
 /// with no existential variable.
 ///
-/// The value opens with the claims of the selected scopes, or from the
-/// [`Passes`] an earlier one left. [`Instance::close`] ends the pass, and
-/// each [`Instance::add`] opens the next pass with rows that rest on no
+/// The value opens at the start of pass zero, or from the [`Passes`] an
+/// earlier one left. [`Instance::close`] ends the pass. In pass zero it
+/// first enters the asserted claims of the selected scopes. After it, each [`Instance::add`] opens the next pass with rows that rest on no
 /// rule here. The facts are numbered in the order they were added, from
 /// zero.
 ///
@@ -144,8 +144,9 @@ impl core::fmt::Debug for Instance<'_> {
 
 impl<'a> Instance<'a> {
     /// Reads every rule and every claim of a theory and continues from the
-    /// passes, or opens pass zero with the asserted claims of the selected
-    /// scopes when they hold nothing.
+    /// passes, or opens pass zero when they are empty. Pass zero opens with
+    /// no row. The asserted claims of the selected scopes enter at the first
+    /// [`Instance::close`].
     ///
     /// Every call reads the rules and lists the claims, whatever the passes
     /// hold.
@@ -225,7 +226,9 @@ impl<'a> Instance<'a> {
     }
 
     /// Adds every row that follows from the rows by the rules with no
-    /// existential variable. The pass is then closed.
+    /// existential variable. The pass is then closed. In pass zero the
+    /// asserted claims of the selected scopes enter first, stratum by
+    /// stratum.
     ///
     /// # Errors
     ///

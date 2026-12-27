@@ -8,12 +8,15 @@
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
+use entailkit_chase::{State, certify, chase};
+use entailkit_datalog::Halt;
+
 use super::super::super::{fault, faults};
 use super::super::budget::{answer, attempt, open, rejected, scopes};
 use super::super::recursion::resumed;
 use super::super::{WIDE, asked, capped, engine, investigate, prepared};
 use super::criteria::MUTUAL;
-use super::{Text, closure, stated};
+use super::{Text, closure, ledger, stated};
 use crate::held::{Chased, Held};
 use crate::{
     Argument, Cancellation, Cause, Continuation, Evaluation, Information, Input, Kind, Mismatch,
@@ -336,4 +339,32 @@ fn a_damaged_certificate_ends_a_resumed_chase_before_any_pass() {
     let foreign = damaged(&|certificate| certificate.program = found);
     let program = Uncertain::Program { expected, found };
     assert_eq!(foreign, Evaluation::Failed(Mismatch::Termination(program)));
+}
+
+/// INVARIANT: a direct call of the chase refuses a state of another
+/// preparation or of other scopes, and leaves it as it was. The facade
+/// refuses such a continuation before the call, so only a direct call
+/// reaches this check. The state is of a chase over no scope that ended. It
+/// holds no row that a later step could find to be foreign, so a call
+/// without the check would return a chase that leaves every claim out.
+#[test]
+fn a_direct_call_refuses_the_passes_of_another_preparation() {
+    let [ours, theirs] = chases();
+    let run = |(theory, request): &(PreparedTheory, Request), names: &[&str], state: &mut State| {
+        let premises = names.iter().map(|name| theory.scope(name).unwrap());
+        let premises: Vec<_> = premises.collect();
+        let certificate = certify(theory, &premises, &mut ledger()).unwrap();
+        let question = theory.query(request.question).unwrap();
+        let mut meter = ledger();
+        chase(theory, question, &premises, &certificate, state, &mut meter)
+    };
+    let mut held = State::default();
+    run(&ours, &[], &mut held).unwrap();
+    for (other, names) in [(&theirs, &[][..]), (&ours, &["survey"][..])] {
+        let mut state = held.clone();
+        let refused = run(other, names, &mut state).unwrap_err();
+        assert_eq!(refused, Halt::Failed(Mismatch::Foreign));
+        assert_eq!(state, held);
+    }
+    run(&ours, &[], &mut held).unwrap();
 }

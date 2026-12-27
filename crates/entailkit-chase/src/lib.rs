@@ -56,8 +56,9 @@ pub use acyclicity::certify;
 ///
 /// A value starts empty and is filled by [`chase`]. It is bound to the
 /// prepared theory and the selected scopes of the first call that fills it.
-/// It changes only in whole steps whose work is reserved first: the reading
-/// of the theory that opens pass zero, a commit of the rules with no existential variable, the firing of every active
+/// Once it has [begun](State::begun), it changes only in whole steps whose
+/// work is reserved first: the entry of the claims of one stratum, a commit
+/// of the rules with no existential variable, the firing of every active
 /// trigger of a pass together, and the end of the chase. It holds no row of
 /// a firing without the others of its pass. Its rows are not readable: a
 /// caller keeps it to continue a stopped chase. It lives in one process and
@@ -73,8 +74,11 @@ pub struct State {
 }
 
 impl State {
-    /// Whether a call read the whole theory and opened pass zero. A state
-    /// that has not begun holds nothing, and a later call starts it.
+    /// Whether a call read the whole theory and opened pass zero.
+    ///
+    /// A state that has not begun is bound to no theory and no scopes. A
+    /// call that stopped before the opening was complete can leave part of
+    /// it in the state. The next call discards that part and starts again.
     #[must_use]
     pub const fn begun(&self) -> bool {
         self.begun
@@ -97,8 +101,8 @@ impl State {
 /// the passes to [`Charge::Search`] and the proposal to
 /// [`Charge::Evidence`]. It reports each step it applies to the state with
 /// [`Meter::applied`]. The certificate is copied into the proposal and
-/// compared with the rules of the theory by identity alone, and its source is not compared,
-/// so a caller checks it first.
+/// compared with the rules of the theory by identity alone, and its source
+/// is not compared, so a caller checks it first.
 ///
 /// # Errors
 ///
