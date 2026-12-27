@@ -12,7 +12,7 @@ const DOMAIN: &str = "http://www.w3.org/2000/01/rdf-schema#domain";
 const RANGE: &str = "http://www.w3.org/2000/01/rdf-schema#range";
 const TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
-/// Select a name with the high half of the product of the next SplitMix
+/// Select a name with the high half of the product of the next `SplitMix`
 /// word and the number of choices. Every input uses the same sequence.
 fn choose<'a>(seed: &mut u64, choices: &'a [String]) -> Result<&'a str> {
     *seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
