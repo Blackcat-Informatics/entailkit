@@ -3,6 +3,18 @@
 
 # Changelog
 
+## 0.1.2
+
+- The RDF and RDFS regimes run `rdfD1` and `rdfD1a`, and RDFS also runs
+  `rdfs14` and `rdfs14a`. Each creates blank nodes through the restricted
+  chase, under a termination certificate that the checker accepts. A
+  literal of a recognized datatype and a triple term have one node each,
+  whatever the number of triples of the graph they are an object of. The
+  label of a new node depends on the rule, the terms it was created for and
+  the labels of the graph, and on no order. It differs from every label of
+  the graph. The output is a `Triples` value that owns its labels, and a
+  `Certificate` holds the closure or the chase as its `Grounds`.
+
 ## 0.1.1
 
 - A rule head is one atom, a conjunction of atoms or a conjunction with
@@ -87,17 +99,9 @@
   closure, and `Engine::verify_closure` checks one again. The report states
   the count of each rule, the conclusions withheld because RDF syntax
   cannot state them, the `rdf:_n` whose axioms were asserted and the rules
-  that did not run. A run that reaches its ceiling returns no triple and
-  names what remains.
-- The RDF and RDFS regimes run `rdfD1` and `rdfD1a`, and RDFS also runs
-  `rdfs14` and `rdfs14a`. Each creates blank nodes through the restricted
-  chase, under a termination certificate that the checker accepts. A
-  literal of a recognized datatype and a triple term have one node each,
-  whatever the number of triples of the graph they are an object of. The
-  label of a new node depends on the rule, the terms it was created for and
-  the labels of the graph, and on no order. It differs from every label of
-  the graph. The output is a `Triples` value that owns its labels, and a
-  `Certificate` holds the closure or the chase as its `Grounds`.
+  that did not run: `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude
+  about a new blank node and run under no regime. A run that reaches its
+  ceiling returns no triple and names what remains.
 - The `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
   `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
   `entailkit-session`, `entailkit-relations`, `entailkit-datalog`,

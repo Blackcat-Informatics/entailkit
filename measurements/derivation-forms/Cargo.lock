@@ -11,7 +11,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-chase",
  "entailkit-contract",
@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-chase"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-datalog",
@@ -39,18 +39,18 @@ dependencies = [
 
 [[package]]
 name = "entailkit-contract"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
 ]
 
 [[package]]
 name = "entailkit-core"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "entailkit-datalog"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-evidence",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-entailment"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-datalog",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-evidence"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-ir",
@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-ir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-contract",
  "entailkit-core",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-kernel"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-evidence",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-rdf"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-ir",
@@ -109,7 +109,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-relations"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-terms",
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-session"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-evidence",
@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "entailkit-terms"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "entailkit-core",
 ]
