@@ -117,11 +117,16 @@ pub struct ChaseTable {
 
 /// A completed chase of a whole theory from the claims in force.
 ///
-/// It proposes that the rows are exactly those of the restricted chase
-/// under the schedule of its certificate. They then satisfy the claims and
-/// every rule. Every interpretation that satisfies both holds an image of
+/// It proposes that the rows are a model of the claims and the rules that
+/// sound firings reach: every row has a step, and no trigger is active. Every
+/// interpretation that satisfies the claims and the rules holds an image of
 /// each row, under one map of the witnesses that keeps every constant. A
-/// row of constants is therefore in the tables exactly when it follows. A signed
+/// row of constants is therefore in the tables exactly when it follows.
+///
+/// It does not propose that every firing of a pass is listed. The head of
+/// one trigger can be satisfied by the rows of another firing of the same
+/// pass, and evidence that leaves the first firing out is then a proposal
+/// of the same kind. The chase itself lists both. A signed
 /// relation with no table has no row. The positions, terms and symbols are
 /// those of one prepared theory in one process.
 #[derive(Debug, Clone, PartialEq, Eq)]

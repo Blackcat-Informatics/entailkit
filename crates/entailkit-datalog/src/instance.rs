@@ -26,7 +26,7 @@ use entailkit_relations::{Records, Run, Slot, Solutions, merged};
 
 use crate::Halt;
 use crate::commit::identity;
-use crate::program::{Program, Reader};
+use crate::program::{Node, Program, Reader};
 use crate::propose::{Witnesses, witness};
 use crate::rounds::{Lowered, advance, lower, lowered, seed};
 use crate::state::{Entry, Materialization, Origin, SETTLED};
@@ -105,6 +105,8 @@ type Split = (Run, Run);
 pub struct Instance<'a> {
     theory: &'a PreparedTheory,
     program: Program<'a>,
+    /// The number of each signed relation.
+    index: BTreeMap<Node, usize>,
     selected: BTreeSet<ScopeId>,
     plans: Vec<Lowered>,
     state: Materialization,
@@ -153,9 +155,12 @@ impl<'a> Instance<'a> {
             plans.extend(lower(&stratum.plans, &state.dictionary, &mut reader)?);
             seed(&program, stratum, &mut state, &mut reader, &selected)?;
         }
+        reader.meter.reserve(program.nodes.len() as u64)?;
+        let index = program.nodes.iter().copied().zip(0..).collect();
         Ok(Self {
             theory,
             program,
+            index,
             selected,
             plans,
             state,
@@ -182,8 +187,7 @@ impl<'a> Instance<'a> {
         let fault = Halt::Failed(Mismatch::Foreign);
         let mut reader = self.reader(meter);
         let slots = reader.operands(atom, &mut vec![false; variables])?;
-        let node = (atom.sign, atom.relation);
-        let node = self.program.nodes.iter().position(|held| *held == node);
+        let node = self.index.get(&(atom.sign, atom.relation)).copied();
         Ok(Pattern {
             node: node.ok_or(fault)?,
             slots: lowered(&slots, &self.state.dictionary, &mut reader)?,

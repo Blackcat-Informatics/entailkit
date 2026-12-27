@@ -9,6 +9,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_chase::certify;
+use entailkit_evidence::witness_identity;
 use entailkit_kernel::{Refusal, Terminating, check_termination};
 use entailkit_session::Ledger;
 
@@ -17,9 +18,9 @@ use super::{WIDE, asked, engine, investigate, prepared, refused};
 use crate::{
     Argument, Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
     Completeness, Evaluation, Evidence, Finding, Information, Investigation, Literal, Mismatch,
-    Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, Side, Sign, Stop, SymbolId,
-    Term, TermId, TermRef, TerminationCertificate, Uncertain, Unsupported, Unverified, Value,
-    VariableRef, Witness,
+    Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, SCHEDULE, Side, Sign,
+    SignedAtom, Stop, SymbolId, Term, TermId, TermRef, TerminationCertificate, Uncertain,
+    Unsupported, Unverified, Value, VariableRef, Witness,
 };
 
 mod criteria;
@@ -275,6 +276,56 @@ fn a_forged_certificate_is_refused() {
     });
     let entry = u32::try_from(ranks(&mut certificate.clone()).len()).unwrap();
     assert_eq!(added, Uncertain::Position { entry });
+}
+
+/// INVARIANT: a witness has a higher rank than every value it is created
+/// for. The rule feeds its own witness back beside a value of rank zero, so
+/// a check against the lowest of the two would certify an endless chase.
+#[test]
+fn a_witness_below_one_of_the_values_it_is_created_for_is_refused() {
+    let (theory, _) = stated(&["p x, q y > t x y z, q z"], &[], &[]);
+    let part = Unsupported::Uncertified { rule: 0 };
+    assert_eq!(certify(&theory, &mut ledger()), Err(part.into()));
+    let rule = &theory.rules()[0];
+    let first = rule.body[0].relation;
+    let mut listed: Vec<Rank> = Vec::new();
+    for atom in rule.body.iter().chain(&rule.head) {
+        for position in positions(&theory, atom) {
+            let rank = u32::from(position.relation != first);
+            if listed.iter().all(|held| held.position != position) {
+                listed.push(Rank { position, rank });
+            }
+        }
+    }
+    let forged = proposal(&theory, Argument::Ranks(listed.into()));
+    assert_eq!(
+        terminating(&theory, &forged),
+        Err(Uncertain::Order { rule: 0 })
+    );
+}
+
+/// The positions of an atom that holds no constant.
+fn positions(theory: &PreparedTheory, atom: &SignedAtom) -> Vec<Position> {
+    let width = theory.arguments(atom.term).unwrap().len();
+    let slots = (0_u32..).zip(alloc::vec![(); width]);
+    let position = |(slot, ())| Position {
+        sign: atom.sign,
+        relation: atom.relation,
+        slot,
+        constants: alloc::vec![None; width].into(),
+    };
+    slots.map(position).collect()
+}
+
+/// A certificate written by hand around an argument.
+fn proposal(theory: &PreparedTheory, argument: Argument) -> TerminationCertificate {
+    TerminationCertificate {
+        law: 1,
+        program: theory.program(),
+        schedule: SCHEDULE.into(),
+        sources: [].into(),
+        argument,
+    }
 }
 
 /// INVARIANT: a value written beside one constant and read beside any other
@@ -577,7 +628,7 @@ fn a_changed_chase_is_refused() {
     };
     let unsupported = held.after(&|chase| {
         rows(chase, held.derived(), |listed| {
-            let values = [Value::Constant(constant(&held, "a"))].into();
+            let values = [Value::Constant(constant(&held.theory, "a"))].into();
             listed.push(ChaseRow { values, pass: 0 });
         });
     });
@@ -605,9 +656,8 @@ fn a_changed_chase_is_refused() {
     assert_eq!(schedule, Uncertain::Schedule.into());
 }
 
-/// A constant of the claims of a case.
-fn constant(case: &Accepted, name: &str) -> TermId {
-    let theory = &case.theory;
+/// A constant of the claims of a theory.
+fn constant(theory: &PreparedTheory, name: &str) -> TermId {
     let claims = theory.claims().iter();
     let mut terms = claims.flat_map(|claim| theory.arguments(claim.content.term).unwrap());
     let named = |term: &&TermId| match theory.terms().term(**term).unwrap() {
@@ -617,59 +667,207 @@ fn constant(case: &Accepted, name: &str) -> TermId {
     *terms.find(named).unwrap()
 }
 
-/// A chase of `c x > s x y` over the claims in order, written by hand: the
-/// claims, and a firing for `a` when it is asked for.
-fn by_hand(theory: &PreparedTheory, fires: bool) -> Evidence {
-    let certificate = certify(theory, &mut ledger()).unwrap();
-    let mut steps = Vec::new();
-    let mut tables: Vec<ChaseTable> = Vec::new();
-    for (claim, held) in (0..).zip(theory.claims()) {
-        steps.push(ChaseStep::Claim(claim));
-        let terms = theory.arguments(held.content.term).unwrap().iter();
-        let values = terms.copied().map(Value::Constant).collect();
-        let relation = held.content.relation;
-        tables.push(ChaseTable {
-            sign: Sign::Positive,
-            relation,
-            rows: [ChaseRow { values, pass: 0 }].into(),
-        });
+/// A relation of the rules or the claims of a theory.
+fn relation(theory: &PreparedTheory, name: &str) -> SymbolId {
+    let rules = theory.rules().iter();
+    let rules = rules.flat_map(|rule| rule.body.iter().chain(&rule.head));
+    let mut atoms = rules.chain(theory.claims().iter().map(|claim| &claim.content));
+    let named = |atom: &&SignedAtom| theory.terms().symbol_name(atom.relation).unwrap() == name;
+    atoms.find(named).unwrap().relation
+}
+
+/// Values written as text: a constant by its name and a witness by its
+/// position.
+fn values(theory: &PreparedTheory, text: &str) -> Box<[Value]> {
+    let value = |word: &str| match word.parse() {
+        Ok(witness) => Value::Witness(witness),
+        Err(_) => Value::Constant(constant(theory, word)),
+    };
+    text.split_whitespace().map(value).collect()
+}
+
+fn applies(theory: &PreparedTheory, rule: u32, bound: &str, premises: &[u32]) -> ChaseStep {
+    ChaseStep::Rule {
+        rule,
+        substitution: values(theory, bound),
+        premises: premises.into(),
     }
-    let a = tables[0].rows[0].values[0];
-    let mut witnesses = Vec::new();
-    if fires {
-        witnesses.push(Witness {
-            rule: 0,
-            variable: 0,
-            frontier: [a].into(),
-        });
-        let trigger = u32::try_from(steps.len()).unwrap();
-        steps.push(ChaseStep::Trigger {
-            rule: 0,
-            substitution: [a].into(),
-            witnesses: [0].into(),
-            premises: [0].into(),
-        });
-        steps.push(ChaseStep::Head { trigger, atom: 0 });
-        tables.push(ChaseTable {
-            sign: Sign::Positive,
-            relation: theory.rules()[0].head[0].relation,
-            rows: [ChaseRow {
-                values: [a, Value::Witness(0)].into(),
-                pass: 1,
-            }]
-            .into(),
-        });
+}
+
+/// The firing of a rule for one witness.
+fn fires(
+    theory: &PreparedTheory,
+    rule: u32,
+    bound: &str,
+    witness: u32,
+    premises: &[u32],
+) -> ChaseStep {
+    ChaseStep::Trigger {
+        rule,
+        substitution: values(theory, bound),
+        witnesses: [witness].into(),
+        premises: premises.into(),
     }
+}
+
+/// Evidence written by hand, apart from any chase. A witness is the first
+/// of its rule with a frontier, and a row is an atom with its pass.
+fn by_hand(
+    theory: &PreparedTheory,
+    witnesses: &[(u32, &str)],
+    steps: &[ChaseStep],
+    rows: &[(&str, u32)],
+) -> Evidence {
+    let witness = |&(rule, frontier): &(u32, &str)| Witness {
+        rule,
+        variable: 0,
+        frontier: values(theory, frontier),
+    };
+    let table = |&(atom, pass): &(&str, u32)| {
+        let (name, operands) = atom.split_once(' ').unwrap();
+        let values = values(theory, operands);
+        ChaseTable {
+            sign: Sign::Positive,
+            relation: relation(theory, name),
+            rows: [ChaseRow { values, pass }].into(),
+        }
+    };
     let chase = Chase {
-        certificate,
-        witnesses: witnesses.into(),
+        certificate: certify(theory, &mut ledger()).unwrap(),
+        witnesses: witnesses.iter().map(witness).collect(),
         steps: steps.into(),
-        tables: tables.into(),
+        tables: rows.iter().map(table).collect(),
     };
     Evidence {
         snapshot: theory.snapshot(),
         body: Body::Chase(Box::new(chase)),
     }
+}
+
+/// What refuses evidence about the first question.
+fn mismatch(theory: &PreparedTheory, queries: &[QueryRef], evidence: &Evidence) -> Mismatch {
+    let request = asked(queries[0], &["survey"], WIDE.steps);
+    refused(theory, &request, evidence)
+}
+
+/// INVARIANT: a premise of a step is the body literal of its rule and not
+/// any earlier row. The forgery applies `d x > e x` to the claim `c a`, and
+/// a check that counted the premises alone would confirm `e a`.
+#[test]
+fn a_premise_that_is_another_row_is_refused() {
+    let (theory, queries) = stated(&["d x > e x", "d x > s x y"], &["c a"], &["e a"]);
+    let steps = [ChaseStep::Claim(0), applies(&theory, 0, "a", &[0])];
+    let forged = by_hand(&theory, &[], &steps, &[("c a", 0), ("e a", 0)]);
+    let premise = Mismatch::Premise { step: 1, port: 0 };
+    assert_eq!(mismatch(&theory, &queries, &forged), premise);
+}
+
+/// INVARIANT: every selected asserted claim is a row. The forgery holds no
+/// row, which no rule contradicts, and a check of the rules alone would
+/// deny `e a`, which follows.
+#[test]
+fn a_chase_that_leaves_out_a_claim_is_refused() {
+    let (theory, queries) = stated(&["c x > s x y", "c x > e x"], &["c a"], &["e a"]);
+    let forged = by_hand(&theory, &[], &[], &[]);
+    let asserted = Mismatch::Asserted { claim: 0 };
+    assert_eq!(mismatch(&theory, &queries, &forged), asserted);
+}
+
+/// INVARIANT: a row that a rule with no existential variable concludes is in
+/// the pass that closes over its premises. The forgery derives `e a` one
+/// pass later, from the row that a firing added. A check that asked only
+/// for the row would accept a trigger that was tested before the closure.
+#[test]
+fn a_row_of_a_later_pass_than_its_rule_is_refused() {
+    let rules = ["c x > e x", "s x y > e x", "c x > s x y"];
+    let (theory, queries) = stated(&rules, &["c a"], &["e a"]);
+    let (step, trigger, atom) = (2, 1, 0);
+    let steps = [
+        ChaseStep::Claim(0),
+        fires(&theory, 2, "a", 0, &[0]),
+        ChaseStep::Head { trigger, atom },
+        applies(&theory, 1, "a 0", &[step]),
+    ];
+    let rows = [("c a", 0), ("s a 0", 1), ("e a", 1)];
+    let forged = by_hand(&theory, &[(2, "a")], &steps, &rows);
+    assert_eq!(
+        mismatch(&theory, &queries, &forged),
+        Mismatch::Law { rule: 0 }
+    );
+}
+
+/// INVARIANT: a trigger is satisfied by the pass after the rows it reads.
+/// The forgery leaves out the firing of the first rule and satisfies its
+/// head two passes later, by way of another rule. A check that asked only
+/// for some rows would accept a chase that passed over an active trigger.
+#[test]
+fn a_trigger_satisfied_after_the_next_pass_is_refused() {
+    let rules = [
+        "c x > s x y",
+        "c x > r x y",
+        "r x y > t x z",
+        "t x y > s x y",
+    ];
+    let (theory, queries) = stated(&rules, &["c a"], &["c a"]);
+    let atom = 0;
+    let steps = [
+        ChaseStep::Claim(0),
+        fires(&theory, 1, "a", 0, &[0]),
+        ChaseStep::Head { trigger: 1, atom },
+        fires(&theory, 2, "a 0", 1, &[2]),
+        ChaseStep::Head { trigger: 3, atom },
+        applies(&theory, 3, "a 1", &[4]),
+    ];
+    let rows = [("c a", 0), ("r a 0", 1), ("t a 1", 2), ("s a 1", 2)];
+    let forged = by_hand(&theory, &[(1, "a"), (2, "a")], &steps, &rows);
+    let active = ChaseFault::Active { rule: 0 };
+    assert_eq!(mismatch(&theory, &queries, &forged), active.into());
+}
+
+/// INVARIANT: the witnesses of two existential variables of one rule differ
+/// in identity, and a firing names each for its own variable. An identity
+/// without the ordinal would be one for both, and a check without it would
+/// accept the two exchanged.
+#[test]
+fn the_witnesses_of_two_variables_have_two_identities() {
+    let (theory, queries) = stated(&["c x > r x y, s x z"], &["c a"], &["c a"]);
+    let report = ask(&theory, queries[0]);
+    let chase = closure(&report);
+    let ordinals: BTreeSet<u32> = chase.witnesses.iter().map(|held| held.variable).collect();
+    assert_eq!(ordinals, BTreeSet::from([0, 1]));
+    let frontier = [theory.snapshot()];
+    let identity = |variable| witness_identity(&theory.rules()[0].identity, variable, &frontier);
+    assert_ne!(identity(0), identity(1));
+
+    let mut forged = report.closure.clone().unwrap();
+    let Body::Chase(exchanged) = &mut forged.body else {
+        panic!("expected a chase");
+    };
+    for witness in &mut exchanged.witnesses {
+        witness.variable = 1 - witness.variable;
+    }
+    let refused = mismatch(&theory, &queries, &forged);
+    let created = matches!(refused, Mismatch::Chase(ChaseFault::Created { .. }));
+    assert!(created, "{refused:?}");
+}
+
+/// INVARIANT: the checker accepts the certificate before the first pass.
+/// Under some ceiling the attempt has paid for that check and for no pass.
+/// An engine that left it to the check of the evidence would search first,
+/// under a certificate that nothing had checked.
+#[test]
+fn the_certificate_is_checked_before_the_first_pass() {
+    let (theory, queries) = stated(&["c x > s x y", "s x y > d y"], &["c a"], &["d a"]);
+    let spend = |steps| {
+        let report = investigate(&theory, &asked(queries[0], &["survey"], steps));
+        report.attempt.unwrap().spend
+    };
+    let whole = spend(WIDE.steps).work().steps;
+    let checked = |&steps: &u64| {
+        let spend = spend(steps);
+        spend.checking > 0 && spend.search == 0
+    };
+    assert!((0..whole).any(|steps| checked(&steps)));
 }
 
 /// INVARIANT: the checker decides for itself whether a trigger is active.
@@ -679,14 +877,25 @@ fn by_hand(theory: &PreparedTheory, fires: bool) -> Evidence {
 /// a filler among the claims the answers change places.
 #[test]
 fn a_trigger_left_active_and_a_firing_too_many_are_refused() {
-    let checked = |facts: &[&str], fires| {
+    let checked = |facts: &[&str], fired: bool| {
         let (theory, queries) = stated(&["c x > s x y"], facts, &["s a a"]);
         let request = asked(queries[0], &["survey"], WIDE.steps);
-        let evidence = by_hand(&theory, fires);
+        let claims = u32::try_from(facts.len()).unwrap();
+        let mut steps: Vec<ChaseStep> = (0..claims).map(ChaseStep::Claim).collect();
+        let mut rows: Vec<(&str, u32)> = facts.iter().map(|&fact| (fact, 0)).collect();
+        let mut witnesses = Vec::new();
+        if fired {
+            witnesses.push((0, "a"));
+            steps.push(fires(&theory, 0, "a", 0, &[0]));
+            let (trigger, atom) = (claims, 0);
+            steps.push(ChaseStep::Head { trigger, atom });
+            rows.push(("s a 0", 1));
+        }
+        let evidence = by_hand(&theory, &witnesses, &steps, &rows);
         engine().verify(&theory, &request, &evidence)
     };
     let refused = |fault: ChaseFault| Err(Unverified::Mismatch(fault.into()));
-    let decided = |facts: &[&str], fires| checked(facts, fires).map(|judgment| judgment.finding());
+    let decided = |facts: &[&str], fired| checked(facts, fired).map(|judgment| judgment.finding());
     let absent = Finding::Decided {
         supported: false,
         opposed: false,

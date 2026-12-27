@@ -11,10 +11,12 @@ use alloc::vec::Vec;
 use entailkit_chase::certify;
 
 use super::reference::{Named, Rows, structural};
-use super::{ask, certified, closure, ledger, permutations, stated, terminating};
+use super::{
+    ask, certified, closure, ledger, permutations, positions, proposal, stated, terminating,
+};
 use crate::{
-    Argument, Block, BlockStep, Criterion, Evaluation, Information, Placeholder, Position,
-    PreparedTheory, Reach, SCHEDULE, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
+    Argument, Block, BlockStep, Criterion, Evaluation, Information, Placeholder, PreparedTheory,
+    Reach, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
 };
 
 /// A witness of the first rule reaches `r` and `s` and never `p`, because
@@ -200,17 +202,8 @@ fn a_forged_reach_is_refused() {
 /// A certificate written by hand for rules whose first one creates a
 /// witness `y` in `r x y, p y`: the witness stands at every slot of both.
 fn by_hand(theory: &PreparedTheory, rank: u32, block: Option<Block>) -> TerminationCertificate {
-    let positions = theory.rules()[0].head.iter().flat_map(|atom| {
-        let width = theory.arguments(atom.term).unwrap().len();
-        (0_u32..)
-            .zip(alloc::vec![(); width])
-            .map(move |(slot, ())| Position {
-                sign: atom.sign,
-                relation: atom.relation,
-                slot,
-                constants: alloc::vec![None; width].into(),
-            })
-    });
+    let head = theory.rules()[0].head.iter();
+    let positions = head.flat_map(|atom| positions(theory, atom));
     let reaches = [Reach {
         rule: 0,
         variable: 0,
@@ -225,13 +218,7 @@ fn by_hand(theory: &PreparedTheory, rank: u32, block: Option<Block>) -> Terminat
             blocks: [block].into(),
         },
     };
-    TerminationCertificate {
-        law: 1,
-        program: theory.program(),
-        schedule: SCHEDULE.into(),
-        sources: [].into(),
-        argument,
-    }
+    proposal(theory, argument)
 }
 
 /// INVARIANT: no order of the existential variables is accepted for rules

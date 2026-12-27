@@ -113,7 +113,7 @@ pub use entailkit_evidence::{
     Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, Information,
     Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach, SCHEDULE, Spend,
     Step, Stop, Support, Table, TerminationCertificate, Uncertain, Unsupported, Value, Witness,
-    Work, witness_identity,
+    Work,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,

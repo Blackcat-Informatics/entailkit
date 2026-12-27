@@ -30,10 +30,10 @@ use crate::request::{AdmittedRequest, Request, RequestError};
 /// The operations of an engine with the status of each.
 ///
 /// An operation is listed as available only when it can be called and its
-/// result does not rest on an unchecked search. `investigate`, `resume`,
-/// `explain` and `verify` are limited to the fragments named by
-/// [`FRAGMENT`] and [`CHASED`], and `materialize` and `verify_closure` to the profiles of
-/// the entailment package.
+/// result does not rest on an unchecked search. `investigate` and `verify`
+/// are limited to the fragments named by [`FRAGMENT`] and [`CHASED`],
+/// `resume` and `explain` to [`FRAGMENT`] alone, and `materialize` and
+/// `verify_closure` to the profiles of the entailment package.
 const OPERATIONS: [Operation; 8] = [
     Operation {
         id: "prepare",

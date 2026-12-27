@@ -105,6 +105,8 @@ The kernel reads each part once. The pass of a claim is zero, that of a rule ste
 
 The rows then satisfy every claim and every rule. Every interpretation that satisfies both holds an image of each row under one map that keeps the constants, because each step maps into it. An atom over constants therefore follows exactly when it is a row, and one judgment settles both signs of the question.
 
+The kernel does not establish that the rows are all those of the schedule. A trigger is satisfied when some rows of the next pass satisfy its head, and the rows of another firing of that pass can do so. Evidence that leaves such a trigger out is accepted. It holds a model of the claims and the rules that sound firings reach, so its answers over constants are the same, and its identity is another. The chase of this engine fires every trigger that is active in the closed instance.
+
 A removed witness, a row that no step concludes, a false statement that a head was satisfied, a firing whose head held before it and a trigger that is still active each fail one of these obligations. The kernel calls neither the chase nor the analysis. It reads the ways a body holds with nested passes over the rows, and seeks the rows of an atom by the operands already known at its start. That part can cost more than the search.
 
 The identity of a chase covers its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.

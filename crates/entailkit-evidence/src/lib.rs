@@ -13,7 +13,8 @@
 //! A [`Closure`] proposes both about every row of its relations at once.
 //! A [`TerminationCertificate`] proposes that a chase of the rules of a
 //! theory ends under one [`SCHEDULE`], whatever the claims, and a [`Chase`]
-//! proposes every row of such a chase with the steps that conclude it.
+//! proposes the rows of a model that such a chase reaches, with the steps
+//! that conclude them.
 //! [`Evidence::identity`] identifies what a piece of evidence states by the
 //! content of the theory, with no handle and no position.
 //!

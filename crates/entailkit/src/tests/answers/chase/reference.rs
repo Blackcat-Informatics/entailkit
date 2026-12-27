@@ -293,6 +293,44 @@ impl Seen {
             && self.criteria.values().all(|&count| count > programs)
             && self.late > 10
     }
+
+    /// Compares the chase of a program with the reference, unless no
+    /// criterion covers the program.
+    fn compare(&mut self, rules: &[String], facts: &[&str]) {
+        let texts: Vec<&str> = rules.iter().map(|rule| &**rule).collect();
+        let (theory, queries) = stated(&texts, facts, &["p a"]);
+        let report = ask(&theory, queries[0]);
+        if matches!(
+            report.evaluation,
+            Evaluation::Unsupported(Unsupported::Uncertified { .. })
+        ) {
+            return;
+        }
+        // The reference does not end where the engine should have refused, so
+        // the report is read first.
+        let chase = closure(&report);
+        let expected = reference(rules, facts);
+        let found = structural(&theory, chase);
+        assert_eq!(found, expected, "{rules:?} over {facts:?}");
+        let holds = |relation: &str| {
+            let asked = (relation.into(), [Named::Constant("a".into())].into());
+            expected.contains_key(&asked)
+        };
+        let information = match (holds("p"), holds("-p")) {
+            (true, true) => Information::Both,
+            (true, false) => Information::Supported,
+            (false, true) => Information::Opposed,
+            (false, false) => Information::Neither,
+        };
+        assert_eq!(report.information, information);
+        *self
+            .criteria
+            .entry(chase.certificate.criterion())
+            .or_default() += 1;
+        self.late += usize::from(expected.values().any(|&pass| pass > 1));
+        self.widest = self.widest.max(chase.witnesses.len());
+        self.paired += usize::from(chase.witnesses.iter().any(|held| held.variable == 1));
+    }
 }
 
 /// Compares the chase with the reference on a slice of the programs of an
@@ -321,31 +359,7 @@ fn compare(
         let set = 1 + case * STRIDE % 255;
         let held = |at: &usize| set >> at & 1 == 1;
         let facts: Vec<&str> = (0..8).filter(held).map(|at| atoms[at]).collect();
-        let texts: Vec<&str> = rules.iter().map(|rule| &**rule).collect();
-        let (theory, queries) = stated(&texts, &facts, &["p a"]);
-        let report = ask(&theory, queries[0]);
-        if matches!(
-            report.evaluation,
-            Evaluation::Unsupported(Unsupported::Uncertified { .. })
-        ) {
-            continue;
-        }
-        // The reference does not end where the engine should have refused, so
-        // the report is read first.
-        let chase = closure(&report);
-        let expected = reference(&rules, &facts);
-        let found = structural(&theory, chase);
-        assert_eq!(found, expected, "{rules:?} over {facts:?}");
-        let asked = ("p".into(), [Named::Constant("a".into())].into());
-        let supported = report.information == Information::Supported;
-        assert_eq!(supported, expected.contains_key(&asked));
-        *seen
-            .criteria
-            .entry(chase.certificate.criterion())
-            .or_default() += 1;
-        seen.late += usize::from(expected.values().any(|&pass| pass > 1));
-        seen.widest = seen.widest.max(chase.witnesses.len());
-        seen.paired += usize::from(chase.witnesses.iter().any(|held| held.variable == 1));
+        seen.compare(&rules, &facts);
     }
     seen
 }
@@ -372,4 +386,53 @@ fn a_chase_with_constants_and_two_variables_has_the_rows_of_the_reference() {
     ];
     let seen = compare(wide_space(), &atoms, 1200);
     assert!(seen.covers(50) && seen.paired > 50, "{seen:?}");
+}
+
+/// Every rule of one body atom and one head atom over `p` with both signs,
+/// the binary `r` and the constant `a`, up to the names of the variables.
+/// The body has a variable. The first list has no existential variable, and
+/// the head of each rule of the second has one or two.
+fn tiny_space() -> (Vec<String>, Vec<String>) {
+    let (mut definite, mut existential) = (Vec::new(), Vec::new());
+    for body in ["p x", "-p x", "r x x", "r x a", "r a x", "r x y"] {
+        let mut known = vec!["x", "a"];
+        if body.contains('y') {
+            known.push("y");
+        }
+        for sign in ["p", "-p"] {
+            definite.extend(known.iter().map(|one| format!("{body} > {sign} {one}")));
+            existential.push(format!("{body} > {sign} z"));
+        }
+        for one in &known {
+            definite.extend(known.iter().map(|two| format!("{body} > r {one} {two}")));
+            existential.push(format!("{body} > r {one} z"));
+            existential.push(format!("{body} > r z {one}"));
+        }
+        existential.push(format!("{body} > r z z"));
+        existential.push(format!("{body} > r z w"));
+    }
+    (definite, existential)
+}
+
+/// INVARIANT: the comparison leaves out no certified program of a stated
+/// size. The size is one or two rules of [`tiny_space`], the first with an
+/// existential variable, over the claims `p a` and `-p b`: 50
+/// programs of one rule, 2,750 with a definite rule and 1,225 with another
+/// existential one. A sample could miss the one shape an engine gets wrong.
+#[test]
+fn every_tiny_program_has_the_rows_of_the_reference() {
+    let (definite, existential) = tiny_space();
+    let facts = ["p a", "-p b"];
+    let mut seen = Seen::default();
+    let mut programs = 0;
+    for (at, first) in existential.iter().enumerate() {
+        let others = definite.iter().chain(existential.iter().skip(at + 1));
+        let others = others.map(|second| Vec::from([first.clone(), second.clone()]));
+        for rules in others.chain([Vec::from([first.clone()])]) {
+            seen.compare(&rules, &facts);
+            programs += 1;
+        }
+    }
+    assert_eq!(programs, 50 + 2750 + 1225);
+    assert!(seen.covers(40) && seen.paired > 50, "{seen:?}");
 }
