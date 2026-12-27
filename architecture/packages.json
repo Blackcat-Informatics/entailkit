@@ -153,7 +153,7 @@
         "sat",
         "constraints"
       ],
-      "goal": "Combined equality, arithmetic and finite structure procedures",
+      "goal": "Datatype identity and membership, combined equality, arithmetic and finite structure procedures",
       "exclude": "No unproved assumptions of theory independence",
       "accept": "Mixed equality and bounds yield a checked conflict"
     },

@@ -16,7 +16,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `unify` | terms, contract | Trails, scopes, typed matching and substitutions | No hidden term generation |
 | `sat` | session, kernel | Incremental clauses, optimization, refutations and witnesses | No unchecked solver verdict |
 | `constraints` | unify, session | Attributed variables, wake lists, arithmetic domains and propagation | No automatic closure on unfinished stores |
-| `theories` | sat, constraints | Combined equality, arithmetic and finite structure procedures | No unproved assumptions of theory independence |
+| `theories` | sat, constraints | Datatype identity and membership, combined equality, arithmetic and finite structure procedures | No unproved assumptions of theory independence |
 | `datalog` | core, terms, ir, evidence, relations, constraints, kernel | General Datalog, stratification, aggregates and maintenance | No operational cut or silent truncation |
 | `chase` | core, terms, ir, evidence, relations, datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
 | `resolution` | datalog, unify | Symbolic SLG tables, completion, delays and proof queries | No ground-only projection of a symbolic answer |
