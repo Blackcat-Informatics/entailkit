@@ -111,6 +111,18 @@ datatypes! {
 }
 
 impl Datatype {
+    /// Bytes to reserve before [reading a value](Value::read) of this
+    /// datatype from `lexical`. The value retains this much storage besides
+    /// itself on success. A failed read retains none.
+    #[must_use]
+    pub fn value_bytes(self, lexical: &str) -> u64 {
+        match self {
+            Self::HexBinary => lexical.len() as u64,
+            Self::Base64Binary if lexical.contains(' ') => lexical.len() as u64,
+            _ => 0,
+        }
+    }
+
     /// The finite domain over which the D profile tests this datatype.
     /// It considers only direct untagged literal objects of the input.
     #[must_use]
@@ -154,15 +166,15 @@ enum Data<'a> {
 }
 
 impl<'a> Value<'a> {
-    /// Reads one lexical form. At most the length of the input in bytes
-    /// is needed for owned text. The caller retains the original term.
+    /// Reads one lexical form. [The datatype](Datatype::value_bytes)
+    /// states how much storage to reserve. The caller retains the original term.
     /// The spelling must already belong to the lexical space. Characters
     /// follow XML 1.0, fifth edition, as required by OWL 2.
     ///
     /// # Errors
     ///
-    /// Returns [the reason](Unread) when the spelling is ill-typed or
-    /// outside the supported fragment.
+    /// Returns [`Unread::IllTyped`] for an invalid lexical form and
+    /// [`Unread::Restricted`] for a decision outside the fragment.
     pub fn read(datatype: Datatype, lexical: &'a str) -> Result<Self, Unread> {
         use Datatype as D;
         // An RDF term already carries the lexical form. XML document
@@ -205,8 +217,8 @@ impl<'a> Value<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [the reason](Unread) for malformed input or a magnitude
-    /// above the supported counts of whole months or seconds.
+    /// Returns [`Unread::IllTyped`] for a malformed duration or
+    /// [`Unread::Restricted`] when its months or seconds exceed the range.
     pub fn duration(lexical: &'a str) -> Result<Self, Unread> {
         let duration = Duration::read(lexical)?;
         Ok(Self(Data::Duration(duration)))

@@ -6,7 +6,9 @@
 This crate supplies value identity and membership for the datatype map
 of [EntailKit](https://github.com/Blackcat-Informatics/entailkit#readme).
 It takes a datatype and a lexical form and borrows the original text
-when possible. The caller keeps the RDF term.
+when possible. The caller keeps the RDF term. Reserve
+`Datatype::value_bytes` before reading it. Release those bytes when the
+read fails or the value is dropped.
 
 `Value::read` distinguishes a value, an ill-typed literal and a form
 outside the supported fragment. `Value::member` checks a data value
