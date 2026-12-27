@@ -88,13 +88,19 @@ impl<'a> Program<'a> {
     /// Reads the triples and the counts of a closure that a checker
     /// accepted for `theory`.
     ///
+    /// `theory` is the theory prepared from [`Program::draft`] of this
+    /// program. The caller holds this pairing, and the reading does not
+    /// establish it: a closure of another program whose terms this program
+    /// can name is read with the counts of this program.
+    ///
     /// The reading reserves a step for each step of the derivation and four
     /// for each row, charged to [`Charge::Output`].
     ///
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation, and
-    /// [`Halt::Failed`] for a closure that is not of this program.
+    /// [`Halt::Failed`] for a closure with a row or a rule that this program
+    /// cannot name.
     pub fn results(
         &self,
         theory: &PreparedTheory,
@@ -126,6 +132,11 @@ impl<'a> Program<'a> {
     /// Reads the triples and the counts of a chase that a checker accepted
     /// for `theory`. Each witness is a new blank node.
     ///
+    /// `theory` is the theory prepared from [`Program::draft`] of this
+    /// program. The caller holds this pairing, and the reading does not
+    /// establish it: a chase of another program whose terms this program
+    /// can name is read with the counts and the labels of this program.
+    ///
     /// The label of a node is a function of its rule, of the terms it was
     /// created for and of the labels of the graph. It differs from every
     /// label of the graph, those inside a triple term included.
@@ -137,7 +148,8 @@ impl<'a> Program<'a> {
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation, and
-    /// [`Halt::Failed`] for a chase that is not of this program.
+    /// [`Halt::Failed`] for a chase with a row or a rule that this program
+    /// cannot name.
     pub fn chased(
         &self,
         theory: &PreparedTheory,
