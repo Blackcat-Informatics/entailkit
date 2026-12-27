@@ -16,6 +16,10 @@ use crate::certificate::TerminationCertificate;
 use crate::identity::{VERSION, at, content, set};
 use crate::mismatch::Mismatch;
 
+/// The field that opens the key of a chase about a question, and of one
+/// about none.
+const ASKED: u64 = 6;
+const UNASKED: u64 = 16;
 /// The field that opens the key of each kind of step.
 const CLAIM: u64 = 7;
 const RULE: u64 = 8;
@@ -131,10 +135,11 @@ pub struct ChaseTable {
 /// those of one prepared theory in one process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chase {
-    /// The content identity of the atom the chase was asked about. The
+    /// The content identity of the atom the chase was asked about, or `None`
+    /// for a chase that materializes the rows and is asked nothing. The
     /// tables settle other atoms too, and evidence about another atom names
     /// that atom.
-    pub question: Digest,
+    pub question: Option<Digest>,
     /// Why the chase of these rules ends.
     pub certificate: TerminationCertificate,
     /// The witnesses. Each names only earlier ones.
@@ -151,10 +156,11 @@ pub struct Chase {
 pub enum ChaseFault {
     /// The evidence is about another question.
     Question {
-        /// The identity of the atom asked about.
-        expected: Digest,
-        /// The identity the evidence names.
-        found: Digest,
+        /// The identity of the atom asked about, or `None` when the check
+        /// asks nothing.
+        expected: Option<Digest>,
+        /// The identity the evidence names, or `None` when it names none.
+        found: Option<Digest>,
     },
     /// A witness names no existential variable of a rule, has a frontier
     /// that does not fit the rule, or rests on a witness that is not
@@ -224,7 +230,10 @@ impl fmt::Display for ChaseFault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Question { expected, found } => {
-                write!(formatter, "a chase about question {found}, not {expected}")
+                formatter.write_str("a chase about ")?;
+                asked(found.as_ref(), formatter)?;
+                formatter.write_str(", not ")?;
+                asked(expected.as_ref(), formatter)
             }
             Self::Witness { witness } => {
                 write!(formatter, "witness {witness} does not fit its rule")
@@ -265,6 +274,14 @@ impl fmt::Display for ChaseFault {
                 write!(formatter, "a trigger of rule {rule} is active")
             }
         }
+    }
+}
+
+/// Writes the question a chase is about.
+fn asked(question: Option<&Digest>, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match question {
+        Some(question) => write!(formatter, "question {question}"),
+        None => formatter.write_str("no question"),
     }
 }
 
@@ -315,15 +332,45 @@ impl Chase {
         self.certificate.entries() + listed.sum::<usize>()
     }
 
-    /// Appends the content of the evidence to a key: the certificate, the
-    /// set of witnesses, the set of steps and the rows with their passes.
-    pub(crate) fn write(
-        &self,
-        theory: &PreparedTheory,
-        key: &mut KeyWriter,
-    ) -> Result<(), Mismatch> {
-        key.digest(&self.question);
-        self.certificate.write(theory, key)?;
+    /// The identity of what the chase states about `theory`: its question,
+    /// its certificate, the set of its witnesses, the set of its steps and
+    /// its rows with their passes.
+    ///
+    /// It is the identity of [`Evidence`](crate::Evidence) that holds the
+    /// chase. A chase about no question has the identity of no chase about
+    /// one.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Mismatch`] of the first part that has no identity in
+    /// `theory`, as [`Evidence::identity`](crate::Evidence::identity) does.
+    pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
+        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        match &self.question {
+            Some(question) => key.uint(ASKED).digest(&theory.snapshot()).digest(question),
+            None => key.uint(UNASKED).digest(&theory.snapshot()),
+        };
+        self.certificate.write(theory, &mut key)?;
+        let named = self.named(theory)?;
+        set(&named.witnesses.iter().copied().collect(), &mut key);
+        set(&named.steps(&self.steps)?, &mut key);
+        named.tables(&self.tables, &mut key)?;
+        Ok(key.finish().digest())
+    }
+
+    /// The [`witness_identity`] of each witness, in the order of the list.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Mismatch::Chase`] for a witness that names no rule of the
+    /// theory or no earlier witness, and [`Mismatch::Foreign`] for a term of
+    /// another instance of it.
+    pub fn witness_identities(&self, theory: &PreparedTheory) -> Result<Vec<Digest>, Mismatch> {
+        Ok(self.named(theory)?.witnesses)
+    }
+
+    /// Reads the identity of each witness.
+    fn named<'a>(&self, theory: &'a PreparedTheory) -> Result<Named<'a>, Mismatch> {
         let mut named = Named {
             theory,
             witnesses: Vec::with_capacity(self.witnesses.len()),
@@ -335,9 +382,7 @@ impl Chase {
             let identity = witness_identity(&rule.identity, witness.variable, &frontier);
             named.witnesses.push(identity);
         }
-        set(&named.witnesses.iter().copied().collect(), key);
-        set(&named.steps(&self.steps)?, key);
-        named.tables(&self.tables, key)
+        Ok(named)
     }
 }
 

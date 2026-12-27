@@ -87,8 +87,9 @@ impl State {
 
 /// Chases a whole theory from the asserted claims of the selected scopes.
 ///
-/// The question changes nothing in the chase. The proposal names it, and is
-/// evidence about that question alone.
+/// A question changes nothing in the chase. The proposal names it, and is
+/// evidence about that question alone. With no question the proposal is of
+/// the rows themselves, as a materialization needs it.
 ///
 /// The call continues from the state. A stopped call leaves a state that a
 /// later call with the same theory and scopes continues, and the later call
@@ -114,7 +115,7 @@ impl State {
 /// other scopes.
 pub fn chase(
     theory: &PreparedTheory,
-    question: &Query,
+    question: Option<&Query>,
     premises: &[ScopeId],
     certificate: &TerminationCertificate,
     state: &mut State,
@@ -150,6 +151,7 @@ pub fn chase(
         }
     }
     meter.attribute(Charge::Evidence);
-    let question = theory.terms().digest(question.goal)?;
+    let question = question.map(|question| theory.terms().digest(question.goal));
+    let question = question.transpose()?;
     evidence::build(question, &instance, &state.fired, certificate, meter)
 }

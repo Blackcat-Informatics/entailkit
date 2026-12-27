@@ -11,20 +11,34 @@
 //! and the object. Every term of the graph is one constant, a blank node, a
 //! literal and a triple term included.
 //!
-//! [`Program::derive`] proposes the closure through the Datalog evaluator,
-//! and [`Program::results`] reads the triples and a [`Tally`] from a closure
-//! that a checker accepted. The package decides nothing and calls no
-//! checker.
+//! [`Program::derive`] proposes the closure of a profile that creates no
+//! node through the Datalog evaluator. A caller chases the theory of a
+//! profile that [creates nodes](Profile::creates_nodes).
+//! [`Program::results`] and [`Program::chased`] read the triples and a
+//! [`Tally`] from a closure or a chase that a checker accepted. The package
+//! decides nothing, calls no checker and holds no chase.
 //!
-//! A closure is bounded in five ways. [`Profile::fragment`] names each bound
+//! Four rules create blank nodes. `rdfD1` creates one for each literal of a
+//! recognized datatype that is an object of a triple of the graph, and
+//! `rdfs14` one for each such triple term. Each triple with the term as its
+//! object also holds with the node in its place. `rdfD1a` creates one node
+//! of each recognized datatype and `rdfs14a` one proposition, whatever the
+//! graph holds. A relation beside that of the triples names what each node
+//! is for, so one term has one node and the chase ends. [`Triples`] owns the
+//! labels.
+//!
+//! A closure is bounded in six ways. [`Profile::fragment`] names each bound
 //! of the regime that it covers, and [`Withheld`] counts the conclusions
 //! left out of the output:
 //!
 //! - The RDF and RDFS regimes have axioms for every `rdf:_n`. A program
 //!   holds those of the `rdf:_n` the graph names. What follows only from
 //!   the others is left out, and it can be a triple that names no `rdf:_n`.
-//! - The rules `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude about a
-//!   new blank node, and no profile runs them.
+//! - A literal or a triple term has one node, and not one for each of its
+//!   triples. The patterns of the specification are informative and leave
+//!   the number open. The results for each triple follow by simple
+//!   entailment.
+//! - A term that stands only inside a triple term has no node.
 //! - The closure is taken over triples with any term in any place. RDF
 //!   syntax admits only some of them, and the output holds those alone.
 //! - A triple term is one constant. No rule reads the terms inside it, so
@@ -48,11 +62,13 @@
 
 extern crate alloc;
 
+mod output;
 mod program;
 mod results;
 mod rules;
 
 pub use entailkit_rdf::{Direction, Literal, Term, Triple};
+pub use output::Triples;
 pub use program::{GraphFault, Program, Unread};
 pub use results::{Fired, Results, Tally, Withheld};
 pub use rules::{Profile, Rule, SPECIFICATION};

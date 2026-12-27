@@ -71,7 +71,8 @@ accepts a closure before it is returned, and the report states the count of
 each rule and the
 [boundary](architecture/calculi/datalog-and-chase.md#entailment-regimes)
 of the closure. The four rules of RDF and RDFS that conclude about a new
-blank node do not run. The datatype, OWL and RIF regimes are not provided.
+blank node run through the restricted chase. The datatype, OWL and RIF
+regimes are not provided.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,

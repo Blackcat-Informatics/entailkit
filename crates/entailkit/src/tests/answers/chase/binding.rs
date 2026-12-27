@@ -132,9 +132,14 @@ fn evidence_does_not_pass_to_another_selection_or_question() {
         let goal = theory.query(query).unwrap().goal;
         theory.terms().digest(goal).unwrap()
     };
-    let (expected, found) = (digest(queries[1]), digest(queries[0]));
+    let (expected, found) = (Some(digest(queries[1])), Some(digest(queries[0])));
     let fault = ChaseFault::Question { expected, found };
     let other = survey(queries[1]);
+    assert_eq!(refused(&theory, &other, &short), fault.into());
+    // A chase that is asked nothing answers no question.
+    chase(&mut short).question = None;
+    let found = None;
+    let fault = ChaseFault::Question { expected, found };
     assert_eq!(refused(&theory, &other, &short), fault.into());
 }
 

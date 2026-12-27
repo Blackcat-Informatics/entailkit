@@ -10,7 +10,7 @@ EntailKit takes no PurRDF, Isotrip or GMEOW crate. It stands below every consume
 
 Terms cross the border as EntailKit's own types or as a borrowed view that the caller fills. A native caller states a typed draft. A graph caller fills `Triple` values over `Term`, which is an identifier, a blank node, a `Literal` of lexical form, datatype, language and base direction, or a reference to a triple term. A `Binding` with its `Relation` entries gives the identifiers their meaning in a draft that declares the relations, types and scopes. The view borrows the text of the caller and copies none of it.
 
-`Engine::materialize` takes the same `Triple` values with no binding, because an [entailment regime](../calculi/datalog-and-chase.md#entailment-regimes) reads every predicate. Its output is `Triple` values that borrow the text of the graph and of the vocabulary. Reading names each distinct term once by a copy of its content, and no output is parsed from text.
+`Engine::materialize` takes the same `Triple` values with no binding, because an [entailment regime](../calculi/datalog-and-chase.md#entailment-regimes) reads every predicate. Its output is a `Triples` value. It owns the labels of the blank nodes that are subjects or objects, those of the graph and those that a rule created, and it yields `Triple` values that borrow from it, from the graph and from the vocabulary. A created blank node has a label that the graph does not hold, also not inside a triple term. The label is scoped to that output. Reading names each distinct term once by a copy of its content, and no output is parsed from text.
 
 The caller builds one `Triple` for each triple it passes and holds each triple term it refers to. Reading then does this work:
 

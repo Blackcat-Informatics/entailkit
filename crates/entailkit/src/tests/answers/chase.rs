@@ -770,7 +770,7 @@ fn by_hand(
     let goal = theory.query(query).unwrap().goal;
     let survey = theory.scope("survey").unwrap();
     let chase = Chase {
-        question: theory.terms().digest(goal).unwrap(),
+        question: Some(theory.terms().digest(goal).unwrap()),
         certificate: certify(theory, &[survey], &mut ledger()).unwrap(),
         witnesses: witnesses.iter().map(witness).collect(),
         steps: steps.into(),

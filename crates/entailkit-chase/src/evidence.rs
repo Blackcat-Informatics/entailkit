@@ -16,7 +16,7 @@ use crate::triggers::{Fired, Firing};
 /// Writes a step for each fact, in the order of the facts, and one for
 /// each firing before its first head.
 pub(crate) fn build(
-    question: Digest,
+    question: Option<Digest>,
     instance: &Instance<'_>,
     fired: &Fired,
     certificate: &TerminationCertificate,

@@ -356,7 +356,14 @@ fn a_direct_call_refuses_the_passes_of_another_preparation() {
         let certificate = certify(theory, &premises, &mut ledger()).unwrap();
         let question = theory.query(request.question).unwrap();
         let mut meter = ledger();
-        chase(theory, question, &premises, &certificate, state, &mut meter)
+        chase(
+            theory,
+            Some(question),
+            &premises,
+            &certificate,
+            state,
+            &mut meter,
+        )
     };
     let mut held = State::default();
     run(&ours, &[], &mut held).unwrap();

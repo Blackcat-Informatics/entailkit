@@ -7,7 +7,7 @@
 //! and the tables, each once, and then passes over the rules against the
 //! tables. It accepts when
 //!
-//! - the evidence is about the question
+//! - the evidence is about the question, or about none when none is asked
 //! - the certificate holds for the rules of the theory and names the
 //!   snapshot and the selected scopes
 //! - each step follows from earlier steps, and each firing creates the
@@ -46,7 +46,7 @@ use crate::{Reader, Refusal, count, termination};
 pub(crate) type Node = (Sign, SymbolId);
 
 /// What a table states about a row, and whether a step concluded it.
-struct Held {
+pub(crate) struct Held {
     pass: u32,
     concluded: bool,
     /// The table and the row, as a mismatch names them.
@@ -54,10 +54,10 @@ struct Held {
 }
 
 /// The rows of one signed relation.
-type Rows<'a> = BTreeMap<&'a [Value], Held>;
+pub(crate) type Rows<'a> = BTreeMap<&'a [Value], Held>;
 
 /// The rows of every signed relation that has a table.
-type Tables<'a> = BTreeMap<Node, Rows<'a>>;
+pub(crate) type Tables<'a> = BTreeMap<Node, Rows<'a>>;
 
 /// Checks a chase and returns which signs of the question are rows.
 pub(crate) fn check(
@@ -66,7 +66,27 @@ pub(crate) fn check(
     chase: &Chase,
 ) -> Result<Finding, Refusal> {
     let asked = reader.theory.terms().digest(question.goal)?;
-    let (expected, found) = (asked, chase.question);
+    let tables = closed(reader, Some(asked), chase)?;
+    let goal = reader.goal(question)?;
+    let goal: Vec<Value> = goal.iter().copied().map(Value::Constant).collect();
+    let holds = |sign| {
+        let rows = tables.get(&(sign, question.relation));
+        rows.is_some_and(|rows| rows.contains_key(goal.as_slice()))
+    };
+    Ok(Finding::Decided {
+        supported: holds(Sign::Positive),
+        opposed: holds(Sign::Negative),
+    })
+}
+
+/// Checks a chase about the atom asked about, or about none, and returns
+/// its rows.
+pub(crate) fn closed<'a>(
+    reader: &mut Reader<'_>,
+    expected: Option<Digest>,
+    chase: &'a Chase,
+) -> Result<Tables<'a>, Refusal> {
+    let found = chase.question;
     if found != expected {
         return Err(ChaseFault::Question { expected, found }.into());
     }
@@ -83,16 +103,7 @@ pub(crate) fn check(
     for firing in &firings {
         firing.eligible(reader.meter, &tables)?;
     }
-    let goal = reader.goal(question)?;
-    let goal: Vec<Value> = goal.iter().copied().map(Value::Constant).collect();
-    let holds = |sign| {
-        let rows = tables.get(&(sign, question.relation));
-        rows.is_some_and(|rows| rows.contains_key(goal.as_slice()))
-    };
-    Ok(Finding::Decided {
-        supported: holds(Sign::Positive),
-        opposed: holds(Sign::Negative),
-    })
+    Ok(tables)
 }
 
 /// An atom of a rule: its signed relation and its operands.

@@ -72,7 +72,7 @@ fn a_chase_reserves_the_width_of_a_rule_for_each_buffer() {
     let (mut state, mut log) = (State::default(), Log::default());
     chase(
         &theory,
-        question,
+        Some(question),
         &survey,
         &certificate,
         &mut state,
