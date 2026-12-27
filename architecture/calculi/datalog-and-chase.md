@@ -28,7 +28,7 @@ Compute strongly connected components. For each stratum, seed base facts, evalua
 
 ## The restricted chase
 
-`Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` stays planned in the [logic catalog](../contracts/logic-catalog.json), because the chase has these bounds: one termination criterion, no continuation of a stopped run and no certificate bound to a source.
+`Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` stays planned in the [logic catalog](../contracts/logic-catalog.json), because the chase has these bounds: three termination criteria, no continuation of a stopped run and no certificate bound to a source.
 
 **Schedule.** The schedule is named `datalog-first/snapshot/v1`. Pass zero closes the claims under the rules with no existential variable. The chase then tests every trigger against that closed instance. All active triggers fire together, their head atoms start the next pass, and the pass closes the rows again under the rules with no existential variable. The chase ends with the first pass that leaves no trigger active.
 
@@ -74,11 +74,28 @@ The certificate of a closure is a table of every row and one derivation that con
 
 ## Certification
 
-The one implemented criterion is weak acyclicity over positions refined by constants. A position is a signed relation, a slot, and the constant that the atom has at each other slot. The analysis reads every rule of the theory, never the rules of one question, and ranks the positions. It looks for a cycle through the creation of a witness. When it finds one it refuses the theory before the first pass as `Uncertified`. The refusal states that termination is not certified and names a rule. It does not state that a chase diverges. [The certificate](../contracts/proof-and-evidence.md#termination) states what the kernel checks.
+Three criteria are implemented. The analysis tries them in one order and states the certificate under the first that covers the rules. Each covers every theory that the one before it covers.
 
-The following directions are the design for the other criteria. None of them is implemented.
+1. **Weak acyclicity.** The analysis ranks the positions of the rules and looks for a cycle through the creation of a witness.
+2. **Joint acyclicity.** The analysis follows the witnesses of each existential variable. Its reach is the set of positions at which a head can write one of them. A rule carries a witness from its body to its head only when every body literal that holds the variable can read the witness. One existential variable needs another when its rule has a shared variable that can hold a witness of the other. The analysis looks for a cycle of need.
+3. **Restricted joint acyclicity.** Where the reach meets a shared variable of an existential rule, the analysis first looks for a block, which shows that the rule never fires with the witness as the value of that variable. The rule is then not followed for that variable.
 
-Analyze the exact combined program, equality treatment, immutable source and active schedule. Check constant-refined weak acyclicity, joint acyclicity, restricted joint acyclicity, super-weak acyclicity and model-summarizing acyclicity with distinct checkers. The sequence is a search order. A certificate about one module cannot certify a union. Preserve incomparable results. Recheck every writer before specializing to a fixed source. Use complete critical-instance construction for the selected summary test.
+All three read positions refined by constants. A position is a signed relation, a slot, and the constant that the atom has at each other slot. A value written beside one constant is not read beside another. The analysis reads every rule of the theory, never the rules of one question. When no criterion covers the rules, the theory is refused before the first pass as `Uncertified`. The refusal states that termination is not certified and names the first rule whose witness lies on a cycle of the last criterion. It does not state that a chase diverges. [The certificate](../contracts/proof-and-evidence.md#termination) states what the kernel checks.
+
+**Blocks.** A block rests on the schedule and on nothing about the claims. When a witness is the value of a variable in a trigger, the firing that created it belongs to an earlier pass. The body and the head of that firing are then rows, and so is the body of the trigger. The closed instance holds every row that the rules with no existential variable derive from these. A block is one derivation of rows that satisfy the whole head of the trigger, with the variables of the two rules as values. A derivation holds under every choice of values for its variables, so the trigger is satisfied in every closed instance and never fires. For `p(x) → ∃y r(x,y) ∧ p(y)` and `r(x,y) → r(y,x)`, a witness has the member it was created for as its neighbour, so no witness gets a witness of its own. A schedule that tested a trigger before the closure would create one, so a certificate names its schedule.
+
+The search for a block gives the variables of the two rules values of their own and closes the presumed rows by the rounds of the Datalog evaluator. It takes no row beyond those of the two rules. A rule that is satisfied only because of the ancestors of the creating firing has no block, and a theory that needs one is refused.
+
+**Triples.** The rules `rdfD1` and `rdfs14` create a node for a literal and for a triple term. Weak acyclicity covers them, with the six rules of RDFS over one ternary relation, when each literal has one witness:
+
+- `literal(l) → ∃n surrogate(l,n) ∧ t(n, rdf:type, d)`
+- `t(x,a,l) ∧ surrogate(l,n) → t(x,a,n)`
+
+No rule over the triples writes `literal` or `surrogate`, so no witness is taken for a literal. `rdfs14` has the same form over triple terms. `rdfD1a` and `rdfs14a` have no frontier and fire at most once. The form that creates a witness for each triple with a literal is refused by all three criteria, and its chase does not end over a graph in which a literal is a superclass of the datatype. [The regimes](#entailment-regimes) do not run these rules.
+
+The following directions are the design for further criteria. None of them is implemented.
+
+Analyze the exact combined program, equality treatment, immutable source and active schedule. Add super-weak acyclicity and model-summarizing acyclicity after the three criteria, each with a distinct checker. The sequence is a search order. A certificate about one module cannot certify a union. Preserve incomparable results. Recheck every writer before specializing to a fixed source. Use complete critical-instance construction for the selected summary test.
 
 An uncertified program can run under explicit bounded exploration when that contract permits. No finite driver alone bounds recursive arithmetic, generated values or fresh terms. Require a certified finite range, a decreasing measure or a ceiling. Separate guarded and sticky query-answering methods from termination tests.
 

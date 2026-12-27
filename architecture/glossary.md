@@ -8,6 +8,7 @@
 | Assumption | A premise admitted for a particular judgment, including closure and equality choices |
 | Attempt | One authorized execution of a question under a fixed effective contract |
 | Audited primitive | A pure function over slices whose native form may contain unsafe code. It lives in an audited package, a host grants it, and it returns the bytes of its safe definition |
+| Block | In a termination certificate, a derivation which shows that a rule never fires with one kind of witness as the value of one of its variables |
 | Budget | Aggregate resource ceilings shared by the attempts and branches of one investigation |
 | Canon | The selected authored source theory with a disposition for each contributing occurrence |
 | Certificate | A portable object from which a checker can reconstruct a stated judgment |
@@ -48,6 +49,7 @@
 | Precisification | One admissible way of making a vague interpretation precise |
 | Preservation | Directional judgment about what a transformation retains, under declared comparison domains |
 | Profile | An entailment regime with the choice of the rules that run under it |
+| Reach | In a termination certificate, the positions at which the witnesses of one existential variable can stand, with the rank of the variable |
 | Receipt | The immutable record of one attempt of an investigation: the steps reserved and spent, what was replayed, whether it did new useful work and what it established |
 | Replay | Work of an attempt that reaches a point its investigation had already paid to reach under the same selection of scopes, whichever attempt paid. The [step account](contracts/envelopes.md#implemented-step-account) states which repetitions are not recognized |
 | Residual | An obligation that remains to be discharged for a proposed answer |
@@ -58,7 +60,7 @@
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
-| Termination certificate | A rank for each position of the rules of a theory, from which the kernel establishes that a chase of them ends under one schedule |
+| Termination certificate | An argument in the form of one criterion, from which the kernel establishes that a chase of the rules of a theory ends under one schedule |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
 | Trigger | An existential rule with a value for each frontier variable under which its body holds. It is active when no rows satisfy its whole head |
 | Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |

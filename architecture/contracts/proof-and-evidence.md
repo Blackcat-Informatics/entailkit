@@ -56,17 +56,38 @@ By induction on the height, a literal with a derivation of height `h` is then at
 
 ## Termination
 
-A termination certificate proposes that the chase of the rules of a theory ends under one schedule, whatever the claims. It names the criterion, the version of the obligations of that criterion, the identity of the program, the schedule and the sources it reads beside the rules, which is an empty list. Its proof is a rank for each position. The identity of the program covers every rule and every never-derive declaration of the theory. A certificate about some of the rules therefore fails for all of them.
+A termination certificate proposes that the chase of the rules of a theory ends under one schedule, whatever the claims. It names the criterion, the version of the obligations of that criterion, the identity of the program, the schedule and the sources it reads beside the rules, which is an empty list. Its argument has the form of its criterion. The identity of the program covers every rule and every never-derive declaration of the theory. A certificate about some of the rules therefore fails for all of them.
 
-The kernel reads the positions of every rule from the theory, looks up each rank and compares. It computes no rank and looks for no cycle. It checks that:
+The kernel checks that the version, the program and the schedule are those it expects and that no source is named. It then reads the positions of every rule from the theory and checks the obligations of the criterion. It runs no analysis. Two positions of one slot are compatible when no slot holds two different constants in them.
 
-- the version, the program and the schedule are those it expects, and no source is named
+**Weak acyclicity.** The argument is a rank for each position. The kernel looks up each rank and compares. It computes no rank and looks for no cycle. It checks that:
+
 - each position of the head that holds a universal variable has at least the rank of each position of the body that holds that variable
 - each position of the head that holds an existential variable has a higher rank than each position of the body that holds a variable the head uses
-- a position that a head writes has at most the rank of each compatible position that a body reads. Two positions of one slot are compatible when no slot holds two different constants in them
+- a position that a head writes has at most the rank of each compatible position that a body reads
 - every rank is of a position of some rule, and no position has two.
 
 A value that a rule carries never falls in rank, and a witness has a higher rank than every value it is created for. By induction on the rank, finitely many values reach each position. The number of rows is then finite, and a chase that adds a row in each pass ends.
+
+**Joint acyclicity.** The argument is one reach for each existential variable of the rules: a set of positions and a rank. A reach covers a universal variable of a rule when each position of the body that holds the variable is compatible with a position of the reach. The kernel looks up positions and compares ranks. It extends no reach. It checks that:
+
+- each existential variable of each rule has one reach, and no reach is of anything else
+- every position of a reach is written by some head, and none is listed twice
+- the reach of a variable holds each position at which the head of its rule holds the variable
+- when a reach covers a variable that the head of a rule uses, it holds each position at which the head holds the variable
+- when that rule has existential variables, the reach of each has a higher rank than the reach that covers.
+
+By induction on the steps of a chase, a witness stands only at positions of its reach. A witness that is created for another then has a higher rank. By induction on the rank, each existential variable has finitely many witnesses.
+
+**Restricted joint acyclicity.** The argument is the reaches and a list of blocks. A block names a creating rule, one of its existential variables, a blocked rule and one of its universal variables. The last two obligations above do not apply to the blocked rule where the reach of that existential variable covers that universal variable. The block holds a derivation over the variables of the two rules, and the kernel replays it. It reads the presumed rows from the rules: the body and the head of the creating rule, and the body of the blocked rule with the witness as the value of the named variable. It checks that:
+
+- the block names variables of the two kinds, and no two blocks name the same four parts
+- each step applies a rule with no existential variable, and each of its body literals is a presumed row or the conclusion of an earlier step
+- with the stated values of the existential variables of the blocked rule, each of its head atoms is a presumed row or the conclusion of a step.
+
+[The schedule](../calculi/datalog-and-chase.md#certification) then never fires the blocked rule with that value.
+
+The identity of a certificate covers the criterion, the version, the program, the schedule, the sources and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
 ## Chase
 

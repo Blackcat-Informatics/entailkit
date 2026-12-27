@@ -17,9 +17,11 @@ depend on the order of the rules, the claims or the triggers.
 
 The limits are part of the contract:
 
-- One criterion is implemented: weak acyclicity over positions refined by
-  constants. A theory that it does not certify is refused before the first
-  pass, and the refusal does not state that a chase diverges.
+- Three criteria are implemented: weak acyclicity, joint acyclicity and
+  restricted joint acyclicity, over positions refined by constants. They are
+  tried in this order, and the certificate names the first that covers the
+  rules. A theory that none covers is refused before the first pass, and the
+  refusal does not state that a chase diverges.
 - A chase that stops returns nothing and has no continuation.
 - A certificate reads the rules alone and is bound to no source.
 

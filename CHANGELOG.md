@@ -15,10 +15,11 @@
   the head, and a head of a never-derived relation.
 - `Engine::investigate` answers a question of a theory with an existential
   rule by a restricted chase of the whole theory. The chase runs only with
-  a termination certificate that the checker accepted. One criterion is
-  implemented, weak acyclicity over positions refined by constants, and a
-  theory it does not certify is reported as `Unsupported::Uncertified`
-  before the first pass. The report carries one closure for both sides of
+  a termination certificate that the checker accepted. The
+  criteria are weak acyclicity, joint acyclicity and restricted joint
+  acyclicity over positions refined by constants, tried in this order. The
+  certificate names its criterion, and a theory that none covers is
+  reported as `Unsupported::Uncertified` before the first pass. The report carries one closure for both sides of
   the question. The checker accepts it only when every row is derived,
   every rule holds and no trigger was left active or fired without need. A
   witness is a value of its own kind and no term. A chase that stops

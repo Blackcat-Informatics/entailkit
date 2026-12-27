@@ -30,8 +30,9 @@ cancelled reports the stop and the work it consumed, and decides nothing.
 judgment, or the first obligation that the evidence fails.
 
 A theory with an existential rule is chased whole, by `entailkit-chase`,
-once the checker accepts a certificate that the chase ends. One criterion
-is implemented, and a theory it does not certify is reported as unsupported
+once the checker accepts a certificate that the chase ends. The
+criteria are weak acyclicity, joint acyclicity and restricted joint
+acyclicity. A theory that none of them covers is reported as unsupported
 before the first pass. The report carries one closure in place of the
 proof, the counterproof and the countermodel. A stopped chase reports no
 absence and has no continuation, and `Engine::explain` does not cover such
