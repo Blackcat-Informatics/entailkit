@@ -48,11 +48,13 @@
 
 extern crate alloc;
 
+mod output;
 mod program;
 mod results;
 mod rules;
 
 pub use entailkit_rdf::{Direction, Literal, Term, Triple};
+pub use output::Triples;
 pub use program::{GraphFault, Program, Unread};
 pub use results::{Fired, Results, Tally, Withheld};
 pub use rules::{Profile, Rule, SPECIFICATION};

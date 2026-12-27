@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! The triples of an output, which own the labels of their blank nodes.
+
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+
+use entailkit_rdf::{Term, Triple};
+
+/// A term of an output triple.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Node<'a> {
+    /// A term of the graph or of the rules that is no blank node.
+    Given(Term<'a>),
+    /// A blank node with its label.
+    Blank(Arc<str>),
+}
+
+impl<'a> Node<'a> {
+    /// Takes a term with a label of its own.
+    pub(crate) fn new(term: Term<'a>) -> Self {
+        match term {
+            Term::Blank(label) => Self::Blank(label.into()),
+            Term::Iri(_) | Term::Literal(_) | Term::Triple(_) => Self::Given(term),
+        }
+    }
+
+    fn term(&self) -> Term<'_> {
+        match self {
+            Self::Given(term) => *term,
+            Self::Blank(label) => Term::Blank(label),
+        }
+    }
+}
+
+/// The triples of an output, each once.
+///
+/// The value owns the label of each blank node that is a subject or an
+/// object. The other text is that of the graph, the labels inside a triple
+/// term included. A triple that it yields borrows from the value.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Triples<'a>(Vec<(Node<'a>, &'a str, Node<'a>)>);
+
+impl<'a> Triples<'a> {
+    /// The number of triples.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether there is no triple.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The triples in order.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = Triple<'_>> {
+        self.0.iter().map(|(subject, predicate, object)| Triple {
+            subject: subject.term(),
+            predicate,
+            object: object.term(),
+        })
+    }
+
+    pub(crate) fn push(&mut self, subject: Node<'a>, predicate: &'a str, object: Node<'a>) {
+        self.0.push((subject, predicate, object));
+    }
+}

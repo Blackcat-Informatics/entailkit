@@ -10,7 +10,7 @@ use entailkit_contract::{
 };
 use entailkit_core::Digest;
 use entailkit_datalog::Halt;
-use entailkit_entailment::{Profile, Program, Results, Rule, Tally, Triple, Unread};
+use entailkit_entailment::{Profile, Program, Results, Rule, Tally, Triple, Triples, Unread};
 use entailkit_evidence::{
     Charge, Closure, Completeness, Evaluation, Information, Meter, Preservation, Spend, Stop, Work,
 };
@@ -135,9 +135,10 @@ pub struct Materialized<'a> {
     /// their text, so two triples that differ only in the case of a language
     /// tag are both listed, although RDF 1.2 takes them as one. Each is
     /// listed once, in an
-    /// order that follows their content. It is `None` for a run that did
+    /// order that follows their content. The value owns the labels of its
+    /// blank nodes. It is `None` for a run that did
     /// not end with a checked closure: no part of a closure is returned.
-    pub triples: Option<Vec<Triple<'a>>>,
+    pub triples: Option<Triples<'a>>,
     /// The evidence of the closure, when `triples` is present.
     pub certificate: Option<Certificate>,
     /// What the run did.

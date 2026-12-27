@@ -107,7 +107,7 @@ pub use entailkit_core::{
 pub mod entailment {
     pub use entailkit_entailment::{
         Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION, Tally, Term, Triple,
-        Withheld,
+        Triples, Withheld,
     };
 }
 pub use entailkit_evidence::{

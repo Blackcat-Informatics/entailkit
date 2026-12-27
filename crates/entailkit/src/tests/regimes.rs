@@ -145,7 +145,7 @@ fn closure(profile: Profile, lines: &[&str]) -> BTreeSet<String> {
 /// The output of a complete materialization, as lines.
 fn written(done: &Materialized<'_>) -> BTreeSet<String> {
     let triples = done.triples.as_ref().expect("a complete run has triples");
-    triples.iter().map(line).collect()
+    triples.iter().map(|triple| line(&triple)).collect()
 }
 
 /// A triple `r p <<( inner )>>`.
@@ -378,7 +378,11 @@ fn simple_entailment_adds_and_renames_nothing() {
     let done = complete(Profile::Simple, &graph);
     let triples = done.triples.as_ref().expect("a complete run has triples");
     assert_eq!(triples.len(), 9);
-    assert!(graph.iter().all(|triple| triples.contains(triple)));
+    assert!(
+        graph
+            .iter()
+            .all(|stated| triples.iter().any(|held| held == *stated))
+    );
     assert_eq!(fired(&done), []);
     assert_eq!(done.report.unrun, []);
 
@@ -405,7 +409,11 @@ fn simple_entailment_adds_and_renames_nothing() {
         ];
         let done = complete(Profile::Rdfs, &graph);
         let triples = done.triples.expect("a complete run has triples");
-        assert_eq!(triples.contains(&joined), joins, "{language}");
+        assert_eq!(
+            triples.iter().any(|held| held == joined),
+            joins,
+            "{language}"
+        );
     }
 }
 
@@ -451,8 +459,7 @@ fn only_the_members_the_graph_names_have_axioms() {
     }];
     let done = complete(Profile::Rdfs, &nested);
     assert_eq!(done.report.members, [format!("{RDF}_8")]);
-    let written: Vec<String> = done.triples.iter().flatten().map(line).collect();
-    assert!(written.contains(&"rdf:_8 rdfs:subPropertyOf rdfs:member".into()));
+    assert!(written(&done).contains("rdf:_8 rdfs:subPropertyOf rdfs:member"));
 }
 
 /// BOUNDARY: an `rdf:_n` that is only a predicate has its axioms, in a
@@ -685,6 +692,62 @@ fn the_identity_of_a_rule_contract_is_stable() {
         found,
         known.map(|(profile, pin)| (profile, pin.to_string()))
     );
+}
+
+/// INVARIANT: a profile with no rule that creates a node takes the same
+/// steps, by charge, and gives the same identities over a graph with a
+/// literal, a blank node and a triple term. A program that stated what the
+/// other profiles need would take more steps to read and another snapshot.
+#[test]
+fn a_profile_that_creates_no_node_keeps_its_steps_and_identities() {
+    let stated = Graph::new([
+        "p rdfs:range C",
+        "C rdfs:subClassOf D",
+        "a p \"x\"",
+        "_:b p a",
+        "p rdfs:subPropertyOf _:q",
+    ]);
+    let inner = Triple {
+        subject: Term::Blank("b"),
+        predicate: "p",
+        object: Term::Literal(plain("y")),
+    };
+    let mut graph = stated.triples();
+    graph.push(quoting(&inner));
+    let known = [
+        (
+            Profile::Simple,
+            [171, 92, 90, 126, 30],
+            [
+                "03bb48c4fa963e39583798afdbfee41686fa170e66817e1bdf32c1f7f77aabeb",
+                "28573284fd521c009cdac3d34ea244ebc046a15546b2639d2970ed89ab32a7aa",
+            ],
+        ),
+        (
+            Profile::RdfsSix,
+            [519, 883, 234, 1164, 75],
+            [
+                "5b0348c7787c9de85b912de108e707048de34b84fb4e0afb33a71103f5b01cbf",
+                "78f4876481bc71b434305cb9252d2520dd4a3c0ed1ee7666fd104340a52ab621",
+            ],
+        ),
+    ];
+    for (profile, steps, identities) in known {
+        let report = complete(profile, &graph).report;
+
+        let run = report.run.expect("a run");
+        let charges = [
+            Charge::Reading,
+            Charge::Search,
+            Charge::Evidence,
+            Charge::Checking,
+            Charge::Output,
+        ];
+        assert_eq!(charges.map(|charge| run.spend.of(charge)), steps);
+        assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
+        let found = [run.snapshot, report.closure].map(|found| found.expect("ended").to_string());
+        assert_eq!(found, identities);
+    }
 }
 
 /// The refusal of a certificate after a change.

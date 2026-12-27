@@ -9,9 +9,10 @@ use alloc::vec::Vec;
 use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Step};
 use entailkit_ir::{PreparedTheory, Sign};
-use entailkit_rdf::{Term, Triple};
+use entailkit_rdf::Term;
 use entailkit_terms::{Term as Stored, TermId};
 
+use crate::output::{Node, Triples};
 use crate::program::Program;
 use crate::rules::Rule;
 
@@ -74,7 +75,7 @@ pub struct Results<'a> {
     /// The triples of the closure that RDF 1.2 syntax can state, the graph
     /// included, each once. Their order follows their content and not the
     /// order of the graph.
-    pub triples: Vec<Triple<'a>>,
+    pub triples: Triples<'a>,
     /// Where they come from.
     pub tally: Tally,
 }
@@ -125,20 +126,20 @@ impl<'a> Program<'a> {
         };
         tally.fired = self.profile.rules().iter().map(count).collect();
 
-        let mut known: BTreeMap<TermId, Term<'a>> = BTreeMap::new();
-        let mut term = |id: TermId| -> Result<Term<'a>, Halt> {
-            if let Some(&term) = known.get(&id) {
-                return Ok(term);
+        let mut known: BTreeMap<TermId, Node<'a>> = BTreeMap::new();
+        let mut term = |id: TermId| -> Result<Node<'a>, Halt> {
+            if let Some(node) = known.get(&id) {
+                return Ok(node.clone());
             }
             let Stored::Const(symbol) = theory.terms().term(id)? else {
                 return Err(foreign);
             };
             let name = theory.terms().symbol_name(*symbol)?;
-            let term = *self.terms.get(name).ok_or(foreign)?;
-            known.insert(id, term);
-            Ok(term)
+            let node = Node::new(*self.terms.get(name).ok_or(foreign)?);
+            known.insert(id, node.clone());
+            Ok(node)
         };
-        let mut triples = Vec::new();
+        let mut triples = Triples::default();
         let tables = closure.interpretation.tables.iter();
         let tables =
             tables.filter(|table| (table.sign, table.relation) == (Sign::Positive, relation));
@@ -149,14 +150,10 @@ impl<'a> Program<'a> {
             };
             let withheld = &mut tally.withheld;
             match (term(subject)?, term(predicate)?) {
-                (Term::Literal(_), _) => withheld.literal_subject += 1,
-                (Term::Triple(_), _) => withheld.triple_term_subject += 1,
-                (subject @ (Term::Iri(_) | Term::Blank(_)), Term::Iri(predicate)) => {
-                    triples.push(Triple {
-                        subject,
-                        predicate,
-                        object: term(object)?,
-                    });
+                (Node::Given(Term::Literal(_)), _) => withheld.literal_subject += 1,
+                (Node::Given(Term::Triple(_)), _) => withheld.triple_term_subject += 1,
+                (subject, Node::Given(Term::Iri(predicate))) => {
+                    triples.push(subject, predicate, term(object)?);
                 }
                 _ => withheld.predicate += 1,
             }
