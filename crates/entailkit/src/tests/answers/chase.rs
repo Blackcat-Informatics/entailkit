@@ -17,10 +17,10 @@ use entailkit_session::Ledger;
 use super::super::Order;
 use super::{WIDE, asked, engine, investigate, prepared, refused};
 use crate::{
-    Argument, Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
-    Completeness, Evaluation, Evidence, Finding, Information, Investigation, Literal, Mismatch,
-    Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, SCHEDULE, Side, Sign,
-    SignedAtom, Stop, SymbolId, SymbolRef, Term, TermId, TermRef, TerminationCertificate,
+    Amounts, Argument, Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep,
+    ChaseTable, Completeness, Evaluation, Evidence, Finding, Information, Investigation, Literal,
+    Mismatch, Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, SCHEDULE, Side,
+    Sign, SignedAtom, Stop, SymbolId, SymbolRef, Term, TermId, TermRef, TerminationCertificate,
     Uncertain, Unsupported, Unverified, Value, VariableRef, Witness,
 };
 
@@ -154,7 +154,7 @@ pub(super) fn stated(
 }
 
 fn ledger() -> Ledger {
-    Ledger::new(WIDE.steps, &Cancellation::new())
+    Ledger::new(WIDE.steps, Amounts::UNBOUNDED, &Cancellation::new())
 }
 
 /// The certificate the analysis finds for some rules.

@@ -598,11 +598,6 @@ impl<'a> Reader<'a, '_> {
             witnesses: Vec::new(),
         })
     }
-
-    /// The meter as the account an operator of the store spends from.
-    pub(crate) fn spend(&mut self) -> impl FnMut(u64) -> Result<(), Halt> {
-        move |steps| self.meter.reserve(steps).map_err(Halt::from)
-    }
 }
 
 /// The asserted claims about each of some signed relations, each with its

@@ -17,6 +17,8 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::Account;
+
 use crate::column::{Builder, Column, Values};
 use crate::lines::Reader;
 
@@ -76,25 +78,26 @@ impl Run {
 
     /// Reads every row in order and gives each, with its annotation, to
     /// `visit`. The pass spends [`Run::lines`] before the first row, and
-    /// `visit` spends its own work through the spend it receives.
+    /// `visit` spends its own work from the account it receives.
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend` or of `visit`.
-    pub fn each<E, S>(
+    /// Returns the first stop of the account or of `visit`.
+    pub fn each<E, A>(
         &self,
-        visit: &mut impl FnMut(&[u32], u64, &mut S) -> Result<(), E>,
-        spend: &mut S,
+        visit: &mut impl FnMut(&[u32], u64, &mut A) -> Result<(), E>,
+        account: &mut A,
     ) -> Result<(), E>
     where
-        S: FnMut(u64) -> Result<(), E>,
+        A: Account + ?Sized,
+        E: From<A::Stop>,
     {
         if self.rows > 0 {
-            spend(self.lines())?;
+            account.spend(self.lines())?;
         }
         let mut rows = Cursor::new(self);
         while rows.advance() {
-            visit(&rows.head, rows.note, spend)?;
+            visit(&rows.head, rows.note, account)?;
         }
         Ok(())
     }
@@ -171,32 +174,32 @@ impl Rows {
     }
 
     /// Appends a row with its annotation.
-    pub(crate) fn push<E>(
+    pub(crate) fn push<A: Account + ?Sized>(
         &mut self,
         row: &[u32],
         note: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
         for (column, &value) in self.columns.iter_mut().zip(row) {
-            column.push(u64::from(value), spend)?;
+            column.push(u64::from(value), account)?;
         }
-        self.notes.push(note, spend)?;
+        self.notes.push(note, account)?;
         self.len += 1;
         Ok(())
     }
 
     /// The run of the rows appended.
-    pub(crate) fn finish<E>(self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<Run, E> {
+    pub(crate) fn finish<A: Account + ?Sized>(self, account: &mut A) -> Result<Run, A::Stop> {
         if self.len == 0 {
             return Ok(Run::default());
         }
         let mut columns = Vec::with_capacity(self.columns.len());
         for column in self.columns {
-            columns.push(column.finish(spend)?);
+            columns.push(column.finish(account)?);
         }
         Ok(Run {
             columns,
-            notes: self.notes.finish(spend)?,
+            notes: self.notes.finish(account)?,
             rows: self.len,
         })
     }
@@ -237,12 +240,12 @@ impl<'a> Seek<'a> {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn range<E>(
+    /// Returns the first stop of the account.
+    pub fn range<A: Account + ?Sized>(
         &mut self,
         key: &[u32],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(u64, u64), E> {
+        account: &mut A,
+    ) -> Result<(u64, u64), A::Stop> {
         if key.len() > self.run.arity() {
             return Ok((0, 0));
         }
@@ -256,7 +259,7 @@ impl<'a> Seek<'a> {
         for (column, &value) in key.iter().enumerate().skip(shared) {
             if span.0 < span.1 {
                 let hint = hint.filter(|_| column == shared);
-                span = self.narrow(column, value, span, hint, spend)?;
+                span = self.narrow(column, value, span, hint, account)?;
             }
             self.key.push(value);
             self.spans.push(span);
@@ -269,17 +272,17 @@ impl<'a> Seek<'a> {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn note<E>(
+    /// Returns the first stop of the account.
+    pub fn note<A: Account + ?Sized>(
         &mut self,
         row: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Option<u64>, E> {
+        account: &mut A,
+    ) -> Result<Option<u64>, A::Stop> {
         let Some((note, steps)) = self.run.notes.probe(row, &mut self.notes) else {
             return Ok(None);
         };
         if steps > 0 {
-            spend(steps)?;
+            account.spend(steps)?;
         }
         Ok(Some(note))
     }
@@ -287,14 +290,14 @@ impl<'a> Seek<'a> {
     /// The rows of a span that hold a value in a column. `hint` is the
     /// value the search before sought in this column and the rows of the
     /// same span that hold it.
-    fn narrow<E>(
+    fn narrow<A: Account + ?Sized>(
         &mut self,
         column: usize,
         value: u32,
         (low, high): (u64, u64),
         hint: Option<(u32, (u64, u64))>,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(u64, u64), E> {
+        account: &mut A,
+    ) -> Result<(u64, u64), A::Stop> {
         let run = self.run;
         let Some(held) = run.columns.get(column) else {
             return Ok((low, low));
@@ -306,17 +309,17 @@ impl<'a> Seek<'a> {
         let wanted = u64::from(value);
         let first = match hint {
             Some((before, (_, end))) if before < value => {
-                search.gallop(wanted, end.clamp(low, high), high, spend)?
+                search.gallop(wanted, end.clamp(low, high), high, account)?
             }
-            Some((_, (start, _))) => search.bisect(wanted, low, start.clamp(low, high), spend)?,
-            None => search.bisect(wanted, low, high, spend)?,
+            Some((_, (start, _))) => search.bisect(wanted, low, start.clamp(low, high), account)?,
+            None => search.bisect(wanted, low, high, account)?,
         };
-        if first == high || !search.below(wanted + 1, first, spend)? {
+        if first == high || !search.below(wanted + 1, first, account)? {
             return Ok((first, first));
         }
         let length = hint.map_or(1, |(_, (start, end))| (end - start).max(1));
         let guess = first.saturating_add(length).min(high);
-        let last = search.around(wanted + 1, guess, first + 1, high, spend)?;
+        let last = search.around(wanted + 1, guess, first + 1, high, account)?;
         Ok((first, last))
     }
 }
@@ -331,43 +334,43 @@ struct Search<'a> {
 impl Search<'_> {
     /// The first row from `low` to `high` that holds at least a bound, by
     /// probes at growing distances from `low`.
-    fn gallop<E>(
+    fn gallop<A: Account + ?Sized>(
         &mut self,
         bound: u64,
         low: u64,
         high: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<u64, E> {
+        account: &mut A,
+    ) -> Result<u64, A::Stop> {
         let (mut floor, mut at, mut stride) = (low, low, 1_u64);
-        while at < high && self.below(bound, at, spend)? {
+        while at < high && self.below(bound, at, account)? {
             floor = at + 1;
             at = at.saturating_add(stride);
             stride = stride.saturating_mul(2);
         }
-        self.bisect(bound, floor, at.min(high), spend)
+        self.bisect(bound, floor, at.min(high), account)
     }
 
     /// The first row from `low` to `high` that holds at least a bound, by
     /// probes at growing distances from a guess between them: forward
     /// from the guess, and backward from it when its row holds at least
     /// the bound.
-    fn around<E>(
+    fn around<A: Account + ?Sized>(
         &mut self,
         bound: u64,
         guess: u64,
         low: u64,
         high: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<u64, E> {
-        let reached = self.gallop(bound, guess, high, spend)?;
+        account: &mut A,
+    ) -> Result<u64, A::Stop> {
+        let reached = self.gallop(bound, guess, high, account)?;
         if reached > guess {
             return Ok(reached);
         }
         let (mut ceiling, mut stride) = (guess, 1_u64);
         while ceiling > low {
             let at = ceiling.saturating_sub(stride).max(low);
-            if self.below(bound, at, spend)? {
-                return self.bisect(bound, at + 1, ceiling, spend);
+            if self.below(bound, at, account)? {
+                return self.bisect(bound, at + 1, ceiling, account);
             }
             ceiling = at;
             stride = stride.saturating_mul(2);
@@ -377,16 +380,16 @@ impl Search<'_> {
 
     /// The first row from `low` to `high` that holds at least a bound, by
     /// halving.
-    fn bisect<E>(
+    fn bisect<A: Account + ?Sized>(
         &mut self,
         bound: u64,
         mut low: u64,
         mut high: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<u64, E> {
+        account: &mut A,
+    ) -> Result<u64, A::Stop> {
         while low < high {
             let middle = low + (high - low) / 2;
-            if self.below(bound, middle, spend)? {
+            if self.below(bound, middle, account)? {
                 low = middle + 1;
             } else {
                 high = middle;
@@ -397,17 +400,17 @@ impl Search<'_> {
 
     /// Whether the row at a position holds less than a bound. A position
     /// past the column holds no less.
-    fn below<E>(
+    fn below<A: Account + ?Sized>(
         &mut self,
         bound: u64,
         at: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<bool, E> {
+        account: &mut A,
+    ) -> Result<bool, A::Stop> {
         let Some((held, steps)) = self.held.probe(at, self.reader) else {
             return Ok(false);
         };
         if steps > 0 {
-            spend(steps)?;
+            account.spend(steps)?;
         }
         Ok(held < bound)
     }

@@ -15,6 +15,7 @@ publish = false
 
 [dependencies]
 entailkit = { path = "../../crates/entailkit" }
+entailkit-core = { path = "../../crates/entailkit-core" }
 entailkit-evidence = { path = "../../crates/entailkit-evidence" }
 entailkit-kernel = { path = "../../crates/entailkit-kernel" }
 entailkit-relations = { path = "../../crates/entailkit-relations" }

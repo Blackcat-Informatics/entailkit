@@ -9,7 +9,7 @@ use super::{GRANT, Graph, WIDE, capped, complete};
 use crate::entailment::{Profile, Triple};
 use crate::{
     Cancellation, Cause, Completeness, Engine, Evaluation, Input, MaterializationContinuation,
-    Materialized, Regime, RequestError, ResourceEnvelope, Stop,
+    Materialized, Quantity, Regime, RequestError, ResourceEnvelope, Stop,
 };
 
 /// A graph that fires a recursive rule under the six rules and creates a
@@ -18,13 +18,32 @@ fn graph() -> Graph {
     Graph::new(["C rdfs:subClassOf D", "D rdfs:subClassOf C", "a p \"x\""])
 }
 
+/// The wide ceilings with one of them in place.
+fn capping(quantity: Option<Quantity>, amount: u64) -> ResourceEnvelope {
+    super::super::capping(WIDE, quantity, amount)
+}
+
+/// The least ceiling under which a complete run ends.
+fn need(whole: &Materialized<'_>, quantity: Option<Quantity>) -> u64 {
+    let run = whole.report.run.expect("a run");
+    quantity.map_or(run.spend.total(), |quantity| run.peak.of(quantity))
+}
+
+fn start<'a>(
+    graph: &[Triple<'a>],
+    profile: Profile,
+    resource: ResourceEnvelope,
+) -> Materialized<'a> {
+    let regime = Regime { profile, resource };
+    Engine::new(GRANT).materialize(graph, &regime, &Cancellation::new())
+}
+
 fn resume<'a>(
     graph: &[Triple<'a>],
     profile: Profile,
-    steps: u64,
+    resource: ResourceEnvelope,
     continuation: MaterializationContinuation<'a>,
 ) -> Materialized<'a> {
-    let resource = ResourceEnvelope { steps, ..WIDE };
     let regime = Regime { profile, resource };
     Engine::new(GRANT).resume_materialization(graph, &regime, continuation, &Cancellation::new())
 }
@@ -45,43 +64,60 @@ fn same(done: &Materialized<'_>, whole: &Materialized<'_>) {
 
 /// The ceiling at which a stopped run would have taken one reservation
 /// more. Every ceiling below it stops the run at the same place.
-fn next(stopped: &Materialized<'_>) -> u64 {
-    let Evaluation::Stopped(Stop::BudgetExhausted(bound)) = stopped.report.evaluation else {
+fn next(stopped: &Materialized<'_>, quantity: Option<Quantity>) -> u64 {
+    let Evaluation::Stopped(stop @ Stop::BudgetExhausted(bound)) = stopped.report.evaluation else {
         panic!("the run stopped at its ceiling");
     };
+    assert_eq!(stop.quantity(), quantity);
     bound.observed
 }
 
-/// INVARIANT: a run that stops at any reservation, before its theory is
-/// admitted, in the rounds, in the chase, in the evidence, in the check or in
-/// the output, returns no triple, and the run that continues it returns what
-/// an uninterrupted run returns. A continuation that kept a half-applied
-/// step would give another closure for some ceiling.
-#[test]
-fn a_stop_at_any_reservation_and_a_resume_give_the_uninterrupted_result() {
+/// INVARIANT: a run that stops at any ceiling below what it needs, of the
+/// steps or of any quantity, returns no triple and names the ceiling, and
+/// the run that continues it returns what an uninterrupted run returns. At
+/// what it needs, which a complete run states, and above it the run ends. A
+/// continuation that kept a half-applied step would give another closure for
+/// some ceiling, and a quantity that is used and not reserved would end below
+/// its need.
+fn resumes_from_every_ceiling(profile: Profile) {
     let graph = graph();
     let graph = graph.triples();
-    for profile in [Profile::RdfsSix, Profile::Rdf] {
-        let whole = complete(profile, &graph);
-        let need = whole.report.run.expect("a run").spend.total();
+    let quantities = Quantity::ALL.into_iter().map(Some);
+    let limits: Vec<_> = [None].into_iter().chain(quantities).collect();
+    let whole = complete(profile, &graph);
+    for &limit in &limits {
+        let need = need(&whole, limit);
         let (mut ceiling, mut admitted) = (0, 0);
         while ceiling < need {
-            let stopped = capped(profile, &graph, ceiling);
-            ceiling = next(&stopped);
+            let stopped = start(&graph, profile, capping(limit, ceiling));
+            let reached = next(&stopped, limit);
+            assert!(reached > ceiling && reached <= need);
+            ceiling = reached;
             assert!(stopped.triples.is_none() && stopped.certificate.is_none());
             assert_eq!(stopped.report.completeness, Completeness::Incomplete);
             let continuation = stopped.continuation.expect("a stopped run continues");
             let carried = continuation.work();
-            assert!(carried.steps < ceiling);
             admitted += u64::from(continuation.snapshot().is_some());
-            let done = resume(&graph, profile, WIDE.steps, continuation);
+            let done = resume(&graph, profile, WIDE, continuation);
             same(&done, &whole);
             assert_eq!(done.report.run.expect("a run").carried, carried);
         }
         assert_eq!(ceiling, need);
         assert!(admitted > 0);
-        same(&capped(profile, &graph, need), &whole);
+        for enough in [need, need + 1] {
+            same(&start(&graph, profile, capping(limit, enough)), &whole);
+        }
     }
+}
+
+#[test]
+fn a_least_model_resumed_from_any_ceiling_is_the_uninterrupted_one() {
+    resumes_from_every_ceiling(Profile::RdfsSix);
+}
+
+#[test]
+fn a_chased_model_resumed_from_any_ceiling_is_the_uninterrupted_one() {
+    resumes_from_every_ceiling(Profile::Rdf);
 }
 
 /// INVARIANT: the step ceiling bounds the runs of a chain together. Each
@@ -117,12 +153,12 @@ fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
             let continuation = cancelled.continuation.expect("it continues");
             assert_eq!(continuation.work(), carried);
 
-            let idle = resume(&graph, profile, carried.steps, continuation);
-            assert!(next(&idle) > carried.steps);
+            let idle = resume(&graph, profile, capping(None, carried.steps), continuation);
+            assert!(next(&idle, None) > carried.steps);
             let continuation = idle.continuation.expect("it continues");
 
             ceiling += further.next().expect("two extensions are enough");
-            done = resume(&graph, profile, ceiling, continuation);
+            done = resume(&graph, profile, capping(None, ceiling), continuation);
             let run = done.report.run.expect("a run");
             assert_eq!(run.carried, carried);
             assert!(run.spend.total() + carried.steps <= ceiling);
@@ -191,5 +227,5 @@ fn a_continuation_of_another_materialization_is_refused_and_returned() {
         continuation = done.continuation.expect("it is returned");
         assert_eq!(continuation.work(), work);
     }
-    same(&resume(&graph, profile, WIDE.steps, continuation), &whole);
+    same(&resume(&graph, profile, WIDE, continuation), &whole);
 }

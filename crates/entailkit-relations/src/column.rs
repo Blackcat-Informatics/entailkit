@@ -8,6 +8,8 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::slice::Iter;
 
+use entailkit_core::Account;
+
 use crate::lines::{Reader, line, lines};
 
 /// The values of a full block.
@@ -274,25 +276,25 @@ pub(crate) struct Builder {
 impl Builder {
     /// Appends a value. A block that fills is stored, and storing it
     /// spends the lines of its values.
-    pub(crate) fn push<E>(
+    pub(crate) fn push<A: Account + ?Sized>(
         &mut self,
         value: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
         self.pending.push(value);
         if self.pending.len() == BLOCK {
-            self.seal(spend)?;
+            self.seal(account)?;
         }
         Ok(())
     }
 
     /// Stores the values that wait for a block.
-    fn seal<E>(&mut self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<(), E> {
+    fn seal<A: Account + ?Sized>(&mut self, account: &mut A) -> Result<(), A::Stop> {
         if self.pending.is_empty() {
             return Ok(());
         }
         let block = Block::pack(&self.pending);
-        spend(lines(block.bytes()))?;
+        account.spend(lines(block.bytes()))?;
         self.len += self.pending.len() as u64;
         self.blocks.push(block);
         self.pending.clear();
@@ -300,11 +302,11 @@ impl Builder {
     }
 
     /// The column of the values appended.
-    pub(crate) fn finish<E>(
+    pub(crate) fn finish<A: Account + ?Sized>(
         mut self,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Column, E> {
-        self.seal(spend)?;
+        account: &mut A,
+    ) -> Result<Column, A::Stop> {
+        self.seal(account)?;
         Ok(Column {
             blocks: self.blocks,
             len: self.len,

@@ -38,9 +38,10 @@ counts of a relation, a batch names the rows that appeared and the rows
 that vanished, and a batch that withdraws more than is held changes
 nothing.
 
-The crate knows no rule and derives nothing. An operator over runs
-reports its work to its caller in steps, where a step is one line of 64
-bytes of memory brought in. The count follows the stored sizes and not
+The crate knows no rule and derives nothing. An operator over runs takes
+the account of its caller. It spends steps there, where a step is one line
+of 64 bytes of memory brought in, and holds each candidate row it compares
+as a join. The count follows the stored sizes and not
 the machine, so it is the same on every target.
 
 The crate is `no_std`, depends on no package outside the EntailKit

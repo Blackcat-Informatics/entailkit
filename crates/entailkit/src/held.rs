@@ -8,8 +8,11 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
+use entailkit_core::Quantity;
 use entailkit_datalog::{Halt, Materialization};
-use entailkit_evidence::{Aside, Body, Charge, Chase, Meter, TerminationCertificate, Unsupported};
+use entailkit_evidence::{
+    Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported,
+};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_kernel::{Inputs, Refusal, check_termination};
 
@@ -37,6 +40,21 @@ impl Held {
             certificate: None,
             state: State::default(),
         }))
+    }
+
+    /// The facts held.
+    pub(crate) fn facts(&self) -> u64 {
+        match self {
+            Self::Facts(facts) => facts.facts(),
+            Self::Chase(chased) => chased.state.facts(),
+        }
+    }
+
+    /// Holds in the account of an attempt what the attempts before it left,
+    /// and checks that what they compared is within its ceiling.
+    pub(crate) fn admit(&self, meter: &mut dyn Meter) -> Result<(), Stop> {
+        meter.hold(Quantity::Joins, 0)?;
+        meter.hold(Quantity::Facts, self.facts())
     }
 
     /// Whether an attempt over some scopes continues it. Facts are

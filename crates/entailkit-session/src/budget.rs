@@ -6,10 +6,10 @@
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use entailkit_core::Bound;
-use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
+use entailkit_core::{Amounts, Bound, Quantity};
+use entailkit_evidence::{Charge, Meter, Spend, Stop};
 
-use crate::{Cancellation, Ledger};
+use crate::{Cancellation, Carried, Ledger};
 
 /// The steps that stating a stop takes. A budget holds this much back for
 /// the refusal of a lease, and each lease holds this much back for the end
@@ -41,6 +41,10 @@ struct Pool {
     /// The steps spent, in the order of [`Charge::ALL`].
     spent: [AtomicU64; Charge::ALL.len()],
     refused: AtomicU64,
+    /// The ceiling on each quantity besides steps.
+    quantities: Amounts,
+    /// The candidate rows that every lease compared.
+    joins: AtomicU64,
 }
 
 impl Pool {
@@ -49,13 +53,28 @@ impl Pool {
             cell.fetch_add(spend.of(charge), Ordering::AcqRel);
         }
     }
+
+    /// Adds to the joins of every lease unless the sum passes the ceiling.
+    fn join(&self, amount: u64) -> Result<(), Stop> {
+        let limit = self.quantities.of(Quantity::Joins);
+        let within = |held: u64| held.checked_add(amount).filter(|&sum| sum <= limit);
+        exchange(&self.joins, within).map_err(|held| {
+            Stop::BudgetExhausted(Bound {
+                name: Quantity::Joins.name(),
+                limit,
+                observed: held.saturating_add(amount),
+            })
+        })
+    }
 }
 
 /// The step ceiling of one investigation and what became of its steps.
 ///
 /// Every step below the ceiling is in one of three places: spent, reserved
 /// in a lease or for a typed stop, or remaining. A budget never grants a
-/// step twice and never spends past its ceiling. It says how much work may
+/// step twice and never spends past its ceiling. The leases also share the
+/// ceiling on joins, which are counted where they are compared and not
+/// leased. The other ceilings hold for each attempt. A budget says how much work may
 /// be done and nothing about what the work may read.
 #[derive(Debug)]
 pub struct Budget(Arc<Pool>);
@@ -77,6 +96,9 @@ pub struct Balance {
     pub remaining: u64,
     /// The number of leases refused.
     pub refused: u64,
+    /// The candidate rows compared so far, those of a lease in progress
+    /// included.
+    pub joins: u64,
 }
 
 impl Budget {
@@ -87,7 +109,7 @@ impl Budget {
     ///
     /// Returns [`Stop::BudgetExhausted`] for a ceiling that does not cover
     /// both.
-    pub fn open(ceiling: u64, admission: u64) -> Result<Self, Stop> {
+    pub fn open(ceiling: u64, quantities: Amounts, admission: u64) -> Result<Self, Stop> {
         let taken = admission.checked_add(STOP).filter(|&sum| sum <= ceiling);
         let Some(taken) = taken else {
             return Err(exhausted(ceiling, admission.saturating_add(STOP)));
@@ -98,6 +120,8 @@ impl Budget {
             held: AtomicU64::new(STOP),
             spent: Default::default(),
             refused: AtomicU64::new(0),
+            quantities,
+            joins: AtomicU64::new(0),
         };
         let mut spend = Spend::default();
         spend.add(Charge::Admission, admission);
@@ -122,7 +146,7 @@ impl Budget {
     pub fn grant(
         &self,
         steps: u64,
-        carried: Work,
+        carried: Carried,
         cancellation: &Cancellation,
     ) -> Result<Lease, Stop> {
         let pool = &self.0;
@@ -140,11 +164,11 @@ impl Budget {
         }
         // A sum that saturates lowers the ceiling of the attempt and never
         // raises it above its lease.
-        let ceiling = carried.steps.saturating_add(steps - STOP);
+        let ceiling = carried.work.steps.saturating_add(steps - STOP);
         Ok(Lease {
             pool: Arc::clone(pool),
             steps,
-            ledger: Ledger::carrying(ceiling, carried, cancellation),
+            ledger: Ledger::carrying(ceiling, pool.quantities, carried, cancellation),
             ended: Spend::default(),
         })
     }
@@ -174,6 +198,7 @@ impl Budget {
             reserved: taken.saturating_sub(spent.total()),
             remaining: pool.ceiling.saturating_sub(taken),
             refused: pool.refused.load(Ordering::Acquire),
+            joins: pool.joins.load(Ordering::Acquire),
         }
     }
 }
@@ -247,6 +272,22 @@ impl Meter for Lease {
         self.ledger.reserve(steps)
     }
 
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        if quantity != Quantity::Joins {
+            return self.ledger.hold(quantity, amount);
+        }
+        self.pool.join(amount)?;
+        let held = self.ledger.hold(quantity, amount);
+        if held.is_err() {
+            self.pool.joins.fetch_sub(amount, Ordering::AcqRel);
+        }
+        held
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        self.ledger.release(quantity, amount);
+    }
+
     fn attribute(&mut self, charge: Charge) {
         self.ledger.attribute(charge);
     }
@@ -271,11 +312,12 @@ mod tests {
     extern crate std;
 
     use super::{Budget, Lease, exhausted};
-    use crate::Cancellation;
+    use crate::{Cancellation, Carried};
+    use entailkit_core::{Amounts, Quantity};
     use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
 
     fn lease(budget: &Budget, steps: u64) -> Result<Lease, Stop> {
-        budget.grant(steps, Work::default(), &Cancellation::new())
+        budget.grant(steps, Carried::default(), &Cancellation::new())
     }
 
     /// INVARIANT: after 60 steps of search and 25 of checking under a
@@ -285,7 +327,7 @@ mod tests {
     /// out the reserve would grant 15.
     #[test]
     fn two_children_share_what_search_and_checking_left() {
-        let budget = Budget::open(100, 0).unwrap();
+        let budget = Budget::open(100, Amounts::UNBOUNDED, 0).unwrap();
         let mut parent = lease(&budget, 86).unwrap();
         parent.attribute(Charge::Search);
         parent.reserve(60).unwrap();
@@ -317,7 +359,7 @@ mod tests {
     /// value would grant both, and settling would wrap the account.
     #[test]
     fn a_sum_that_does_not_fit_is_refused_at_the_greatest_ceiling() {
-        let budget = Budget::open(u64::MAX, 4).unwrap();
+        let budget = Budget::open(u64::MAX, Amounts::UNBOUNDED, 4).unwrap();
         let every = u64::MAX - 5;
         assert_eq!(
             lease(&budget, u64::MAX).unwrap_err(),
@@ -333,9 +375,12 @@ mod tests {
         let balance = budget.balance();
         assert_eq!((balance.spent.total(), balance.reserved), (12, 0));
         assert_eq!(balance.remaining, u64::MAX - 12);
-        assert!(Budget::open(u64::MAX, u64::MAX).is_err());
+        assert!(Budget::open(u64::MAX, Amounts::UNBOUNDED, u64::MAX).is_err());
 
-        let carried = Work { steps: u64::MAX };
+        let carried = Carried {
+            work: Work { steps: u64::MAX },
+            joins: 0,
+        };
         let mut last = budget.grant(9, carried, &Cancellation::new()).unwrap();
         assert!(last.reserve(1).is_err());
     }
@@ -351,7 +396,7 @@ mod tests {
         use std::thread;
 
         let ceiling = 20_001;
-        let budget = Budget::open(ceiling, 0).unwrap();
+        let budget = Budget::open(ceiling, Amounts::UNBOUNDED, 0).unwrap();
         let start = Barrier::new(3);
         let take = || {
             start.wait();
@@ -376,9 +421,12 @@ mod tests {
     /// step would end over its size.
     #[test]
     fn a_lease_keeps_a_step_for_its_end_and_returns_the_rest() {
-        let budget = Budget::open(20, 3).unwrap();
+        let budget = Budget::open(20, Amounts::UNBOUNDED, 3).unwrap();
         let cancellation = Cancellation::new();
-        let carried = Work { steps: 7 };
+        let carried = Carried {
+            work: Work { steps: 7 },
+            joins: 0,
+        };
         let mut lease = budget.grant(5, carried, &cancellation).unwrap();
         lease.attribute(Charge::Search);
         assert_eq!(lease.reserve(5), Err(exhausted(11, 12)));
@@ -397,5 +445,29 @@ mod tests {
         };
         assert_eq!(budget.balance().spent, spent);
         assert_eq!(budget.balance().remaining, 13);
+    }
+
+    /// INVARIANT: the leases share one ceiling on joins. A lease that
+    /// continues an attempt carries its joins without adding them to the
+    /// total again, and a dropped lease gives none back. A budget that gave
+    /// each lease the whole ceiling would grant the last join.
+    #[test]
+    fn leases_share_one_ceiling_on_joins() {
+        let quantities = Amounts::UNBOUNDED.with(Quantity::Joins, 10);
+        let budget = Budget::open(100, quantities, 0).unwrap();
+        let mut first = lease(&budget, 9).unwrap();
+        first.hold(Quantity::Joins, 6).unwrap();
+        drop(first);
+        let carried = Carried {
+            joins: 6,
+            ..Carried::default()
+        };
+        let mut next = budget.grant(9, carried, &Cancellation::new()).unwrap();
+        let mut other = lease(&budget, 9).unwrap();
+        next.hold(Quantity::Joins, 3).unwrap();
+        other.hold(Quantity::Joins, 1).unwrap();
+        let stop = other.hold(Quantity::Joins, 1).unwrap_err();
+        assert_eq!(stop.quantity(), Some(Quantity::Joins));
+        assert_eq!(budget.balance().joins, 10);
     }
 }

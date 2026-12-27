@@ -33,6 +33,7 @@ const WIDE: ResourceEnvelope = ResourceEnvelope {
     source_units: 1 << 16,
     expanded_occurrences: 1 << 16,
     steps: 1 << 20,
+    ..ResourceEnvelope::UNBOUNDED
 };
 
 /// A host that grants the wide ceilings and every scope.

@@ -11,21 +11,37 @@
 
 use std::convert::Infallible;
 
+use entailkit_core::{Account, Quantity};
 use entailkit_relations::{Records, Run, Seek, Slot, Solutions, Sorted, Tiers, merged};
 
 use crate::input::Input;
 use crate::ledger::{DERIVED, Entry, Origin, Outcome, STATED};
 use crate::tally::Tally;
 
-/// The result of an operator whose spend refuses nothing.
+/// The result of an operator whose account refuses nothing.
 type Spent<T> = Result<T, Infallible>;
 
-/// A spend that adds to one count.
-fn count(total: &mut u64) -> impl FnMut(u64) -> Spent<()> {
-    move |steps| {
-        *total += steps;
+/// An account that adds its steps to one count and holds nothing.
+struct Count<'a>(&'a mut u64);
+
+impl Account for Count<'_> {
+    type Stop = Infallible;
+
+    fn spend(&mut self, steps: u64) -> Spent<()> {
+        *self.0 += steps;
         Ok(())
     }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> Spent<()> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// An account of steps that adds to one count.
+fn count(total: &mut u64) -> Count<'_> {
+    Count(total)
 }
 
 /// The id of a constant in the width the store holds.
@@ -75,7 +91,7 @@ struct Part<'a> {
 /// solutions of each are in the order of the rows its literals read.
 fn fresh<S>(sorted: &Sorted, held: &[&Run], first: u64, spend: &mut S) -> Spent<(Run, Vec<u64>)>
 where
-    S: FnMut(u64) -> Spent<()>,
+    S: Account<Stop = Infallible>,
 {
     sorted.run(
         held,
@@ -88,7 +104,7 @@ where
 /// The rows of a run with their fact numbers.
 fn listed<S>(run: &Run, spend: &mut S) -> Spent<Vec<(Vec<u64>, u64)>>
 where
-    S: FnMut(u64) -> Spent<()>,
+    S: Account<Stop = Infallible>,
 {
     let mut rows = Vec::new();
     let mut read = |row: &[u32], fact: u64, _: &mut S| -> Spent<()> {
@@ -135,7 +151,7 @@ fn fixpoint(input: &Input, tally: &mut Tally) -> Spent<Outcome> {
         first = false;
     }
     let all = path.sole().expect("the last commit leaves one run");
-    let facts = listed(all, &mut |_| Ok(()))?;
+    let facts = listed(all, &mut count(&mut 0))?;
     let question: Vec<u32> = input.question().iter().map(|&value| id(value)).collect();
     let mut logging = count(&mut tally.logging);
     let mut seek = Seek::new(all);
@@ -239,7 +255,7 @@ fn record<S>(
     spend: &mut S,
 ) -> Spent<()>
 where
-    S: FnMut(u64) -> Spent<()>,
+    S: Account<Stop = Infallible>,
 {
     let middle = u32::try_from(arity - 1).expect("a small rule");
     let mut probes: Vec<_> = parts.iter().map(|part| part.solutions.probe()).collect();
@@ -258,7 +274,7 @@ where
             bindings.insert(arity - 1, u64::from(value));
             premises.push(probe.fact(1, at, spend)?.expect("a fact"));
         }
-        spend(DERIVED)?;
+        spend.spend(DERIVED)?;
         log.push(Entry {
             path: true,
             row: row.into(),

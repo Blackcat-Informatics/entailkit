@@ -20,8 +20,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
-use entailkit_evidence::{Derivation, Explanation, Mismatch, Step, Table};
+use entailkit_core::{Account, Digest, Quantity};
+use entailkit_evidence::{Derivation, Explanation, Mismatch, Step, Stop, Table};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Run, lines};
 use entailkit_terms::TermId;
@@ -71,6 +71,7 @@ pub(crate) fn explain(
             levels: levels(&layers, reader, cone, layers.height(fact as u64))?,
         });
     }
+    reader.meter.release(Quantity::Facts, layers.facts.facts());
     Ok(explanations)
 }
 
@@ -187,7 +188,7 @@ fn levels(
         reader.meter.reserve(1)?;
         let mut held = Held::new();
         for run in extent.rows.runs() {
-            sorted(layers, run, number, &mut held, &mut reader.spend())?;
+            sorted(layers, run, number, &mut held, reader.meter)?;
         }
         reader.meter.reserve(held.len() as u64)?;
         for (level, rows) in held {
@@ -209,28 +210,28 @@ type Held = BTreeMap<usize, Vec<Box<[TermId]>>>;
 /// Adds the rows of a run to the levels of their facts. A row that is not
 /// below `number` is left out. A row costs a step and one more for each term that
 /// is kept, besides the pass over the run.
-fn sorted<S>(
+fn sorted<A>(
     layers: &Layers,
     run: &Run,
     number: usize,
     held: &mut Held,
-    spend: &mut S,
+    account: &mut A,
 ) -> Result<(), Halt>
 where
-    S: FnMut(u64) -> Result<(), Halt>,
+    A: Account<Stop = Stop> + ?Sized,
 {
-    let mut read = |row: &[u32], fact: u64, spend: &mut S| -> Result<(), Halt> {
-        spend(1)?;
+    let mut read = |row: &[u32], fact: u64, account: &mut A| -> Result<(), Halt> {
+        account.spend(1)?;
         let level = layers.height(fact);
         if level >= number {
             return Ok(());
         }
-        spend(row.len() as u64)?;
+        account.spend(row.len() as u64)?;
         let constant = |&id: &u32| layers.facts.dictionary.constant(id);
         let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
         let terms = terms.ok_or(Halt::Failed(Mismatch::Foreign))?;
         held.entry(level).or_default().push(terms);
         Ok(())
     };
-    run.each(&mut read, spend)
+    run.each(&mut read, account)
 }

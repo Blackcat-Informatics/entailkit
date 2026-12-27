@@ -55,7 +55,7 @@ Compute strongly connected components. For each stratum, seed base facts, evalua
 
 **Evaluation.** The rounds of the Datalog evaluator close each pass. They read the rows that the last pass gave as the newest facts, so no pass repeats the joins of an earlier one. A trigger is tested only when its body reads a row of the last pass: an earlier trigger was satisfied or has fired, and no row is removed.
 
-**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at its ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows and no absence, and it carries a continuation.
+**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at a ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows and no absence, and it carries a continuation.
 
 **Never derived.** Admission refuses a rule with a head atom over a relation that the theory declares never derived, inside a conjunction and under an existential included. The rows of such a relation are its claims. No firing adds one.
 
@@ -128,7 +128,7 @@ A stopped materialization is resumed with the graph and the profile of the run t
 - **After admission.** The continuation owns the admitted theory, because the derived facts name the terms of that preparation, and the facts up to the last whole step. A theory with no existential rule continues in the rounds. A theory with one continues in the chase, under the [rules of a stopped chase](#the-restricted-chase): the certificate is held from the opening of the first pass, and each run checks it again.
 - **Rebuilt.** The evidence, its check and the output are built whole by the run that ends. A run that stops in them leaves the facts.
 - **Binding.** The program holds a digest of the names of the terms of its graph, in the order of the triples. A resumed run names the terms again, as part of its reading, and compares the digest. Another graph, the same triples in another order and another profile are refused, and so is a size ceiling below the admitted theory. A refusal returns the continuation unchanged.
-- **Ceilings.** The steps of every run of a chain count toward the step ceiling of the next. A chain advances only when the ceiling exceeds them by the reading and the next whole step.
+- **Ceilings.** The steps and the joins of every run of a chain count toward the ceilings of the next. A chain advances only when the ceiling exceeds them by the reading and the next whole step.
 
 ## Certification
 

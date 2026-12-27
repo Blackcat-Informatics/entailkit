@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Attempts, resumed attempts and checks under a ceiling on each quantity,
+//! just below, at and above what the work needs.
+
+use alloc::vec::Vec;
+
+use super::super::capping;
+use super::budget::{answer, attempt, open};
+use super::chase::stated;
+use super::recursion::{BACK, FAR, line, resumed};
+use super::{WIDE, asked, engine, investigate};
+use crate::{
+    Completeness, Evaluation, Evidence, Information, PreparedTheory, Quantity, Report, Request,
+    Stop, Unverified,
+};
+
+/// A question with a recursive proof, one with a countermodel and one that
+/// is chased.
+fn questions() -> Vec<(PreparedTheory, Request)> {
+    let (rows, queries) = line();
+    let (again, others) = line();
+    let rules = ["c x > s x y, d y", "s x y > e y"];
+    let (chased, asks) = stated(&rules, &["c a", "c b"], &["e a"]);
+    let request = |query| asked(query, &["survey"], WIDE.steps);
+    Vec::from([
+        (rows, request(queries[FAR])),
+        (again, request(others[BACK])),
+        (chased, request(asks[0])),
+    ])
+}
+
+fn limited(request: &Request, quantity: Quantity, amount: u64) -> Request {
+    let mut request = request.clone();
+    let resource = &mut request.envelopes.resource;
+    *resource = capping(*resource, Some(quantity), amount);
+    request
+}
+
+/// The amount that would have been held, of a stop at the ceiling of a
+/// quantity. Every ceiling below it stops the work at the same place.
+fn reached(stop: Stop, quantity: Quantity, ceiling: u64) -> u64 {
+    let Stop::BudgetExhausted(bound) = stop else {
+        panic!("the work stops at its ceiling");
+    };
+    assert_eq!(stop.quantity(), Some(quantity));
+    assert_eq!((bound.name, bound.limit), (quantity.name(), ceiling));
+    assert!(bound.observed > ceiling);
+    bound.observed
+}
+
+fn evidence(report: &Report) -> Vec<&Evidence> {
+    let pieces = [
+        &report.proof,
+        &report.counterproof,
+        &report.countermodel,
+        &report.closure,
+    ];
+    pieces.into_iter().flatten().collect()
+}
+
+/// INVARIANT: at every ceiling on a quantity below what an attempt needs,
+/// the attempt stops, names that quantity, decides nothing and returns no
+/// evidence, and the attempt that resumes it ends as one that was never
+/// interrupted. At the amount a complete attempt states, and one above it,
+/// the attempt ends with the same answer. An amount that was used and not
+/// reserved would let an attempt end below what it states.
+#[test]
+fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
+    for (theory, request) in questions() {
+        let whole = investigate(&theory, &request);
+        assert_eq!(whole.evaluation, Evaluation::Completed);
+        let peak = whole.attempt.unwrap().peak;
+        for quantity in Quantity::ALL {
+            let mut ceiling = 0;
+            while ceiling < peak.of(quantity) {
+                let stopped = investigate(&theory, &limited(&request, quantity, ceiling));
+                let Evaluation::Stopped(stop) = stopped.evaluation else {
+                    panic!("a ceiling of {ceiling} on {} did not stop", quantity.name());
+                };
+                ceiling = reached(stop, quantity, ceiling);
+                assert_eq!(stopped.information, Information::Undetermined);
+                assert_eq!(stopped.completeness, Completeness::Incomplete);
+                assert_eq!(evidence(&stopped), Vec::<&Evidence>::new());
+                let held = stopped.continuation.unwrap();
+                let done = resumed(&theory, &request, held);
+                assert_eq!(answer(&done), answer(&whole));
+            }
+            assert_eq!(ceiling, peak.of(quantity));
+            for enough in [ceiling, ceiling + 1] {
+                let done = investigate(&theory, &limited(&request, quantity, enough));
+                assert_eq!(answer(&done), answer(&whole));
+            }
+        }
+    }
+}
+
+/// INVARIANT: a check that reaches the ceiling of a quantity stops and
+/// names it. It never refuses sound evidence for lack of room, so no caller
+/// reads an exhausted check as a failed one.
+#[test]
+fn a_check_that_runs_out_stops_and_refuses_no_evidence() {
+    for (theory, request) in questions() {
+        let whole = investigate(&theory, &request);
+        for (piece, quantity) in evidence(&whole)
+            .into_iter()
+            .flat_map(|piece| Quantity::ALL.map(|quantity| (piece, quantity)))
+        {
+            let accepted = engine().verify(&theory, &request, piece).unwrap();
+            let mut ceiling = 0;
+            loop {
+                let request = limited(&request, quantity, ceiling);
+                match engine().verify(&theory, &request, piece) {
+                    Ok(judgment) => {
+                        assert_eq!(judgment, accepted);
+                        break;
+                    }
+                    Err(Unverified::Stopped(stop)) => {
+                        ceiling = reached(stop, quantity, ceiling);
+                    }
+                    Err(other) => panic!("a ceiling on {} gave {other}", quantity.name()),
+                }
+            }
+        }
+    }
+}
+
+/// INVARIANT: the ceiling on joins bounds an investigation as a whole. The
+/// rows that one attempt compares are gone for every branch, though each
+/// lease holds the full ceiling, and a budget with none left stops the next
+/// attempt that compares one.
+#[test]
+fn branches_share_the_ceiling_on_joins() {
+    let (theory, request) = questions().swap_remove(0);
+    let engine = engine();
+    let mut free = open(&engine, &theory, &request);
+    let whole = attempt(&mut free, None, &["survey"], 1 << 16);
+    let joins = free.statement().balance.joins;
+    assert_eq!(
+        joins,
+        whole.report.attempt.unwrap().peak.of(Quantity::Joins)
+    );
+    assert!(joins > 0);
+
+    let twice = limited(&request, Quantity::Joins, 2 * joins - 1);
+    let mut shared = open(&engine, &theory, &twice);
+    let first = attempt(&mut shared, None, &["survey"], 1 << 16);
+    assert_eq!(answer(&first.report), answer(&whole.report));
+    let second = attempt(&mut shared, None, &["survey"], 1 << 16);
+    let Evaluation::Stopped(stop) = second.report.evaluation else {
+        panic!("the second attempt passes what the first left");
+    };
+    assert_eq!(stop.quantity(), Some(Quantity::Joins));
+    assert_eq!(second.report.information, Information::Undetermined);
+    assert!(shared.statement().balance.joins < 2 * joins);
+}

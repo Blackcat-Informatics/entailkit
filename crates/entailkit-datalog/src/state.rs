@@ -148,6 +148,13 @@ impl Materialization {
         self.nodes.is_empty()
     }
 
+    /// The facts the value holds. A removed fact is not one of them.
+    #[must_use]
+    pub fn facts(&self) -> u64 {
+        let rows = self.extents.iter().map(|extent| extent.rows.rows());
+        rows.sum()
+    }
+
     /// Binds a value that holds nothing to the relations of a question and
     /// to the constants they name.
     pub(crate) fn begin(

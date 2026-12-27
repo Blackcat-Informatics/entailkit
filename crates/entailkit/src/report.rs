@@ -6,11 +6,12 @@
 use core::fmt;
 
 use entailkit_contract::ResourceEnvelope;
-use entailkit_core::{Digest, Generation};
+use entailkit_core::{Amounts, Digest, Generation};
 use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
 use entailkit_kernel::{Judgment, Refusal};
+use entailkit_session::Carried;
 
 use crate::held::Held;
 use crate::investigation::Origin;
@@ -47,6 +48,9 @@ pub struct Attempt {
     /// [`Investigation`](crate::Investigation) also pays for its admission
     /// and its delivery, and no other attempt does.
     pub spend: Spend,
+    /// The most of each quantity that this attempt held at one time. The
+    /// joins include those of the attempts it continues.
+    pub peak: Amounts,
     /// The procedure that searched for evidence.
     pub strategy: &'static str,
     /// The engine that ran the attempt.
@@ -90,6 +94,8 @@ pub struct Continuation {
     pub(crate) snapshot: Digest,
     pub(crate) question: Digest,
     pub(crate) work: Work,
+    /// The candidate rows compared so far.
+    pub(crate) joins: u64,
     pub(crate) state: Held,
     /// The attempt of an investigation that returned it, or `None` when no
     /// investigation accounts for its work.
@@ -97,6 +103,14 @@ pub struct Continuation {
 }
 
 impl Continuation {
+    /// What an attempt that continues from here takes over.
+    pub(crate) const fn carried(&self) -> Carried {
+        Carried {
+            work: self.work,
+            joins: self.joins,
+        }
+    }
+
     /// The snapshot identity of the theory the facts were derived from.
     #[must_use]
     pub const fn snapshot(&self) -> Digest {

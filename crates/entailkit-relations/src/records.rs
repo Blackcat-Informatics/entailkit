@@ -8,6 +8,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
+use entailkit_core::Account;
+
 use crate::join::Solutions;
 use crate::lines::lines;
 use crate::pattern::Slot;
@@ -77,12 +79,12 @@ impl Records {
     }
 
     /// Spends the lines the records grow onto when some more are added.
-    fn grow<E>(&self, added: usize, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<(), E> {
+    fn grow<A: Account + ?Sized>(&self, added: usize, account: &mut A) -> Result<(), A::Stop> {
         let record = 4 * (self.arity + TAIL) as u64;
         let after = self.bytes() + record * added as u64;
         match lines(after) - lines(self.bytes()) {
             0 => Ok(()),
-            steps => spend(steps),
+            steps => account.spend(steps),
         }
     }
 
@@ -95,16 +97,16 @@ impl Records {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn push<E>(
+    /// Returns the first stop of the account.
+    pub fn push<A: Account + ?Sized>(
         &mut self,
         row: &[u32],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
         if row.len() != self.arity {
             return Ok(());
         }
-        self.grow(1, spend)?;
+        self.grow(1, account)?;
         self.words.extend_from_slice(row);
         self.words.extend(self.tail());
         self.count += 1;
@@ -119,13 +121,13 @@ impl Records {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn extend<E>(
+    /// Returns the first stop of the account.
+    pub fn extend<A: Account + ?Sized>(
         &mut self,
         solutions: &Solutions,
         head: &[Slot<u32>],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
         let added = solutions.len();
         let column = |slot: &Slot<u32>| match *slot {
             Slot::Constant(_) => Some(None),
@@ -139,9 +141,9 @@ impl Records {
         }
         let read = columns.iter().flatten().count() as u64;
         if read > 0 {
-            spend(read * lines(4 * added as u64))?;
+            account.spend(read * lines(4 * added as u64))?;
         }
-        self.grow(added, spend)?;
+        self.grow(added, account)?;
         let stride = self.arity + TAIL;
         let mut fresh = vec![0; added * stride];
         for (position, (slot, column)) in head.iter().zip(&columns).enumerate() {
@@ -174,25 +176,25 @@ impl Records {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn sort<E>(mut self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<Sorted, E> {
+    /// Returns the first stop of the account.
+    pub fn sort<A: Account + ?Sized>(mut self, account: &mut A) -> Result<Sorted, A::Stop> {
         let stride = self.arity + TAIL;
         let pass = lines(self.bytes());
         if self.words.len() / stride > TINY {
-            spend(pass)?;
+            account.spend(pass)?;
             let places = self.places();
             if !places.is_empty() {
-                spend(pass + COUNTS * places.len() as u64)?;
+                account.spend(pass + COUNTS * places.len() as u64)?;
                 let counts = self.counts(&places);
                 let mut spare = vec![0; self.words.len()];
                 for (table, &place) in counts.iter().zip(&places) {
-                    spend(2 * pass)?;
+                    account.spend(2 * pass)?;
                     self.scatter(table, place, &mut spare);
                     mem::swap(&mut self.words, &mut spare);
                 }
             }
         } else if self.words.len() / stride > 1 {
-            spend(2 * pass)?;
+            account.spend(2 * pass)?;
             let mut records: Vec<&[u32]> = self.words.chunks_exact(stride).collect();
             records.sort_by_key(|record| record.get(..self.arity));
             self.words = records.concat();
@@ -276,7 +278,7 @@ impl Sorted {
     ///
     /// The rows of the run are annotated from `first` on in row order. For
     /// each row that is not held, `pick` receives the ascending numbers of
-    /// the records of that row and the spend, and returns the number to
+    /// the records of that row and the account, and returns the number to
     /// keep. A held run of another arity holds no row.
     ///
     /// The pass spends the lines of the records, the lines each search of
@@ -285,21 +287,22 @@ impl Sorted {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend` or of `pick`.
-    pub fn run<E, S>(
+    /// Returns the first stop of the account or of `pick`.
+    pub fn run<E, A>(
         &self,
         held: &[&Run],
         first: u64,
-        pick: &mut impl FnMut(&[u64], &mut S) -> Result<u64, E>,
-        spend: &mut S,
+        pick: &mut impl FnMut(&[u64], &mut A) -> Result<u64, E>,
+        account: &mut A,
     ) -> Result<(Run, Vec<u64>), E>
     where
-        S: FnMut(u64) -> Result<(), E>,
+        A: Account + ?Sized,
+        E: From<A::Stop>,
     {
         if self.words.is_empty() {
             return Ok((Run::default(), Vec::new()));
         }
-        spend(lines(4 * self.words.len() as u64))?;
+        account.spend(lines(4 * self.words.len() as u64))?;
         let fits = |run: &&Run| !run.is_empty() && run.arity() == self.arity;
         let held = held.iter().copied().filter(fits);
         let mut seeks: Vec<Seek<'_>> = held.map(Seek::new).collect();
@@ -319,18 +322,18 @@ impl Sorted {
             }
             let mut found = false;
             for seek in &mut seeks {
-                let (low, high) = seek.range(row, spend)?;
+                let (low, high) = seek.range(row, account)?;
                 found = low < high;
                 if found {
                     break;
                 }
             }
             if !found {
-                rows.push(row, first.saturating_add(chosen.len() as u64), spend)?;
-                chosen.push(pick(&group, spend)?);
+                rows.push(row, first.saturating_add(chosen.len() as u64), account)?;
+                chosen.push(pick(&group, account)?);
             }
             group.clear();
         }
-        Ok((rows.finish(spend)?, chosen))
+        Ok((rows.finish(account)?, chosen))
     }
 }

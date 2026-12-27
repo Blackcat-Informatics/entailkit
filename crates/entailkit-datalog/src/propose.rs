@@ -9,7 +9,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Body, Closure, Derivation, Interpretation, Mismatch, Step, Table};
+use entailkit_core::Account;
+use entailkit_evidence::{Body, Closure, Derivation, Interpretation, Mismatch, Step, Stop, Table};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Relation, Run, Seek, Weight};
 use entailkit_terms::TermId;
@@ -100,14 +101,14 @@ pub(crate) fn find(
     row: &[u32],
 ) -> Result<Option<usize>, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
-    let mut spend = reader.spend();
+    let account = &mut *reader.meter;
     let extent = state.extents.get(side);
     let runs = extent.into_iter().flat_map(|extent| extent.rows.runs());
     for run in runs.filter(|run| run.arity() == row.len()) {
         let mut seek = Seek::new(run);
-        let (low, high) = seek.range(row, &mut spend)?;
+        let (low, high) = seek.range(row, account)?;
         if low < high {
-            let fact = seek.note(low, &mut spend)?;
+            let fact = seek.note(low, account)?;
             let fact = fact.and_then(|fact| usize::try_from(fact).ok());
             return fact.ok_or(fault).map(Some);
         }
@@ -221,7 +222,7 @@ fn interpretation(
     {
         reader.meter.reserve(1)?;
         let run = extent.rows.sole().ok_or(Halt::Failed(Mismatch::Length))?;
-        let rows = table(state, run, &mut reader.spend())?;
+        let rows = table(state, run, reader.meter)?;
         tables.push(Table {
             sign,
             relation,
@@ -255,19 +256,19 @@ pub(crate) fn reached(
 
 /// The rows of a run as terms, in order. A row costs a step and one more
 /// for each of its terms, besides the pass over the run.
-fn table<S>(state: &Materialization, run: &Run, spend: &mut S) -> Result<Vec<Box<[TermId]>>, Halt>
+fn table<A>(state: &Materialization, run: &Run, account: &mut A) -> Result<Vec<Box<[TermId]>>, Halt>
 where
-    S: FnMut(u64) -> Result<(), Halt>,
+    A: Account<Stop = Stop> + ?Sized,
 {
     let fault = Halt::Failed(Mismatch::Foreign);
     let mut rows = Vec::new();
-    let mut read = |row: &[u32], _: u64, spend: &mut S| -> Result<(), Halt> {
-        spend(1_u64.saturating_add(row.len() as u64))?;
+    let mut read = |row: &[u32], _: u64, account: &mut A| -> Result<(), Halt> {
+        account.spend(1_u64.saturating_add(row.len() as u64))?;
         let constant = |&id: &u32| state.dictionary.constant(id);
         let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
         rows.push(terms.ok_or(fault)?);
         Ok(())
     };
-    run.each(&mut read, spend)?;
+    run.each(&mut read, account)?;
     Ok(rows)
 }

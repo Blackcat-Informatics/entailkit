@@ -83,6 +83,12 @@ impl State {
     pub const fn begun(&self) -> bool {
         self.begun
     }
+
+    /// The facts of every pass so far.
+    #[must_use]
+    pub fn facts(&self) -> u64 {
+        self.passes.facts()
+    }
 }
 
 /// Chases a whole theory from the asserted claims of the selected scopes.

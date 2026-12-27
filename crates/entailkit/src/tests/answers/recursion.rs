@@ -19,8 +19,8 @@ use super::{
     refused,
 };
 use crate::{
-    Body, Cancellation, Cause, Continuation, Evaluation, Force, Information, Input, Kind, Mismatch,
-    PreparedTheory, QueryRef, Report, Request, RequestError, Sign, Step, Stop,
+    Amounts, Body, Cancellation, Cause, Continuation, Evaluation, Force, Information, Input, Kind,
+    Mismatch, PreparedTheory, QueryRef, Report, Request, RequestError, Sign, Step, Stop,
 };
 
 /// Four items and the relations the rules conclude, of one, two and three
@@ -409,7 +409,7 @@ fn a_closure_holds_every_row_a_relation_rests_on() {
     // The head of the rule for `between` and of the one for `not lt`.
     let between = theory.rules()[5].head[0].relation;
     let lt = theory.rules()[6].head[0].relation;
-    let ledger = |steps| Ledger::new(steps, &Cancellation::new());
+    let ledger = |steps| Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
 
     let mut state = Materialization::default();
     let mut whole = ledger(WIDE.steps);

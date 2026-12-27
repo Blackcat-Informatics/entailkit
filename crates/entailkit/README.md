@@ -24,8 +24,9 @@ countermodel: a finite interpretation in which every premise and every rule
 holds and the atom does not. The `entailkit-kernel` checker accepts each
 before it is reported. The `entailkit-datalog` evaluator derives the
 least model of the rules that the question depends on, over relations of
-any number of operands. An attempt that reaches its step ceiling or is
-cancelled reports the stop and the work it consumed, and decides nothing.
+any number of operands. An attempt that reaches a ceiling of its
+`ResourceEnvelope` or is cancelled reports the stop and the work it
+consumed, and decides nothing.
 `Engine::verify` checks evidence that a caller presents and returns a
 judgment, or the first obligation that the evidence fails.
 

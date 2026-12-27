@@ -103,8 +103,8 @@ pub use entailkit_contract::{
     ScopeGrant, Selection, Status, Structure, Syntax, Truth, ValueEnvelope,
 };
 pub use entailkit_core::{
-    Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Segment, SourcePath,
-    SourceRef,
+    Amounts, Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Quantity, Segment,
+    SourcePath, SourceRef,
 };
 /// The entailment regimes and the RDF 1.2 terms that a materialization
 /// reads and returns.

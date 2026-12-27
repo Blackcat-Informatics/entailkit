@@ -26,7 +26,7 @@ The library implements `prepare`, `admit`, `investigate`, `resume`, `explain` an
 
 | Call | Effect |
 |---|---|
-| `Investigation::open` | Admits a request and opens the budget. Its step ceiling, its scopes and its contract bound every attempt |
+| `Investigation::open` | Admits a request and opens the budget. Its ceilings, its scopes and its contract bound every attempt |
 | `begin` | Leases steps to a first attempt over selected scopes and returns a branch |
 | `extend` | Leases further steps to an attempt that continues an earlier one, under the same scopes or others. A chase continues only under its own |
 | `explaining` | Asks the attempt of a branch for derivations of least height |

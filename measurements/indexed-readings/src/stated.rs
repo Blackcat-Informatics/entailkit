@@ -666,8 +666,7 @@ fn charges(attempt: &Attempt) -> Result<Spend, String> {
 /// The ceilings with this step ceiling. No input reaches the others.
 const fn resource(steps: u64) -> ResourceEnvelope {
     ResourceEnvelope {
-        source_units: u64::MAX,
-        expanded_occurrences: u64::MAX,
         steps,
+        ..ResourceEnvelope::UNBOUNDED
     }
 }

@@ -11,9 +11,9 @@ use alloc::vec::Vec;
 use crate::{
     Bound, Cause, ClosureKey, ContractError, Descriptor, Digest, Engine, Envelopes,
     EpistemicEnvelope, Force, HandleError, HostGrant, Incompatibility, Kind, Literal, MAX_ORDER,
-    Negation, Port, PreparedTheory, QueryRef, Rejection, Request, RequestError, ResourceEnvelope,
-    ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft, TheoryError, TypeRef,
-    ValueEnvelope, VariableRef,
+    Negation, Port, PreparedTheory, Quantity, QueryRef, Rejection, Request, RequestError,
+    ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft,
+    TheoryError, TypeRef, ValueEnvelope, VariableRef,
 };
 
 mod answers;
@@ -26,7 +26,23 @@ const GRANTED: ResourceEnvelope = ResourceEnvelope {
     source_units: 256,
     expanded_occurrences: 256,
     steps: 1024,
+    ..ResourceEnvelope::UNBOUNDED
 };
+
+/// The ceilings with one of them in place: that of a quantity, or that of
+/// the steps.
+fn capping(
+    mut resource: ResourceEnvelope,
+    quantity: Option<Quantity>,
+    amount: u64,
+) -> ResourceEnvelope {
+    *match quantity {
+        None => &mut resource.steps,
+        Some(Quantity::Joins) => &mut resource.joins,
+        Some(Quantity::Facts) => &mut resource.facts,
+    } = amount;
+    resource
+}
 
 /// One fault as a host reads it: kind, source path and cause.
 type Fault = (Kind, String, Cause);
@@ -626,6 +642,7 @@ fn a_theory_above_a_granted_ceiling_is_refused() {
         source_units: theory.source_units(),
         expanded_occurrences: theory.expanded_occurrences(),
         steps: least_steps(&order.draft, GRANTED),
+        ..GRANTED
     };
     assert!(prepare_within(&order.draft, exact).is_ok());
 

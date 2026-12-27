@@ -68,7 +68,7 @@ use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupport
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
 
-pub use instance::{Ground, Instance, Passes, Pattern, spend};
+pub use instance::{Ground, Instance, Passes, Pattern};
 pub use state::Materialization;
 
 /// Why an evaluation proposes nothing.

@@ -9,7 +9,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_core::Digest;
-use entailkit_datalog::{Halt, Instance, Pattern, spend};
+use entailkit_datalog::{Halt, Instance, Pattern};
 use entailkit_evidence::{Meter, Mismatch, Unsupported, Witness, witness_identity};
 use entailkit_ir::PreparedTheory;
 use entailkit_relations::{Probe, Records, Run, Slot, Solutions};
@@ -129,12 +129,12 @@ impl Matches<'_> {
         meter.reserve((law.universals as u64).saturating_add(law.body.len() as u64))?;
         let mut substitution = Vec::with_capacity(law.universals);
         for (variable, _) in (0_u32..).zip(0..law.universals) {
-            let value = probe.value(variable, at, &mut spend(meter))?;
+            let value = probe.value(variable, at, meter)?;
             substitution.push(value.ok_or(fault)?);
         }
         let mut premises = Vec::with_capacity(law.body.len());
         for literal in 0..law.body.len() {
-            let fact = probe.fact(literal, at, &mut spend(meter))?;
+            let fact = probe.fact(literal, at, meter)?;
             let fact = fact.and_then(|fact| usize::try_from(fact).ok());
             premises.push(fact.ok_or(fault)?);
         }
@@ -168,13 +168,13 @@ impl Law {
         };
         for batch in &batches {
             matches.batches.push((records.len(), batch.probe()));
-            records.extend(batch, &shared, &mut spend(meter))?;
+            records.extend(batch, &shared, meter)?;
         }
-        let sorted = records.sort(&mut spend(meter))?;
+        let sorted = records.sort(meter)?;
         let (run, kept) = {
             let fault = Halt::Failed(Mismatch::Length);
             let mut first = |group: &[u64], _: &mut _| group.first().copied().ok_or(fault);
-            sorted.run(&[], 0, &mut first, &mut spend(meter))?
+            sorted.run(&[], 0, &mut first, meter)?
         };
         let satisfied = self.satisfied(instance, &shared, &run, kept.len(), meter)?;
         for (number, _) in kept.iter().zip(satisfied).filter(|&(_, held)| !held) {
@@ -201,7 +201,7 @@ impl Law {
     ) -> Result<Vec<bool>, Halt> {
         meter.reserve(1_u64.saturating_add(self.width as u64))?;
         let start = Solutions::start(self.width);
-        let mut solutions = start.extend(shared, &[run], &mut spend(meter))?;
+        let mut solutions = start.extend(shared, &[run], meter)?;
         for atom in &self.head {
             if solutions.is_empty() {
                 break;
@@ -212,7 +212,7 @@ impl Law {
         let mut satisfied = vec![false; frontiers];
         let mut probe = solutions.probe();
         for at in 0..solutions.len() as u64 {
-            let frontier = probe.fact(0, at, &mut spend(meter))?;
+            let frontier = probe.fact(0, at, meter)?;
             let place = frontier.and_then(|place| usize::try_from(place).ok());
             if let Some(held) = place.and_then(|place| satisfied.get_mut(place)) {
                 *held = true;

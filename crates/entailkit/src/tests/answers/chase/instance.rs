@@ -13,10 +13,10 @@ use entailkit_evidence::Meter;
 use entailkit_session::Ledger;
 
 use super::{ledger, stated};
-use crate::{Cancellation, Charge, Mismatch, Stop};
+use crate::{Amounts, Cancellation, Charge, Mismatch, Quantity, Stop};
 
 fn held(steps: u64) -> Ledger {
-    let mut ledger = Ledger::new(steps, &Cancellation::new());
+    let mut ledger = Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
     ledger.attribute(Charge::Search);
     ledger
 }
@@ -53,6 +53,12 @@ impl Meter for Log {
         self.0.push(steps);
         Ok(())
     }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> Result<(), Stop> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
 }
 
 /// INVARIANT: a chase reserves the width of a rule for each buffer of that

@@ -6,6 +6,8 @@
 use alloc::vec::Vec;
 use core::mem;
 
+use entailkit_core::Account;
+
 use crate::run::{Cursor, Rows, Run};
 
 /// The runs of one relation.
@@ -80,12 +82,8 @@ impl Tiers {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn push<E>(
-        &self,
-        run: Run,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Push, E> {
+    /// Returns the first stop of the account.
+    pub fn push<A: Account + ?Sized>(&self, run: Run, account: &mut A) -> Result<Push, A::Stop> {
         let mut keep = self.settled.len();
         let mut tail = Vec::new();
         if !self.newest.is_empty() {
@@ -104,7 +102,7 @@ impl Tiers {
         Ok(Push {
             keep,
             tail: if merge {
-                Some(merged(&tail, &mut |_| true, spend)?)
+                Some(merged(&tail, &mut |_| true, account)?)
             } else {
                 None
             },
@@ -141,12 +139,12 @@ impl Tiers {
 ///
 /// # Errors
 ///
-/// Returns the first error of `spend`.
-pub fn merged<E>(
+/// Returns the first stop of the account.
+pub fn merged<A: Account + ?Sized>(
     runs: &[&Run],
     keep: &mut impl FnMut(u64) -> bool,
-    spend: &mut impl FnMut(u64) -> Result<(), E>,
-) -> Result<Run, E> {
+    account: &mut A,
+) -> Result<Run, A::Stop> {
     let mut filled = runs.iter().filter(|run| !run.is_empty());
     let Some(arity) = filled.next().map(|run| run.arity()) else {
         return Ok(Run::default());
@@ -156,7 +154,7 @@ pub fn merged<E>(
         .iter()
         .filter(|run| !run.is_empty() && run.arity() == arity)
     {
-        spend(run.lines())?;
+        account.spend(run.lines())?;
         let mut cursor = run.cursor();
         let live = cursor.advance();
         sources.push((cursor, live));
@@ -169,9 +167,9 @@ pub fn merged<E>(
             break;
         };
         if keep(cursor.note) {
-            rows.push(&cursor.head, cursor.note, spend)?;
+            rows.push(&cursor.head, cursor.note, account)?;
         }
         *live = cursor.advance();
     }
-    rows.finish(spend)
+    rows.finish(account)
 }

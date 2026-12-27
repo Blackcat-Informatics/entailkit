@@ -1389,6 +1389,7 @@ mod tests {
             source_units: 64,
             expanded_occurrences: 16,
             steps: 64,
+            ..ResourceEnvelope::UNBOUNDED
         };
         let theory = compile(&draft, &contract, &ceilings).unwrap();
         assert_eq!(operands(&theory, Site::Claim(0)), ["b", "a"]);

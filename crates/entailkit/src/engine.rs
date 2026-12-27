@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
-use entailkit_core::{Bound, Diagnostic, Digest, Kind, SourcePath};
+use entailkit_core::{Amounts, Bound, Diagnostic, Digest, Kind, Quantity, SourcePath};
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
@@ -18,7 +18,7 @@ use entailkit_evidence::{
 };
 use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, compile};
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
-use entailkit_session::{Cancellation, Ledger};
+use entailkit_session::{Cancellation, Carried, Ledger};
 
 use crate::held::Held;
 use crate::rejection::{Cause, Rejection};
@@ -238,7 +238,8 @@ impl Engine {
     /// closure and not because the chase found nothing.
     ///
     /// The attempt stops at the first reservation after `cancellation` is
-    /// set, and at the first reservation that would pass the step ceiling.
+    /// set, and at the first reservation that would pass a ceiling of the
+    /// request.
     /// A stopped attempt reports the work it consumed, no evidence, an
     /// undetermined answer and a continuation.
     #[must_use]
@@ -420,7 +421,11 @@ impl Engine {
     ) -> Result<Judgment, Unverified> {
         let admitted = self.admit(theory, request).map_err(Unverified::Input)?;
         let inputs = inputs(theory, &admitted);
-        let mut ledger = Ledger::new(admitted.resource.steps, &Cancellation::new());
+        let mut ledger = Ledger::new(
+            admitted.resource.steps,
+            admitted.resource.quantities(),
+            &Cancellation::new(),
+        );
         Ok(check(&inputs, evidence, &mut ledger)?)
     }
 }
@@ -443,14 +448,27 @@ fn attempt(
     proofs: Proofs,
     cancellation: &Cancellation,
 ) -> Report {
-    let (carried, state) = match continuation {
-        Some(continuation) => (continuation.work, Some(continuation.state)),
-        None => (Work::default(), None),
-    };
-    let mut ledger = Ledger::carrying(admitted.resource.steps, carried, cancellation);
+    let carried = continuation.as_ref().map(Continuation::carried);
+    let carried = carried.unwrap_or_default();
+    let state = continuation.map(|continuation| continuation.state);
+    let resource = &admitted.resource;
+    let (steps, quantities) = (resource.steps, resource.quantities());
+    let mut ledger = Ledger::carrying(steps, quantities, carried, cancellation);
     let delivery = Delivery::Unpriced;
     let ran = run(theory, admitted, state, proofs, delivery, &mut ledger);
-    conclude(theory, admitted, carried, ran, ledger.spend()).0
+    let used = Used {
+        carried,
+        spend: ledger.spend(),
+        peak: ledger.levels().peak(),
+    };
+    conclude(theory, admitted, &used, ran).0
+}
+
+/// What one attempt used.
+pub(crate) struct Used {
+    pub(crate) carried: Carried,
+    pub(crate) spend: Spend,
+    pub(crate) peak: Amounts,
 }
 
 /// What the search and the checks of one attempt left.
@@ -484,12 +502,13 @@ pub(crate) fn run(
     // No derivation of least height is defined over the rows of a chase, so a
     // request for one reaches the evaluator, which refuses the theory.
     let mut refused = Materialization::default();
-    let found = match (&mut state, question) {
+    let opened = state.admit(meter).map_err(Halt::Stopped);
+    let found = opened.and_then(|()| match (&mut state, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
         (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
         (Held::Chase(_), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
         (Held::Facts(facts), _) => evaluate(theory, goal, premises, facts, proofs, meter),
-    };
+    });
     let found =
         found.and_then(|proposals| accept(&inputs, proposals, delivery, meter, &mut settled));
     Ran {
@@ -516,12 +535,16 @@ pub(crate) const fn halt(refusal: Refusal) -> Halt {
 pub(crate) fn conclude(
     theory: &PreparedTheory,
     admitted: &AdmittedRequest,
-    carried: Work,
+    used: &Used,
     ran: Ran,
-    spend: Spend,
 ) -> (Report, Vec<Checked>) {
+    let Used {
+        carried,
+        spend,
+        peak,
+    } = *used;
     let work = Work {
-        steps: carried.steps.saturating_add(spend.work().steps),
+        steps: carried.work.steps.saturating_add(spend.work().steps),
     };
     let attempt = ran.question.map(|question| Attempt {
         snapshot: theory.snapshot(),
@@ -529,8 +552,9 @@ pub(crate) fn conclude(
         question,
         budget: admitted.resource,
         work,
-        carried,
+        carried: carried.work,
         spend,
+        peak,
         strategy: match (&ran.state, ran.proofs) {
             (Held::Chase(_), Proofs::Kept) => BY_CHASE,
             (Held::Facts(_), Proofs::Kept) => STRATEGY,
@@ -545,6 +569,7 @@ pub(crate) fn conclude(
         snapshot: theory.snapshot(),
         question,
         work,
+        joins: peak.of(Quantity::Joins),
         state: ran.state,
         origin: None,
     });
@@ -553,7 +578,7 @@ pub(crate) fn conclude(
         Some(halt @ Halt::Stopped(_)) => (Err(halt), ran.settled.checked),
         Some(halt) => (Err(halt), Vec::new()),
     };
-    let mut report = report(found, attempt);
+    let mut report = report(found, attempt.as_ref());
     report.continuation = continuation;
     (report, surviving)
 }
@@ -561,7 +586,7 @@ pub(crate) fn conclude(
 /// The report of an attempt that ended with checked evidence or with a
 /// halt, without a continuation. An attempt whose checked evidence leaves
 /// a sign of the question undecided is incomplete.
-pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<Attempt>) -> Report {
+pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<&Attempt>) -> Report {
     let (evaluation, completeness, preservation, information) = match &found {
         Ok(settled) => {
             let information = settled.information();
@@ -599,7 +624,7 @@ pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<Attempt>) -> 
         completeness,
         preservation,
         information,
-        attempt,
+        attempt: attempt.copied(),
         proof: None,
         counterproof: None,
         countermodel: None,

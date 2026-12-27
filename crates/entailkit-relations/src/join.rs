@@ -14,6 +14,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::{convert, iter};
 
+use entailkit_core::{Account, Quantity};
+
 use crate::lines::{Reader, line, lines};
 use crate::pattern::Slot;
 use crate::run::{Run, Seek, id};
@@ -118,17 +120,19 @@ impl Solutions {
     /// the result: the lines each search of a run brings in, the lines of
     /// the solutions it reads, the lines of the rows it reads from the
     /// runs, the lines of the positions of the rows it finds, written once
-    /// and read once, and the lines of the result it writes.
+    /// and read once, and the lines of the result it writes. It holds one of
+    /// [`Quantity::Joins`] for each row it finds, and where it tests rows one
+    /// by one, for each row it tests in place of those it finds.
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn extend<E>(
+    /// Returns the first stop of the account.
+    pub fn extend<A: Account + ?Sized>(
         &self,
         pattern: &[Slot<u32>],
         runs: &[&Run],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Self, E> {
+        account: &mut A,
+    ) -> Result<Self, A::Stop> {
         let fits = |run: &&Run| !run.is_empty() && run.arity() == pattern.len();
         let runs: Vec<&Run> = runs.iter().copied().filter(fits).collect();
         let none = Self {
@@ -148,8 +152,8 @@ impl Solutions {
             prefix,
             runs,
         };
-        let found = step.find(spend)?;
-        step.build(&found, spend)
+        let found = step.find(account)?;
+        step.build(&found, account)
     }
 
     /// What each position of a pattern does under these solutions, or
@@ -227,14 +231,14 @@ impl Step<'_> {
     }
 
     /// Seeks the rows of each run for each solution.
-    fn find<E>(&self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<Found, E> {
+    fn find<A: Account + ?Sized>(&self, account: &mut A) -> Result<Found, A::Stop> {
         let len = self.held.len as u64;
         let slots = len * self.runs.len() as u64;
         let bound = self
             .roles
             .iter()
             .filter(|role| matches!(role, Role::Bound(_)));
-        spend(bound.count() as u64 * lines(4 * len) + lines(BOUNDS * slots))?;
+        account.spend(bound.count() as u64 * lines(4 * len) + lines(BOUNDS * slots))?;
         let sifted = self
             .roles
             .iter()
@@ -260,15 +264,18 @@ impl Step<'_> {
                 .zip(&mut seeks)
                 .zip(readers.chunks_exact_mut(width));
             for ((run, seek), readers) in scopes {
-                let span = seek.range(&key, spend)?;
+                let span = seek.range(&key, account)?;
                 let span = match &mut found.picked {
-                    Some(picked) => self.sift(run, at, span, picked, readers, spend)?,
+                    Some(picked) => self.sift(run, at, span, picked, readers, account)?,
                     None => span,
                 };
                 found.reads += self.reads(run, span, found.picked.as_deref(), readers);
                 found.total += span.1 - span.0;
                 found.bounds.push(span);
             }
+        }
+        if found.picked.is_none() {
+            account.hold(Quantity::Joins, found.total)?;
         }
         Ok(found)
     }
@@ -280,15 +287,15 @@ impl Step<'_> {
     /// writing them and once for reading them. The positions are appended
     /// before their lines are spent: they take at most eight bytes for
     /// each row of the span, and the pass over the span is spent first.
-    fn sift<E>(
+    fn sift<A: Account + ?Sized>(
         &self,
         run: &Run,
         at: usize,
         (low, high): (u64, u64),
         picked: &mut Vec<u64>,
         readers: &mut [Reader],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(u64, u64), E> {
+        account: &mut A,
+    ) -> Result<(u64, u64), A::Stop> {
         let compared = self.roles.iter().enumerate().skip(self.prefix);
         let mut steps = 0;
         for (position, role) in compared.clone() {
@@ -303,8 +310,9 @@ impl Step<'_> {
             }
         }
         if steps > 0 {
-            spend(steps)?;
+            account.spend(steps)?;
         }
+        account.hold(Quantity::Joins, high.saturating_sub(low))?;
         let start = picked.len() as u64;
         let held = |position: usize, row: u64| {
             let column = run.column(position);
@@ -326,7 +334,7 @@ impl Step<'_> {
         let end = picked.len() as u64;
         let steps = 2 * (lines(8 * end) - lines(8 * start));
         if steps > 0 {
-            spend(steps)?;
+            account.spend(steps)?;
         }
         Ok((start, end))
     }
@@ -362,11 +370,11 @@ impl Step<'_> {
     }
 
     /// Spends the work of writing the result and writes it.
-    fn build<E>(
+    fn build<A: Account + ?Sized>(
         &self,
         found: &Found,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Solutions, E> {
+        account: &mut A,
+    ) -> Result<Solutions, A::Stop> {
         let held = self.held;
         let len = held.len as u64;
         let carried = held.values.iter().flatten().count() as u64;
@@ -375,7 +383,7 @@ impl Step<'_> {
         let read = carried * lines(4 * len) + literals * lines(8 * len);
         let written =
             (carried + fresh) * lines(4 * found.total) + (literals + 1) * lines(8 * found.total);
-        spend(lines(BOUNDS * found.bounds.len() as u64) + found.reads + read + written)?;
+        account.spend(lines(BOUNDS * found.bounds.len() as u64) + found.reads + read + written)?;
         let total = usize::try_from(found.total).unwrap_or(0);
         let room = |column: &Option<Vec<u32>>| column.as_ref().map(|_| Vec::with_capacity(total));
         let mut values: Vec<Option<Vec<u32>>> = held.values.iter().map(room).collect();
@@ -471,12 +479,12 @@ pub struct Probe<'a> {
 }
 
 /// Reads one place of one column of elements of one width for a reader.
-fn read<T: Copy, E>(
+fn read<T: Copy, A: Account + ?Sized>(
     column: Option<(&[T], &mut Reader)>,
     at: u64,
     width: u64,
-    spend: &mut impl FnMut(u64) -> Result<(), E>,
-) -> Result<Option<T>, E> {
+    account: &mut A,
+) -> Result<Option<T>, A::Stop> {
     let Some((column, reader)) = column else {
         return Ok(None);
     };
@@ -485,7 +493,7 @@ fn read<T: Copy, E>(
         return Ok(None);
     };
     if reader.touch(line(at, width)) > 0 {
-        spend(1)?;
+        account.spend(1)?;
     }
     Ok(Some(value))
 }
@@ -496,18 +504,18 @@ impl Probe<'_> {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn value<E>(
+    /// Returns the first stop of the account.
+    pub fn value<A: Account + ?Sized>(
         &mut self,
         variable: u32,
         at: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Option<u32>, E> {
+        account: &mut A,
+    ) -> Result<Option<u32>, A::Stop> {
         let held = self.held;
         let place = usize::try_from(variable).ok();
         let column = place.and_then(|place| held.values.get(place)?.as_deref());
         let reader = place.and_then(|place| self.values.get_mut(place));
-        read(column.zip(reader), at, 4, spend)
+        read(column.zip(reader), at, 4, account)
     }
 
     /// The annotation of the row a literal reads in the solution at a
@@ -515,14 +523,14 @@ impl Probe<'_> {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn fact<E>(
+    /// Returns the first stop of the account.
+    pub fn fact<A: Account + ?Sized>(
         &mut self,
         literal: usize,
         at: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Option<u64>, E> {
+        account: &mut A,
+    ) -> Result<Option<u64>, A::Stop> {
         let column = self.held.facts.get(literal).map(Vec::as_slice);
-        read(column.zip(self.facts.get_mut(literal)), at, 8, spend)
+        read(column.zip(self.facts.get_mut(literal)), at, 8, account)
     }
 }

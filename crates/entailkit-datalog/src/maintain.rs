@@ -18,6 +18,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::Quantity;
 use entailkit_evidence::{Charge, Mismatch};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Batch, Change, Run, Weight, merged};
@@ -115,7 +116,9 @@ pub(crate) fn rebase(
         }
     }
     if let Some(moved) = moved {
+        let lost = moved.loss.lost.iter().sum();
         install(state, moved);
+        reader.meter.release(Quantity::Facts, lost);
     }
     state.selection = selected.iter().copied().collect();
     reader.meter.applied();
@@ -138,7 +141,7 @@ fn plan(
     lowest: usize,
 ) -> Result<Move, Halt> {
     let loss = retract(state, changes);
-    let mut spend = reader.spend();
+    let account = &mut *reader.meter;
     let mut first = state.facts.len() as u64;
     let mut entries = Vec::new();
     let mut runs = Vec::new();
@@ -150,8 +153,7 @@ fn plan(
         if program.home.get(node).is_none_or(|&home| home < lowest) {
             continue;
         }
-        let (fresh, added) =
-            commit::stated(state, node, batch, &change.appeared, first, &mut spend)?;
+        let (fresh, added) = commit::stated(state, node, batch, &change.appeared, first, account)?;
         first = first.saturating_add(added.len() as u64);
         entries.extend(added);
         let whole = loss.lost.get(node) == Some(&0);
@@ -164,7 +166,7 @@ fn plan(
             let place = usize::try_from(fact).ok();
             place.and_then(|at| loss.gone.get(at)) != Some(&true)
         };
-        runs.push((node, merged(&sources, &mut stays, &mut spend)?));
+        runs.push((node, merged(&sources, &mut stays, account)?));
     }
     Ok(Move {
         loss,

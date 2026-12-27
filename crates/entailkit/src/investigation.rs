@@ -11,12 +11,12 @@ use core::fmt;
 use entailkit_contract::EpistemicEnvelope;
 use entailkit_core::{Bound, Diagnostic, Digest, Generation, Kind, SourcePath};
 use entailkit_datalog::{Halt, Proofs};
-use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop, Work};
+use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop};
 use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
 use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger};
 
-use crate::engine::{Delivery, Engine, conclude, inputs, invalid, run};
+use crate::engine::{Delivery, Engine, Used, conclude, inputs, invalid, run};
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
 use crate::request::{AdmittedRequest, Request, RequestError};
@@ -85,8 +85,9 @@ struct Progress {
 /// One question, the budget its attempts share and the receipt of each.
 ///
 /// The request an investigation is opened with sets its three limits, and
-/// they stay independent. Its step ceiling is the aggregate that every
-/// attempt, branch and check draws on. Its epistemic envelope is the
+/// they stay independent. Its ceilings on steps and joins are the aggregate
+/// that every attempt, branch and check draws on, and its other ceilings
+/// hold for each of them. Its epistemic envelope is the
 /// permission boundary: an attempt selects scopes inside it, however many
 /// steps are left. Its value envelope and its contract hold for every
 /// attempt. An attempt states only which scopes it reads and how many
@@ -318,8 +319,10 @@ impl<'a> Investigation<'a> {
         request: Request,
     ) -> Result<Self, Rejection> {
         engine.admit(theory, &request)?;
+        let resource = request.envelopes.resource;
         let price = admission(&request, &request.envelopes.epistemic);
-        let budget = Budget::open(request.envelopes.resource.steps, price).map_err(unfunded)?;
+        let budget =
+            Budget::open(resource.steps, resource.quantities(), price).map_err(unfunded)?;
         Ok(Self {
             engine,
             theory,
@@ -412,9 +415,10 @@ impl<'a> Investigation<'a> {
             proofs,
             ..
         } = branch;
-        let (carried, state, origin) = match continuation {
-            Some(held) => (held.work, Some(held.state), held.origin),
-            None => (Work::default(), None, None),
+        let carried = continuation.as_ref().map(Continuation::carried);
+        let (state, origin) = match continuation {
+            Some(held) => (Some(held.state), held.origin),
+            None => (None, None),
         };
         let delivery = Delivery::Priced;
         let ran = run(self.theory, &admitted, state, proofs, delivery, &mut lease);
@@ -450,7 +454,12 @@ impl<'a> Investigation<'a> {
         };
 
         let spent = lease.spend();
-        let (mut report, surviving) = conclude(self.theory, &admitted, carried, ran, spent);
+        let used = Used {
+            carried: carried.unwrap_or_default(),
+            spend: spent,
+            peak: lease.ledger().levels().peak(),
+        };
+        let (mut report, surviving) = conclude(self.theory, &admitted, &used, ran);
         if let Some(held) = &mut report.continuation {
             held.origin = Some(next);
         }
@@ -560,7 +569,8 @@ impl<'a> Investigation<'a> {
         steps: u64,
         cancellation: &Cancellation,
     ) -> Result<(Lease, AdmittedRequest), Denial> {
-        let carried = continuation.map_or(Work::default(), |held| held.work);
+        let carried = continuation.map(Continuation::carried);
+        let carried = carried.unwrap_or_default();
         let mut lease = self
             .budget
             .grant(steps, carried, cancellation)

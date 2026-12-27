@@ -16,8 +16,8 @@
 
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
-use entailkit_evidence::Mismatch;
+use entailkit_core::{Account, Digest, Quantity};
+use entailkit_evidence::{Mismatch, Stop};
 use entailkit_ir::PreparedTheory;
 use entailkit_relations::{Batch, Key, Probe, Push, Records, Run, Slot, Solutions, Tiers, merged};
 
@@ -74,14 +74,14 @@ impl Taken {
 /// While the stratum grows, the run is pushed and becomes the newest run.
 /// At the last commit of the stratum the runs of the relation become one
 /// run, which later strata and the proposals read in one pass.
-pub(crate) fn take<E>(
+pub(crate) fn take<A: Account + ?Sized>(
     tiers: &Tiers,
     run: Run,
     grows: bool,
-    spend: &mut impl FnMut(u64) -> Result<(), E>,
-) -> Result<Taken, E> {
+    account: &mut A,
+) -> Result<Taken, A::Stop> {
     if grows {
-        return Ok(Taken::Pushed(tiers.push(run, spend)?));
+        return Ok(Taken::Pushed(tiers.push(run, account)?));
     }
     let mut runs: Vec<&Run> = tiers.runs().collect();
     if run.is_empty() && runs.len() < 2 {
@@ -91,7 +91,7 @@ pub(crate) fn take<E>(
         return Ok(Taken::Replaced(run));
     }
     runs.push(&run);
-    Ok(Taken::Replaced(merged(&runs, &mut |_| true, spend)?))
+    Ok(Taken::Replaced(merged(&runs, &mut |_| true, account)?))
 }
 
 /// The stated facts a batch adds to one relation: the run of the rows in
@@ -100,16 +100,16 @@ pub(crate) fn take<E>(
 ///
 /// The step spends one step for each term it gives an id, the work of the
 /// sort and of the run, and two steps for each fact.
-pub(crate) fn stated<S>(
+pub(crate) fn stated<A>(
     state: &Materialization,
     node: usize,
     batch: &Batch,
     appeared: &[Key],
     first: u64,
-    spend: &mut S,
+    account: &mut A,
 ) -> Result<(Run, Vec<Entry>), Halt>
 where
-    S: FnMut(u64) -> Result<(), Halt>,
+    A: Account<Stop = Stop> + ?Sized,
 {
     let fault = Halt::Failed(Mismatch::Foreign);
     let extent = state.extents.get(node).ok_or(fault)?;
@@ -121,18 +121,19 @@ where
     let mut ids = Vec::with_capacity(arity);
     for key in appeared {
         let row = row(key).filter(|row| row.len() == arity).ok_or(fault)?;
-        spend(arity as u64)?;
+        account.spend(arity as u64)?;
         ids.clear();
         for &term in row {
             ids.push(state.dictionary.id(term).ok_or(fault)?);
         }
-        records.push(&ids, spend)?;
+        records.push(&ids, account)?;
     }
     let held: Vec<&Run> = extent.rows.runs().collect();
-    let sorted = records.sort(spend)?;
-    let mut only = |group: &[u64], _: &mut S| group.first().copied().ok_or(fault);
-    let (run, kept) = sorted.run(&held, first, &mut only, spend)?;
-    spend(2 * kept.len() as u64)?;
+    let sorted = records.sort(account)?;
+    let mut only = |group: &[u64], _: &mut A| group.first().copied().ok_or(fault);
+    let (run, kept) = sorted.run(&held, first, &mut only, account)?;
+    account.spend(2 * kept.len() as u64)?;
+    account.hold(Quantity::Facts, kept.len() as u64)?;
     let mut entries = Vec::with_capacity(kept.len());
     for number in kept {
         let place = usize::try_from(number).ok();
@@ -152,16 +153,16 @@ where
 ///
 /// The applications are those of the commit in order. Each adds the head
 /// of each of its solutions as a candidate.
-pub(crate) fn concluded<S>(
+pub(crate) fn concluded<A>(
     theory: &PreparedTheory,
     state: &Materialization,
     node: usize,
     parts: &[Part<'_>],
     first: u64,
-    spend: &mut S,
+    account: &mut A,
 ) -> Result<(Run, Vec<Entry>), Halt>
 where
-    S: FnMut(u64) -> Result<(), Halt>,
+    A: Account<Stop = Stop> + ?Sized,
 {
     let fault = Halt::Failed(Mismatch::Length);
     let parts: Vec<&Part<'_>> = parts.iter().filter(|part| part.plan.head == node).collect();
@@ -173,7 +174,7 @@ where
     let mut ends = Vec::with_capacity(parts.len());
     for part in &parts {
         let end = records.len().saturating_add(part.solutions.len() as u64);
-        records.extend(&part.solutions, part.head, spend)?;
+        records.extend(&part.solutions, part.head, account)?;
         if records.len() != end {
             return Err(fault);
         }
@@ -186,17 +187,18 @@ where
         probes,
     };
     let held: Vec<&Run> = extent.rows.runs().collect();
-    let sorted = records.sort(spend)?;
-    let mut least = |group: &[u64], spend: &mut S| candidates.least(group, spend);
-    let (run, kept) = sorted.run(&held, first, &mut least, spend)?;
+    let sorted = records.sort(account)?;
+    let mut least = |group: &[u64], account: &mut A| candidates.least(group, account);
+    let (run, kept) = sorted.run(&held, first, &mut least, account)?;
+    account.hold(Quantity::Facts, kept.len() as u64)?;
     let mut entries = Vec::with_capacity(kept.len());
     let mut kept = kept.into_iter();
-    let mut record = |row: &[u32], _: u64, spend: &mut S| -> Result<(), Halt> {
+    let mut record = |row: &[u32], _: u64, account: &mut A| -> Result<(), Halt> {
         let number = kept.next().ok_or(fault)?;
-        entries.push(candidates.entry(theory, state, row, number, spend)?);
+        entries.push(candidates.entry(theory, state, row, number, account)?);
         Ok(())
     };
-    run.each(&mut record, spend)?;
+    run.each(&mut record, account)?;
     Ok((run, entries))
 }
 
@@ -231,9 +233,9 @@ impl Candidates<'_> {
     /// the body first names them, which is the order of the rows the body
     /// literals read. Solutions that are in the order of their rows need
     /// no comparison: the first candidate is the least.
-    fn least<S>(&mut self, group: &[u64], spend: &mut S) -> Result<u64, Halt>
+    fn least<A>(&mut self, group: &[u64], account: &mut A) -> Result<u64, Halt>
     where
-        S: FnMut(u64) -> Result<(), Halt>,
+        A: Account<Stop = Stop> + ?Sized,
     {
         let fault = Halt::Failed(Mismatch::Length);
         let &first = group.first().ok_or(fault)?;
@@ -250,7 +252,7 @@ impl Candidates<'_> {
         for &number in group.iter().take(rivals) {
             let mut values = Vec::with_capacity(held.plan.rest.len());
             for &variable in &held.plan.rest {
-                let value = probe.value(variable, number.saturating_sub(start), spend)?;
+                let value = probe.value(variable, number.saturating_sub(start), account)?;
                 values.push(value.ok_or(fault)?);
             }
             if least.as_ref().is_none_or(|(best, _)| values < *best) {
@@ -266,34 +268,34 @@ impl Candidates<'_> {
     /// gives a value and one for each digest of its key, besides the reads
     /// of the solution for the variables the row does not hold and for
     /// the facts the body literals read.
-    fn entry<S>(
+    fn entry<A>(
         &mut self,
         theory: &PreparedTheory,
         state: &Materialization,
         row: &[u32],
         number: u64,
-        spend: &mut S,
+        account: &mut A,
     ) -> Result<Entry, Halt>
     where
-        S: FnMut(u64) -> Result<(), Halt>,
+        A: Account<Stop = Stop> + ?Sized,
     {
         let fault = Halt::Failed(Mismatch::Length);
         let (part, at) = self.place(number).ok_or(fault)?;
         let plan = self.parts.get(part).ok_or(fault)?.plan;
         let probe = self.probes.get_mut(part).ok_or(fault)?;
         let parts = (plan.width as u64).saturating_add(row.len() as u64);
-        spend(parts.saturating_add(4))?;
+        account.spend(parts.saturating_add(4))?;
         let mut substitution = Vec::with_capacity(plan.width);
         for (variable, position) in (0_u32..).zip(&plan.held) {
             let id = match position.and_then(|position| row.get(position)) {
                 Some(&id) => id,
-                None => probe.value(variable, at, spend)?.ok_or(fault)?,
+                None => probe.value(variable, at, account)?.ok_or(fault)?,
             };
             substitution.push(id);
         }
         let mut premises = Vec::with_capacity(plan.body.len());
         for literal in 0..plan.body.len() {
-            let fact = probe.fact(literal, at, spend)?;
+            let fact = probe.fact(literal, at, account)?;
             let fact = fact.and_then(|fact| usize::try_from(fact).ok());
             premises.push(fact.ok_or(fault)?);
         }

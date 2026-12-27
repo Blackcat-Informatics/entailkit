@@ -19,7 +19,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Quantity};
 use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value};
 use entailkit_ir::{PreparedTheory, ScopeId, SignedAtom};
 use entailkit_relations::{Records, Run, Slot, Solutions, merged};
@@ -110,6 +110,14 @@ pub struct Passes {
     starts: Vec<usize>,
     /// The number of rows given so far.
     given: usize,
+}
+
+impl Passes {
+    /// The facts of every pass so far.
+    #[must_use]
+    pub fn facts(&self) -> u64 {
+        self.state.facts()
+    }
 }
 
 /// The rows of every signed relation of a theory, closed under its rules
@@ -298,7 +306,7 @@ impl<'a> Instance<'a> {
                     core::cmp::Ordering::Greater => &[before],
                 };
                 meter.reserve(1)?;
-                solutions = solutions.extend(&pattern.slots, runs, &mut spend(meter))?;
+                solutions = solutions.extend(&pattern.slots, runs, meter)?;
             }
             if !solutions.is_empty() {
                 batches.push(solutions);
@@ -315,8 +323,8 @@ impl<'a> Instance<'a> {
             let extent = self.passes.state.extents.get(node).ok_or(fault)?;
             let runs: Vec<&Run> = extent.rows.runs().collect();
             let start = self.passes.starts.last().map_or(0, |&start| start as u64);
-            let before = merged(&runs, &mut |fact| fact < start, &mut spend(meter))?;
-            let added = merged(&runs, &mut |fact| fact >= start, &mut spend(meter))?;
+            let before = merged(&runs, &mut |fact| fact < start, meter)?;
+            let added = merged(&runs, &mut |fact| fact >= start, meter)?;
             slot.insert((before, added));
         }
         Ok(())
@@ -337,7 +345,7 @@ impl<'a> Instance<'a> {
         let extent = self.passes.state.extents.get(pattern.node);
         let extent = extent.ok_or(Halt::Failed(Mismatch::Length))?;
         let runs: Vec<&Run> = extent.rows.runs().collect();
-        solutions.extend(&pattern.slots, &runs, &mut spend(meter))
+        Ok(solutions.extend(&pattern.slots, &runs, meter)?)
     }
 
     /// The content identity of the value with an id: the digest of a
@@ -416,7 +424,7 @@ impl<'a> Instance<'a> {
             first = first.saturating_add(entries.len());
             // Every relation takes a run, so that no newest run holds rows
             // of the pass before.
-            taken.push((extent.rows.push(run, &mut spend(meter))?, entries));
+            taken.push((extent.rows.push(run, meter)?, entries));
         }
         // Every step is reserved, so the pass opens whole.
         self.split.clear();
@@ -454,15 +462,14 @@ impl<'a> Instance<'a> {
         let mut records = Records::new(arity);
         for number in numbers {
             let row = row(number).filter(|row| row.len() == arity).ok_or(fault)?;
-            records.push(row, &mut spend(meter))?;
+            records.push(row, meter)?;
         }
         let extent = self.passes.state.extents.get(node).ok_or(fault)?;
         let held: Vec<&Run> = extent.rows.runs().collect();
-        let sorted = records.sort(&mut spend(meter))?;
-        let mut spending = spend(meter);
+        let sorted = records.sort(meter)?;
         let mut least = |group: &[u64], _: &mut _| group.first().copied().ok_or(fault);
-        let (run, kept) = sorted.run(&held, first as u64, &mut least, &mut spending)?;
-        drop(spending);
+        let (run, kept) = sorted.run(&held, first as u64, &mut least, meter)?;
+        meter.hold(Quantity::Facts, kept.len() as u64)?;
         let issued = self.issued();
         let identity = |&id: &u32| {
             let new = usize::try_from(id)
@@ -529,28 +536,28 @@ impl<'a> Instance<'a> {
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
-    pub fn tables(&self, meter: &mut dyn Meter) -> Result<Box<[ChaseTable]>, Halt> {
+    pub fn tables<'m>(&self, meter: &mut (dyn Meter + 'm)) -> Result<Box<[ChaseTable]>, Halt> {
         let mut tables = Vec::new();
-        let mut account = spend(meter);
         for (&(sign, relation), extent) in self.program.nodes.iter().zip(&self.passes.state.extents)
         {
-            account(1)?;
+            meter.reserve(1)?;
             let mut rows = Vec::new();
-            let mut read = |row: &[u32], fact: u64, account: &mut _| -> Result<(), Halt> {
-                step(account, 1_u64.saturating_add(row.len() as u64))?;
-                let values = row.iter().map(|&id| self.value(id));
-                let begun = self
-                    .passes
-                    .starts
-                    .partition_point(|&start| start as u64 <= fact);
-                rows.push(ChaseRow {
-                    values: values.collect::<Result<_, Halt>>()?,
-                    pass: u32::try_from(begun.saturating_sub(1)).unwrap_or(u32::MAX),
-                });
-                Ok(())
-            };
+            let mut read =
+                |row: &[u32], fact: u64, meter: &mut (dyn Meter + 'm)| -> Result<(), Halt> {
+                    meter.reserve(1_u64.saturating_add(row.len() as u64))?;
+                    let values = row.iter().map(|&id| self.value(id));
+                    let begun = self
+                        .passes
+                        .starts
+                        .partition_point(|&start| start as u64 <= fact);
+                    rows.push(ChaseRow {
+                        values: values.collect::<Result<_, Halt>>()?,
+                        pass: u32::try_from(begun.saturating_sub(1)).unwrap_or(u32::MAX),
+                    });
+                    Ok(())
+                };
             for run in extent.rows.runs() {
-                run.each(&mut read, &mut account)?;
+                run.each(&mut read, meter)?;
             }
             if !rows.is_empty() {
                 tables.push(ChaseTable {
@@ -562,15 +569,4 @@ impl<'a> Instance<'a> {
         }
         Ok(tables.into())
     }
-}
-
-/// Spends steps on the account of an operator.
-fn step(account: &mut impl FnMut(u64) -> Result<(), Halt>, steps: u64) -> Result<(), Halt> {
-    account(steps)
-}
-
-/// A meter as the account that an operator of the relation store spends
-/// from. The account returns [`Halt::Stopped`] for a refused reservation.
-pub fn spend(meter: &mut dyn Meter) -> impl FnMut(u64) -> Result<(), Halt> {
-    move |steps| meter.reserve(steps).map_err(Halt::from)
 }

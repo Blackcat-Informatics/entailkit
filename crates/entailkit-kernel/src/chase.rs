@@ -31,7 +31,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Bound;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Quantity};
 use entailkit_evidence::{
     Chase, ChaseFault, ChaseStep, Meter, Mismatch, Unsupported, Value, Witness,
 };
@@ -680,6 +680,7 @@ impl<'a> Ways<'a> {
                 continue;
             };
             meter.reserve(1_u64.saturating_add(row.len() as u64))?;
+            meter.hold(Quantity::Joins, 1)?;
             frame.latest = held.pass.max(before);
             descend =
                 held.pass <= self.limit && matches(frame.operands, row, binding, &mut frame.bound);

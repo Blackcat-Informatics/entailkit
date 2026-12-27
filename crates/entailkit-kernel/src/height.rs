@@ -18,6 +18,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Bound;
 
+use entailkit_core::Quantity;
 use entailkit_evidence::{Explanation, Meter, Mismatch, Step, Table};
 use entailkit_ir::{Force, Operand, Query, Rule, Sign};
 use entailkit_terms::{SymbolId, TermId};
@@ -326,6 +327,7 @@ impl<'a> Law<'a> {
                 continue;
             };
             meter.reserve(1_u64.saturating_add(row.len() as u64))?;
+            meter.hold(Quantity::Joins, 1)?;
             frame.level = level;
             descend =
                 level <= self.limit && matches(frame.pattern, row, &mut binding, &mut frame.bound);

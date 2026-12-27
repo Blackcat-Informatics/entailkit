@@ -126,16 +126,15 @@ pub(crate) fn seed(
         }
     }
     reader.meter.reserve(rows.saturating_add(1))?;
-    let mut spend = reader.spend();
+    let account = &mut *reader.meter;
     let mut first = state.facts.len() as u64;
     let mut taken = Vec::with_capacity(batches.len());
     for (node, batch) in &batches {
         let extent = state.extents.get(*node).ok_or(fault)?;
         let change = extent.base.change(batch).map_err(|_underflow| fault)?;
-        let (run, entries) =
-            commit::stated(state, *node, batch, &change.appeared, first, &mut spend)?;
+        let (run, entries) = commit::stated(state, *node, batch, &change.appeared, first, account)?;
         first = first.saturating_add(entries.len() as u64);
-        taken.push((extent.rows.push(run, &mut spend)?, entries));
+        taken.push((extent.rows.push(run, account)?, entries));
     }
     for ((node, batch), (push, entries)) in batches.iter().zip(taken) {
         let extent = state.extents.get_mut(*node).ok_or(fault)?;
@@ -187,11 +186,11 @@ pub(crate) fn advance(
         }
     }
     let theory = reader.theory;
-    let mut spend = reader.spend();
+    let account = &mut *reader.meter;
     let mut first = state.facts.len() as u64;
     let mut added = Vec::with_capacity(stratum.nodes.len());
     for &node in &stratum.nodes {
-        let (run, entries) = commit::concluded(theory, state, node, &parts, first, &mut spend)?;
+        let (run, entries) = commit::concluded(theory, state, node, &parts, first, account)?;
         first = first.saturating_add(entries.len() as u64);
         added.push((node, run, entries));
     }
@@ -199,7 +198,7 @@ pub(crate) fn advance(
     let mut taken = Vec::with_capacity(added.len());
     for (node, run, entries) in added {
         let extent = state.extents.get(node).ok_or(fault)?;
-        let change = commit::take(&extent.rows, run, grows, &mut spend)?;
+        let change = commit::take(&extent.rows, run, grows, account)?;
         taken.push((node, change, entries));
     }
     for (node, change, entries) in taken {
@@ -266,7 +265,7 @@ fn derive(
         }
         reader.meter.reserve(1)?;
         let runs = window(state, subgoal, place, delta);
-        solutions = solutions.extend(pattern, &runs, &mut reader.spend())?;
+        solutions = solutions.extend(pattern, &runs, reader.meter)?;
     }
     Ok(solutions)
 }

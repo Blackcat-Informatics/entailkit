@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use entailkit::{PreparedTheory, ScopeId};
+use entailkit_core::Account;
 use entailkit_relations::{Records, Run, Seek, Solutions, Tiers, lines, merged};
 
 use crate::ledger::Ledger;
@@ -201,14 +202,14 @@ impl<'p> State<'p> {
             let mut spend = count(&mut tally.search);
             let mut records = Records::new(self.program.arities[node]);
             for claim in &self.program.claims[node] {
-                spend(1)?;
+                spend.spend(1)?;
                 if scopes.contains(&claim.scope) {
-                    spend(claim.row.len() as u64)?;
+                    spend.spend(claim.row.len() as u64)?;
                     records.push(&claim.row, &mut spend)?;
                 }
             }
             let sorted = records.sort(&mut spend)?;
-            let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
+            let mut pick = |group: &[u64], _: &mut _| Spent::Ok(group[0]);
             let (run, kept) = sorted.run(&[], 0, &mut pick, &mut spend)?;
             added.push((node, run, vec![0; kept.len()]));
         }
@@ -250,13 +251,13 @@ impl<'p> State<'p> {
     /// the settled ones.
     fn derive(&self, plan: &Plan, delta: Option<usize>, tally: &mut Tally) -> Spent<Solutions> {
         let mut spend = count(&mut tally.search);
-        spend(plan.width as u64)?;
+        spend.spend(plan.width as u64)?;
         let mut solutions = Solutions::start(plan.width);
         for (place, (subgoal, pattern)) in plan.body.iter().zip(&plan.patterns).enumerate() {
             if solutions.is_empty() {
                 break;
             }
-            spend(1)?;
+            spend.spend(1)?;
             let rows = &self.extents[subgoal.source].rows;
             let runs: Vec<&Run> = match delta.map(|delta| place.cmp(&delta)) {
                 Some(Ordering::Equal) => vec![rows.newest()],
@@ -294,7 +295,7 @@ impl<'p> State<'p> {
             let extent = &self.extents[node];
             let held: Vec<&Run> = extent.rows.runs().collect();
             let sorted = records.sort(&mut spend)?;
-            let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
+            let mut pick = |group: &[u64], _: &mut _| Spent::Ok(group[0]);
             let (run, kept) = sorted.run(&held, extent.next, &mut pick, &mut spend)?;
             let mut notes = Vec::new();
             if self.arm == Arm::Round {
@@ -419,7 +420,8 @@ impl<'p> State<'p> {
         } else {
             let columns = arity as u64;
             tally.search += columns * lines(4 * number as u64);
-            let mut free = |_| Spent::Ok(());
+            let mut uncounted = 0;
+            let mut free = count(&mut uncounted);
             for (at, height) in (0_u64..).zip(&heights) {
                 let bucket = queue.entry(height + 1).or_default();
                 let bucket = bucket.entry(plan.head).or_insert_with(empty);
@@ -532,9 +534,9 @@ impl<'p> State<'p> {
             for run in extent.rows.runs() {
                 let mut visit = |row: &[u32], _: u64, _: &mut _| {
                     all.push((node, row.to_vec()));
-                    Ok(())
+                    Spent::Ok(())
                 };
-                run.each(&mut visit, &mut |_| Spent::Ok(()))?;
+                run.each(&mut visit, &mut count(&mut 0))?;
             }
         }
         all.sort_unstable();

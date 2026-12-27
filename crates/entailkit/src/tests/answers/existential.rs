@@ -12,8 +12,9 @@ use entailkit_session::Ledger;
 
 use super::{GRANTED, World, asked, derivation, interpretation, investigate, refused};
 use crate::{
-    Cancellation, Closure, Completeness, Derivation, Evaluation, Information, Interpretation,
-    Literal, Mismatch, Premise, Preservation, QueryRef, Sign, Step, Table, Unsupported, Unverified,
+    Amounts, Cancellation, Closure, Completeness, Derivation, Evaluation, Information,
+    Interpretation, Literal, Mismatch, Premise, Preservation, QueryRef, Sign, Step, Table,
+    Unsupported, Unverified,
 };
 
 use super::engine;
@@ -128,7 +129,7 @@ fn no_evidence_but_a_chase_is_accepted_about_an_existential_rule() {
         },
     };
     let scopes = [theory.scope("survey").unwrap()];
-    let mut ledger = Ledger::new(GRANTED.steps, &Cancellation::new());
+    let mut ledger = Ledger::new(GRANTED.steps, Amounts::UNBOUNDED, &Cancellation::new());
     let checked = check_closure(&theory, relation, &scopes, &closure, &mut ledger);
     assert_eq!(checked, Err(Refusal::Mismatch(mismatch)));
 }

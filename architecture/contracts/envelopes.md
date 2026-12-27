@@ -8,9 +8,29 @@ Support deterministic ceilings on source units, expanded occurrences, steps, joi
 
 Distinguish a consumed proof premise from a unit of computing effort. Available capacity for an action is checked separately by its authority. Equal work ceilings are comparable only for the same accounting version. The version of a released engine, which each attempt names in `Attempt::engine`, is its accounting version. Two builds between releases can name one version and count differently, so a comparison of such builds names the build.
 
+### Implemented ceilings
+
+`ResourceEnvelope` states every ceiling that the library enforces. Every other ceiling above is a proposal. `ResourceEnvelope::UNBOUNDED` leaves each of them open, so a host names the ones that are to bind and takes the rest from it. A request that asks for more than its host grants is refused.
+
+| Ceiling | Counts | Kind |
+|---|---|---|
+| `source_units` | Declarations, list entries and name bytes of a source | The size of one theory |
+| `expanded_occurrences` | Term occurrences that the rules, claims and queries of a source expand to | The size of one theory |
+| `steps` | Term nodes read or built, and lines of 64 bytes of stored rows read or written | A sum |
+| `joins` | Candidate rows compared: each row that a join tests against its pattern or finds by its key, and each row that the checker tries for a literal of a body | A sum |
+| `facts` | Rows of the relations that an evaluation holds, and the rows it holds a second time to find heights | A level |
+
+A sum only grows. It counts the attempts that an attempt continues, and an investigation has one sum for all of its attempts. A level falls when the work releases what it holds. An attempt that continues another starts at the level that the continuation holds.
+
+An operation reserves an amount before it takes it. A refused reservation changes nothing, and the operation stops there with `Stop::BudgetExhausted`, whose bound names the ceiling, states it and states the amount that would have been reached. `Stop::quantity` gives the quantity as a value. A stop decides nothing: no answer is negative because work ran out, no relation is reported as complete, and a check that stops is not a check that failed. What a stopped evaluation returns continues from its last whole step.
+
+`Attempt::peak` and `Run::peak` state the greatest amount of each quantity that the work held. Under ceilings equal to these amounts and to the steps, the same work ends in the same result, and under any less it stops.
+
+Counting is part of enforcement and is the same on every target. It measures nothing of the host. A measurement of elapsed time or of physical memory is made outside the library and has no account here.
+
 ### Implemented step account
 
-The library counts steps and no other resource across attempts. `Investigation` in the `entailkit` package owns the account, and `Budget` and `Lease` in `entailkit-session` hold it. The rest of this section states what they do. Every other ceiling above is a proposal, except the source and occurrence ceilings, which bound one theory.
+`Investigation` in the `entailkit` package owns the account of an investigation, and `Budget` and `Lease` in `entailkit-session` hold it. The rest of this section states what they do.
 
 A step is a unit of computing effort. It is neither the price of an observation nor a premise that a proof consumes, and no field of the account counts either.
 
@@ -32,6 +52,8 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 `Engine::materialize` and `Engine::resume_materialization` belong to no investigation either. Each charges reading, search, evidence, checking and output, in this order, against the ceiling of its own regime. Neither makes an admission, maintenance or stop charge. The steps of the runs that a resumed one continues count toward its ceiling. `Engine::verify_closure` charges checking alone, against the ceiling of the host grant.
 
 **Leases.** The step ceiling of the opening request is the aggregate ceiling. An attempt runs only under a lease, which leaves the budget before the attempt starts. Each step below the ceiling is spent, reserved or remaining. Of two branches that ask for the same last steps, one receives them and the other receives a typed stop. What a lease leaves returns to the budget. A branch is speculative work and is charged whether or not its result is used.
+
+**Joins.** The ceiling on joins of the opening request is an aggregate ceiling too. Joins are counted when they are made and no lease holds any, so a lease can stop because its siblings used what was left. `Balance::joins` states the sum. The ceiling on facts binds each attempt alone.
 
 **Room for a stop.** The budget holds back one step to state that a lease was refused. The first refusal spends it, and a later refusal states the same fact and spends nothing. Each lease holds back one step to state how its attempt ended, which a cancelled attempt can still spend. No attempt can take either.
 

@@ -13,8 +13,8 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
-use entailkit_datalog::{Ground, Halt, Instance, Passes, Pattern, spend};
+use entailkit_core::{Digest, Quantity};
+use entailkit_datalog::{Ground, Halt, Instance, Passes, Pattern};
 use entailkit_evidence::{
     Block, BlockStep, Meter, Mismatch, Placeholder, Support, Value, witness_identity,
 };
@@ -41,9 +41,21 @@ pub(crate) fn search(
     firing: Firing<'_>,
     meter: &mut dyn Meter,
 ) -> Result<Option<Block>, Halt> {
-    let (position, rule) = firing.rule;
     let mut passes = Passes::default();
-    let mut instance = Instance::open(theory, &[], &mut passes, meter)?;
+    let found = blocked(theory, firing, &mut passes, meter);
+    meter.release(Quantity::Facts, passes.facts());
+    found
+}
+
+/// Searches for a block in some passes that hold nothing.
+fn blocked(
+    theory: &PreparedTheory,
+    firing: Firing<'_>,
+    passes: &mut Passes,
+    meter: &mut dyn Meter,
+) -> Result<Option<Block>, Halt> {
+    let (position, rule) = firing.rule;
+    let mut instance = Instance::open(theory, &[], passes, meter)?;
     // The rules with an empty body hold in the first pass alone.
     instance.close(meter)?;
     let presumed = Presumed::add(&mut instance, firing, meter)?;
@@ -61,13 +73,13 @@ pub(crate) fn search(
     let mut probe = solutions.probe();
     let mut values = Vec::new();
     for variable in (rule.universals()..).take(width.saturating_sub(presumed.values.len())) {
-        let value = probe.value(variable, 0, &mut spend(meter))?;
+        let value = probe.value(variable, 0, meter)?;
         // Any value does for a variable that no head atom holds.
         values.push(value.unwrap_or(presumed.first));
     }
     let mut facts = Vec::with_capacity(rule.head.len());
     for atom in 0..rule.head.len() {
-        let fact = probe.fact(atom, 0, &mut spend(meter))?;
+        let fact = probe.fact(atom, 0, meter)?;
         facts.push(
             fact.and_then(|fact| usize::try_from(fact).ok())
                 .ok_or(FAULT)?,

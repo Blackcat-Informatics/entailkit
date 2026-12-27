@@ -10,6 +10,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::convert::Infallible;
 
+use entailkit_core::{Account, Quantity};
 use entailkit_terms::{Term, TermId, TermStore};
 
 use crate::{
@@ -185,17 +186,45 @@ fn a_withdrawal_beyond_the_support_changes_nothing() {
     assert_eq!(relation, before);
 }
 
-/// A spend that counts nothing.
-fn free() -> impl FnMut(u64) -> Result<(), Infallible> {
-    |_| Ok(())
+/// An account that counts and never refuses.
+struct Counting<'a> {
+    steps: &'a mut u64,
+    joins: &'a mut u64,
 }
 
-/// A spend that adds the steps it is given to a count.
-fn counting(steps: &mut u64) -> impl FnMut(u64) -> Result<(), Infallible> + '_ {
-    move |more| {
-        *steps += more;
+impl Account for Counting<'_> {
+    type Stop = Infallible;
+
+    fn spend(&mut self, steps: u64) -> Result<(), Infallible> {
+        *self.steps += steps;
         Ok(())
     }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Infallible> {
+        if quantity == Quantity::Joins {
+            *self.joins += amount;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// An account whose counts nobody reads.
+struct Free;
+
+impl Account for Free {
+    type Stop = Infallible;
+
+    fn spend(&mut self, _: u64) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
 }
 
 /// The run of some rows, annotated from `first` on in the order of the
@@ -203,11 +232,11 @@ fn counting(steps: &mut u64) -> impl FnMut(u64) -> Result<(), Infallible> + '_ {
 fn run_of(arity: usize, rows: &[&[u32]], first: u64) -> Run {
     let mut records = Records::new(arity);
     for row in rows {
-        records.push(row, &mut free()).unwrap();
+        records.push(row, &mut Free).unwrap();
     }
-    let sorted = records.sort(&mut free()).unwrap();
-    let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
-    sorted.run(&[], first, &mut pick, &mut free()).unwrap().0
+    let sorted = records.sort(&mut Free).unwrap();
+    let mut pick = |group: &[u64], _: &mut _| Ok::<_, Infallible>(group[0]);
+    sorted.run(&[], first, &mut pick, &mut Free).unwrap().0
 }
 
 /// The rows of a run in order, each with its annotation.
@@ -215,9 +244,9 @@ fn rows_of(run: &Run) -> Vec<(Vec<u32>, u64)> {
     let mut rows = Vec::new();
     let mut visit = |row: &[u32], note: u64, _: &mut _| {
         rows.push((row.to_vec(), note));
-        Ok(())
+        Ok::<_, Infallible>(())
     };
-    run.each(&mut visit, &mut free()).unwrap();
+    run.each(&mut visit, &mut Free).unwrap();
     rows
 }
 
@@ -249,8 +278,15 @@ fn a_run_stores_each_block_at_the_narrowest_width() {
         .collect();
     assert_eq!(rows_of(&run), expected);
     let mut steps = 0;
-    let mut visit = |_: &[u32], _: u64, _: &mut _| Ok(());
-    run.each(&mut visit, &mut counting(&mut steps)).unwrap();
+    let mut visit = |_: &[u32], _: u64, _: &mut _| Ok::<_, Infallible>(());
+    run.each(
+        &mut visit,
+        &mut Counting {
+            steps: &mut steps,
+            joins: &mut 0,
+        },
+    )
+    .unwrap();
     assert_eq!(steps, (64 + 1) + (128 + 1) + (256 + 1));
 }
 
@@ -270,19 +306,32 @@ fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
         ([7, 4097], (4097, 4097)),
     ];
     for (key, found) in sought {
-        assert_eq!(seek.range(&key, &mut free()).unwrap(), found, "{key:?}");
+        assert_eq!(seek.range(&key, &mut Free).unwrap(), found, "{key:?}");
     }
-    assert_eq!(seek.note(4095, &mut free()).unwrap(), Some((1 << 32) - 1));
-    assert_eq!(seek.note(4096, &mut free()).unwrap(), Some(1 << 32));
+    assert_eq!(seek.note(4095, &mut Free).unwrap(), Some((1 << 32) - 1));
+    assert_eq!(seek.note(4096, &mut Free).unwrap(), Some(1 << 32));
 
     let (x, y, seven) = (Slot::Variable(0), Slot::Variable(1), Slot::Constant(7));
     let mut search = 0;
     Seek::new(&run)
-        .range(&[7], &mut counting(&mut search))
+        .range(
+            &[7],
+            &mut Counting {
+                steps: &mut search,
+                joins: &mut 0,
+            },
+        )
         .unwrap();
-    let mut steps = 0;
+    let (mut steps, mut joins) = (0, 0);
     let all = Solutions::start(3)
-        .extend(&[seven, y], &[&run], &mut counting(&mut steps))
+        .extend(
+            &[seven, y],
+            &[&run],
+            &mut Counting {
+                steps: &mut steps,
+                joins: &mut joins,
+            },
+        )
         .unwrap();
     let expected: Vec<_> = (0..4097_u32)
         .map(|at| (vec![None, Some(at), None], vec![first + u64::from(at)]))
@@ -293,13 +342,24 @@ fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
     // lines of the two columns it writes.
     let written = lines(4 * 4097) + lines(8 * 4097);
     assert_eq!(steps - search, 2 + (128 + 1) + (256 + 1) + written);
+    assert_eq!(joins, 4097, "one for each row found");
 
+    // One row is found, and each row is tested to find it.
     for at in [4095_u32, 4096] {
+        let (mut steps, mut joins) = (0, 0);
         let last = Solutions::start(3)
-            .extend(&[x, Slot::Constant(at)], &[&run], &mut free())
+            .extend(
+                &[x, Slot::Constant(at)],
+                &[&run],
+                &mut Counting {
+                    steps: &mut steps,
+                    joins: &mut joins,
+                },
+            )
             .unwrap();
         let note = first + u64::from(at);
         assert_eq!(solved(&last, 1), [(vec![Some(7), None, None], vec![note])]);
+        assert_eq!(joins, 4097);
     }
 }
 
@@ -330,12 +390,12 @@ fn a_seek_finds_the_rows_that_begin_with_a_key() {
         let below = rows.iter().filter(|row| row[..key.len()] < key[..]);
         let equal = rows.iter().filter(|row| row[..key.len()] == key[..]);
         let (below, equal) = (below.count() as u64, equal.count() as u64);
-        let found = seek.range(key, &mut free()).unwrap();
+        let found = seek.range(key, &mut Free).unwrap();
         assert_eq!(found, (below, below + equal), "{key:?}");
     }
-    assert_eq!(seek.range(&[0, 0, 2, 0], &mut free()).unwrap(), (0, 0));
-    assert_eq!(seek.note(1, &mut free()).unwrap(), Some(51));
-    assert_eq!(seek.note(run.rows(), &mut free()).unwrap(), None);
+    assert_eq!(seek.range(&[0, 0, 2, 0], &mut Free).unwrap(), (0, 0));
+    assert_eq!(seek.note(1, &mut Free).unwrap(), Some(51));
+    assert_eq!(seek.note(run.rows(), &mut Free).unwrap(), None);
 }
 
 /// A probe spends a step only when it brings in a line the search did not
@@ -349,9 +409,25 @@ fn a_probe_spends_a_step_only_for_a_new_line() {
     let mut seek = Seek::new(&run);
     let mut steps = 0;
     for id in [40, 3, 63, 17] {
-        let found = seek.range(&[id], &mut counting(&mut steps)).unwrap();
+        let found = seek
+            .range(
+                &[id],
+                &mut Counting {
+                    steps: &mut steps,
+                    joins: &mut 0,
+                },
+            )
+            .unwrap();
         assert_eq!(found, (u64::from(id), u64::from(id) + 1));
-        let note = seek.note(found.0, &mut counting(&mut steps)).unwrap();
+        let note = seek
+            .note(
+                found.0,
+                &mut Counting {
+                    steps: &mut steps,
+                    joins: &mut 0,
+                },
+            )
+            .unwrap();
         assert_eq!(note, Some(u64::from(id)));
     }
     assert_eq!(steps, 2);
@@ -367,7 +443,7 @@ fn tiers_merge_settled_runs_that_are_close_in_size() {
     let mut shapes = Vec::new();
     for at in 0..6_u32 {
         let run = run_of(1, &[&[at * 5 % 6]], u64::from(at));
-        let push = tiers.push(run.clone(), &mut free()).unwrap();
+        let push = tiers.push(run.clone(), &mut Free).unwrap();
         tiers.install(push);
         assert_eq!(tiers.newest(), &run);
         let settled = tiers.settled();
@@ -385,7 +461,7 @@ fn tiers_merge_settled_runs_that_are_close_in_size() {
     assert_eq!(tiers.settled().len(), 1);
     assert_eq!(tiers.sole(), None);
     let runs: Vec<&Run> = tiers.runs().collect();
-    let all = merged(&runs, &mut |_| true, &mut free()).unwrap();
+    let all = merged(&runs, &mut |_| true, &mut Free).unwrap();
     let held: Vec<_> = rows_of(&all)
         .into_iter()
         .map(|(row, note)| (row[0], note))
@@ -405,7 +481,15 @@ fn a_merge_keeps_order_and_leaves_out_refused_rows() {
     let other = run_of(1, &[&[2]], 30);
     let mut steps = 0;
     let mut keep = |note| note != 11;
-    let whole = merged(&[&odd, &other, &even], &mut keep, &mut counting(&mut steps)).unwrap();
+    let whole = merged(
+        &[&odd, &other, &even],
+        &mut keep,
+        &mut Counting {
+            steps: &mut steps,
+            joins: &mut 0,
+        },
+    )
+    .unwrap();
     let expected = [
         (vec![0, 2], 20),
         (vec![1, 9], 10),
@@ -428,11 +512,16 @@ fn candidates_sort_by_row_and_keep_the_order_they_were_added() {
         let rows: Vec<[u32; 2]> = (0..count).map(|at| [at % 13 * 70_001, at % 2]).collect();
         let mut records = Records::new(2);
         for row in &rows {
-            records.push(row, &mut free()).unwrap();
+            records.push(row, &mut Free).unwrap();
         }
         assert_eq!(records.len(), u64::from(count));
         let mut steps = 0;
-        let sorted = records.sort(&mut counting(&mut steps)).unwrap();
+        let sorted = records
+            .sort(&mut Counting {
+                steps: &mut steps,
+                joins: &mut 0,
+            })
+            .unwrap();
         // Thirty records are sorted by comparison for two passes. Three
         // hundred are read once, and the four bytes of their rows that
         // differ are counted in one pass and 32 lines each and move the
@@ -442,9 +531,9 @@ fn candidates_sort_by_row_and_keep_the_order_they_were_added() {
         assert_eq!(steps, if count > 32 { by_bytes } else { 2 * pass });
         let mut pick = |group: &[u64], _: &mut _| {
             assert!(group.is_sorted());
-            Ok(group[group.len() - 1])
+            Ok::<_, Infallible>(group[group.len() - 1])
         };
-        let (run, chosen) = sorted.run(&[&held], 100, &mut pick, &mut free()).unwrap();
+        let (run, chosen) = sorted.run(&[&held], 100, &mut pick, &mut Free).unwrap();
         let mut groups: BTreeMap<[u32; 2], Vec<u64>> = BTreeMap::new();
         for (number, row) in rows.iter().enumerate().filter(|(_, row)| row[0] != 0) {
             groups.entry(*row).or_default().push(number as u64);
@@ -490,9 +579,9 @@ fn solved(solutions: &Solutions, literals: usize) -> Vec<(Vec<Option<u32>>, Vec<
     let mut probe = solutions.probe();
     let mut all = Vec::new();
     for at in 0..solutions.len() as u64 {
-        let values = (0..3).map(|variable| probe.value(variable, at, &mut free()).unwrap());
+        let values = (0..3).map(|variable| probe.value(variable, at, &mut Free).unwrap());
         let values = values.collect();
-        let facts = (0..literals).map(|literal| probe.fact(literal, at, &mut free()).unwrap());
+        let facts = (0..literals).map(|literal| probe.fact(literal, at, &mut Free).unwrap());
         all.push((values, facts.map(Option::unwrap).collect()));
     }
     all
@@ -525,7 +614,7 @@ fn a_join_step_reads_what_reading_row_by_row_reads() {
         let mut solutions = Solutions::start(3);
         let mut expected = vec![(vec![None; 3], Vec::new())];
         for (literal, pattern) in body.iter().enumerate() {
-            solutions = solutions.extend(pattern, &runs, &mut free()).unwrap();
+            solutions = solutions.extend(pattern, &runs, &mut Free).unwrap();
             let mut next = Vec::new();
             for (binding, facts) in &expected {
                 for (binding, note) in reference(pattern, &runs, binding) {
@@ -548,11 +637,11 @@ fn solutions_stay_in_row_order_while_each_step_reads_one_run() {
     let wide = run_of(3, &[&[1, 1, 1]], 3);
     let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
     let one = Solutions::start(3)
-        .extend(&[x, y], &[&old, &wide], &mut free())
+        .extend(&[x, y], &[&old, &wide], &mut Free)
         .unwrap();
     assert!(one.ordered());
     assert_eq!(one.len(), 2);
-    let two = one.extend(&[y, z], &[&old, &new], &mut free()).unwrap();
+    let two = one.extend(&[y, z], &[&old, &new], &mut Free).unwrap();
     assert!(!two.ordered());
 }
 
@@ -564,21 +653,21 @@ fn a_head_reads_a_candidate_from_each_solution() {
     let edges = run_of(2, &[&[0, 1], &[1, 2], &[2, 1], &[3, 1]], 0);
     let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
     let first = Solutions::start(3)
-        .extend(&[x, y], &[&edges], &mut free())
+        .extend(&[x, y], &[&edges], &mut Free)
         .unwrap();
-    let solutions = first.extend(&[y, z], &[&edges], &mut free()).unwrap();
+    let solutions = first.extend(&[y, z], &[&edges], &mut Free).unwrap();
     let mut records = Records::new(3);
     records
-        .extend(&solutions, &[z, Slot::Constant(8), y], &mut free())
+        .extend(&solutions, &[z, Slot::Constant(8), y], &mut Free)
         .unwrap();
     assert_eq!(records.len(), solutions.len() as u64);
     records
-        .extend(&solutions, &[z, Slot::Variable(9), y], &mut free())
+        .extend(&solutions, &[z, Slot::Variable(9), y], &mut Free)
         .unwrap();
     assert_eq!(records.len(), solutions.len() as u64);
-    let sorted = records.sort(&mut free()).unwrap();
-    let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
-    let (run, chosen) = sorted.run(&[], 0, &mut pick, &mut free()).unwrap();
+    let sorted = records.sort(&mut Free).unwrap();
+    let mut pick = |group: &[u64], _: &mut _| Ok::<_, Infallible>(group[0]);
+    let (run, chosen) = sorted.run(&[], 0, &mut pick, &mut Free).unwrap();
     let mut least: BTreeMap<Vec<u32>, u64> = BTreeMap::new();
     for (number, (values, _)) in solved(&solutions, 2).iter().enumerate() {
         let row = vec![values[2].unwrap(), 8, values[1].unwrap()];

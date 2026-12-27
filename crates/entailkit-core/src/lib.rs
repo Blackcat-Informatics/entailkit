@@ -13,17 +13,21 @@
 //!   bound and typed cause.
 //! - [`KeyWriter`] frames a [`StructuralKey`], and [`Digest`] identifies
 //!   content.
+//! - [`Account`] is what an operation reserves its steps and every other
+//!   [`Quantity`] from, and [`Levels`] holds each under its ceiling.
 
 #![no_std]
 
 extern crate alloc;
 
+mod account;
 mod arena;
 mod diagnostic;
 mod digest;
 mod framing;
 mod source;
 
+pub use account::{Account, Amounts, Levels, Quantity};
 pub use arena::{Arena, Generation, Handle, HandleError};
 pub use diagnostic::{Bound, Diagnostic, Kind, Segment, SourcePath};
 pub use digest::{Digest, Sha256};

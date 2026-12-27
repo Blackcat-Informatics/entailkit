@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use entailkit_contract::{
     Contract, Envelopes, EpistemicEnvelope, ResourceEnvelope, Selection, ValueEnvelope,
 };
-use entailkit_core::{Digest, SourcePath};
+use entailkit_core::{Amounts, Digest, Quantity, SourcePath};
 use entailkit_datalog::Halt;
 use entailkit_entailment::{Profile, Program, Results, Rule, Tally, Triple, Triples, Unread};
 use entailkit_evidence::{
@@ -19,7 +19,7 @@ use entailkit_evidence::{
 };
 use entailkit_ir::{PreparedTheory, compile};
 use entailkit_kernel::{Closed, Refusal, check_chase, check_closure};
-use entailkit_session::{Cancellation, Ledger};
+use entailkit_session::{Cancellation, Carried, Ledger};
 
 use crate::engine::{BY_CHASE, ENGINE, Engine, Faults, STRATEGY, budgets, halt, invalid};
 use crate::held::Held;
@@ -58,6 +58,9 @@ pub struct Run {
     /// Every step this run took, by charge. The step ceiling bounds its
     /// total and `carried` together.
     pub spend: Spend,
+    /// The most of each quantity that this run held at one time. The joins
+    /// include those of the runs it continues.
+    pub peak: Amounts,
     /// The procedure that derived the closure.
     pub strategy: &'static str,
     /// The engine that ran.
@@ -175,7 +178,7 @@ impl Grounds {
 #[derive(Debug)]
 pub struct MaterializationContinuation<'a> {
     profile: Profile,
-    work: Work,
+    carried: Carried,
     begun: Option<Box<Begun<'a>>>,
 }
 
@@ -198,7 +201,7 @@ impl MaterializationContinuation<'_> {
     /// it.
     #[must_use]
     pub const fn work(&self) -> Work {
-        self.work
+        self.carried.work
     }
 }
 
@@ -248,8 +251,8 @@ impl Engine {
     /// the output creates further nodes that are equivalent to these.
     ///
     /// The step ceiling bounds reading, evaluation, checking and the output
-    /// together. The run stops at the first reservation that would pass it,
-    /// and at the first after `cancellation` is set. A stopped run returns no
+    /// together. The run stops at the first reservation that would pass it
+    /// or another ceiling of the regime, and at the first after `cancellation` is set. A stopped run returns no
     /// triple, is incomplete, reports what remains and returns a continuation
     /// for [`Engine::resume_materialization`]. The admission of the
     /// theory is bounded by its size and by the step ceiling of the host
@@ -265,7 +268,7 @@ impl Engine {
         regime: &Regime,
         cancellation: &Cancellation,
     ) -> Materialized<'a> {
-        let mut meter = Account::carrying(regime, Work::default(), cancellation);
+        let mut meter = Account::carrying(regime, Carried::default(), cancellation);
         let mut read = Read::default();
         let mut begun: Option<Box<Begun<'a>>> = None;
         let admitted = self.permitted(regime, &mut read);
@@ -305,7 +308,7 @@ impl Engine {
         continuation: MaterializationContinuation<'a>,
         cancellation: &Cancellation,
     ) -> Materialized<'a> {
-        let mut meter = Account::carrying(regime, continuation.work, cancellation);
+        let mut meter = Account::carrying(regime, continuation.carried, cancellation);
         let mut read = Read::default();
         let admitted = self
             .permitted(regime, &mut read)
@@ -318,7 +321,8 @@ impl Engine {
         let ran = if let Some(started) = &mut begun {
             read.members = started.program.members().into();
             read.snapshot = Some(started.theory.snapshot());
-            match started.program.is_of(graph, &mut meter) {
+            let opened = started.held.admit(&mut meter);
+            match opened.and_then(|()| started.program.is_of(graph, &mut meter)) {
                 Ok(true) => finish(started, &mut meter),
                 Ok(false) => {
                     let end = foreign(RequestError::OtherGraph);
@@ -350,7 +354,9 @@ impl Engine {
     /// certificate fails, and [`Unverified::Stopped`] when the check passes the
     /// step ceiling.
     pub fn verify_closure(&self, certificate: &Certificate) -> Result<Closed, Unverified> {
-        let mut ledger = Ledger::new(self.grant().resource.steps, &Cancellation::new());
+        let resource = self.grant().resource;
+        let quantities = resource.quantities();
+        let mut ledger = Ledger::new(resource.steps, quantities, &Cancellation::new());
         let Certificate { theory, grounds } = certificate;
         Ok(accept(theory, grounds, &mut ledger)?)
     }
@@ -520,11 +526,12 @@ struct Account {
 
 impl Account {
     /// Opens the account of a run that continues earlier work.
-    fn carrying(regime: &Regime, carried: Work, cancellation: &Cancellation) -> Self {
+    fn carrying(regime: &Regime, carried: Carried, cancellation: &Cancellation) -> Self {
+        let (steps, quantities) = (regime.resource.steps, regime.resource.quantities());
         Self {
-            ledger: Ledger::carrying(regime.resource.steps, carried, cancellation),
+            ledger: Ledger::carrying(steps, quantities, carried, cancellation),
             charge: Charge::Reading,
-            carried,
+            carried: carried.work,
         }
     }
 }
@@ -534,10 +541,39 @@ impl Meter for Account {
         self.ledger.reserve(steps)
     }
 
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        self.ledger.hold(quantity, amount)
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        self.ledger.release(quantity, amount);
+    }
+
     fn attribute(&mut self, charge: Charge) {
         self.charge = charge;
         self.ledger.attribute(charge);
     }
+}
+
+/// What a run was given and what it used. A run whose request was not
+/// admitted has none.
+fn account(regime: &Regime, read: &Read<'_>, meter: &Account) -> Option<Run> {
+    let spend = meter.ledger.spend();
+    read.contract.map(|contract| Run {
+        snapshot: read.snapshot,
+        contract,
+        budget: regime.resource,
+        work: spend.work(),
+        carried: meter.carried,
+        peak: meter.ledger.levels().peak(),
+        spend,
+        strategy: if regime.profile.creates_nodes() {
+            BY_CHASE
+        } else {
+            STRATEGY
+        },
+        engine: ENGINE,
+    })
 }
 
 /// The result of a run. `begun` is the admitted theory of a run that had
@@ -549,22 +585,8 @@ fn conclude<'a>(
     begun: Option<Box<Begun<'a>>>,
     meter: &Account,
 ) -> Materialized<'a> {
-    let spend = meter.ledger.spend();
     let profile = regime.profile;
-    let run = read.contract.map(|contract| Run {
-        snapshot: read.snapshot,
-        contract,
-        budget: regime.resource,
-        work: spend.work(),
-        carried: meter.carried,
-        spend,
-        strategy: if profile.creates_nodes() {
-            BY_CHASE
-        } else {
-            STRATEGY
-        },
-        engine: ENGINE,
-    });
+    let run = account(regime, &read, meter);
     let mut report = MaterializationReport {
         input: Input::Valid,
         evaluation: Evaluation::Completed,
@@ -608,7 +630,10 @@ fn conclude<'a>(
             report.unfinished = Some(Unfinished { stop, charge });
             continuation = Some(MaterializationContinuation {
                 profile,
-                work: meter.ledger.work(),
+                carried: Carried {
+                    work: meter.ledger.work(),
+                    joins: meter.ledger.levels().held().of(Quantity::Joins),
+                },
                 begun,
             });
         }
