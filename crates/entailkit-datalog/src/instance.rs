@@ -45,6 +45,29 @@ impl Pattern {
     pub fn slots(&self) -> &[Slot<u32>] {
         &self.slots
     }
+
+    /// The atom with an id for each variable that `value` gives one.
+    #[must_use]
+    pub fn bound(&self, value: impl Fn(u32) -> Option<u32>) -> Self {
+        let bind = |slot: &Slot<u32>| match *slot {
+            Slot::Variable(variable) => value(variable).map_or(*slot, Slot::Constant),
+            Slot::Constant(_) => *slot,
+        };
+        Self {
+            node: self.node,
+            slots: self.slots.iter().map(bind).collect(),
+        }
+    }
+
+    /// The row of an atom that has no variable.
+    #[must_use]
+    pub fn row(&self) -> Option<Box<[u32]>> {
+        let id = |slot: &Slot<u32>| match *slot {
+            Slot::Constant(id) => Some(id),
+            Slot::Variable(_) => None,
+        };
+        self.slots.iter().map(id).collect()
+    }
 }
 
 /// How a row of an [`Instance`] came to hold.

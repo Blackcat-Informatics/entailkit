@@ -34,14 +34,14 @@ use entailkit_evidence::{
     Chase, ChaseFault, ChaseStep, Meter, Mismatch, Unsupported, Value, Witness,
 };
 use entailkit_ir::{Force, Operand, PreparedTheory, Query, Rule, Sign, SignedAtom};
-use entailkit_terms::SymbolId;
+use entailkit_terms::{SymbolId, TermId};
 
 use crate::interpretation::signature;
 use crate::judgment::Finding;
 use crate::{Reader, Refusal, count, termination};
 
 /// A relation read with one sign.
-type Node = (Sign, SymbolId);
+pub(crate) type Node = (Sign, SymbolId);
 
 /// What a table states about a row, and whether a step concluded it.
 struct Held {
@@ -89,13 +89,17 @@ pub(crate) fn check(
 }
 
 /// An atom of a rule: its signed relation and its operands.
-struct Atom {
-    node: Node,
+pub(crate) struct Atom {
+    pub(crate) node: Node,
     operands: Vec<Operand>,
 }
 
 impl Atom {
-    fn read(reader: &mut Reader<'_>, atom: &SignedAtom, width: u32) -> Result<Self, Refusal> {
+    pub(crate) fn read(
+        reader: &mut Reader<'_>,
+        atom: &SignedAtom,
+        width: u32,
+    ) -> Result<Self, Refusal> {
         Ok(Self {
             node: (atom.sign, atom.relation),
             operands: reader.pattern(atom, width)?,
@@ -104,9 +108,19 @@ impl Atom {
 
     /// The row of the atom when each variable has its value.
     fn under(&self, meter: &mut dyn Meter, values: &[Value]) -> Result<Box<[Value]>, Refusal> {
+        self.row(meter, Value::Constant, values)
+    }
+
+    /// The row of the atom over values of any kind.
+    pub(crate) fn row<V: Copy>(
+        &self,
+        meter: &mut dyn Meter,
+        constant: fn(TermId) -> V,
+        values: &[V],
+    ) -> Result<Box<[V]>, Refusal> {
         meter.reserve(1_u64.saturating_add(self.operands.len() as u64))?;
         let value = |operand: &Operand| match *operand {
-            Operand::Constant(term) => Ok(Value::Constant(term)),
+            Operand::Constant(term) => Ok(constant(term)),
             Operand::Variable(variable) => {
                 let value = usize::try_from(variable).ok().and_then(|at| values.get(at));
                 value.copied().ok_or(Mismatch::Foreign.into())
@@ -178,7 +192,7 @@ fn law(reader: &mut Reader<'_>, position: u32, rule: &Rule) -> Result<Law, Refus
 }
 
 /// The entry of a list at a position that evidence names.
-fn at<T>(entries: &[T], position: u32) -> Option<&T> {
+pub(crate) fn at<T>(entries: &[T], position: u32) -> Option<&T> {
     usize::try_from(position)
         .ok()
         .and_then(|at| entries.get(at))

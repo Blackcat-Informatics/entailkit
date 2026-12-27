@@ -15,7 +15,8 @@
 //! [`check_termination`] reads a
 //! [`TerminationCertificate`](entailkit_evidence::TerminationCertificate)
 //! and returns [`Terminating`] when a chase of the rules of the theory ends.
-//! It compares the ranks the certificate states and computes none.
+//! It compares the ranks the certificate states, looks up the positions it
+//! lists and replays the derivations it holds. It computes none of them.
 //!
 //! The checker searches for nothing. It checks a derivation in one pass
 //! over its steps, and an interpretation in one pass over its tables and
@@ -35,11 +36,13 @@
 
 extern crate alloc;
 
+mod block;
 mod chase;
 mod closure;
 mod derivation;
 mod height;
 mod interpretation;
+mod joint;
 mod judgment;
 mod termination;
 

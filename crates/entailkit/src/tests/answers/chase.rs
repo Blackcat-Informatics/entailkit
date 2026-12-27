@@ -15,13 +15,14 @@ use entailkit_session::Ledger;
 use super::super::Order;
 use super::{WIDE, asked, engine, investigate, prepared, refused};
 use crate::{
-    Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Completeness,
-    Evaluation, Evidence, Finding, Information, Investigation, Literal, Mismatch, Position,
-    Premise, PreparedTheory, QueryRef, Rank, Report, Request, Side, Sign, Stop, SymbolId, Term,
-    TermId, TermRef, TerminationCertificate, Uncertain, Unsupported, Unverified, Value,
+    Argument, Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
+    Completeness, Evaluation, Evidence, Finding, Information, Investigation, Literal, Mismatch,
+    Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, Side, Sign, Stop, SymbolId,
+    Term, TermId, TermRef, TerminationCertificate, Uncertain, Unsupported, Unverified, Value,
     VariableRef, Witness,
 };
 
+mod criteria;
 mod reference;
 
 /// A draft written as text. An atom is a relation and its operands, as in
@@ -154,6 +155,14 @@ fn certified(rules: &[&str]) -> (PreparedTheory, TerminationCertificate) {
     (theory, certificate)
 }
 
+/// The ranks of a certificate of weak acyclicity.
+fn ranks(certificate: &mut TerminationCertificate) -> &mut Box<[Rank]> {
+    match &mut certificate.argument {
+        Argument::Ranks(ranks) => ranks,
+        other => panic!("expected ranks, found {other:?}"),
+    }
+}
+
 fn terminating(
     theory: &PreparedTheory,
     certificate: &TerminationCertificate,
@@ -249,22 +258,22 @@ fn a_forged_certificate_is_refused() {
     // The created position of the first rule, in the second slot of `r`.
     let head = theory.rules()[0].head[0].relation;
     let created = |entry: &&mut Rank| entry.position.relation == head && entry.position.slot == 1;
-    let lowered = forged(&|forged| forged.ranks.iter_mut().find(created).unwrap().rank = 0);
+    let lowered = forged(&|forged| ranks(forged).iter_mut().find(created).unwrap().rank = 0);
     assert_eq!(lowered, Uncertain::Order { rule: 0 });
-    let raised = forged(&|forged| forged.ranks.iter_mut().find(created).unwrap().rank = 9);
+    let raised = forged(&|forged| ranks(forged).iter_mut().find(created).unwrap().rank = 9);
     assert_eq!(raised, Uncertain::Order { rule: 1 });
     let moved = forged(&|forged| {
-        let entry = forged.ranks.iter_mut().find(created).unwrap();
+        let entry = ranks(forged).iter_mut().find(created).unwrap();
         entry.position.sign = Sign::Negative;
     });
     assert_eq!(moved, Uncertain::Unranked { rule: 0 });
     let added = forged(&|forged| {
-        let mut ranks = forged.ranks.to_vec();
-        let position: Position = ranks[0].position.clone();
-        ranks.push(Rank { position, rank: 0 });
-        forged.ranks = ranks.into();
+        let mut listed = ranks(forged).to_vec();
+        let position: Position = listed[0].position.clone();
+        listed.push(Rank { position, rank: 0 });
+        *ranks(forged) = listed.into();
     });
-    let entry = u32::try_from(certificate.ranks.len()).unwrap();
+    let entry = u32::try_from(ranks(&mut certificate.clone()).len()).unwrap();
     assert_eq!(added, Uncertain::Position { entry });
 }
 
@@ -278,7 +287,7 @@ fn a_rank_that_falls_from_a_write_to_a_read_is_refused() {
     let mut forged = certificate;
     let read = theory.rules()[1].body[0].relation;
     let written = theory.rules()[1].head[0].relation;
-    for entry in &mut forged.ranks {
+    for entry in ranks(&mut forged) {
         let position = &entry.position;
         let open = position.constants.iter().all(Option::is_none);
         if open && [read, written].contains(&position.relation) {

@@ -5,7 +5,8 @@
 //! certificate.
 //!
 //! [`certify`] searches for a [`TerminationCertificate`] of the rules of a
-//! theory, and [`chase`] runs only with one. Rules that no implemented
+//! theory, and [`chase`] runs only with one. It tries weak acyclicity, joint
+//! acyclicity and restricted joint acyclicity in this order. Rules that no
 //! criterion certifies are refused before any pass. The refusal states that
 //! no certificate was found. It does not state that the chase diverges.
 //!
@@ -35,7 +36,10 @@
 extern crate alloc;
 
 mod acyclicity;
+mod blocks;
+mod cycles;
 mod evidence;
+mod joint;
 mod triggers;
 
 use alloc::vec::Vec;

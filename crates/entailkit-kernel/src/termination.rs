@@ -3,19 +3,22 @@
 
 //! The check that a chase of the rules of a theory ends.
 //!
-//! The check reads the positions of every rule from the theory, looks up
-//! the rank the certificate gives each, and compares ranks. It computes no
-//! rank and looks for no cycle.
+//! The check reads the positions of every rule from the theory. For weak
+//! acyclicity it looks up the rank the certificate gives each, and compares
+//! ranks. It computes no rank and looks for no cycle. The module `joint`
+//! holds the check of the other criteria.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_core::Digest;
-use entailkit_evidence::{Criterion, Meter, Position, SCHEDULE, TerminationCertificate, Uncertain};
+use entailkit_evidence::{
+    Argument, Criterion, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Uncertain,
+};
 use entailkit_ir::{Operand, PreparedTheory, Rule, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
-use crate::{Reader, Refusal, count};
+use crate::{Reader, Refusal, count, joint};
 
 /// A checked statement that the chase of the rules of one theory ends under
 /// the schedule [`SCHEDULE`], whatever the claims.
@@ -43,13 +46,27 @@ impl Terminating {
 
 /// Checks a termination certificate against the rules of a theory.
 ///
-/// The obligations are those of weak acyclicity over positions refined by
-/// constants. For each variable that a rule body and its head share, each
-/// position of the head that holds the variable has at least the rank of
-/// each position of the body that does. Each position of the head that
-/// holds an existential variable has a greater rank than each position of
-/// the body that holds a shared variable. A position written by some rule
-/// has at most the rank of every compatible position read by some rule.
+/// The obligations follow the criterion of the certificate, over positions
+/// refined by constants, and are read from the rules.
+///
+/// - **Weak acyclicity:** For each variable that a rule body and its head
+///   share, each position of the head that holds the variable has at least
+///   the rank of each position of the body that does. Each position of the
+///   head that holds an existential variable has a greater rank than each
+///   position of the body that holds a shared variable. A position written
+///   by some rule has at most the rank of every compatible position read by
+///   some rule.
+/// - **Joint acyclicity:** Each existential variable has one reach, which
+///   holds the positions its rule writes it at. Take a reach, a rule and a
+///   variable that the body and the head of the rule share, and let each
+///   position of the body that holds the variable be compatible with a
+///   position of the reach. Then the reach holds each position of the head
+///   that holds the variable, and the reach of each existential variable of
+///   the rule has a greater rank.
+/// - **Restricted joint acyclicity:** The same, except where a block covers
+///   the reach, the rule and the variable. The steps of each block are
+///   replayed, and its rows satisfy the head of the rule.
+///
 /// Every reservation is attributed to
 /// [`Charge::Checking`](entailkit_evidence::Charge::Checking).
 ///
@@ -75,23 +92,31 @@ pub(crate) fn check(
     reader: &mut Reader<'_>,
     certificate: &TerminationCertificate,
 ) -> Result<Terminating, Refusal> {
-    let criterion = certificate.criterion;
     stated(reader.theory, certificate)?;
-    let mut ranked = Ranked::read(reader, certificate)?;
+    match &certificate.argument {
+        Argument::Ranks(ranks) => ranked(reader, ranks)?,
+        Argument::Joint(reaches) => joint::check(reader, reaches, &[])?,
+        Argument::Restricted { reaches, blocks } => joint::check(reader, reaches, blocks)?,
+    }
+    Ok(Terminating {
+        program: certificate.program,
+        criterion: certificate.criterion(),
+    })
+}
+
+/// Checks the ranks of a certificate of weak acyclicity.
+fn ranked(reader: &mut Reader<'_>, ranks: &[Rank]) -> Result<(), Refusal> {
+    let mut ranked = Ranked::read(reader, ranks)?;
     for (position, rule) in (0_u32..).zip(reader.theory.rules()) {
         reader.meter.reserve(1)?;
         ranked.rule(reader, position, rule)?;
     }
-    ranked.flows(reader)?;
-    Ok(Terminating {
-        program: certificate.program,
-        criterion,
-    })
+    ranked.flows(reader)
 }
 
 /// Checks what the certificate says it is about.
 fn stated(theory: &PreparedTheory, certificate: &TerminationCertificate) -> Result<(), Uncertain> {
-    let (expected, found) = (certificate.criterion.law(), certificate.law);
+    let (expected, found) = (certificate.criterion().law(), certificate.law);
     if found != expected {
         return Err(Uncertain::Law { expected, found });
     }
@@ -121,18 +146,15 @@ struct Entry {
 struct Ranked<'a>(BTreeMap<&'a Position, Entry>);
 
 /// A slot of a signed relation.
-type Slot = (Sign, SymbolId, u32);
+pub(crate) type Slot = (Sign, SymbolId, u32);
 
 /// The positions of one variable at the atoms of a body or a head.
-type Places = Vec<(u32, Position)>;
+pub(crate) type Places = Vec<(u32, Position)>;
 
 impl<'a> Ranked<'a> {
-    fn read(
-        reader: &mut Reader<'_>,
-        certificate: &'a TerminationCertificate,
-    ) -> Result<Self, Refusal> {
+    fn read(reader: &mut Reader<'_>, ranks: &'a [Rank]) -> Result<Self, Refusal> {
         let mut ranked = BTreeMap::new();
-        for (number, entry) in certificate.ranks.iter().enumerate() {
+        for (number, entry) in ranks.iter().enumerate() {
             let width = entry.position.constants.len() as u64;
             reader.meter.reserve(width.saturating_add(1))?;
             let number = count(number);
@@ -217,7 +239,7 @@ impl<'a> Ranked<'a> {
 }
 
 /// Whether some row can be read at both positions of one slot.
-fn compatible(left: &Position, right: &Position) -> bool {
+pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     let differ = |(left, right): (&Option<TermId>, &Option<TermId>)| {
         left.is_some() && right.is_some() && left != right
     };
@@ -225,7 +247,11 @@ fn compatible(left: &Position, right: &Position) -> bool {
 }
 
 /// Each variable of some atoms of a rule with the position it stands at.
-fn places(reader: &mut Reader<'_>, atoms: &[SignedAtom], law: &Rule) -> Result<Places, Refusal> {
+pub(crate) fn places(
+    reader: &mut Reader<'_>,
+    atoms: &[SignedAtom],
+    law: &Rule,
+) -> Result<Places, Refusal> {
     let mut places = Places::new();
     for atom in atoms {
         let operands = reader.pattern(atom, count(law.variables.len()))?;

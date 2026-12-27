@@ -76,7 +76,7 @@ const FRAGMENT: &str = "signed rules over constants and rule variables";
 /// The fragment that `investigate` decides and `verify` checks for a theory
 /// with an existential rule, with the bounds of the procedure.
 const CHASED: &str = "signed and existential rules over constants and rule variables, \
-    whose chase one criterion, constant-refined weak acyclicity, certifies to end; \
+    whose chase constant-refined weak, joint or restricted joint acyclicity certifies to end; \
     a stopped chase has no continuation, and the certificate binds no source";
 
 /// The procedure that searches for evidence.

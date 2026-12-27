@@ -253,6 +253,14 @@ pub(crate) fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&
     index.and_then(|index| entries.get(index)).ok_or(missing)
 }
 
+/// Appends a set of digests in order.
+pub(crate) fn set(digests: &BTreeSet<Digest>, key: &mut KeyWriter) {
+    key.uint(digests.len() as u64);
+    for digest in digests {
+        key.digest(digest);
+    }
+}
+
 /// The digest of a closed term of the theory. Returns `open` for a term
 /// with a variable in it.
 pub(crate) fn content(

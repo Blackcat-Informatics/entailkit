@@ -35,7 +35,10 @@ mod proof;
 mod result;
 mod work;
 
-pub use certificate::{Criterion, Position, Rank, SCHEDULE, TerminationCertificate, Uncertain};
+pub use certificate::{
+    Argument, Block, BlockStep, Criterion, Placeholder, Position, Rank, Reach, SCHEDULE, Support,
+    TerminationCertificate, Uncertain,
+};
 pub use chase::{
     Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
 };

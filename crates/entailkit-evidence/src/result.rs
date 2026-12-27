@@ -35,8 +35,9 @@ pub enum Unsupported {
     /// No implemented criterion certifies that a chase of the rules ends, so
     /// none runs. This does not show that a chase diverges.
     Uncertified {
-        /// The position of the first rule that the criterion fails at. Its
-        /// witnesses can lead back to the values it creates them from.
+        /// The position of the first rule that the widest criterion fails
+        /// at. The criterion does not exclude that the witnesses of the rule
+        /// lead back to the values it creates them from.
         rule: u32,
     },
 }

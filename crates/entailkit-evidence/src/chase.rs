@@ -13,7 +13,7 @@ use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::certificate::TerminationCertificate;
-use crate::identity::{VERSION, at, content};
+use crate::identity::{VERSION, at, content, set};
 use crate::mismatch::Mismatch;
 
 /// The field that opens the key of each kind of step.
@@ -21,8 +21,6 @@ const CLAIM: u64 = 7;
 const RULE: u64 = 8;
 const TRIGGER: u64 = 9;
 const HEAD: u64 = 10;
-/// The field that opens the key of a position of a certificate.
-const RANK: u64 = 11;
 
 /// A value of a row of a chase.
 ///
@@ -269,12 +267,10 @@ pub fn witness_identity(rule: &Digest, variable: u32, frontier: &[Digest]) -> Di
 }
 
 impl Chase {
-    /// The number of entries a reader of the evidence reads: one for each
-    /// rank, witness, step, table and row, and one for each value, constant
-    /// and position these name.
+    /// The number of entries a reader of the evidence reads: those of the
+    /// certificate, one for each witness, step, table and row, and one for
+    /// each value and position these name.
     pub(crate) fn entries(&self) -> usize {
-        let ranks = self.certificate.ranks.iter();
-        let ranks = ranks.map(|rank| 1 + rank.position.constants.len());
         let witnesses = self.witnesses.iter();
         let witnesses = witnesses.map(|witness| 1 + witness.frontier.len());
         let steps = self.steps.iter().map(|step| match step {
@@ -296,7 +292,8 @@ impl Chase {
             1 + rows.sum::<usize>()
         };
         let tables = self.tables.iter().map(rows);
-        ranks.chain(witnesses).chain(steps).chain(tables).sum()
+        let listed = witnesses.chain(steps).chain(tables);
+        self.certificate.entries() + listed.sum::<usize>()
     }
 
     /// Appends the content of the evidence to a key: the certificate, the
@@ -306,7 +303,7 @@ impl Chase {
         theory: &PreparedTheory,
         key: &mut KeyWriter,
     ) -> Result<(), Mismatch> {
-        certificate(theory, &self.certificate, key)?;
+        self.certificate.write(theory, key)?;
         let mut named = Named {
             theory,
             witnesses: Vec::with_capacity(self.witnesses.len()),
@@ -326,48 +323,6 @@ impl Chase {
 
 /// The content of the rows of one signed relation, each with its pass.
 type Contents = BTreeSet<(Vec<Digest>, u32)>;
-
-/// Appends a set of digests in order.
-fn set(digests: &BTreeSet<Digest>, key: &mut KeyWriter) {
-    key.uint(digests.len() as u64);
-    for digest in digests {
-        key.digest(digest);
-    }
-}
-
-/// Appends the content of a certificate, its ranks as a set.
-fn certificate(
-    theory: &PreparedTheory,
-    certificate: &TerminationCertificate,
-    key: &mut KeyWriter,
-) -> Result<(), Mismatch> {
-    key.text(certificate.criterion.id());
-    key.uint(u64::from(certificate.law));
-    key.digest(&certificate.program);
-    key.text(&certificate.schedule);
-    set(&certificate.sources.iter().copied().collect(), key);
-    let mut ranks = BTreeSet::new();
-    for rank in &certificate.ranks {
-        let position = &rank.position;
-        let relation = theory.terms().symbol_digest(position.relation);
-        let mut entry = KeyWriter::new(Domain::Evidence, VERSION);
-        entry.uint(RANK);
-        entry.uint(u64::from(position.sign == Sign::Negative));
-        entry.digest(&relation.map_err(|_error| Mismatch::Foreign)?);
-        entry.uint(u64::from(position.slot));
-        entry.uint(position.constants.len() as u64);
-        for constant in &position.constants {
-            entry.uint(u64::from(constant.is_some()));
-            if let Some(term) = *constant {
-                entry.digest(&content(theory, term, Mismatch::Foreign)?);
-            }
-        }
-        entry.uint(u64::from(rank.rank));
-        ranks.insert(entry.finish().digest());
-    }
-    set(&ranks, key);
-    Ok(())
-}
 
 /// The theory with the identity of each witness read so far.
 struct Named<'a> {

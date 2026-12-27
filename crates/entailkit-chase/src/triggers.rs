@@ -278,13 +278,8 @@ impl<'a> Fired<'a> {
         for trigger in active {
             let law = trigger.law;
             for (atom, pattern) in (0_u32..).zip(&law.head) {
-                let slots = pattern.slots();
-                meter.reserve(1_u64.saturating_add(slots.len() as u64))?;
-                let value = |slot: &Slot<u32>| match *slot {
-                    Slot::Constant(id) => Some(id),
-                    Slot::Variable(variable) => trigger.value(variable),
-                };
-                let row: Option<Box<[u32]>> = slots.iter().map(value).collect();
+                meter.reserve(1_u64.saturating_add(pattern.slots().len() as u64))?;
+                let row = pattern.bound(|variable| trigger.value(variable)).row();
                 rows.push((pattern, row.ok_or(fault)?));
                 self.heads.push((self.triggers.len(), atom));
             }
