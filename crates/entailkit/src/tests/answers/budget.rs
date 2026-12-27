@@ -30,13 +30,13 @@ fn signed() -> (PreparedTheory, Request) {
     (theory, request)
 }
 
-fn scopes(names: &[&str]) -> EpistemicEnvelope {
+pub(super) fn scopes(names: &[&str]) -> EpistemicEnvelope {
     EpistemicEnvelope {
         scopes: names.iter().map(|&name| name.into()).collect(),
     }
 }
 
-fn open<'a>(
+pub(super) fn open<'a>(
     engine: &'a Engine,
     theory: &'a PreparedTheory,
     request: &Request,
@@ -45,7 +45,7 @@ fn open<'a>(
 }
 
 /// Runs an attempt under a lease, from a continuation or from nothing.
-fn attempt(
+pub(super) fn attempt(
     investigation: &mut Investigation<'_>,
     held: Option<Continuation>,
     names: &[&str],
@@ -100,13 +100,14 @@ fn delivered<'a>(evidence: impl IntoIterator<Item = &'a Evidence>) -> u64 {
                 steps(&explanation.derivation) + named + levels.sum::<usize>()
             }
             Body::Interpretation(model) => rows(&model.tables),
+            Body::Chase(_) => panic!("no theory here is chased"),
         };
     }
     entries as u64
 }
 
 /// The answer and the evidence of a report, without its account.
-fn answer(report: &Report) -> Report {
+pub(super) fn answer(report: &Report) -> Report {
     Report {
         attempt: None,
         continuation: None,
@@ -114,7 +115,7 @@ fn answer(report: &Report) -> Report {
     }
 }
 
-fn rejected(refused: &Refused) -> Vec<(Kind, alloc::string::String, Cause)> {
+pub(super) fn rejected(refused: &Refused) -> Vec<(Kind, alloc::string::String, Cause)> {
     match &refused.denial {
         Denial::Rejected(rejection) => faults(rejection),
         Denial::Stopped(stop) => panic!("expected a rejection, found {stop}"),

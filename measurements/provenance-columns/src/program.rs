@@ -186,7 +186,7 @@ impl Dictionary {
     fn read(theory: &PreparedTheory, claims: &[(u32, &Claim)]) -> Spent<Self> {
         let mut named = BTreeMap::new();
         let rules = theory.rules().iter();
-        let atoms = rules.flat_map(|rule| rule.body.iter().chain([&rule.head]));
+        let atoms = rules.flat_map(|rule| rule.body.iter().chain(&rule.head));
         for atom in atoms.chain(claims.iter().map(|(_, claim)| &claim.content)) {
             for &argument in theory.arguments(atom.term).map_err(text)? {
                 if let Some(Operand::Constant(term)) = theory.operand(argument, 0).map_err(text)? {
@@ -198,6 +198,13 @@ impl Dictionary {
         let ranks = constants.iter().copied().zip(0..).collect();
         Ok(Self { constants, ranks })
     }
+}
+
+/// Requires a rule with one head atom and no existential variable. No input
+/// holds another.
+pub(crate) fn definite(rule: &Rule) -> Spent<&SignedAtom> {
+    let head = rule.definite_head();
+    head.ok_or_else(|| "a rule with no one head".to_string())
 }
 
 /// Requires a positive literal. No input holds another.
@@ -217,7 +224,7 @@ impl Program {
             for literal in &rule.body {
                 positive(literal)?;
             }
-            let about = heads.entry(positive(&rule.head)?).or_default();
+            let about = heads.entry(positive(definite(rule)?)?).or_default();
             about.insert((rule.identity, position), rule);
         }
         let asserted = (0_u32..).zip(theory.claims());
@@ -237,7 +244,8 @@ impl Program {
             stack: Vec::new(),
             parts: Vec::new(),
         };
-        let concluded = theory.rules().iter().map(|rule| rule.head.relation);
+        let heads_of = theory.rules().iter().flat_map(|rule| &rule.head);
+        let concluded = heads_of.map(|head| head.relation);
         let claimed = asserted.iter().map(|(_, claim)| claim.content.relation);
         for relation in concluded.chain(claimed) {
             if !graph.numbers.contains_key(&relation) {
@@ -332,8 +340,9 @@ impl Program {
             let inside = group.contains(&source);
             body.push(Subgoal { source, inside });
         }
-        let pattern = self.pattern(theory, &rule.head, width)?;
-        let head = self.node(rule.head.relation)?;
+        let concluded = definite(rule)?;
+        let pattern = self.pattern(theory, concluded, width)?;
+        let head = self.node(concluded.relation)?;
         self.arities[head] = pattern.len();
         let mut bound = Vec::new();
         for slot in patterns.iter().flatten() {

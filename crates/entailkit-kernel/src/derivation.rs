@@ -65,7 +65,7 @@ pub(crate) fn replay(
 
 /// The conclusion of a step that uses a claim: its content, when the claim
 /// is asserted in a selected scope.
-fn premise(reader: &mut Reader<'_>, step: u32, claim: u32) -> Result<Ground, Refusal> {
+pub(crate) fn premise(reader: &mut Reader<'_>, step: u32, claim: u32) -> Result<Ground, Refusal> {
     let theory = reader.theory;
     let found = usize::try_from(claim)
         .ok()
@@ -143,5 +143,5 @@ fn infer(
             return Err(Mismatch::Premise { step, port }.into());
         }
     }
-    reader.instance(&law.head, substitution)
+    reader.instance(crate::head(law, rule)?, substitution)
 }

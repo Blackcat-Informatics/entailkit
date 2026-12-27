@@ -49,10 +49,12 @@ pub enum Site {
         /// The position of the literal in the body.
         literal: u32,
     },
-    /// The head of the rule at this position.
+    /// A head atom of a rule, by rule and atom position.
     RuleHead {
         /// The position of the rule.
         rule: u32,
+        /// The position of the atom in the head.
+        literal: u32,
     },
     /// The content of the claim at this position.
     Claim(u32),
@@ -98,19 +100,46 @@ pub struct SignedAtom {
     pub occurrence: OccurrenceId,
 }
 
-/// A closed rule: for all values of its variables, the head holds when
-/// every body literal holds.
+/// A closed rule: for all values of its universal variables, when every
+/// body literal holds, there are values of its existential variables under
+/// which every head atom holds.
+///
+/// A rule with no existential variable has one head atom. A rule with an
+/// existential variable is evaluated by a chase alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
-    /// The types of the rule's variables, outermost first.
+    /// The types of the rule's variables, outermost first. The existential
+    /// variables are the last.
     pub variables: Box<[TypeId]>,
     /// The body literals in order.
     pub body: Box<[SignedAtom]>,
-    /// The head literal.
-    pub head: SignedAtom,
+    /// The atoms of the head, which hold together.
+    pub head: Box<[SignedAtom]>,
+    /// The number of existential variables.
+    pub existentials: u32,
     /// The content identity of the rule. Rules that differ only in the
     /// names of their variables have one identity.
     pub identity: Digest,
+}
+
+impl Rule {
+    /// The head of a rule with no existential variable, or `None` for an
+    /// existential rule.
+    #[must_use]
+    pub fn definite_head(&self) -> Option<&SignedAtom> {
+        match &*self.head {
+            [head] if self.existentials == 0 => Some(head),
+            _ => None,
+        }
+    }
+
+    /// The number of universal variables, which come before the existential
+    /// ones in the variable list.
+    #[must_use]
+    pub fn universals(&self) -> u32 {
+        let variables = u32::try_from(self.variables.len()).unwrap_or(u32::MAX);
+        variables.saturating_sub(self.existentials)
+    }
 }
 
 /// A claim: a source asserts or quotes content in a scope.
@@ -151,11 +180,14 @@ pub struct PreparedTheory {
     pub(crate) scopes: Arena<Scope>,
     pub(crate) scope_names: BTreeMap<Box<str>, ScopeId>,
     pub(crate) rules: Vec<Rule>,
+    /// The position of the first rule with an existential variable.
+    pub(crate) existential: Option<u32>,
     pub(crate) claims: Vec<Claim>,
     pub(crate) queries: Vec<Query>,
     pub(crate) query_generation: Generation,
     pub(crate) occurrences: Arena<Occurrence>,
     pub(crate) snapshot: Digest,
+    pub(crate) program: Digest,
     pub(crate) contract: Digest,
     pub(crate) source_units: u64,
     pub(crate) expanded_occurrences: u64,
@@ -166,6 +198,17 @@ impl PreparedTheory {
     #[must_use]
     pub const fn snapshot(&self) -> Digest {
         self.snapshot
+    }
+
+    /// The identity of what the theory derives with: its rules and the
+    /// relations it declares as never derived, each as a sorted set.
+    ///
+    /// The claims, the scopes and the order of the declarations leave it
+    /// unchanged. A rule more, a rule less and a never-derive declaration
+    /// more or less change it.
+    #[must_use]
+    pub const fn program(&self) -> Digest {
+        self.program
     }
 
     /// The identity of the contract the theory was admitted under.
@@ -180,10 +223,19 @@ impl PreparedTheory {
         &self.terms
     }
 
-    /// The rules in the order they were declared.
+    /// The rules in the order they were declared. A clause whose head is a
+    /// conjunction with no existential variable gives one rule for each
+    /// atom, in the order of the conjunction.
     #[must_use]
     pub fn rules(&self) -> &[Rule] {
         &self.rules
+    }
+
+    /// The position of the first rule with an existential variable, or
+    /// `None` when the theory has no such rule.
+    #[must_use]
+    pub const fn existential_rule(&self) -> Option<u32> {
+        self.existential
     }
 
     /// The claims in the order they were declared.
@@ -229,6 +281,15 @@ impl PreparedTheory {
     /// Returns a [`HandleError`] for a handle of another theory.
     pub fn scope_name(&self, scope: ScopeId) -> Result<&str, HandleError> {
         Ok(&self.scopes.get(scope)?.name)
+    }
+
+    /// The digest of the name of a scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`HandleError`] for a handle of another theory.
+    pub fn scope_digest(&self, scope: ScopeId) -> Result<Digest, HandleError> {
+        Ok(self.scopes.get(scope)?.digest)
     }
 
     /// One occurrence.

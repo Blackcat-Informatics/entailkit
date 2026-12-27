@@ -16,13 +16,14 @@
 
 use alloc::vec::Vec;
 
+use entailkit_core::Digest;
 use entailkit_evidence::Mismatch;
 use entailkit_ir::PreparedTheory;
 use entailkit_relations::{Batch, Key, Probe, Push, Records, Run, Slot, Solutions, Tiers, merged};
 
 use crate::Halt;
 use crate::program::Plan;
-use crate::state::{Entry, Materialization, Origin};
+use crate::state::{Dictionary, Entry, Materialization, Origin};
 
 /// One application of a rule in a commit: the rule, the pattern of its
 /// head by ids and the ways its body holds.
@@ -30,6 +31,21 @@ pub(crate) struct Part<'a> {
     pub(crate) plan: &'a Plan,
     pub(crate) head: &'a [Slot<u32>],
     pub(crate) solutions: Solutions,
+}
+
+/// The content identity of the value with an id.
+pub(crate) fn identity(
+    theory: &PreparedTheory,
+    dictionary: &Dictionary,
+    id: u32,
+) -> Result<Digest, Halt> {
+    if let Some(term) = dictionary.constant(id) {
+        return Ok(theory.terms().digest(term)?);
+    }
+    let place = dictionary.witness(id);
+    let place = place.and_then(|place| usize::try_from(place).ok());
+    let identity = place.and_then(|place| dictionary.witnesses.get(place));
+    identity.copied().ok_or(Halt::Failed(Mismatch::Foreign))
 }
 
 /// How the runs of a relation take the run of a commit.
@@ -247,7 +263,7 @@ impl Candidates<'_> {
     /// The fact of a new row that keeps a candidate.
     ///
     /// The fact spends four steps for its parts, one for each variable it
-    /// gives a term and one for each digest of its key, besides the reads
+    /// gives a value and one for each digest of its key, besides the reads
     /// of the solution for the variables the row does not hold and for
     /// the facts the body literals read.
     fn entry<S>(
@@ -273,7 +289,7 @@ impl Candidates<'_> {
                 Some(&id) => id,
                 None => probe.value(variable, at, spend)?.ok_or(fault)?,
             };
-            substitution.push(state.dictionary.constant(id).ok_or(fault)?);
+            substitution.push(id);
         }
         let mut premises = Vec::with_capacity(plan.body.len());
         for literal in 0..plan.body.len() {
@@ -283,14 +299,14 @@ impl Candidates<'_> {
         }
         let mut key = Vec::with_capacity(plan.pattern.len());
         for slot in &plan.pattern {
-            let term = match *slot {
-                Slot::Constant(term) => Some(term),
+            key.push(match *slot {
+                Slot::Constant(term) => theory.terms().digest(term)?,
                 Slot::Variable(variable) => {
                     let place = usize::try_from(variable).ok();
-                    place.and_then(|at| substitution.get(at)).copied()
+                    let id = place.and_then(|at| substitution.get(at)).copied();
+                    identity(theory, &state.dictionary, id.ok_or(fault)?)?
                 }
-            };
-            key.push(theory.terms().digest(term.ok_or(fault)?)?);
+            });
         }
         Ok(Entry {
             node: plan.head,

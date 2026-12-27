@@ -38,6 +38,12 @@
 //! are evaluated again as one stratum, whose commits add the facts of each
 //! height in turn, up to the height of the question.
 //!
+//! An [`Instance`] runs the same rounds over a whole theory for a chase. It
+//! closes the rows under the rules with no existential variable, finds the
+//! ways a body holds, and takes rows that a caller gives as the start of the
+//! next pass. It covers no existential rule itself. Its rows live in
+//! [`Passes`] that the caller keeps, and a stopped run continues from them.
+//!
 //! A step of work is a term, a claim or a rule read, a part of a fact
 //! built, or a line of 64 bytes of a run, of solutions or of candidate
 //! rows read or written.
@@ -48,6 +54,7 @@ extern crate alloc;
 
 mod commit;
 mod heights;
+mod instance;
 mod maintain;
 mod program;
 mod propose;
@@ -61,6 +68,7 @@ use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupport
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
 
+pub use instance::{Ground, Instance, Passes, Pattern, spend};
 pub use state::Materialization;
 
 /// Why an evaluation proposes nothing.
@@ -162,7 +170,8 @@ pub enum Proofs {
 /// Returns [`Halt::Stopped`] when the meter refuses a reservation;
 /// [`Halt::Unsupported`] when a rule or a claim in force that the question
 /// depends on has an argument that is neither a constant nor a rule
-/// variable, or a rule whose body does not bind one of its variables; and
+/// variable, or a rule whose body does not bind one of its variables, or
+/// when any rule of the theory has an existential variable; and
 /// [`Halt::Failed`] for a question of another theory and for a state that
 /// was filled for other relations than those of the question. A call that
 /// fails can leave the state part way through a step, so a caller does
@@ -219,12 +228,12 @@ fn complete(
     program: &program::Program<'_>,
     premises: &[ScopeId],
     state: &mut Materialization,
-    reader: &mut program::Reader<'_>,
+    reader: &mut program::Reader<'_, '_>,
 ) -> Result<BTreeSet<ScopeId>, Halt> {
     reader.meter.reserve(premises.len() as u64)?;
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
     if state.is_empty() {
-        let dictionary = reader.constants(program)?;
+        let dictionary = reader.constants(program, Vec::new())?;
         state.begin(&program.nodes, &selected, dictionary);
         reader.meter.applied();
     } else if state.nodes == program.nodes {

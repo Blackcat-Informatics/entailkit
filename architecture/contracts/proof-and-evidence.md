@@ -6,6 +6,8 @@ The independent portable Rust kernel consumes admitted input, a selected calculu
 
 The trusted path includes input decoding, typing, primitive inference validation, arithmetic used by checks and the final scope comparison. Minimize it and publish its version. Expose a checked judgment only through successful verification. A checker budget stop leaves an unverified candidate. Reject malformed evidence with the first failed obligation and retain its diagnostic.
 
+The kernel covers rules with one head atom and no existential variable in every form of evidence. It covers an [existential rule](../calculi/datalog-and-chase.md#rules-and-admission) in one form, the [chase](#chase). It refuses a derivation, an explanation, an interpretation and a closure of one relation about a theory that holds such a rule, so it accepts no countermodel that violates one.
+
 ## Certificate families
 
 | Family | Reconstruct independently |
@@ -48,9 +50,67 @@ By induction on the height, a literal with a derivation of height `h` is then at
 
 **Ties.** Where several derivations have the least height, the engine returns one by a fixed rule that holds for every step. A claim comes before a rule, and the least claim by identity is taken. Of several rule applications the one taken is the least by the identity of the rule, then by the place of the last body literal whose premise is of the height below, then by the rows of its premises in body order, compared by the digests of their terms. The explanation follows the theory, the question and the selected scopes, and not the attempts before it. The kernel checks the height and not the tie rule.
 
-**Production.** The engine stores no height and no provenance beside the one derivation it keeps for each fact. When a caller asks, it evaluates the relations the question depends on again, as one stratum from the claims of the selected scopes, and stops at the height of the question. That is one evaluation of those relations beyond the search. It is at most the work of a complete evaluation by height, and it is paid for each question again. Two signs that both follow share one evaluation.
+**Production.** The engine stores no height and no provenance beside the one derivation it keeps for each fact. When a caller asks, it evaluates the relations the question depends on again, as one stratum from the claims of the selected scopes, and stops at the height of the question. That is one evaluation of those relations beyond the search. A commit joins the body of a rule only for a literal that gained a row in the commit before. It is at most the work of a complete evaluation by height, and it is paid for each question again. Two signs that both follow share one evaluation.
 
 **Cost of checking.** The check needs a pass over the rule instances below the height of the question, because one that it did not read could conclude the question lower. It reads each level row once, each rule and each claim of the theory once, and each way a rule body holds in the levels once. It seeks the rows of a body literal by the operands already known at its start and reads the others in turn. Its work can exceed by far that of checking the derivation. The bytes of the levels grow with the number of literals below that height. A derivation of height one carries no level. Its check finds the relations the question depends on from the rules, reads the claims about them and tries no rule body. At height zero nothing can be lower, so the check of the height ends with the steps. The levels hold every row of a relation the question depends on. They are not cut down to the rows that the constants of the question can reach.
+
+## Termination
+
+A termination certificate proposes that the chase of the rules of a theory ends under one schedule, from one source. It names the criterion, the version of the obligations of that criterion, the identity of the program, the schedule and the identity of the source, which covers the snapshot of the theory and the selected scopes. Its argument has the form of its criterion. The identity of the program covers every rule and every never-derive declaration of the theory. A certificate about some of the rules therefore fails for all of them.
+
+The kernel checks that the version, the program, the schedule and the source are those it expects. The argument reads no claim. The source binds the certificate to the whole snapshot and the whole selection of its run, and not to the single predicates that an analysis read. Any change to a claim in the selection makes the certificate invalid, whatever its argument, and the kernel refuses it. It then reads the positions of every rule from the theory and checks the obligations of the criterion. It runs no analysis. Two positions of one slot are compatible when no slot holds two different constants in them.
+
+**Weak acyclicity.** The argument is a rank for each position. The kernel looks up each rank and compares. It computes no rank and looks for no cycle. It checks that:
+
+- each position of the head that holds a universal variable has at least the rank of each position of the body that holds that variable
+- each position of the head that holds an existential variable has a higher rank than each position of the body that holds a variable the head uses
+- a position that a head writes has at most the rank of each compatible position that a body reads
+- every rank is of a position of some rule, and no position has two.
+
+A value that a rule carries never falls in rank, and a witness has a higher rank than every value it is created for. By induction on the rank, finitely many values reach each position. The number of rows is then finite, and a chase that adds a row in each pass ends.
+
+**Joint acyclicity.** The argument is one reach for each existential variable of the rules: a set of positions and a rank. A reach covers a universal variable of a rule when each position of the body that holds the variable is compatible with a position of the reach. The kernel looks up positions and compares ranks. It extends no reach. It checks that:
+
+- each existential variable of each rule has one reach, and no reach is of anything else
+- every position of a reach is written by some head, and none is listed twice
+- the reach of a variable holds each position at which the head of its rule holds the variable
+- when a reach covers a variable that the head of a rule uses, it holds each position at which the head holds the variable
+- when that rule has existential variables, the reach of each has a higher rank than the reach that covers.
+
+By induction on the steps of a chase, a witness stands only at positions of its reach. A witness that is created for another then has a higher rank. By induction on the rank, each existential variable has finitely many witnesses.
+
+**Restricted joint acyclicity.** The argument is the reaches and a list of blocks. A block names a creating rule, one of its existential variables, a blocked rule and one of its universal variables. The last two obligations above do not apply to the blocked rule where the reach of that existential variable covers that universal variable. The block holds a derivation over the variables of the two rules, and the kernel replays it. It reads the presumed rows from the rules: the body and the head of the creating rule, and the body of the blocked rule with the witness as the value of the named variable. It checks that:
+
+- the block names variables of the two kinds, and no two blocks name the same four parts
+- each step applies a rule with no existential variable, and each of its body literals is a presumed row or the conclusion of an earlier step
+- with the stated values of the existential variables of the blocked rule, each of its head atoms is a presumed row or the conclusion of a step.
+
+[The schedule](../calculi/datalog-and-chase.md#certification) then never fires the blocked rule with that value.
+
+The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
+
+## Chase
+
+The evidence of a chase holds the identity of the question, the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
+
+The kernel reads each part once. The pass of a claim is zero, that of a rule step is the latest pass among its premises, and that of a firing is one later. The kernel checks that:
+
+- the evidence names the question that is asked
+- the termination certificate holds for the theory and the selected scopes
+- each premise is an earlier step that concludes its body literal
+- each firing names the witnesses of its own rule, variables and frontier, no two witnesses are one, and each is created once
+- each row is concluded by exactly one step, in the pass the row states, and each selected asserted claim is a row of pass zero
+- for each way the body of a rule with no existential variable holds, with `r` the latest pass it reads, the head is a row of pass `r` or before
+- for each way the body of an existential rule holds, some rows of pass `r + 1` or before satisfy the whole head
+- no rows of the passes before a firing satisfy its whole head.
+
+The rows then satisfy every claim and every rule. Every interpretation that satisfies both holds an image of each row under one map that keeps the constants, because each step maps into it. An atom over constants therefore follows exactly when it is a row, and one judgment settles both signs of the question.
+
+The kernel does not establish that the rows are all those of the schedule. A trigger is satisfied when some rows of the next pass satisfy its head, and the rows of another firing of that pass can do so. Evidence that leaves such a trigger out is accepted. It holds a model of the claims and the rules that sound firings reach, so its answers over constants are the same, and its identity is another. The chase of this engine fires every trigger that is active in the closed instance.
+
+A removed witness, a row that no step concludes, a false statement that a head was satisfied, a firing whose head held before it and a trigger that is still active each fail one of these obligations. The kernel calls neither the chase nor the analysis. It reads the ways a body holds with nested passes over the rows, and seeks the rows of an atom by the operands already known at its start. That part can cost more than the search.
+
+The identity of a chase covers its question, its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
 
 ## Provenance columns
 
@@ -62,7 +122,7 @@ The [derivation form measurement](../../measurements/derivation-forms/README.md)
 
 The rule promotes when, on every input, the check of the ordered form searches no structure whose size grows with the theory, the facts or the derivation, makes no cycle check, takes under 0.2 of the evaluation steps, and has bytes and checking steps that are not above those of a baseline that was built. Three clauses hold on all fourteen inputs and two fail.
 
-- **Search of a growing structure.** Fails on all fourteen inputs. The source of the kernel decides this clause and no count does. For each claim step that is in range and asserted, line 70 of `crates/entailkit-kernel/src/derivation.rs` looks the scope of the claim up in the ordered set of the scopes that the request selects. A request can select every scope that a theory declares, so the set can grow with the theory, and a host grant can bound it. The set holds one entry on every measured input, so no measurement shows the lookup growing. A rule step searches nothing: line 129 of the same file reads each premise by its position among the conclusions of the earlier steps.
+- **Search of a growing structure.** Fails on all fourteen inputs. The source of the kernel decides this clause and no count does. For each claim step that is in range and asserted, the function `premise` in `crates/entailkit-kernel/src/derivation.rs` looks the scope of the claim up in the ordered set of the scopes that the request selects. A request can select every scope that a theory declares, so the set can grow with the theory, and a host grant can bound it. The set holds one entry on every measured input, so no measurement shows the lookup growing. A rule step searches nothing: the function `infer` in the same file reads each premise by its position among the conclusions of the earlier steps.
 - **Cycle check.** Holds. The kernel marks no step.
 - **Checking against evaluation.** Holds. The checking steps of the ordered form reach 0.105 of the evaluation steps at most, on the doubling input of 12 levels with 295 steps against 2,808. On the closure inputs the ratio is 0.00002 to 0.029. The facade reports search and logging as one total, so the bound is shown against their sum and not against search alone.
 - **Bytes against a built baseline.** Fails on all eight closure inputs against the tree. The bytes of a form are one byte for the kind of a step and four for each number, and the bytes of the tree leave out its premise numbers. A closure derivation uses each fact once, so its tree repeats no step and is smaller by four bytes for each premise: 11,238 bytes against 15,322 on the chain of 512 nodes. The definitions of the forms and of the closure family decide this clause without a run. On the four doubling inputs where the tree is built the ordered form is smaller, with 645 bytes against 94,190 at 12 levels and 865 against 1,507,310 at 16. At 20 and 24 levels the tree has 3,145,726 and 50,331,646 steps and is not built.

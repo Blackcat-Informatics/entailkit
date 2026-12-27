@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod answers;
+mod clauses;
 mod graph;
 mod regimes;
 
@@ -580,8 +581,9 @@ fn the_snapshot_ignores_declaration_order_and_follows_a_changed_claim() {
                 Stated::Irreflexivity => {
                     let (item, term) = order.variable("z");
                     let itself = order.less(term, term);
+                    let body = [Literal::positive(itself)];
                     let head = Literal::negative(itself);
-                    order.draft.rule(&[item], &[], head).unwrap();
+                    order.draft.rule(&[item], &body, head).unwrap();
                 }
                 Stated::Below(left, right) => {
                     let (left, right) = (order.individual(left), order.individual(right));

@@ -36,6 +36,13 @@ pub enum Domain {
     Evidence,
     /// The rules and the axioms of an entailment regime.
     Regime,
+    /// An individual that a rule with existential variables creates.
+    Witness,
+    /// The rules and the never-derive declarations of a theory, without its
+    /// claims.
+    Program,
+    /// The asserted claims of some scopes of a theory.
+    Source,
 }
 
 impl Domain {
@@ -54,6 +61,9 @@ impl Domain {
             Self::Scope => 9,
             Self::Evidence => 10,
             Self::Regime => 11,
+            Self::Witness => 12,
+            Self::Program => 13,
+            Self::Source => 14,
         }
     }
 }

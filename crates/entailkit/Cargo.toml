@@ -15,6 +15,7 @@ keywords = ["logic", "datalog", "prolog", "reasoning", "entailment"]
 categories = ["algorithms", "science", "wasm"]
 
 [dependencies]
+entailkit-chase = { workspace = true }
 entailkit-contract = { workspace = true }
 entailkit-core = { workspace = true }
 entailkit-datalog = { workspace = true }

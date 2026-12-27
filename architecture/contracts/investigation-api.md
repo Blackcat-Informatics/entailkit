@@ -22,13 +22,13 @@ Every request carries a schema edition, operation, subject, theory and source se
 
 ## Implemented operations
 
-The library implements `prepare`, `admit`, `investigate`, `resume`, `explain` and `verify` for signed rules, and an `Investigation` that governs several attempts. The rest of this document is a proposal.
+The library implements `prepare`, `admit`, `investigate`, `resume`, `explain` and `verify` for signed rules, and an `Investigation` that governs several attempts. All of them but `explain` also cover a theory with an existential rule, by a [restricted chase](../calculi/datalog-and-chase.md#the-restricted-chase). The rest of this document is a proposal.
 
 | Call | Effect |
 |---|---|
 | `Investigation::open` | Admits a request and opens the budget. Its step ceiling, its scopes and its contract bound every attempt |
 | `begin` | Leases steps to a first attempt over selected scopes and returns a branch |
-| `extend` | Leases further steps to an attempt that continues an earlier one, under the same scopes or others |
+| `extend` | Leases further steps to an attempt that continues an earlier one, under the same scopes or others. A chase continues only under its own |
 | `explaining` | Asks the attempt of a branch for derivations of least height |
 | `run` | Runs a branch and returns its outcome |
 | `verify` | Checks presented evidence within the budget |

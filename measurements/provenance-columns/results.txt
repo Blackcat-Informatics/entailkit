@@ -3,11 +3,11 @@ check shortcut instances=1 explained=57 absent=135 round_misled=0 refused: cut=1
 check cycle instances=1 explained=18 absent=6 round_misled=0 refused: cut=6 rule=3 constant=3 premise=6 claim=6 level=0 withdrawn=2
 check closure instances=2304 explained=145152 absent=103680 round_misled=0 refused: cut=48384 rule=34992 constant=77322 premise=69984 claim=55710 level=7344 withdrawn=6192
 check layered instances=27648 explained=2915712 absent=3056256 round_misled=345216 refused: cut=971904 rule=3638592 constant=2616312 premise=2425728 claim=1162524 level=831936 withdrawn=108192
-engine deep-128 investigate-before reading=2103 maintenance=0 search=145110 evidence=2044 checking=2041 proof_entries=887
-engine deep-128 explain-before reading=2103 maintenance=0 search=145110 evidence=390326 checking=141861 proof_entries=26149
+engine deep-128 investigate-before reading=2103 maintenance=0 search=145107 evidence=2044 checking=2041 proof_entries=887
+engine deep-128 explain-before reading=2103 maintenance=0 search=145107 evidence=174993 checking=141861 proof_entries=26149
 engine deep-128 resume-withdrawn reading=171 maintenance=42050 search=30928 evidence=24907 checking=3097554 proof_entries=0
-engine deep-128 investigate-after reading=2102 maintenance=0 search=143084 evidence=2033 checking=2024 proof_entries=880
-engine deep-128 explain-after reading=2102 maintenance=0 search=143084 evidence=383363 checking=139673 proof_entries=25754
+engine deep-128 investigate-after reading=2102 maintenance=0 search=143081 evidence=2033 checking=2024 proof_entries=880
+engine deep-128 explain-after reading=2102 maintenance=0 search=143081 evidence=172880 checking=139673 proof_entries=25754
 facts deep-128 none before=8255 after=8127 commits=129
 bytes deep-128 none runs=32965 provenance=0 waiting=0
 steps deep-128 none evaluation total=68017 search=68017 logging=0 beside=0
@@ -48,11 +48,11 @@ proof deep-128 flat question=path(v1,v127) steps=252 step_bytes=3772 level_bytes
 time deep-128 flat evaluation=5852 withdrawal=5043 rebuild=5731
 clause deep-128 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause deep-128 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
-engine deep-512 investigate-before reading=9295 maintenance=0 search=3843705 evidence=8200 checking=8185 proof_entries=3575
-engine deep-512 explain-before reading=9295 maintenance=0 search=3843705 evidence=20283685 checking=2238693 proof_entries=399589
+engine deep-512 investigate-before reading=9295 maintenance=0 search=3843702 evidence=8200 checking=8185 proof_entries=3575
+engine deep-512 explain-before reading=9295 maintenance=0 search=3843702 evidence=4261007 checking=2238693 proof_entries=399589
 engine deep-512 resume-withdrawn reading=555 maintenance=686374 search=655582 evidence=407845 checking=200544018 proof_entries=0
-engine deep-512 investigate-after reading=9294 maintenance=0 search=3831753 evidence=8189 checking=8168 proof_entries=3568
-engine deep-512 explain-after reading=9294 maintenance=0 search=3831753 evidence=20201510 checking=2229977 proof_entries=398042
+engine deep-512 investigate-after reading=9294 maintenance=0 search=3831750 evidence=8189 checking=8168 proof_entries=3568
+engine deep-512 explain-after reading=9294 maintenance=0 search=3831750 evidence=4249994 checking=2229977 proof_entries=398042
 facts deep-512 none before=131327 after=130815 commits=513
 bytes deep-512 none runs=984850 provenance=0 waiting=0
 steps deep-512 none evaluation total=2607919 search=2607919 logging=0 beside=0
@@ -93,11 +93,11 @@ proof deep-512 flat question=path(v1,v511) steps=1020 step_bytes=15292 level_byt
 time deep-512 flat evaluation=110712 withdrawal=109326 rebuild=108564
 clause deep-512 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause deep-512 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
-engine bulk-128 investigate-before reading=3645 maintenance=0 search=357154 evidence=2025 checking=513 proof_entries=54
-engine bulk-128 explain-before reading=3645 maintenance=0 search=357154 evidence=422487 checking=513599 proof_entries=47418
+engine bulk-128 investigate-before reading=3645 maintenance=0 search=357151 evidence=2025 checking=513 proof_entries=54
+engine bulk-128 explain-before reading=3645 maintenance=0 search=357151 evidence=403623 checking=513599 proof_entries=47418
 engine bulk-128 resume-withdrawn reading=428 maintenance=82534 search=152758 evidence=49420 checking=18240806 proof_entries=0
-engine bulk-128 investigate-after reading=3644 maintenance=0 search=352933 evidence=2013 checking=511 proof_entries=54
-engine bulk-128 explain-after reading=3644 maintenance=0 search=352933 evidence=417534 checking=505530 proof_entries=46956
+engine bulk-128 investigate-after reading=3644 maintenance=0 search=352930 evidence=2013 checking=511 proof_entries=54
+engine bulk-128 explain-after reading=3644 maintenance=0 search=352930 evidence=398954 checking=505530 proof_entries=46956
 facts bulk-128 none before=16257 after=16130 commits=11
 bytes bulk-128 none runs=65148 provenance=0 waiting=0
 steps bulk-128 none evaluation total=173624 search=173624 logging=0 beside=0
@@ -138,11 +138,11 @@ proof bulk-128 flat question=path(v1,v52) steps=16 step_bytes=232 level_bytes=12
 time bulk-128 flat evaluation=5574 withdrawal=5479 rebuild=5496
 clause bulk-128 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause bulk-128 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
-engine bulk-512 investigate-before reading=15445 maintenance=0 search=6668399 evidence=7829 checking=1710 proof_entries=75
-engine bulk-512 explain-before reading=15445 maintenance=0 search=6668399 evidence=7879759 checking=8113394 proof_entries=740325
+engine bulk-512 investigate-before reading=15445 maintenance=0 search=6668396 evidence=7829 checking=1710 proof_entries=75
+engine bulk-512 explain-before reading=15445 maintenance=0 search=6668396 evidence=7382591 checking=8113394 proof_entries=740325
 engine bulk-512 resume-withdrawn reading=1580 maintenance=1291349 search=3018243 evidence=769432 checking=1131763421 proof_entries=0
-engine bulk-512 investigate-after reading=15444 maintenance=0 search=6653894 evidence=7796 checking=1678 proof_entries=61
-engine bulk-512 explain-after reading=15444 maintenance=0 search=6653894 evidence=7586295 checking=7741697 proof_entries=706511
+engine bulk-512 investigate-after reading=15444 maintenance=0 search=6653891 evidence=7796 checking=1678 proof_entries=61
+engine bulk-512 explain-after reading=15444 maintenance=0 search=6653891 evidence=7269998 checking=7741697 proof_entries=706511
 facts bulk-512 none before=247301 after=246818 commits=14
 bytes bulk-512 none runs=1853944 provenance=0 waiting=0
 steps bulk-512 none evaluation total=3744440 search=3744440 logging=0 beside=0
@@ -183,11 +183,11 @@ proof bulk-512 flat question=path(v1,v219) steps=18 step_bytes=262 level_bytes=1
 time bulk-512 flat evaluation=114066 withdrawal=114272 rebuild=124282
 clause bulk-512 columns explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
 clause bulk-512 flat explanations=true evaluation=true (1000/1000) withdrawal=true (1000/1000)
-engine layered-128 investigate-before reading=2900 maintenance=0 search=232779 evidence=2050 checking=2176 proof_entries=891
-engine layered-128 explain-before reading=2900 maintenance=0 search=232779 evidence=15375 checking=4425 proof_entries=1163
+engine layered-128 investigate-before reading=2900 maintenance=0 search=232773 evidence=2050 checking=2176 proof_entries=891
+engine layered-128 explain-before reading=2900 maintenance=0 search=232773 evidence=15179 checking=4425 proof_entries=1163
 engine layered-128 resume-withdrawn reading=333 maintenance=74789 search=44188 evidence=2050 checking=2174 proof_entries=891
-engine layered-128 investigate-after reading=2899 maintenance=0 search=224505 evidence=2050 checking=2174 proof_entries=891
-engine layered-128 explain-after reading=2899 maintenance=0 search=224505 evidence=742532 checking=223797 proof_entries=50662
+engine layered-128 investigate-after reading=2899 maintenance=0 search=224499 evidence=2050 checking=2174 proof_entries=891
+engine layered-128 explain-after reading=2899 maintenance=0 search=224499 evidence=309542 checking=223797 proof_entries=50662
 facts layered-128 none before=16508 after=16383 commits=132
 bytes layered-128 none runs=65924 provenance=0 waiting=0
 steps layered-128 none evaluation total=88377 search=88377 logging=0 beside=0
@@ -228,11 +228,11 @@ proof layered-128 flat question=q(v0,v127) steps=255 step_bytes=3819 level_bytes
 time layered-128 flat evaluation=8376 withdrawal=7885 rebuild=7732
 clause layered-128 columns explanations=true evaluation=false (1386/1000) withdrawal=false (3415/1000)
 clause layered-128 flat explanations=true evaluation=false (1376/1000) withdrawal=false (8540/1000)
-engine layered-512 investigate-before reading=12396 maintenance=0 search=5266014 evidence=8206 checking=8704 proof_entries=3579
-engine layered-512 explain-before reading=12396 maintenance=0 search=5266014 evidence=67975 checking=17481 proof_entries=4619
+engine layered-512 investigate-before reading=12396 maintenance=0 search=5266008 evidence=8206 checking=8704 proof_entries=3579
+engine layered-512 explain-before reading=12396 maintenance=0 search=5266008 evidence=67235 checking=17481 proof_entries=4619
 engine layered-512 resume-withdrawn reading=1101 maintenance=1184015 search=877400 evidence=8206 checking=8702 proof_entries=3579
-engine layered-512 investigate-after reading=12395 maintenance=0 search=5148300 evidence=8206 checking=8702 proof_entries=3579
-engine layered-512 explain-after reading=12395 maintenance=0 search=5148300 evidence=39982133 checking=3549429 proof_entries=792550
+engine layered-512 investigate-after reading=12395 maintenance=0 search=5148294 evidence=8206 checking=8702 proof_entries=3579
+engine layered-512 explain-after reading=12395 maintenance=0 search=5148294 evidence=7366931 checking=3549429 proof_entries=792550
 facts layered-512 none before=262652 after=262143 commits=516
 bytes layered-512 none runs=1838616 provenance=0 waiting=0
 steps layered-512 none evaluation total=2944923 search=2944923 logging=0 beside=0

@@ -188,7 +188,8 @@ impl<'a> Law<'a> {
         rule: u32,
         law: &Rule,
     ) -> Result<Option<Self>, Refusal> {
-        let Some(holds) = tables.get(&(law.head.sign, law.head.relation)) else {
+        let head = crate::head(law, rule)?;
+        let Some(holds) = tables.get(&(head.sign, head.relation)) else {
             return Ok(None);
         };
         let width = count(law.variables.len());
@@ -205,7 +206,7 @@ impl<'a> Law<'a> {
             rule,
             variables: law.variables.len(),
             body,
-            head: reader.pattern(&law.head, width)?,
+            head: reader.pattern(head, width)?,
             holds,
         }))
     }
@@ -263,8 +264,11 @@ impl<'a> Law<'a> {
     }
 }
 
-/// The value a binding gives a variable of the head of a rule. Every way
-/// the body holds binds each variable that evaluation covers.
+/// The value a binding gives a variable of the head of a rule.
+///
+/// Admission lets a head use a universal variable only when the body does,
+/// and every way the body holds binds the variables of the body. The refusal
+/// is a guard that no admitted theory reaches.
 pub(crate) fn value(
     rule: u32,
     variable: u32,

@@ -21,10 +21,19 @@
 //! rule sets included, whose atoms apply a relation to constants and rule
 //! variables.
 //!
+//! A theory with an existential rule is answered by a restricted chase of
+//! the whole theory. The attempt runs only with a
+//! [`TerminationCertificate`] that the checker accepted, under one
+//! [`Criterion`] of three, and refuses other theories as [`Unsupported::Uncertified`].
+//! Its evidence is a [`Chase`]: every row with the steps that conclude it,
+//! in which each [`Witness`] is a value of its own kind and no term. No
+//! explanation covers a chase.
+//!
 //! The report of an attempt that ran to its end or stopped holds a
 //! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
 //! it under a higher ceiling, and maintains a completed one when the
-//! request selects other scopes.
+//! request selects other scopes. A chase is resumed over the scopes it began
+//! with and is not maintained.
 //!
 //! [`Engine::explain`] answers as either of them does with an
 //! [`Explanation`] in place of each derivation: a derivation of least
@@ -63,6 +72,7 @@
 extern crate alloc;
 
 mod engine;
+mod held;
 mod investigation;
 mod materialize;
 mod rejection;
@@ -101,14 +111,16 @@ pub mod entailment {
     };
 }
 pub use entailkit_evidence::{
-    Body, Charge, Closure, Completeness, Derivation, Evaluation, Evidence, Explanation,
-    Information, Interpretation, Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported,
+    Argument, Block, BlockStep, Body, Charge, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
+    Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, Information,
+    Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach, SCHEDULE, Spend,
+    Step, Stop, Support, Table, TerminationCertificate, Uncertain, Unsupported, Value, Witness,
     Work,
 };
 pub use entailkit_ir::{
-    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, PreparedTheory,
-    Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef, SymbolRef, TermRef,
-    TheoryDraft, TheoryError, TypeRef, VariableRef,
+    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,
+    PreparedTheory, Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef,
+    SymbolRef, TermRef, TheoryDraft, TheoryError, TypeRef, VariableRef,
 };
 pub use entailkit_kernel::{Closed, Finding, Judgment};
 pub use entailkit_session::{Balance, Cancellation};

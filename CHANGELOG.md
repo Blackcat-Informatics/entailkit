@@ -5,6 +5,33 @@
 
 ## 0.1.1
 
+- A rule head is one atom, a conjunction of atoms or a conjunction with
+  existential variables. `TheoryDraft::clause` states a clause, and a
+  conjunction with no existential variable is admitted as one rule for
+  each atom. `TheoryDraft::never_derive` declares a relation that no rule
+  concludes. Admission refuses by name a disjunctive head, a head of no
+  atom, negation as failure, a head variable that is neither in the body
+  nor existential, an existential variable that is in the body or not in
+  the head, and a head of a never-derived relation.
+- `Engine::investigate` answers a question of a theory with an existential
+  rule by a restricted chase of the whole theory. The chase runs only with
+  a termination certificate that the checker accepted. The
+  criteria are weak acyclicity, joint acyclicity and restricted joint
+  acyclicity over positions refined by constants, tried in this order. The
+  certificate names its criterion, and a theory that none covers is
+  reported as `Unsupported::Uncertified` before the first pass. The report carries one closure for both sides of
+  the question. The checker accepts it only when every row is derived,
+  every rule holds and no trigger was left active or fired without need. A
+  witness is a value of its own kind and no term. The certificate names
+  the program, the snapshot and the selected scopes, and the evidence names
+  the question. `Engine::verify` refuses them for any other, and replays
+  the evidence without the chase or the certification. A chase that stops
+  reports no absence. `Engine::resume` and `Investigation::extend`
+  continue it from its last whole step, under the certificate that the
+  checker accepts again, and end with the evidence of a chase that was
+  never interrupted. A continuation of a chase over other scopes is
+  refused as `RequestError::ChasedSelection`. No explanation covers a
+  theory with an existential rule.
 - The `entailkit` library admits a native typed theory of signed rules and
   scoped claims. `Engine::prepare` returns an immutable prepared theory
   with a snapshot identity, or diagnostics that give the kind, source

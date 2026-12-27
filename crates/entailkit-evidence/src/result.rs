@@ -27,6 +27,19 @@ pub enum Unsupported {
         /// The position of the variable in the variable list of the rule.
         variable: u32,
     },
+    /// A rule of the theory has an existential variable.
+    Existential {
+        /// The position of the first such rule.
+        rule: u32,
+    },
+    /// No implemented criterion certifies that a chase of the rules ends, so
+    /// none runs. This does not show that a chase diverges.
+    Uncertified {
+        /// The position of the first rule that the widest criterion fails
+        /// at. The criterion does not exclude that the witnesses of the rule
+        /// lead back to the values it creates them from.
+        rule: u32,
+    },
 }
 
 impl fmt::Display for Unsupported {
@@ -39,6 +52,13 @@ impl fmt::Display for Unsupported {
             Self::Variable { rule, variable } => write!(
                 formatter,
                 "no body literal of rule {rule} binds its variable {variable}"
+            ),
+            Self::Existential { rule } => {
+                write!(formatter, "rule {rule} has an existential variable")
+            }
+            Self::Uncertified { rule } => write!(
+                formatter,
+                "termination is not certified: no implemented criterion covers the witnesses of rule {rule}"
             ),
         }
     }

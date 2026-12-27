@@ -21,7 +21,7 @@ use crate::{Halt, Proofs};
 
 /// For each relation read so far, the first claim in force that states
 /// each of its rows.
-type Witnesses = BTreeMap<usize, Relation<u32>>;
+pub(crate) type Witnesses = BTreeMap<usize, Relation<u32>>;
 
 /// Proposes the derivation asked for, for each sign the question follows
 /// with, positive first, and then one interpretation when it does not
@@ -29,7 +29,7 @@ type Witnesses = BTreeMap<usize, Relation<u32>>;
 pub(crate) fn propose(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
     goal: &[TermId],
     proofs: Proofs,
@@ -72,7 +72,7 @@ pub(crate) fn propose(
 pub(crate) fn closure(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
 ) -> Result<Closure, Halt> {
     let [support, _] = program.sides;
@@ -95,7 +95,7 @@ pub(crate) fn closure(
 /// such a term follows with no sign.
 pub(crate) fn find(
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     side: usize,
     row: &[u32],
 ) -> Result<Option<usize>, Halt> {
@@ -121,7 +121,7 @@ pub(crate) fn find(
 pub(crate) fn derivation(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
     mut pending: Vec<usize>,
 ) -> Result<Derivation, Halt> {
@@ -159,9 +159,11 @@ pub(crate) fn derivation(
                 let copied = (substitution.len() as u64).saturating_add(premises.len() as u64);
                 reader.meter.reserve(copied.saturating_add(1))?;
                 let earlier = |premise: &usize| places.get(premise).copied();
+                let constant = |&id: &u32| state.dictionary.constant(id);
+                let terms: Option<_> = substitution.iter().map(constant).collect();
                 Step::Rule {
                     rule: *rule,
-                    substitution: substitution.clone(),
+                    substitution: terms.ok_or(fault)?,
                     premises: premises.iter().filter_map(earlier).collect(),
                 }
             }
@@ -169,6 +171,8 @@ pub(crate) fn derivation(
                 reader.meter.reserve(1)?;
                 Step::Claim(witness(program, reader, selected, &mut witnesses, entry)?)
             }
+            // A derivation has no step for a row that rests on nothing here.
+            Origin::Given(_) => return Err(fault),
         });
     }
     Ok(Derivation {
@@ -178,9 +182,9 @@ pub(crate) fn derivation(
 
 /// The position of the first claim in force that states the row of a
 /// stated fact.
-fn witness(
+pub(crate) fn witness(
     program: &Program<'_>,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
     witnesses: &mut Witnesses,
     entry: &Entry,
@@ -204,7 +208,7 @@ fn witness(
 fn interpretation(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     reached: &[bool],
 ) -> Result<Interpretation, Halt> {
     let mut tables = Vec::new();
@@ -233,7 +237,7 @@ fn interpretation(
 /// those of the list.
 pub(crate) fn reached(
     program: &Program<'_>,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     mut pending: Vec<usize>,
 ) -> Result<Vec<bool>, Halt> {
     let mut reached = vec![false; program.nodes.len()];

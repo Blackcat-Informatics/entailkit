@@ -51,7 +51,7 @@ impl Layers {
 pub(crate) fn explain(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
     sides: &[usize],
     goal: &[u32],
@@ -80,7 +80,7 @@ pub(crate) fn explain(
 /// length of its patterns and the number of its body literals.
 fn single(
     program: &Program<'_>,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     cones: &[Vec<bool>],
 ) -> Result<Stratum, Halt> {
     let inside = |node: usize| cones.iter().any(|cone| cone.get(node) == Some(&true));
@@ -113,7 +113,7 @@ fn single(
 fn layered(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
     stratum: &Stratum,
     sides: &[usize],
@@ -148,7 +148,7 @@ fn layered(
 }
 
 /// The identity of the claim or the rule each step uses.
-fn identities(reader: &mut Reader<'_>, derivation: &Derivation) -> Result<Box<[Digest]>, Halt> {
+fn identities(reader: &mut Reader<'_, '_>, derivation: &Derivation) -> Result<Box<[Digest]>, Halt> {
     let theory = reader.theory;
     reader.meter.reserve(derivation.steps.len() as u64)?;
     let place = |position: u32| usize::try_from(position).ok();
@@ -172,7 +172,7 @@ fn identities(reader: &mut Reader<'_>, derivation: &Derivation) -> Result<Box<[D
 /// relation and a table cost a step each, besides the rows.
 fn levels(
     layers: &Layers,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     cone: &[bool],
     height: usize,
 ) -> Result<Box<[Box<[Table]>]>, Halt> {

@@ -8,6 +8,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::Digest;
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Key, Relation, Tiers};
 use entailkit_terms::TermId;
@@ -26,9 +27,13 @@ pub(crate) enum Origin {
     /// The head of a rule under a substitution, from earlier facts.
     Rule {
         rule: u32,
-        substitution: Box<[TermId]>,
+        /// The id of the value of each variable.
+        substitution: Box<[u32]>,
         premises: Box<[usize]>,
     },
+    /// The row was given from outside, as the one of this number among all
+    /// that were.
+    Given(usize),
 }
 
 /// A fact: a row of one relation and how it is justified.
@@ -39,19 +44,20 @@ pub(crate) struct Entry {
     pub(crate) origin: Origin,
 }
 
-/// The facts a fact was derived from. A stated fact rests on none.
+/// The facts a fact was derived from. A stated or given fact rests on none.
 pub(crate) fn rests_on(entry: &Entry) -> &[usize] {
     match &entry.origin {
-        Origin::Stated => &[],
+        Origin::Stated | Origin::Given(_) => &[],
         Origin::Rule { premises, .. } => premises,
     }
 }
 
-/// The constants an evaluation names by id.
+/// The values an evaluation names by id.
 ///
 /// The id of a constant is its place among the constants in the order of
 /// their digests, so rows of ids are in the order of the keys of their
-/// terms.
+/// terms. The ids after the constants name witnesses given from outside, in
+/// the order they were issued.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Dictionary {
     /// The constants in the order of their digests.
@@ -59,6 +65,8 @@ pub(crate) struct Dictionary {
     /// The id of each constant at the index of its term, and `u32::MAX`
     /// at the index of every other term.
     pub(crate) ranks: Vec<u32>,
+    /// The identities of the witnesses in the order of their ids.
+    pub(crate) witnesses: Vec<Digest>,
 }
 
 impl Dictionary {
@@ -74,6 +82,15 @@ impl Dictionary {
     pub(crate) fn constant(&self, id: u32) -> Option<TermId> {
         let place = usize::try_from(id).ok()?;
         self.constants.get(place).copied()
+    }
+
+    /// The place among the witnesses of the witness with an id, or `None`
+    /// for the id of a constant and one that was not issued.
+    pub(crate) fn witness(&self, id: u32) -> Option<u32> {
+        let constants = u32::try_from(self.constants.len()).ok()?;
+        let place = id.checked_sub(constants)?;
+        let issued = usize::try_from(place).ok()? < self.witnesses.len();
+        issued.then_some(place)
     }
 }
 
