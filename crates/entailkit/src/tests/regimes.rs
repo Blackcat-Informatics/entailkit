@@ -669,23 +669,22 @@ fn rdfs_gives_the_terms_of_a_graph_their_whole_closure() {
         "a rdf:type rdfs:Resource",
     ]);
     assert_eq!(held, expected);
-    let unrun: Vec<&str> = Profile::Rdfs.unrun().iter().map(|rule| rule.id()).collect();
-    assert_eq!(unrun, ["rdfs14"]);
+    assert_eq!(Profile::Rdfs.unrun(), []);
 }
 
-/// INVARIANT: the output and the report follow the content of a graph and
-/// not its order.
+/// INVARIANT: the output with its labels, the identities and the counts
+/// follow the content of a graph. They are the same for every order of a
+/// graph whose literal and triple term each have a node.
 #[test]
 fn the_order_of_a_graph_changes_nothing() {
-    let stated = [
-        "p rdfs:range C",
-        "C rdfs:subClassOf D",
-        "a p \"x\"",
-        "a p _:b",
-        "rdf:_1 p a",
-    ];
-    let graph = Graph::new(stated);
+    let graph = Graph::new(["p rdfs:range C", "a p \"x\"", "rdf:_1 p _:b"]);
+    let inner = Triple {
+        subject: Term::Blank("b"),
+        predicate: "p",
+        object: Term::Iri("a"),
+    };
     let mut triples = graph.triples();
+    triples.push(quoting(&inner));
     let first = complete(Profile::Rdfs, &triples);
     let snapshot = |done: &Materialized<'_>| done.report.run.and_then(|run| run.snapshot);
     let same = |triples: &[Triple<'_>]| {
@@ -696,12 +695,16 @@ fn the_order_of_a_graph_changes_nothing() {
         assert_eq!(first.report.members, other.report.members);
         assert_eq!(snapshot(&first), snapshot(&other));
     };
-    for _ in 1..stated.len() {
-        triples.rotate_left(1);
-        same(&triples);
+    // Each number below 24 names one order: its digits say which of the
+    // triples that remain comes next.
+    for order in 0..24_usize {
+        let mut left = triples.clone();
+        let mut turned = Vec::new();
+        for (count, digit) in [(4, order / 6), (3, order / 2), (2, order), (1, 0)] {
+            turned.push(left.remove(digit % count));
+        }
+        same(&turned);
     }
-    triples.reverse();
-    same(&triples);
 }
 
 /// INVARIANT: the identity of a rule contract tells the profiles apart and
@@ -720,7 +723,7 @@ fn the_identity_of_a_rule_contract_is_stable() {
         ),
         (
             Profile::Rdfs,
-            "6251f2d3d37e5e08265b7e2040ac92719be239e37080c6d27f3ca84ff209e95a",
+            "09a180eac14a914a8e47ffb8814de61e8097c4583270702fa3e52df0725e67e2",
         ),
         (
             Profile::RdfsSix,
@@ -805,10 +808,10 @@ fn refusal(profile: Profile, change: impl FnOnce(&mut crate::Closure)) -> Mismat
     }
 }
 
-/// COUNTEREXAMPLE: under each profile that creates no node the checker refuses a closure with a
-/// row removed, with a row added and with no table at all. The added row is
-/// one that the premises and the rules still admit, so a check of the
-/// tables alone would accept it.
+/// COUNTEREXAMPLE: under each profile that creates no node the checker
+/// refuses a closure with a row removed, with a row added and with no table
+/// at all. The added row is one that the premises and the rules still admit,
+/// so a check of the tables alone would accept it.
 #[test]
 fn a_closure_with_a_missing_or_an_extra_row_is_refused() {
     for profile in [Profile::Simple, Profile::RdfsSix] {
@@ -1471,5 +1474,44 @@ fn swap(chase: &mut Chase, one: u32, other: u32) {
             }
             ChaseStep::Claim(_) | ChaseStep::Head { .. } => {}
         }
+    }
+}
+
+/// INVARIANT: `rdfs14` creates one node for a triple term, which is a
+/// proposition and stands in each triple that has the triple term as its
+/// object. A triple term inside another has none, and neither has a node of
+/// any other kind. An implementation for each occurrence would create two
+/// nodes.
+#[test]
+fn a_triple_term_has_one_node_that_is_a_proposition() {
+    let about = |subject, object| Triple {
+        subject: Term::Iri(subject),
+        predicate: "p",
+        object,
+    };
+    let inner = about("s", Term::Iri("o"));
+    let outer = about("t", Term::Triple(&inner));
+    let graph = [
+        about("a", Term::Triple(&outer)),
+        about("b", Term::Triple(&outer)),
+    ];
+    let done = complete(Profile::Rdfs, &graph);
+    let premise_free = [(Rule::RdfD1a, 3), (Rule::Rdfs14a, 1)];
+    let mut both = premise_free.to_vec();
+    both.insert(1, (Rule::Rdfs14, 1));
+    assert_eq!(creating(&done), both);
+    let nodes = node_at(&done, "a p ");
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(node_at(&done, "b p "), nodes);
+    let held = numbered(&done, &nodes);
+    assert!(held.contains("_:0 rdf:type rdfs:Proposition"));
+    assert!(held.contains("_:0 rdf:type rdfs:Resource"));
+
+    let plainly = [about("a", Term::Iri("o"))];
+    assert_eq!(creating(&complete(Profile::Rdfs, &plainly)), premise_free);
+    let others = [(Rule::RdfD1a, 3)];
+    assert_eq!(creating(&complete(Profile::Rdf, &graph)), others);
+    for profile in [Profile::Simple, Profile::RdfsSix] {
+        assert_eq!(creating(&complete(profile, &graph)), []);
     }
 }

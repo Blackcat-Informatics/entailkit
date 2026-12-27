@@ -100,8 +100,8 @@ pub enum Rule {
     Rdfs12,
     /// `rdfs13`: a datatype is a subclass of the class of literals.
     Rdfs13,
-    /// `rdfs14`: a triple term has a node that is a proposition. It is not
-    /// run.
+    /// `rdfs14`: a triple term has a node that is a proposition, which takes
+    /// its place in each triple.
     Rdfs14,
     /// `rdfs14a`: some node is a proposition.
     Rdfs14a,
@@ -171,6 +171,11 @@ pub(crate) enum Relation {
     Literal,
     /// The literal and the node that was created for it.
     LiteralNode,
+    /// An object of a triple of the graph that is a triple term. The program
+    /// states these rows, and no rule concludes one.
+    TripleTerm,
+    /// The triple term and the node that was created for it.
+    TripleTermNode,
     /// The datatype and the node that was created for it.
     DatatypeNode,
     /// The node that was created as a proposition.
@@ -184,6 +189,8 @@ impl Relation {
         match self {
             Self::Literal => "literal",
             Self::LiteralNode => "literal-node",
+            Self::TripleTerm => "triple-term",
+            Self::TripleTermNode => "triple-term-node",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
         }
@@ -191,7 +198,7 @@ impl Relation {
 
     /// Whether the program states the rows and no rule may conclude one.
     pub(crate) const fn is_stated(self) -> bool {
-        matches!(self, Self::Literal)
+        matches!(self, Self::Literal | Self::TripleTerm)
     }
 }
 
@@ -347,7 +354,15 @@ const SIX: [Clause; 6] = [
     ),
 ];
 
-const RDFS_RULES: [Clause; 12] = [
+const RDFS_RULES: [Clause; 14] = [
+    Clause {
+        rule: Rule::Rdfs14,
+        body: &[],
+        beside: Some(mark(Relation::TripleTerm, &[A])),
+        head: [B, IS_A, is(PROPOSITION)],
+        node: Some(mark(Relation::TripleTermNode, &[A, B])),
+    },
+    replace(Rule::Rdfs14, Relation::TripleTermNode),
     clause(Rule::Rdfs1, &[], [is(LANG_STRING), IS_A, is(DATATYPE)]),
     clause(Rule::Rdfs1, &[], [is(DIR_LANG_STRING), IS_A, is(DATATYPE)]),
     clause(Rule::Rdfs1, &[], [is(STRING), IS_A, is(DATATYPE)]),
@@ -459,7 +474,7 @@ pub enum Profile {
     /// RDF entailment: its axioms, `rdfD1`, `rdfD1a` and `rdfD2`.
     Rdf,
     /// RDFS entailment: the axioms of RDF and RDFS, `rdfD1`, `rdfD1a`,
-    /// `rdfD2`, `rdfs1` to `rdfs13` and `rdfs14a`.
+    /// `rdfD2` and `rdfs1` to `rdfs14a`.
     Rdfs,
     /// Exactly the rules `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and
     /// `rdfs11` of RDFS, with no axiom.
@@ -493,10 +508,10 @@ impl Profile {
         match self {
             Self::Simple => "simple entailment",
             Self::Rdf => {
-                "RDF entailment with one node for each literal that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDF entailment with one node for each literal of a recognized datatype that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
             Self::Rdfs => {
-                "RDFS entailment without rdfs14, with one node for each literal that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDFS entailment with one node for each literal of a recognized datatype and each triple term that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
             Self::RdfsSix => "the rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11",
         }
@@ -525,6 +540,7 @@ impl Profile {
                 Rule::Rdfs11,
                 Rule::Rdfs12,
                 Rule::Rdfs13,
+                Rule::Rdfs14,
                 Rule::Rdfs14a,
             ],
             Self::RdfsSix => &[
@@ -542,8 +558,7 @@ impl Profile {
     #[must_use]
     pub const fn unrun(self) -> &'static [Rule] {
         match self {
-            Self::Simple | Self::Rdf => &[],
-            Self::Rdfs => &[Rule::Rdfs14],
+            Self::Simple | Self::Rdf | Self::Rdfs => &[],
             Self::RdfsSix => &[
                 Rule::RdfD1,
                 Rule::RdfD1a,

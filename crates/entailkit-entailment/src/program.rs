@@ -386,26 +386,36 @@ impl<'a, 'm> Reader<'a, 'm> {
     }
 
     /// States what the rules read of the terms of the graph. A constant that
-    /// is a literal is an object of a triple of the graph, because no other
-    /// place of a triple holds one, and a term inside a triple term has no
+    /// is a literal or a triple term is an object of a triple of the graph,
+    /// because no other place of a triple holds one, and a term inside a triple term has no
     /// constant of its own.
     fn objects(&mut self, profile: Profile) -> Result<(), Fault> {
-        if !profile.reads(Relation::Literal) {
+        let literals = profile.reads(Relation::Literal);
+        let quoted = profile.reads(Relation::TripleTerm);
+        if !(literals || quoted) {
             return Ok(());
         }
         self.meter.reserve(self.terms.len() as u64)?;
         let mut stated = Vec::new();
         for (name, term) in &self.terms {
-            if let Term::Literal(literal) = *term
-                && is_recognized(literal.datatype)
-                && let Some(&constant) = self.constants.get(name)
-            {
-                stated.push((constant, literal.datatype));
+            let datatype = match term {
+                Term::Literal(literal) if literals && is_recognized(literal.datatype) => {
+                    Some(literal.datatype)
+                }
+                Term::Triple(_) if quoted => None,
+                _ => continue,
+            };
+            if let Some(&constant) = self.constants.get(name) {
+                stated.push((constant, datatype));
             }
         }
         for (constant, datatype) in stated {
-            let datatype = self.iri(datatype)?;
-            self.given(Relation::Literal, &[constant, datatype])?;
+            if let Some(datatype) = datatype {
+                let datatype = self.iri(datatype)?;
+                self.given(Relation::Literal, &[constant, datatype])?;
+            } else {
+                self.given(Relation::TripleTerm, &[constant])?;
+            }
         }
         Ok(())
     }
