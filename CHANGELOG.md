@@ -5,6 +5,12 @@
 
 ## 0.1.2
 
+- RDF `Literal` equality ignores ASCII case in language tags. `"x"@en` and
+  `"x"@EN` name one constant and join in rules. A triple stated with both
+  spellings counts once. The output uses the lexicographically least tag
+  spelling present for each term. For graphs with uppercase letters in a
+  language tag, materialization gives different snapshot and closure
+  identities from 0.1.1.
 - The RDF and RDFS regimes run `rdfD1` and `rdfD1a`, and RDFS also runs
   `rdfs14` and `rdfs14a`. Each creates blank nodes through the restricted
   chase, under a termination certificate that the checker accepts. A

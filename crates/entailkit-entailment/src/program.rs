@@ -85,10 +85,9 @@ pub enum Unread {
 ///
 /// The theory has one sort, whose members are the terms of the graph and of
 /// the rules, and one relation of three operands. A term is a constant
-/// named by its content: two terms have one constant exactly when they are
-/// equal, compared by their text. Language tags that differ only in case
-/// name two constants, although RDF 1.2 takes them as one tag. The table
-/// from constants to terms stays in the program, so results are read with no
+/// named by its content. Equal RDF terms have one constant, including
+/// literals whose language tags differ only in ASCII case. The table from
+/// constants to terms stays in the program, so results are read with no
 /// text of a term parsed.
 #[derive(Debug)]
 pub struct Program<'a> {
@@ -96,7 +95,7 @@ pub struct Program<'a> {
     draft: TheoryDraft,
     /// The term each constant names.
     pub(crate) terms: BTreeMap<Box<str>, Term<'a>>,
-    /// The triples of the graph that differ in their text. The claims of the
+    /// The distinct triples of the graph. The claims of the
     /// theory state them first and the axioms after them.
     pub(crate) stated: u64,
     members: Vec<&'a str>,
@@ -359,6 +358,14 @@ impl<'a, 'm> Reader<'a, 'm> {
         let lines = (name.len() as u64).div_ceil(64);
         self.meter.reserve(lines.saturating_add(1))?;
         if let Some(&known) = self.constants.get(name.as_str()) {
+            // Borrow the least spelling present so input order cannot
+            // choose the case of a tag in the output.
+            if let Some(tag) = language_tag(term)
+                && let Some(held) = self.terms.get_mut(name.as_str())
+                && language_tag(*held).is_some_and(|previous| tag < previous)
+            {
+                *held = term;
+            }
             return Ok(known);
         }
         let symbol = self.draft.symbol(&name, self.ty)?;
@@ -546,6 +553,17 @@ fn named(term: Term<'_>) -> Option<String> {
     }
 }
 
+/// Only the final object of a chain of triple terms can carry a tag.
+fn language_tag(mut term: Term<'_>) -> Option<&str> {
+    while let Term::Triple(inner) = term {
+        term = inner.object;
+    }
+    match term {
+        Term::Literal(literal) => literal.language,
+        _ => None,
+    }
+}
+
 /// The name of the constant of a term that is no triple term.
 ///
 /// A name opens with a letter for the kind of the term and holds each text
@@ -556,7 +574,12 @@ fn name(term: Term<'_>) -> String {
     let mut text = String::new();
     let mut part = |kind: char, held: &str| {
         // Writing to a string does not fail.
-        let _ = write!(text, "{kind}{}:{held}", held.len());
+        let _ = write!(text, "{kind}{}:", held.len());
+        if kind == '@' {
+            text.extend(held.chars().map(|ch| ch.to_ascii_lowercase()));
+        } else {
+            text.push_str(held);
+        }
     };
     match term {
         Term::Iri(iri) => part('i', iri),

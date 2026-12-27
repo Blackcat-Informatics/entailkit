@@ -365,9 +365,8 @@ fn the_six_rules_run_and_no_other_rule_does() {
 
 /// INVARIANT: the closure under simple entailment is the graph. Blank nodes
 /// keep their labels, a repeated triple is listed once, and terms that
-/// share their text and differ in kind, datatype, language or direction
-/// stay apart. So do language tags that differ only in case, which RDF 1.2
-/// takes as one tag, and no rule joins the two literals.
+/// differ in kind, lexical form, datatype, language or direction stay apart.
+/// Only the language tag compares without regard to ASCII case.
 #[test]
 fn simple_entailment_adds_and_renames_nothing() {
     let quoted = Triple {
@@ -375,11 +374,9 @@ fn simple_entailment_adds_and_renames_nothing() {
         predicate: "p",
         object: Term::Literal(plain("x")),
     };
-    let tagged = Literal {
-        datatype: "tagged",
-        language: Some("en"),
-        ..plain("x")
-    };
+    let language = full("rdf:langString");
+    let directed = full("rdf:dirLangString");
+    let english = tagged(&language, "en");
     let objects = [
         Term::Iri("x"),
         Term::Blank("x"),
@@ -388,18 +385,20 @@ fn simple_entailment_adds_and_renames_nothing() {
             datatype: "other",
             ..plain("x")
         }),
-        Term::Literal(tagged),
+        Term::Literal(english),
+        Term::Literal(tagged(&language, "EN")),
+        Term::Literal(tagged(&language, "fr")),
         Term::Literal(Literal {
-            language: Some("EN"),
-            ..tagged
+            lexical: "X",
+            ..english
         }),
         Term::Literal(Literal {
             direction: Some(Direction::LeftToRight),
-            ..tagged
+            ..tagged(&directed, "en")
         }),
         Term::Literal(Literal {
             direction: Some(Direction::RightToLeft),
-            ..tagged
+            ..tagged(&directed, "en")
         }),
         Term::Triple(&quoted),
         Term::Iri("x"),
@@ -412,7 +411,7 @@ fn simple_entailment_adds_and_renames_nothing() {
     let graph: Vec<_> = objects.into_iter().map(stated).collect();
     let done = complete(Profile::Simple, &graph);
     let triples = done.triples.as_ref().expect("a complete run has triples");
-    assert_eq!(triples.len(), 9);
+    assert_eq!(triples.len(), 10);
     assert!(
         graph
             .iter()
@@ -420,7 +419,13 @@ fn simple_entailment_adds_and_renames_nothing() {
     );
     assert_eq!(fired(&done), []);
     assert_eq!(done.report.unrun, []);
+}
 
+/// A range gives a literal the type `rdfs:Datatype`. The class it denotes
+/// then lies below `rdfs:Literal`, even when the second premise spells the
+/// same language tag in another case.
+#[test]
+fn rdfs_joins_language_tags_without_regard_to_ascii_case() {
     let vocabulary = Graph::new([
         "p rdfs:range rdfs:Datatype",
         "a rdf:type C",
@@ -429,26 +434,56 @@ fn simple_entailment_adds_and_renames_nothing() {
     let [ranged, typed, joined] = vocabulary.triples()[..] else {
         panic!("three triples are read");
     };
-    for (language, joins) in [("en", true), ("EN", false)] {
-        let class = Term::Literal(Literal {
-            language: Some(language),
-            ..tagged
-        });
+    let datatype = full("rdf:langString");
+    let class = |language| Term::Literal(tagged(&datatype, language));
+    let run = |language| {
         let graph = [
             ranged,
-            stated(Term::Literal(tagged)),
             Triple {
-                object: class,
+                subject: Term::Blank("x"),
+                predicate: "p",
+                object: class("en"),
+            },
+            Triple {
+                object: class(language),
                 ..typed
             },
         ];
         let done = complete(Profile::Rdfs, &graph);
         let triples = done.triples.expect("a complete run has triples");
-        assert_eq!(
-            triples.iter().any(|held| held == joined),
-            joins,
-            "{language}"
-        );
+        let joins = triples.iter().any(|held| held == joined);
+        (joins, done.report)
+    };
+    let (joins, report) = run("en");
+    assert!(joins);
+    assert_eq!(run("EN"), (true, report));
+    assert!(!run("fr").0);
+}
+
+/// A tag inside a triple term participates in the identity of the whole
+/// term. The spelling returned to the caller is independent of input order.
+#[test]
+fn a_nested_language_tag_has_one_identity_and_a_stable_spelling() {
+    let datatype = full("rdf:langString");
+    let inner = |language| Triple {
+        subject: Term::Iri("s"),
+        predicate: "p",
+        object: Term::Literal(tagged(&datatype, language)),
+    };
+    let (first, second) = (inner("en-CA"), inner("EN-ca"));
+    let (left, right) = (quoting(&first), quoting(&second));
+    assert_eq!(left, right);
+    for graph in [[left, right], [right, left]] {
+        let done = complete(Profile::Simple, &graph);
+        let triples = done.triples.expect("the graph is complete");
+        assert_eq!(triples.len(), 1);
+        let Some(Term::Triple(nested)) = triples.iter().next().map(|triple| triple.object) else {
+            panic!("the object is a triple term");
+        };
+        let Term::Literal(literal) = nested.object else {
+            panic!("the nested object is a literal");
+        };
+        assert_eq!(literal.language, Some("EN-ca"));
     }
 }
 
@@ -1348,19 +1383,20 @@ fn tagged<'a>(datatype: &'a str, language: &'a str) -> Literal<'a> {
 
 /// INVARIANT: `rdfD1` creates one node for a literal of a recognized
 /// datatype, which has the type and stands in each triple that has the
-/// literal as its object. An implementation of the rule for each occurrence
-/// would create two nodes for `"x"`, and one that compared the lexical form
-/// alone would create one for the two literals.
+/// literal as its object. `"x"@en` and `"x"@EN` share one node. The plain
+/// string `"x"` has its own node across all three occurrences.
 #[test]
 fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
     let language = full("rdf:langString");
     let stated = Graph::new(["a p \"x\"", "a q \"x\"", "b p \"x\""]);
     let mut graph = stated.triples();
-    graph.push(Triple {
-        subject: Term::Iri("c"),
-        predicate: "p",
-        object: Term::Literal(tagged(&language, "en")),
-    });
+    for (subject, tag) in [("c", "en"), ("d", "EN")] {
+        graph.push(Triple {
+            subject: Term::Iri(subject),
+            predicate: "p",
+            object: Term::Literal(tagged(&language, tag)),
+        });
+    }
     let done = complete(Profile::Rdf, &graph);
     assert_eq!(creating(&done), [(Rule::RdfD1, 2), (Rule::RdfD1a, 3)]);
     let [node] = &node_at(&done, "a p ")[..] else {
@@ -1375,6 +1411,7 @@ fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
         "a q _:0",
         "b p _:0",
         "c p _:1",
+        "d p _:1",
         &format!("_:0 rdf:type {XSD_STRING}"),
         "_:1 rdf:type rdf:langString",
     ];
