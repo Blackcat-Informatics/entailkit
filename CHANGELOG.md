@@ -14,6 +14,13 @@
   the labels of the graph, and on no order. It differs from every label of
   the graph. The output is a `Triples` value that owns its labels, and a
   `Certificate` holds the closure or the chase as its `Grounds`.
+- `Engine::resume_materialization` continues a materialization that
+  stopped. A stopped `Materialized` holds a `MaterializationContinuation`,
+  and the resumed run ends with the triples, the counts and the identities
+  of a run that was never interrupted. A continuation of another graph or
+  another profile is refused as `RequestError::OtherGraph` or
+  `RequestError::OtherProfile` and returned. `Run::carried` states the
+  steps of the runs before.
 
 ## 0.1.1
 

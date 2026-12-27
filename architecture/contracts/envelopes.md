@@ -17,7 +17,7 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Charge | Pays for | Made by |
 |---|---|---|
 | Admission | Checking what an attempt asks for: one step for the question, for each selected scope, for each negation operator and for each closure assumption | The investigation, once for itself and once for each attempt |
-| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a chase, also the search for the certificate, and the check of a certificate that a continuation holds. For a materialization, also stating the graph, the axioms and the rules as a theory, and the check of the certificate of its chase | Evaluation, and the materialization |
+| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a chase, also the search for the certificate, and the check of a certificate that a continuation holds. For a materialization, also stating the graph, the axioms and the rules as a theory, the check of the certificate of its chase, and naming the terms of the graph again when it continues an earlier run | Evaluation, and the materialization |
 | Maintenance | Moving held facts to another selection of scopes, with the sorted runs it rebuilds | Evaluation |
 | Search | Deriving facts, with the sorted runs that index them | Evaluation |
 | Evidence | Building derivations and interpretations. For an explanation, also the evaluation by height and its levels | Evaluation |
@@ -29,7 +29,7 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 
 `Engine::investigate`, `Engine::resume`, `Engine::explain` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.
 
-`Engine::materialize` belongs to no investigation either. It charges reading, search, evidence, checking and output, in this order, against the ceiling of its own regime. It makes no admission, maintenance or stop charge. `Engine::verify_closure` charges checking alone, against the ceiling of the host grant.
+`Engine::materialize` and `Engine::resume_materialization` belong to no investigation either. Each charges reading, search, evidence, checking and output, in this order, against the ceiling of its own regime. Neither makes an admission, maintenance or stop charge. The steps of the runs that a resumed one continues count toward its ceiling. `Engine::verify_closure` charges checking alone, against the ceiling of the host grant.
 
 **Leases.** The step ceiling of the opening request is the aggregate ceiling. An attempt runs only under a lease, which leaves the budget before the attempt starts. Each step below the ceiling is spent, reserved or remaining. Of two branches that ask for the same last steps, one receives them and the other receives a typed stop. What a lease leaves returns to the budget. A branch is speculative work and is charged whether or not its result is used.
 

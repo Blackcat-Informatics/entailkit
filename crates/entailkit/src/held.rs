@@ -9,24 +9,25 @@ use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
 use entailkit_datalog::{Halt, Materialization};
-use entailkit_evidence::{Aside, Body, Charge, Meter, TerminationCertificate, Unsupported};
+use entailkit_evidence::{Aside, Body, Charge, Chase, Meter, TerminationCertificate, Unsupported};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
-use entailkit_kernel::{Inputs, check_termination};
+use entailkit_kernel::{Inputs, Refusal, check_termination};
 
 use crate::engine::halt;
 
-/// The facts of the attempts on one question so far.
+/// The facts of the attempts on one question, or of the runs of one
+/// materialization, so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Held {
-    /// The facts the question depends on, in a theory with no existential
-    /// rule.
+    /// The facts the question or the output depends on, in a theory with no
+    /// existential rule.
     Facts(Materialization),
     /// The chase of a theory with an existential rule.
     Chase(Box<Chased>),
 }
 
 impl Held {
-    /// What the first attempt on a question starts from.
+    /// What the first attempt or the first run starts from.
     pub(crate) fn new(theory: &PreparedTheory, premises: &[ScopeId]) -> Self {
         if theory.existential_rule().is_none() {
             return Self::Facts(Materialization::default());
@@ -59,41 +60,56 @@ pub(crate) struct Chased {
 }
 
 impl Chased {
-    /// Chases the whole theory of a question. No pass runs before the
-    /// checker accepts the certificate that the chase ends.
-    ///
-    /// An attempt that continues a chase checks the held certificate again.
-    /// That is part of what every such attempt reads, so it is charged to
-    /// [`Charge::Reading`].
-    pub(crate) fn close(
+    /// Chases the whole theory of a question.
+    pub(crate) fn answer(
         &mut self,
         inputs: &Inputs<'_>,
         meter: &mut dyn Meter,
     ) -> Result<Vec<Body>, Halt> {
-        let (theory, premises) = (inputs.theory, inputs.premises);
-        ground(theory, &inputs.question, meter)?;
+        ground(inputs.theory, &inputs.question, meter)?;
+        let question = Some(&inputs.question);
+        let chase = self.close(inputs.theory, question, inputs.premises, meter)?;
+        Ok(vec![Body::Chase(Box::new(chase))])
+    }
+
+    /// Chases a whole theory, for a question or for its rows. No pass runs
+    /// before the checker accepts the certificate that the chase ends.
+    ///
+    /// The first check of the certificate is charged to
+    /// [`Charge::Checking`] for a question. For the rows it is part of the
+    /// reading. An attempt that continues a chase checks the held certificate again.
+    /// That is part of what every such attempt reads, so it is charged to
+    /// [`Charge::Reading`].
+    pub(crate) fn close(
+        &mut self,
+        theory: &PreparedTheory,
+        question: Option<&Query>,
+        premises: &[ScopeId],
+        meter: &mut dyn Meter,
+    ) -> Result<Chase, Halt> {
+        let read = |held: &TerminationCertificate, meter: &mut dyn Meter| -> Result<_, Refusal> {
+            check_termination(theory, premises, held, &mut Aside::new(meter))
+        };
         let certificate = if let Some(held) = &self.certificate {
-            check_termination(theory, premises, held, &mut Aside::new(meter)).map_err(halt)?;
+            read(held, meter).map_err(halt)?;
             held
         } else {
             let found = certify(theory, premises, meter)?;
-            check_termination(theory, premises, &found, meter).map_err(halt)?;
+            let checked = match question {
+                Some(_) => check_termination(theory, premises, &found, meter),
+                None => read(&found, meter),
+            };
+            checked.map_err(halt)?;
             self.certificate.insert(found)
         };
-        let chase = chase(
-            theory,
-            Some(&inputs.question),
-            premises,
-            certificate,
-            &mut self.state,
-            meter,
-        );
+        let state = &mut self.state;
+        let chase = chase(theory, question, premises, certificate, state, meter);
         // The certificate, the reading of the theory and the opening of pass
         // zero are one step, so what each attempt repeats is accounted for.
         if !self.state.begun() {
             self.certificate = None;
         }
-        Ok(vec![Body::Chase(Box::new(chase?))])
+        chase
     }
 }
 

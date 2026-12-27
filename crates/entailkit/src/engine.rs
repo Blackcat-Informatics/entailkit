@@ -32,9 +32,10 @@ use crate::request::{AdmittedRequest, Request, RequestError};
 /// An operation is listed as available only when it can be called and its
 /// result does not rest on an unchecked search. `investigate`, `resume` and
 /// `verify` are limited to the fragments named by [`FRAGMENT`] and
-/// [`CHASED`], `explain` to [`FRAGMENT`] alone, and `materialize` and
-/// `verify_closure` to the profiles of the entailment package.
-const OPERATIONS: [Operation; 8] = [
+/// [`CHASED`], `explain` to [`FRAGMENT`] alone, and `materialize`,
+/// `resume_materialization` and `verify_closure` to the profiles of the
+/// entailment package.
+const OPERATIONS: [Operation; 9] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -61,6 +62,10 @@ const OPERATIONS: [Operation; 8] = [
     },
     Operation {
         id: "materialize",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "resume_materialization",
         status: Status::Limited,
     },
     Operation {
@@ -94,7 +99,7 @@ pub(crate) const BY_CHASE: &str =
 pub(crate) const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"));
 
 /// The faults of one admission.
-type Faults = Vec<Diagnostic<Cause>>;
+pub(crate) type Faults = Vec<Diagnostic<Cause>>;
 
 /// An engine bound to the grant of its host.
 ///
@@ -481,7 +486,7 @@ pub(crate) fn run(
     let mut refused = Materialization::default();
     let found = match (&mut state, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
-        (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.close(&inputs, meter),
+        (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
         (Held::Chase(_), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
         (Held::Facts(facts), _) => evaluate(theory, goal, premises, facts, proofs, meter),
     };
@@ -770,8 +775,8 @@ fn contract(
     }
 }
 
-/// Compares the size of the theory with the ceilings of a request.
-fn budgets(theory: &PreparedTheory, ceilings: &ResourceEnvelope, faults: &mut Faults) {
+/// Compares the size of a theory with the ceilings of a request or a regime.
+pub(crate) fn budgets(theory: &PreparedTheory, ceilings: &ResourceEnvelope, faults: &mut Faults) {
     let sizes = [
         ("source_units", ceilings.source_units, theory.source_units()),
         (

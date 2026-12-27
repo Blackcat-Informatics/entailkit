@@ -35,6 +35,11 @@ pub enum RequestError {
     /// The continuation holds a chase over other scopes than the request
     /// selects. A chase is not maintained when the scopes change.
     ChasedSelection,
+    /// The continuation is of a materialization under another profile.
+    OtherProfile,
+    /// The continuation is of a materialization of another graph. Two graphs
+    /// with the same triples in another order are two graphs here.
+    OtherGraph,
     /// A scope is named that the theory does not declare.
     UnknownScope {
         /// The name of the scope.
@@ -101,6 +106,11 @@ impl fmt::Display for RequestError {
             }
             Self::ChasedSelection => {
                 formatter.write_str("the continuation is of a chase over other scopes")
+            }
+            Self::OtherProfile => formatter
+                .write_str("the continuation is of a materialization under another profile"),
+            Self::OtherGraph => {
+                formatter.write_str("the continuation is of a materialization of another graph")
             }
             Self::StaleSnapshot { expected, found } => write!(
                 formatter,

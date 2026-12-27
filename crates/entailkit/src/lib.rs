@@ -57,7 +57,8 @@
 //! [`Engine::materialize`] returns every triple that follows from an RDF
 //! 1.2 graph under a [`Regime`], with a [`MaterializationReport`] that
 //! states the rules that ran, the count of each and what the output leaves
-//! out. [`Engine::verify_closure`] checks its [`Certificate`] again. The
+//! out. [`Engine::verify_closure`] checks its [`Certificate`] again, and
+//! [`Engine::resume_materialization`] continues a run that stopped. The
 //! [`entailment`] module holds the regimes and the terms of a graph.
 //!
 //! [`Engine::discover`] lists the operations and semantic alternatives
@@ -86,7 +87,8 @@ pub use investigation::{
     Branch, Denial, Investigation, Measure, Outcome, Receipt, Refused, Statement,
 };
 pub use materialize::{
-    Certificate, Grounds, MaterializationReport, Materialized, Regime, Run, Unfinished,
+    Certificate, Grounds, MaterializationContinuation, MaterializationReport, Materialized, Regime,
+    Run, Unfinished,
 };
 pub use rejection::{Cause, Rejection};
 pub use report::{

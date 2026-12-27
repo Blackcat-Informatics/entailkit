@@ -9,7 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::{self, Write as _};
 
-use entailkit_core::{Diagnostic, HandleError, Kind, SourcePath, SourceRef};
+use entailkit_core::{Diagnostic, Digest, HandleError, Kind, Sha256, SourcePath, SourceRef};
 use entailkit_datalog::{Halt, Materialization, saturate};
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
 use entailkit_ir::{
@@ -103,6 +103,9 @@ pub struct Program<'a> {
     /// The labels of the graph that a new blank node could have, those
     /// inside a triple term included.
     pub(crate) labels: BTreeSet<&'a str>,
+    /// The digest of the names of the terms of the graph, in the order the
+    /// graph gives them.
+    graph: Digest,
 }
 
 impl<'a> Program<'a> {
@@ -162,7 +165,35 @@ impl<'a> Program<'a> {
                 .filter(|_| profile.member_axioms().next().is_some())
                 .collect(),
             labels: reader.labels,
+            graph: reader.names.finish(),
         })
+    }
+
+    /// Whether a graph is the one this program was read from: the same
+    /// triples, compared by their text, in the same order.
+    ///
+    /// The comparison names every term again and reserves what
+    /// [`Program::read`] reserves for the triples of the graph.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Stop`] of a meter that refuses a reservation.
+    pub fn is_of(&self, graph: &[Triple<'_>], meter: &mut dyn Meter) -> Result<bool, Stop> {
+        meter.attribute(Charge::Reading);
+        let mut names = Sha256::new();
+        for triple in graph {
+            let row = match row(triple, meter, &mut |_| {}) {
+                Ok(row) => row,
+                Err((Fault::Stopped(stop), _)) => return Err(stop),
+                Err((Fault::Graph(_), _)) => return Ok(false),
+            };
+            for name in &row {
+                priced(name, meter)?;
+                names.update(name.as_bytes());
+            }
+            meter.reserve(1)?;
+        }
+        Ok(names.finish() == self.graph)
     }
 
     /// The theory, for admission.
@@ -207,18 +238,23 @@ impl<'a> Program<'a> {
     /// Proposes the closure of the graph under a profile that creates no
     /// node.
     ///
-    /// `theory` is the theory prepared from [`Program::draft`]. The closure
-    /// is a proposal, and a caller reads results only from one that a
-    /// checker accepted.
+    /// `theory` is the theory prepared from [`Program::draft`]. The facts
+    /// go to `state`, which starts empty, and a call that stops leaves
+    /// there what a later call with the same theory continues. The closure is
+    /// a proposal, and a caller reads results only from one that a checker
+    /// accepted.
     ///
     /// # Errors
     ///
     /// Returns the [`Halt`] of [`saturate`].
-    pub fn derive(theory: &PreparedTheory, meter: &mut dyn Meter) -> Result<Closure, Halt> {
+    pub fn derive(
+        theory: &PreparedTheory,
+        state: &mut Materialization,
+        meter: &mut dyn Meter,
+    ) -> Result<Closure, Halt> {
         let relation = Self::relation(theory).map_err(Halt::Failed)?;
         let premises = Self::premises(theory);
-        let mut state = Materialization::default();
-        saturate(theory, relation, &premises, &mut state, meter)
+        saturate(theory, relation, &premises, state, meter)
     }
 }
 
@@ -272,6 +308,8 @@ struct Reader<'a, 'm> {
     labels: BTreeSet<&'a str>,
     /// The relations beside that of the triples that the rules use.
     marks: BTreeMap<Relation, TermRef>,
+    /// The digest of the names of the terms of the graph so far.
+    names: Sha256,
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
@@ -298,66 +336,45 @@ impl<'a, 'm> Reader<'a, 'm> {
             members: BTreeSet::new(),
             labels: BTreeSet::new(),
             marks: BTreeMap::new(),
+            names: Sha256::new(),
         })
     }
 
     /// States a triple of the graph. A subject at fault comes with the
     /// number of triple terms it lies in.
     fn triple(&mut self, triple: &Triple<'a>) -> Result<(), (Fault, usize)> {
-        let object = self.object(triple.object)?;
+        let Self {
+            meter,
+            members,
+            labels,
+            ..
+        } = self;
+        let names = row(triple, &mut **meter, &mut |term| match term {
+            Term::Iri(name) if is_member(name) => {
+                members.insert(name);
+            }
+            Term::Blank(label) if is_reserved(label) => {
+                labels.insert(label);
+            }
+            _ => {}
+        })?;
+        for name in &names {
+            self.names.update(name.as_bytes());
+        }
         let whole = |fault| (fault, 0);
-        let subject = named(triple.subject).ok_or((Fault::Graph(GraphFault::Subject), 0))?;
-        self.note(triple.subject);
-        self.note(Term::Iri(triple.predicate));
+        let [subject, predicate, object] = names;
         let subject = self.constant(subject, triple.subject).map_err(whole)?;
-        let predicate = Term::Iri(triple.predicate);
-        let predicate = self.constant(name(predicate), predicate).map_err(whole)?;
+        let predicate = self
+            .constant(predicate, Term::Iri(triple.predicate))
+            .map_err(whole)?;
         let object = self.constant(object, triple.object).map_err(whole)?;
         self.claim([subject, predicate, object], self.graph)
             .map_err(whole)
     }
 
-    /// The name of an object, with every `rdf:_n` in it noted. A triple
-    /// term nests only by its object, so one pass reads any depth.
-    fn object(&mut self, mut object: Term<'a>) -> Result<String, (Fault, usize)> {
-        let mut text = String::new();
-        let mut depth = 0;
-        while let Term::Triple(inner) = object {
-            depth += 1;
-            let subject = named(inner.subject);
-            let subject = subject.ok_or((Fault::Graph(GraphFault::Subject), depth))?;
-            let predicate = Term::Iri(inner.predicate);
-            self.meter.reserve(3).map_err(|stop| (stop.into(), depth))?;
-            self.note(inner.subject);
-            self.note(predicate);
-            text.push('t');
-            text.push_str(&subject);
-            text.push_str(&name(predicate));
-            object = inner.object;
-        }
-        self.note(object);
-        text.push_str(&name(object));
-        Ok(text)
-    }
-
-    /// Records an identifier that is an `rdf:_n` and a label that a new
-    /// blank node could have.
-    fn note(&mut self, term: Term<'a>) {
-        match term {
-            Term::Iri(name) if is_member(name) => {
-                self.members.insert(name);
-            }
-            Term::Blank(label) if is_reserved(label) => {
-                self.labels.insert(label);
-            }
-            _ => {}
-        }
-    }
-
     /// The constant of a term. It is stated once.
     fn constant(&mut self, name: String, term: Term<'a>) -> Result<TermRef, Fault> {
-        let lines = (name.len() as u64).div_ceil(64);
-        self.meter.reserve(lines.saturating_add(1))?;
+        priced(&name, self.meter)?;
         if let Some(&known) = self.constants.get(name.as_str()) {
             return Ok(known);
         }
@@ -536,6 +553,56 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         Ok(row)
     }
+}
+
+/// Reserves the reading of a term with its name.
+fn priced(name: &str, meter: &mut dyn Meter) -> Result<(), Stop> {
+    let lines = (name.len() as u64).div_ceil(64);
+    meter.reserve(lines.saturating_add(1))
+}
+
+/// The names of the subject, the predicate and the object of a triple. Each
+/// term that has a name of its own goes to `note`, those inside a triple term
+/// included. A subject at fault comes with the number of triple terms it
+/// lies in.
+fn row<'a>(
+    triple: &Triple<'a>,
+    meter: &mut dyn Meter,
+    note: &mut dyn FnMut(Term<'a>),
+) -> Result<[String; 3], (Fault, usize)> {
+    let object = object(triple.object, meter, note)?;
+    let subject = named(triple.subject).ok_or((Fault::Graph(GraphFault::Subject), 0))?;
+    let predicate = Term::Iri(triple.predicate);
+    note(triple.subject);
+    note(predicate);
+    Ok([subject, name(predicate), object])
+}
+
+/// The name of an object. A triple term nests only by its object, so one
+/// pass reads any depth.
+fn object<'a>(
+    mut object: Term<'a>,
+    meter: &mut dyn Meter,
+    note: &mut dyn FnMut(Term<'a>),
+) -> Result<String, (Fault, usize)> {
+    let mut text = String::new();
+    let mut depth = 0;
+    while let Term::Triple(inner) = object {
+        depth += 1;
+        let subject = named(inner.subject);
+        let subject = subject.ok_or((Fault::Graph(GraphFault::Subject), depth))?;
+        let predicate = Term::Iri(inner.predicate);
+        meter.reserve(3).map_err(|stop| (stop.into(), depth))?;
+        note(inner.subject);
+        note(predicate);
+        text.push('t');
+        text.push_str(&subject);
+        text.push_str(&name(predicate));
+        object = inner.object;
+    }
+    note(object);
+    text.push_str(&name(object));
+    Ok(text)
 }
 
 /// The name of a term that can be a subject.

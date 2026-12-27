@@ -994,6 +994,7 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
             "explain",
             "verify",
             "materialize",
+            "resume_materialization",
             "verify_closure"
         ]
     );

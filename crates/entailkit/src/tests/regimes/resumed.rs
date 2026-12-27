@@ -1,0 +1,195 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Materializations that stop and are continued.
+
+use alloc::vec::Vec;
+
+use super::{GRANT, Graph, WIDE, capped, complete};
+use crate::entailment::{Profile, Triple};
+use crate::{
+    Cancellation, Cause, Completeness, Engine, Evaluation, Input, MaterializationContinuation,
+    Materialized, Regime, RequestError, ResourceEnvelope, Stop,
+};
+
+/// A graph that fires a recursive rule under the six rules and creates a
+/// node for a literal under RDF.
+fn graph() -> Graph {
+    Graph::new(["C rdfs:subClassOf D", "D rdfs:subClassOf C", "a p \"x\""])
+}
+
+fn resume<'a>(
+    graph: &[Triple<'a>],
+    profile: Profile,
+    steps: u64,
+    continuation: MaterializationContinuation<'a>,
+) -> Materialized<'a> {
+    let resource = ResourceEnvelope { steps, ..WIDE };
+    let regime = Regime { profile, resource };
+    Engine::new(GRANT).resume_materialization(graph, &regime, continuation, &Cancellation::new())
+}
+
+/// Checks that a run that continued others returns what one run returns.
+fn same(done: &Materialized<'_>, whole: &Materialized<'_>) {
+    assert_eq!(done.report.evaluation, Evaluation::Completed);
+    assert_eq!(done.triples, whole.triples);
+    let (found, expected) = (&done.report, &whole.report);
+    assert_eq!(found.completeness, expected.completeness);
+    assert_eq!(found.tally, expected.tally);
+    assert_eq!(found.members, expected.members);
+    assert_eq!(found.closure, expected.closure);
+    let snapshot = |done: &Materialized<'_>| done.report.run.expect("a run").snapshot;
+    assert_eq!(snapshot(done), snapshot(whole));
+    assert!(done.continuation.is_none());
+}
+
+/// The ceiling at which a stopped run would have taken one reservation
+/// more. Every ceiling below it stops the run at the same place.
+fn next(stopped: &Materialized<'_>) -> u64 {
+    let Evaluation::Stopped(Stop::BudgetExhausted(bound)) = stopped.report.evaluation else {
+        panic!("the run stopped at its ceiling");
+    };
+    bound.observed
+}
+
+/// INVARIANT: a run that stops at any reservation, before its theory is
+/// admitted, in the rounds, in the chase, in the evidence, in the check or in
+/// the output, returns no triple, and the run that continues it returns what
+/// an uninterrupted run returns. A continuation that kept a half-applied
+/// step would give another closure for some ceiling.
+#[test]
+fn a_stop_at_any_reservation_and_a_resume_give_the_uninterrupted_result() {
+    let graph = graph();
+    let graph = graph.triples();
+    for profile in [Profile::RdfsSix, Profile::Rdf] {
+        let whole = complete(profile, &graph);
+        let need = whole.report.run.expect("a run").spend.total();
+        let (mut ceiling, mut admitted) = (0, 0);
+        while ceiling < need {
+            let stopped = capped(profile, &graph, ceiling);
+            ceiling = next(&stopped);
+            assert!(stopped.triples.is_none() && stopped.certificate.is_none());
+            assert_eq!(stopped.report.completeness, Completeness::Incomplete);
+            let continuation = stopped.continuation.expect("a stopped run continues");
+            let carried = continuation.work();
+            assert!(carried.steps < ceiling);
+            admitted += u64::from(continuation.snapshot().is_some());
+            let done = resume(&graph, profile, WIDE.steps, continuation);
+            same(&done, &whole);
+            assert_eq!(done.report.run.expect("a run").carried, carried);
+        }
+        assert_eq!(ceiling, need);
+        assert!(admitted > 0);
+        same(&capped(profile, &graph, need), &whole);
+    }
+}
+
+/// INVARIANT: the step ceiling bounds the runs of a chain together. Each
+/// run that a ceiling stops carries every step before it, output included,
+/// and a chain of several stops and a cancellation ends as one run does.
+#[test]
+fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
+    let graph = graph();
+    let graph = graph.triples();
+    for profile in [Profile::RdfsSix, Profile::Rdf] {
+        let whole = complete(profile, &graph);
+        let need = whole.report.run.expect("a run").spend.total();
+        let mut ceiling = need / 4;
+        let mut further = [need / 2, 2 * need].into_iter();
+        let mut done = capped(profile, &graph, ceiling);
+        let mut stops = 0;
+        while let Some(continuation) = done.continuation.take() {
+            let carried = continuation.work();
+            assert!(carried.steps <= ceiling);
+            stops += 1;
+
+            let cancellation = Cancellation::new();
+            cancellation.cancel();
+            let regime = Regime {
+                profile,
+                resource: WIDE,
+            };
+            let engine = Engine::new(GRANT);
+            let cancelled =
+                engine.resume_materialization(&graph, &regime, continuation, &cancellation);
+            let stop = Evaluation::Stopped(Stop::Cancelled);
+            assert_eq!(cancelled.report.evaluation, stop);
+            let continuation = cancelled.continuation.expect("it continues");
+            assert_eq!(continuation.work(), carried);
+
+            let idle = resume(&graph, profile, carried.steps, continuation);
+            assert!(next(&idle) > carried.steps);
+            let continuation = idle.continuation.expect("it continues");
+
+            ceiling += further.next().expect("two extensions are enough");
+            done = resume(&graph, profile, ceiling, continuation);
+            let run = done.report.run.expect("a run");
+            assert_eq!(run.carried, carried);
+            assert!(run.spend.total() + carried.steps <= ceiling);
+        }
+        assert!(stops > 1);
+        same(&done, &whole);
+    }
+}
+
+/// BOUNDARY: another profile, another graph, the same triples in another
+/// order, a ceiling below the size of the admitted theory and a ceiling
+/// above the grant are refused by name. Each returns the continuation as it
+/// was given, and it still continues its own run.
+#[test]
+fn a_continuation_of_another_materialization_is_refused_and_returned() {
+    let owned = graph();
+    let graph = owned.triples();
+    let profile = Profile::RdfsSix;
+    let whole = complete(profile, &graph);
+    let need = whole.report.run.expect("a run").spend.total();
+    let stopped = capped(profile, &graph, need - 1).continuation;
+    let mut continuation = stopped.expect("a stopped run continues");
+    let work = continuation.work();
+    let reversed: Vec<Triple<'_>> = graph.iter().rev().copied().collect();
+    let narrow = ResourceEnvelope {
+        source_units: 1,
+        ..WIDE
+    };
+    let broad = ResourceEnvelope {
+        steps: WIDE.steps + 1,
+        ..WIDE
+    };
+    let other = Cause::Request(RequestError::OtherGraph);
+    let cases = [
+        (
+            &graph[..],
+            Profile::Simple,
+            WIDE,
+            Cause::Request(RequestError::OtherProfile),
+        ),
+        (&graph[1..], profile, WIDE, other.clone()),
+        (&reversed[..], profile, WIDE, other),
+        (
+            &graph[..],
+            profile,
+            narrow,
+            Cause::Request(RequestError::CeilingReached),
+        ),
+        (
+            &graph[..],
+            profile,
+            broad,
+            Cause::Contract(crate::ContractError::BroaderThanGrant),
+        ),
+    ];
+    for (graph, profile, resource, cause) in cases {
+        let regime = Regime { profile, resource };
+        let engine = Engine::new(GRANT);
+        let done =
+            engine.resume_materialization(graph, &regime, continuation, &Cancellation::new());
+        assert!(done.triples.is_none() && done.report.run.is_none());
+        let Input::Invalid(rejection) = &done.report.input else {
+            panic!("the continuation is refused");
+        };
+        assert_eq!(rejection.diagnostics()[0].cause(), &cause);
+        continuation = done.continuation.expect("it is returned");
+        assert_eq!(continuation.work(), work);
+    }
+    same(&resume(&graph, profile, WIDE.steps, continuation), &whole);
+}

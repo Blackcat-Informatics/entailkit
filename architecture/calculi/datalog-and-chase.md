@@ -112,13 +112,23 @@ A closure has this boundary. The fragment that the report names states each boun
 - **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
 - **Triple terms.** A triple term is one constant. No rule reads the terms inside it, while the regimes apply `rdfD2` and `rdfs4` to them too. The closure of `r p <<( s q o )>>` does not type `q` as a property or `s`, `q` and `o` as resources.
 - **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
-- **Stopped runs.** A run that stops returns no part of a closure and has no continuation. A later run starts from the graph.
+- **Stopped runs.** A run that stops returns no part of a closure. It returns a continuation, and `Engine::resume_materialization` [continues it](#a-stopped-materialization).
 
 Terms are compared by their text, as the RDF view compares them, and no reader folds the case of a language tag. RDF 1.2 takes tags that differ only in case as one tag. A closure takes `"x"@en` and `"x"@EN` as two literals: triples that differ only there are listed and counted apart, and no rule joins one with the other, so a conclusion that needs both is missing. A caller that spells each tag in one way has the literals of RDF 1.2. The fragment that a report names does not state this limit.
 
 The datatype regime, OWL RL, OWL Direct and RIF are not provided.
 
 The certificate of a materialization with no existential rule is a table of every row and one derivation that concludes every row. The checker reads the admitted theory and the certificate and calls no search. It accepts when the table holds every asserted row and is closed under every rule, which refuses a missing row, when a step concludes each row, which refuses an extra one, and when it lists each row once. Closure under a rule is checked by nested passes over the table: each row that matches the first premise of a rule with two premises costs a pass over every row. The schema premise comes first, so this cost grows with the number of schema triples times the number of rows. The derivation is checked in one pass, and a step that several rows rest on is stated once. The certificate of a materialization with an existential rule is [the evidence of a chase](../contracts/proof-and-evidence.md#chase) about no question.
+
+### A stopped materialization
+
+A stopped materialization is resumed with the graph and the profile of the run that stopped. The output, the counts, the members, the snapshot, the closure identity and the completeness are those of a run that was never interrupted, wherever the runs before it stopped. The steps differ: each run states its own and those it carries.
+
+- **Before admission.** A run that stops while it reads the graph leaves its profile and its steps. It holds no fact, so the next run reads the graph it is given from the start, whichever graph that is.
+- **After admission.** The continuation owns the admitted theory, because the derived facts name the terms of that preparation, and the facts up to the last whole step. A theory with no existential rule continues in the rounds. A theory with one continues in the chase, under the [rules of a stopped chase](#the-restricted-chase): the certificate is held from the opening of the first pass, and each run checks it again.
+- **Rebuilt.** The evidence, its check and the output are built whole by the run that ends. A run that stops in them leaves the facts.
+- **Binding.** The program holds a digest of the names of the terms of its graph, in the order of the triples. A resumed run names the terms again, as part of its reading, and compares the digest. Another graph, the same triples in another order and another profile are refused, and so is a size ceiling below the admitted theory. A refusal returns the continuation unchanged.
+- **Ceilings.** The steps of every run of a chain count toward the step ceiling of the next. A chain advances only when the ceiling exceeds them by the reading and the next whole step.
 
 ## Certification
 

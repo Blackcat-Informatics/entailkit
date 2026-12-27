@@ -4,26 +4,28 @@
 //! The materialization of a graph under an entailment regime.
 
 use alloc::boxed::Box;
+use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_chase::{State, certify, chase};
 use entailkit_contract::{
-    Envelopes, EpistemicEnvelope, ResourceEnvelope, Selection, ValueEnvelope,
+    Contract, Envelopes, EpistemicEnvelope, ResourceEnvelope, Selection, ValueEnvelope,
 };
-use entailkit_core::Digest;
+use entailkit_core::{Digest, SourcePath};
 use entailkit_datalog::Halt;
 use entailkit_entailment::{Profile, Program, Results, Rule, Tally, Triple, Triples, Unread};
 use entailkit_evidence::{
-    Aside, Charge, Chase, Closure, Completeness, Evaluation, Information, Meter, Preservation,
-    Spend, Stop, Work,
+    Charge, Chase, Closure, Completeness, Evaluation, Information, Meter, Preservation, Spend,
+    Stop, Work,
 };
 use entailkit_ir::{PreparedTheory, compile};
-use entailkit_kernel::{Closed, Refusal, check_chase, check_closure, check_termination};
+use entailkit_kernel::{Closed, Refusal, check_chase, check_closure};
 use entailkit_session::{Cancellation, Ledger};
 
-use crate::engine::{BY_CHASE, ENGINE, Engine, STRATEGY, halt};
+use crate::engine::{BY_CHASE, ENGINE, Engine, Faults, STRATEGY, budgets, halt, invalid};
+use crate::held::Held;
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Input, Unverified};
+use crate::request::RequestError;
 
 /// What a materialization runs and the most it may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,9 +50,13 @@ pub struct Run {
     pub contract: Digest,
     /// The ceilings the request set.
     pub budget: ResourceEnvelope,
-    /// The work of reading, evaluation and checking.
+    /// The work of reading, evaluation and checking in this run.
     pub work: Work,
-    /// Every step the run took, by charge.
+    /// Every step of the runs this one continues, those of a stopped output
+    /// included. It is zero for a run that continues none.
+    pub carried: Work,
+    /// Every step this run took, by charge. The step ceiling bounds its
+    /// total and `carried` together.
     pub spend: Spend,
     /// The procedure that derived the closure.
     pub strategy: &'static str,
@@ -66,7 +72,9 @@ pub struct Unfinished {
     /// The work that was in progress. A run reads the graph, with the
     /// certificate that a chase of its rules ends, searches, builds its
     /// evidence, checks it and delivers the output, in this order, so the
-    /// rest of this charge and every later one remain.
+    /// rest of this charge and every later one remain. A run that continues
+    /// this one reads and checks its certificate again, and builds its
+    /// evidence from the start.
     pub charge: Charge,
 }
 
@@ -155,6 +163,53 @@ impl Grounds {
     }
 }
 
+/// What a later run continues from: the facts that the runs of one
+/// materialization derived, and the steps they took.
+///
+/// [`Engine::resume_materialization`] takes it with the graph and the
+/// profile of the run that returned it. A run that stopped before its theory
+/// was admitted leaves only its steps, and a later run reads the graph from
+/// the start. Any other owns the admitted theory, because its facts name the
+/// terms of that preparation. It is a value of one process and has no stored
+/// form. Holding one proves nothing: a resumed run checks its whole result.
+#[derive(Debug)]
+pub struct MaterializationContinuation<'a> {
+    profile: Profile,
+    work: Work,
+    begun: Option<Box<Begun<'a>>>,
+}
+
+impl MaterializationContinuation<'_> {
+    /// The profile the runs so far ran under.
+    #[must_use]
+    pub const fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    /// The snapshot identity of the admitted theory, or `None` when no run
+    /// admitted it.
+    #[must_use]
+    pub fn snapshot(&self) -> Option<Digest> {
+        let begun = self.begun.as_ref()?;
+        Some(begun.theory.snapshot())
+    }
+
+    /// The steps the runs so far took. A resumed run starts its account from
+    /// it.
+    #[must_use]
+    pub const fn work(&self) -> Work {
+        self.work
+    }
+}
+
+/// An admitted materialization with the facts so far.
+#[derive(Debug)]
+struct Begun<'a> {
+    program: Program<'a>,
+    theory: PreparedTheory,
+    held: Held,
+}
+
 /// The result of a materialization.
 #[derive(Debug)]
 pub struct Materialized<'a> {
@@ -169,6 +224,10 @@ pub struct Materialized<'a> {
     pub certificate: Option<Certificate>,
     /// What the run did.
     pub report: MaterializationReport<'a>,
+    /// What a later run continues from. It is present when the run stopped,
+    /// and when a resumed run was refused, which returns the continuation it
+    /// was given.
+    pub continuation: Option<MaterializationContinuation<'a>>,
 }
 
 impl Engine {
@@ -191,7 +250,8 @@ impl Engine {
     /// The step ceiling bounds reading, evaluation, checking and the output
     /// together. The run stops at the first reservation that would pass it,
     /// and at the first after `cancellation` is set. A stopped run returns no
-    /// triple, is incomplete and reports what remains. The admission of the
+    /// triple, is incomplete, reports what remains and returns a continuation
+    /// for [`Engine::resume_materialization`]. The admission of the
     /// theory is bounded by its size and by the step ceiling of the host
     /// grant, as in [`Engine::prepare`], and is not charged to the run.
     ///
@@ -205,13 +265,76 @@ impl Engine {
         regime: &Regime,
         cancellation: &Cancellation,
     ) -> Materialized<'a> {
-        let mut meter = Account {
-            ledger: Ledger::new(regime.resource.steps, cancellation),
-            charge: Charge::Reading,
-        };
+        let mut meter = Account::carrying(regime, Work::default(), cancellation);
         let mut read = Read::default();
-        let ran = self.run_regime(graph, regime, &mut meter, &mut read);
-        conclude(regime, read, ran, &meter)
+        let mut begun: Option<Box<Begun<'a>>> = None;
+        let admitted = self.permitted(regime, &mut read);
+        let ran = admitted
+            .and_then(|contract| self.begin(graph, regime, &contract, &mut meter, &mut read))
+            .and_then(|started| finish(begun.insert(started), &mut meter));
+        conclude(regime, read, ran, begun, &meter)
+    }
+
+    /// Continues a stopped materialization of a graph.
+    ///
+    /// `graph` and the profile of `regime` are those of the run that
+    /// returned the continuation. The run names every term of the graph
+    /// again to establish that, as part of its reading. It then continues
+    /// from the facts of the continuation, builds its evidence, and the
+    /// checker reads the whole of it. The output, the counts, the snapshot
+    /// and the closure identity are those of a run that was never
+    /// interrupted. The steps differ, and [`Run::carried`] states those of
+    /// the earlier runs.
+    ///
+    /// The steps the continuation records count toward the step ceiling, so
+    /// it bounds every run of the chain together. The chain advances only
+    /// when the ceiling exceeds that record by the reading and the next whole
+    /// step.
+    ///
+    /// Ceilings above the host grant, ceilings below the size of the admitted
+    /// theory, another profile and another graph give an invalid report that
+    /// returns the continuation unchanged. A graph with the same triples in
+    /// another order is another graph. A continuation of a run that stopped
+    /// before its theory was admitted holds no fact of a graph, so it is
+    /// bound to its profile alone.
+    #[must_use]
+    pub fn resume_materialization<'a>(
+        &self,
+        graph: &[Triple<'a>],
+        regime: &Regime,
+        continuation: MaterializationContinuation<'a>,
+        cancellation: &Cancellation,
+    ) -> Materialized<'a> {
+        let mut meter = Account::carrying(regime, continuation.work, cancellation);
+        let mut read = Read::default();
+        let admitted = self
+            .permitted(regime, &mut read)
+            .and_then(|contract| fits(regime, &continuation).map(|()| contract));
+        let contract = match admitted {
+            Ok(contract) => contract,
+            Err(end) => return refused(regime, read, end, continuation, &meter),
+        };
+        let mut begun = continuation.begun;
+        let ran = if let Some(started) = &mut begun {
+            read.members = started.program.members().into();
+            read.snapshot = Some(started.theory.snapshot());
+            match started.program.is_of(graph, &mut meter) {
+                Ok(true) => finish(started, &mut meter),
+                Ok(false) => {
+                    let end = foreign(RequestError::OtherGraph);
+                    let continuation = MaterializationContinuation {
+                        begun,
+                        ..continuation
+                    };
+                    return refused(regime, read, end, continuation, &meter);
+                }
+                Err(stop) => Err(End::Halted(Halt::Stopped(stop))),
+            }
+        } else {
+            self.begin(graph, regime, &contract, &mut meter, &mut read)
+                .and_then(|started| finish(begun.insert(started), &mut meter))
+        };
+        conclude(regime, read, ran, begun, &meter)
     }
 
     /// Checks the evidence of a materialization again.
@@ -228,18 +351,13 @@ impl Engine {
     /// step ceiling.
     pub fn verify_closure(&self, certificate: &Certificate) -> Result<Closed, Unverified> {
         let mut ledger = Ledger::new(self.grant().resource.steps, &Cancellation::new());
-        Ok(accept(certificate, &mut ledger)?)
+        let Certificate { theory, grounds } = certificate;
+        Ok(accept(theory, grounds, &mut ledger)?)
     }
 
-    /// Runs a materialization. What it read before it ended stays in
-    /// `read`.
-    fn run_regime<'a>(
-        &self,
-        graph: &[Triple<'a>],
-        regime: &Regime,
-        meter: &mut dyn Meter,
-        read: &mut Read<'a>,
-    ) -> Result<Done<'a>, End> {
+    /// Checks the ceilings of a regime against the host grant, and resolves
+    /// the contract the rules are read under.
+    fn permitted(&self, regime: &Regime, read: &mut Read<'_>) -> Result<Contract, End> {
         let faults = self.grant().check(&Envelopes {
             resource: regime.resource,
             epistemic: EpistemicEnvelope::default(),
@@ -248,9 +366,23 @@ impl Engine {
         let contract = Selection::signed_rules().resolve();
         let contract = contract.map_err(|faults| rejected(faults, Cause::Contract))?;
         read.contract = Some(contract.identity());
-        if !faults.is_empty() {
-            return Err(rejected(faults, Cause::Contract));
+        if faults.is_empty() {
+            Ok(contract)
+        } else {
+            Err(rejected(faults, Cause::Contract))
         }
+    }
+
+    /// Reads a graph and admits the theory it states. What was read before
+    /// an end stays in `read`.
+    fn begin<'a>(
+        &self,
+        graph: &[Triple<'a>],
+        regime: &Regime,
+        contract: &Contract,
+        meter: &mut dyn Meter,
+        read: &mut Read<'a>,
+    ) -> Result<Box<Begun<'a>>, End> {
         let program =
             Program::read(regime.profile, graph, meter).map_err(|unread| match unread {
                 Unread::Stopped(stop) => End::Halted(Halt::Stopped(stop)),
@@ -261,46 +393,87 @@ impl Engine {
             steps: self.grant().resource.steps,
             ..regime.resource
         };
-        let theory = compile(program.draft(), &contract, &ceilings)
+        let theory = compile(program.draft(), contract, &ceilings)
             .map_err(|faults| rejected(faults, Cause::Theory))?;
         read.snapshot = Some(theory.snapshot());
-        let grounds = if Program::creates_nodes(&theory) {
-            Grounds::Chase(Box::new(close(&theory, meter)?))
-        } else {
-            Grounds::Closure(Program::derive(&theory, meter)?)
-        };
-        let certificate = Certificate { theory, grounds };
-        accept(&certificate, meter).map_err(halt)?;
-        let theory = &certificate.theory;
-        let results = match &certificate.grounds {
-            Grounds::Closure(closure) => program.results(theory, closure, meter)?,
-            Grounds::Chase(chase) => program.chased(theory, chase, meter)?,
-        };
-        Ok(Done {
-            results,
-            identity: certificate.grounds.identity(theory)?,
-            certificate,
-        })
+        let held = Held::new(&theory, &Program::premises(&theory));
+        Ok(Box::new(Begun {
+            program,
+            theory,
+            held,
+        }))
     }
 }
 
-/// Chases a theory with a rule that creates a node. No pass runs before the
-/// checker accepts the certificate that the chase ends, and the check of it
-/// is part of the reading.
-fn close(theory: &PreparedTheory, meter: &mut dyn Meter) -> Result<Chase, Halt> {
-    let premises = Program::premises(theory);
-    let certificate = certify(theory, &premises, meter)?;
-    check_termination(theory, &premises, &certificate, &mut Aside::new(meter)).map_err(halt)?;
-    let mut state = State::default();
-    chase(theory, None, &premises, &certificate, &mut state, meter)
+/// Closes an admitted theory from the facts so far, checks the closure and
+/// reads the output from it.
+fn finish<'a>(begun: &mut Begun<'a>, meter: &mut dyn Meter) -> Result<Done<'a>, End> {
+    let theory = &begun.theory;
+    let grounds = match &mut begun.held {
+        Held::Facts(facts) => Grounds::Closure(Program::derive(theory, facts, meter)?),
+        Held::Chase(chased) => {
+            let premises = Program::premises(theory);
+            Grounds::Chase(Box::new(chased.close(theory, None, &premises, meter)?))
+        }
+    };
+    accept(theory, &grounds, meter).map_err(halt)?;
+    let results = match &grounds {
+        Grounds::Closure(closure) => begun.program.results(theory, closure, meter)?,
+        Grounds::Chase(chase) => begun.program.chased(theory, chase, meter)?,
+    };
+    Ok(Done {
+        results,
+        identity: grounds.identity(theory)?,
+        grounds,
+    })
 }
 
-/// Checks a certificate against its own theory.
-fn accept(certificate: &Certificate, meter: &mut dyn Meter) -> Result<Closed, Refusal> {
-    let theory = &certificate.theory;
+/// Checks that a continuation is of the profile of a regime, and that its
+/// theory is within the ceilings.
+fn fits(regime: &Regime, continuation: &MaterializationContinuation<'_>) -> Result<(), End> {
+    if continuation.profile != regime.profile {
+        return Err(foreign(RequestError::OtherProfile));
+    }
+    let mut faults = Faults::new();
+    if let Some(begun) = &continuation.begun {
+        budgets(&begun.theory, &regime.resource, &mut faults);
+    }
+    if faults.is_empty() {
+        Ok(())
+    } else {
+        Err(End::Rejected(Rejection::new(faults)))
+    }
+}
+
+/// The end of a run whose continuation is not of its graph and its profile.
+fn foreign(error: RequestError) -> End {
+    let fault = invalid(SourcePath::root().field("continuation"), error);
+    End::Rejected(Rejection::new(vec![fault]))
+}
+
+/// The result of a resumed run that was refused, with the continuation it
+/// was given.
+fn refused<'a>(
+    regime: &Regime,
+    read: Read<'a>,
+    end: End,
+    continuation: MaterializationContinuation<'a>,
+    meter: &Account,
+) -> Materialized<'a> {
+    let mut done = conclude(regime, read, Err(end), None, meter);
+    done.continuation = Some(continuation);
+    done
+}
+
+/// Checks the grounds of a materialization against its theory.
+fn accept(
+    theory: &PreparedTheory,
+    grounds: &Grounds,
+    meter: &mut dyn Meter,
+) -> Result<Closed, Refusal> {
     let relation = Program::relation(theory)?;
     let premises = Program::premises(theory);
-    match &certificate.grounds {
+    match grounds {
         Grounds::Closure(closure) => check_closure(theory, relation, &premises, closure, meter),
         Grounds::Chase(chase) => check_chase(theory, relation, &premises, chase, meter),
     }
@@ -318,7 +491,7 @@ struct Read<'a> {
 struct Done<'a> {
     results: Results<'a>,
     identity: Digest,
-    certificate: Certificate,
+    grounds: Grounds,
 }
 
 /// Why a run ended with no closure.
@@ -342,6 +515,18 @@ fn rejected<C>(faults: Vec<entailkit_core::Diagnostic<C>>, cause: fn(C) -> Cause
 struct Account {
     ledger: Ledger,
     charge: Charge,
+    carried: Work,
+}
+
+impl Account {
+    /// Opens the account of a run that continues earlier work.
+    fn carrying(regime: &Regime, carried: Work, cancellation: &Cancellation) -> Self {
+        Self {
+            ledger: Ledger::carrying(regime.resource.steps, carried, cancellation),
+            charge: Charge::Reading,
+            carried,
+        }
+    }
 }
 
 impl Meter for Account {
@@ -355,11 +540,13 @@ impl Meter for Account {
     }
 }
 
-/// The result of a run.
+/// The result of a run. `begun` is the admitted theory of a run that had
+/// one.
 fn conclude<'a>(
     regime: &Regime,
     read: Read<'a>,
     ran: Result<Done<'a>, End>,
+    begun: Option<Box<Begun<'a>>>,
     meter: &Account,
 ) -> Materialized<'a> {
     let spend = meter.ledger.spend();
@@ -369,6 +556,7 @@ fn conclude<'a>(
         contract,
         budget: regime.resource,
         work: spend.work(),
+        carried: meter.carried,
         spend,
         strategy: if profile.creates_nodes() {
             BY_CHASE
@@ -392,7 +580,7 @@ fn conclude<'a>(
         closure: None,
         run,
     };
-    let (mut triples, mut certificate) = (None, None);
+    let (mut triples, mut certificate, mut continuation) = (None, None, None);
     match ran {
         Ok(done) => {
             report.completeness = Completeness::Complete {
@@ -401,7 +589,11 @@ fn conclude<'a>(
             report.tally = Some(done.results.tally);
             report.closure = Some(done.identity);
             triples = Some(done.results.triples);
-            certificate = Some(done.certificate);
+            let grounds = done.grounds;
+            certificate = begun.map(|begun| Certificate {
+                theory: begun.theory,
+                grounds,
+            });
         }
         Err(End::Rejected(rejection)) => {
             report.input = Input::Invalid(rejection);
@@ -414,6 +606,11 @@ fn conclude<'a>(
             report.completeness = Completeness::Incomplete;
             let charge = meter.charge;
             report.unfinished = Some(Unfinished { stop, charge });
+            continuation = Some(MaterializationContinuation {
+                profile,
+                work: meter.ledger.work(),
+                begun,
+            });
         }
         Err(End::Halted(Halt::Unsupported(part))) => {
             report.evaluation = Evaluation::Unsupported(part);
@@ -427,5 +624,6 @@ fn conclude<'a>(
         triples,
         certificate,
         report,
+        continuation,
     }
 }
