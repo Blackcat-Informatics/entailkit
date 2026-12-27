@@ -63,9 +63,9 @@ Query scans are already included in the three snapshot times.
 | Layout | Cold | After insertion | After withdrawal | Query scans |
 |---|---:|---:|---:|---:|
 | Plain | 2,968 | 2,437 | 1,790 | 14.2 |
-| Uniform | 3,026 | 2,403 | 1,794 | 14.0 |
+| Uniform | 3,027 | 2,403 | 1,841 | 14.0 |
 | Specialized | 1,048 | 733 | 520 | 4.0 |
-| Separate | 2,948 | 2,411 | 1,842 | 14.5 |
+| Separate | 2,948 | 2,415 | 1,842 | 14.5 |
 
 ## What a run buys
 
@@ -153,12 +153,13 @@ its paired 95% percentile interval with 10,000 draws over sources. It
 takes the median over repeats and divides the sum for a candidate by
 the sum for plain. Work is retired user instructions less a paired load
 that reads the same file and prepares nothing. Elapsed time includes
-selection, checked materialization, query scans and assembling the
-response. It excludes reading the file, writing stdout and the external
-oracle. Peak is the high-water mark of live requested heap bytes above
-the level just after file input. The allocation probe covers the same
-region as the three snapshots. The host is shared, with CPU 5 selected
-and the performance governor enabled. Scheduling and clock variation
+selection, checked materialization, counting proof bytes, query scans
+and assembling the response. It excludes reading the file, writing
+stdout and the external oracle. Peak is the high-water mark of live
+requested heap bytes above the level just after file input. The
+allocation probe covers the same region as the three snapshots.
+The host is shared, with CPU 5 selected and the performance governor
+enabled. Scheduling and clock variation
 can widen elapsed intervals.
 
 Require equal complete verified coverage. Equivalence requires zero extra
@@ -180,12 +181,14 @@ incremental reasoning.
 
 ## Limits
 
-At one million and ten million distinct asserted triples even one step
-per claim exceeds the entire grant. The reader reserves at least that
-much in [the claim operation](../../crates/entailkit-entailment/src/program.rs).
-Both points are unqualified by this bound. No full-scale run took place
-on the shared host. The [scale protocol](../../architecture/qualification/benchmarks.md)
-requires dedicated capacity. No WebAssembly ratio was measured.
+The study did not run the cases with one million and ten million
+distinct asserted triples. Its registered grant of 524,288 steps comes
+from the pilot. The reader [reserves a step for each claim](../../crates/entailkit-entailment/src/program.rs).
+That alone would exceed the study grant. The engine and host capacity
+under a larger grant remains unmeasured. The
+[scale protocol](../../architecture/qualification/benchmarks.md)
+reserves those runs for dedicated capacity. No WebAssembly ratio was
+measured.
 
 ## Release comparison
 
@@ -256,10 +259,11 @@ ranking follows.
 ## Reproduction
 
 From this directory, use the checkout containing this experiment and
-the engine sources and tools pinned in the case. The single additional dependency is the allocation probe in
-the measurement binary. No shipping package links this harness. The
-following commands check the release caller and reproduce the table
-from the published journal. Set `PROGRAM` to Cargo's executable path.
+the engine sources and tools pinned in the case. The allocation probe
+in the measurement binary is the only additional dependency. No shipping
+package links this harness. The following commands check the release
+caller and reproduce both result tables from the published journal.
+Set `PROGRAM` to Cargo's executable path.
 
 ```sh
 cargo build --release --locked --message-format=json > build.jsonl

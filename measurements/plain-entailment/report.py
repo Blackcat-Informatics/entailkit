@@ -70,9 +70,23 @@ def display(triple):
     return f"{float(point):.4f} [{float(lo):.4f}, {float(hi):.4f}]"
 
 
+def phase_table(phases):
+    """Print snapshot and query medians for identical graphs in microseconds."""
+    print()
+    print("| Layout | Cold | After insertion | After withdrawal | Query scans |")
+    print("|---|---:|---:|---:|---:|")
+    for layout in cases.LAYOUTS:
+        columns = zip(*phases[layout], strict=True)
+        cold, inserted, withdrawn, scans = (median(values) / 1000 for values in columns)
+        print(f"| {layout.title()} | {cold:,.0f} | {inserted:,.0f} | {withdrawn:,.0f} | {scans:.1f} |")
+
+
 def report(case, rows):
     samples = defaultdict(list)
+    phases = defaultdict(list)
     for row in rows:
+        if row["shape"] == "same":
+            phases[row["layout"]].append((*row["snapshot_ns"], row["query_ns"]))
         samples[row["shape"], row["layout"], row["seed"]].append(costs(row))
     medians = {key: list(map(median, zip(*values, strict=True))) for key, values in samples.items()}
     margin = Fraction(case["endpoints"]["band"])
@@ -85,6 +99,7 @@ def report(case, rows):
             values = intervals(pairs)
             verdict = classify(values, layout == "uniform", margin)
             print("|", shape, "|", layout, "|", " | ".join(map(display, values)), "|", verdict, "|")
+    phase_table(phases)
 
 
 if __name__ == "__main__":
