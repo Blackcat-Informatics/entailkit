@@ -16,11 +16,18 @@ pub enum Quantity {
     /// Facts held at one time. A fact is one row of one signed relation that
     /// a claim or a rule supports.
     Facts,
+    /// The size of the terms stated: the bytes of each name, and four bytes
+    /// for the kind of each sort, symbol, variable, type and term and for
+    /// each part it names. The label of a created node is a name.
+    TermBytes,
+    /// The size of the evidence built: eight bytes for each of its entries
+    /// and thirty-two for each digest.
+    ProofBytes,
 }
 
 impl Quantity {
     /// Every quantity, in the order of the declaration.
-    pub const ALL: [Self; 2] = [Self::Joins, Self::Facts];
+    pub const ALL: [Self; 4] = [Self::Joins, Self::Facts, Self::TermBytes, Self::ProofBytes];
 
     /// The name of the quantity, which is that of its ceiling.
     #[must_use]
@@ -28,6 +35,8 @@ impl Quantity {
         match self {
             Self::Joins => "joins",
             Self::Facts => "facts",
+            Self::TermBytes => "term_bytes",
+            Self::ProofBytes => "proof_bytes",
         }
     }
 }

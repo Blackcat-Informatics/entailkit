@@ -20,7 +20,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_core::{Digest, Quantity};
-use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value};
+use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value, proof_size};
 use entailkit_ir::{PreparedTheory, ScopeId, SignedAtom};
 use entailkit_relations::{Records, Run, Slot, Solutions, merged};
 
@@ -541,10 +541,17 @@ impl<'a> Instance<'a> {
         for (&(sign, relation), extent) in self.program.nodes.iter().zip(&self.passes.state.extents)
         {
             meter.reserve(1)?;
-            let mut rows = Vec::new();
+            let (mut rows, mut filled) = (Vec::new(), false);
             let mut read =
                 |row: &[u32], fact: u64, meter: &mut (dyn Meter + 'm)| -> Result<(), Halt> {
-                    meter.reserve(1_u64.saturating_add(row.len() as u64))?;
+                    let entries = 1_u64.saturating_add(row.len() as u64);
+                    meter.reserve(entries)?;
+                    if !filled {
+                        // The table of the first row is an entry of its own.
+                        meter.hold(Quantity::ProofBytes, proof_size(1, 0))?;
+                        filled = true;
+                    }
+                    meter.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
                     let values = row.iter().map(|&id| self.value(id));
                     let begun = self
                         .passes

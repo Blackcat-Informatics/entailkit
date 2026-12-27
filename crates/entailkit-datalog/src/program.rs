@@ -15,8 +15,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
-use entailkit_core::Digest;
-use entailkit_evidence::{Meter, Mismatch, Unsupported};
+use entailkit_core::{Digest, Quantity};
+use entailkit_evidence::{Meter, Mismatch, Stop, Unsupported, proof_size};
 use entailkit_ir::{Claim, Force, Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_relations::{Batch, Key, Slot, Weight, key, lines};
 use entailkit_terms::{SymbolId, TermId};
@@ -597,6 +597,13 @@ impl<'a> Reader<'a, '_> {
             ranks,
             witnesses: Vec::new(),
         })
+    }
+
+    /// Holds the size of some entries and digests of the evidence before
+    /// they are built.
+    pub(crate) fn prove(&mut self, entries: u64, digests: u64) -> Result<(), Stop> {
+        let size = proof_size(entries, digests);
+        self.meter.hold(Quantity::ProofBytes, size)
     }
 }
 

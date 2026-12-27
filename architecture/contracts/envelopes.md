@@ -19,8 +19,12 @@ Distinguish a consumed proof premise from a unit of computing effort. Available 
 | `steps` | Term nodes read or built, and lines of 64 bytes of stored rows read or written | A sum |
 | `joins` | Candidate rows compared: each row that a join tests against its pattern or finds by its key, and each row that the checker tries for a literal of a body | A sum |
 | `facts` | Rows of the relations that an evaluation holds, and the rows it holds a second time to find heights | A level |
+| `term_bytes` | The names, types and terms that an operation states: the bytes of each name, and four bytes for the kind of each sort, symbol, variable, type and term and for each part it names. The label of a created node is a name | A level |
+| `proof_bytes` | The evidence that an operation builds: eight bytes for each entry and 32 for each digest. An entry is a step, a row, a table, a level or a value that one of them names | A level |
 
 A sum only grows. It counts the attempts that an attempt continues, and an investigation has one sum for all of its attempts. A level falls when the work releases what it holds. An attempt that continues another starts at the level that the continuation holds.
+
+The sizes of terms and of evidence are those of their content at fixed widths. They are the same on every target, and they are not the memory that holds the content. `Evidence::bytes` and `TermStore::bytes` give the size of a finished value. An attempt over a prepared theory states no term and holds none: the ceiling on term bytes bounds `prepare` and a materialization. A chain of runs builds its evidence anew in each run, so the ceiling on proof bytes binds each run alone. The ceiling bounds what an operation builds and not what a caller presents: `verify` holds no proof bytes.
 
 An operation reserves an amount before it takes it. A refused reservation changes nothing, and the operation stops there with `Stop::BudgetExhausted`, whose bound names the ceiling, states it and states the amount that would have been reached. `Stop::quantity` gives the quantity as a value. A stop decides nothing: no answer is negative because work ran out, no relation is reported as complete, and a check that stops is not a check that failed. What a stopped evaluation returns continues from its last whole step.
 
@@ -53,7 +57,7 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 
 **Leases.** The step ceiling of the opening request is the aggregate ceiling. An attempt runs only under a lease, which leaves the budget before the attempt starts. Each step below the ceiling is spent, reserved or remaining. Of two branches that ask for the same last steps, one receives them and the other receives a typed stop. What a lease leaves returns to the budget. A branch is speculative work and is charged whether or not its result is used.
 
-**Joins.** The ceiling on joins of the opening request is an aggregate ceiling too. Joins are counted when they are made and no lease holds any, so a lease can stop because its siblings used what was left. `Balance::joins` states the sum. The ceiling on facts binds each attempt alone.
+**Joins.** The ceiling on joins of the opening request is an aggregate ceiling too. Joins are counted when they are made and no lease holds any, so a lease can stop because its siblings used what was left. `Balance::joins` states the sum. The other ceilings on quantities bind each attempt alone.
 
 **Room for a stop.** The budget holds back one step to state that a lease was refused. The first refusal spends it, and a later refusal states the same fact and spends nothing. Each lease holds back one step to state how its attempt ended, which a cancelled attempt can still spend. No attempt can take either.
 

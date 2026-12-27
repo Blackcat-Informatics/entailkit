@@ -21,13 +21,15 @@
   another profile is refused as `RequestError::OtherGraph` or
   `RequestError::OtherProfile` and returned. `Run::carried` states the
   steps of the runs before.
-- `ResourceEnvelope` has the new fields `joins` and `facts`, so a host that
-  writes the structure out names them. `ResourceEnvelope::UNBOUNDED`
+- `ResourceEnvelope` has the new fields `joins`, `facts`, `term_bytes` and
+  `proof_bytes`, so a host that writes the structure out names them. `ResourceEnvelope::UNBOUNDED`
   supplies the ceilings that are not to bind. A stop at either names the
   ceiling, and `Stop::quantity` gives it as a `Quantity`. `Attempt::peak`
   and `Run::peak` state the greatest amount of each that the work held, and
   `Balance::joins` states the joins of an investigation. A `Meter` that a
-  caller implements also implements `hold` and `release`.
+  caller implements also implements `hold` and `release`. `Evidence::bytes`,
+  `Closure::bytes`, `Chase::bytes` and `TermStore::bytes` give the sizes
+  that the last two ceilings bound.
 
 ## 0.1.1
 

@@ -21,7 +21,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_core::{Account, Digest, Quantity};
-use entailkit_evidence::{Derivation, Explanation, Mismatch, Step, Stop, Table};
+use entailkit_evidence::{Derivation, Explanation, Mismatch, Step, Stop, Table, proof_size};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Run, lines};
 use entailkit_terms::TermId;
@@ -151,7 +151,9 @@ fn layered(
 /// The identity of the claim or the rule each step uses.
 fn identities(reader: &mut Reader<'_, '_>, derivation: &Derivation) -> Result<Box<[Digest]>, Halt> {
     let theory = reader.theory;
-    reader.meter.reserve(derivation.steps.len() as u64)?;
+    let named = derivation.steps.len() as u64;
+    reader.meter.reserve(named)?;
+    reader.prove(named, named)?;
     let place = |position: u32| usize::try_from(position).ok();
     let identity = |step: &Step| match step {
         Step::Claim(claim) => {
@@ -182,6 +184,7 @@ fn levels(
         return Ok(Box::default());
     }
     reader.meter.reserve(number as u64)?;
+    reader.prove(number as u64, 0)?;
     let mut levels: Vec<Vec<Table>> = vec![Vec::new(); number];
     let related = layers.facts.nodes.iter().zip(&layers.facts.extents);
     for ((&(sign, relation), extent), _) in related.zip(cone).filter(|(_, inside)| **inside) {
@@ -191,6 +194,7 @@ fn levels(
             sorted(layers, run, number, &mut held, reader.meter)?;
         }
         reader.meter.reserve(held.len() as u64)?;
+        reader.prove(held.len() as u64, 0)?;
         for (level, rows) in held {
             if let Some(level) = levels.get_mut(level) {
                 level.push(Table {
@@ -227,6 +231,8 @@ where
             return Ok(());
         }
         account.spend(row.len() as u64)?;
+        let entries = 1_u64.saturating_add(row.len() as u64);
+        account.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
         let constant = |&id: &u32| layers.facts.dictionary.constant(id);
         let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
         let terms = terms.ok_or(Halt::Failed(Mismatch::Foreign))?;

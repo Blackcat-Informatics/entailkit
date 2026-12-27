@@ -44,6 +44,8 @@ pub use chase::{
     Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
 };
 pub use mismatch::Mismatch;
-pub use proof::{Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table};
+pub use proof::{
+    Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table, proof_size,
+};
 pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};
 pub use work::{Aside, Charge, Meter, Spend, Stop, Work};

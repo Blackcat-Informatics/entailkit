@@ -62,9 +62,21 @@ pub(crate) struct Types {
     sort_names: BTreeMap<Box<str>, SortId>,
     entries: Arena<TypeEntry>,
     interned: BTreeMap<Type, TypeId>,
+    /// The size of the names of the sorts.
+    names: u64,
+    /// The numbers the sorts and the types hold.
+    parts: u64,
 }
 
+/// The bytes of one number: a kind or a part.
+pub(crate) const PART: u64 = 4;
+
 impl Types {
+    /// The size of the sorts and the types.
+    pub(crate) const fn bytes(&self) -> u64 {
+        self.names.saturating_add(self.parts.saturating_mul(PART))
+    }
+
     pub(crate) fn sort(&mut self, name: &str) -> Result<SortId, TermError> {
         if let Some(&known) = self.sort_names.get(name) {
             return Ok(known);
@@ -76,6 +88,8 @@ impl Types {
         };
         let id = self.sorts.push(sort)?;
         self.sort_names.insert(name.into(), id);
+        self.names = self.names.saturating_add(name.len() as u64);
+        self.parts = self.parts.saturating_add(1);
         Ok(id)
     }
 
@@ -117,6 +131,11 @@ impl Types {
             digest: key.finish().digest(),
         })?;
         self.interned.insert(ty, id);
+        self.parts = self.parts.saturating_add(match ty {
+            Type::Prop => 1,
+            Type::Base(_) => 2,
+            Type::Arrow { .. } => 3,
+        });
         Ok(id)
     }
 

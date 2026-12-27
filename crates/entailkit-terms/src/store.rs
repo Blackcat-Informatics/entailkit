@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use entailkit_core::{Arena, Digest, Domain, Handle, HandleError, KeyWriter};
 
 use crate::error::TermError;
-use crate::types::{SortId, Type, TypeId, Types};
+use crate::types::{PART, SortId, Type, TypeId, Types};
 
 /// The layout version of symbol and term keys.
 const VERSION: u8 = 1;
@@ -106,6 +106,8 @@ pub struct TermStore {
     variables: Arena<Variable>,
     terms: Arena<TermEntry>,
     interned: BTreeMap<Term, TermId>,
+    /// The size of the symbols, the variables and the terms.
+    bytes: u64,
 }
 
 impl TermStore {
@@ -113,6 +115,35 @@ impl TermStore {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The size of what the store holds: each name at its length, and four
+    /// bytes for the kind of each sort, symbol, variable, type and term and
+    /// for each part it names. It is the same on every target.
+    #[must_use]
+    pub const fn bytes(&self) -> u64 {
+        self.types.bytes().saturating_add(self.bytes)
+    }
+
+    /// The most bytes that [`TermStore::bytes`] grows by when one term of
+    /// some parts is stated.
+    #[must_use]
+    pub const fn term_size(parts: u64) -> u64 {
+        PART.saturating_mul(parts.saturating_add(1))
+    }
+
+    /// The most bytes that [`TermStore::bytes`] grows by when a term is
+    /// closed that has some nodes when it is written out.
+    #[must_use]
+    pub const fn closed_size(nodes: u64) -> u64 {
+        // A node has at most three numbers besides its place in another.
+        nodes.saturating_mul(4 * PART)
+    }
+
+    /// Counts a named declaration.
+    fn named_size(&mut self, name: &str) {
+        let size = (name.len() as u64).saturating_add(Self::term_size(1));
+        self.bytes = self.bytes.saturating_add(size);
     }
 
     /// Returns the base sort of a name, declaring it on first use.
@@ -214,6 +245,7 @@ impl TermStore {
             digest: key.finish().digest(),
         };
         let id = self.symbols.push(symbol)?;
+        self.named_size(name);
         self.symbol_names.insert(name.into(), id);
         Ok(id)
     }
@@ -261,10 +293,12 @@ impl TermStore {
     /// full store.
     pub fn variable(&mut self, name: &str, ty: TypeId) -> Result<VariableId, TermError> {
         self.types.get(ty)?;
-        Ok(self.variables.push(Variable {
+        let id = self.variables.push(Variable {
             name: name.into(),
             ty,
-        })?)
+        })?;
+        self.named_size(name);
+        Ok(id)
     }
 
     /// The name a variable was declared with.
@@ -601,7 +635,13 @@ impl TermStore {
             free,
             expanded,
         };
+        let parts = match &term {
+            Term::Const(_) | Term::Free(_) => 1,
+            Term::Bound { .. } | Term::Lam { .. } => 2,
+            Term::App { arguments, .. } => (arguments.len() as u64).saturating_add(1),
+        };
         let id = self.terms.push(entry)?;
+        self.bytes = self.bytes.saturating_add(Self::term_size(parts));
         self.interned.insert(term, id);
         Ok(id)
     }

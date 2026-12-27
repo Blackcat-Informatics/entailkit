@@ -7,9 +7,11 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Quantity};
 use entailkit_datalog::{Ground, Halt, Instance};
-use entailkit_evidence::{Chase, ChaseStep, Meter, Mismatch, TerminationCertificate, Value};
+use entailkit_evidence::{
+    Chase, ChaseStep, Meter, Mismatch, TerminationCertificate, Value, proof_size,
+};
 
 use crate::triggers::{Fired, Firing};
 
@@ -27,6 +29,9 @@ pub(crate) fn build(
     let named = named.map(|witness| 1 + witness.frontier.len());
     let copied = named.sum::<usize>().saturating_add(certificate.entries());
     meter.reserve(copied as u64)?;
+    // The digests are those of the question, the program and the source.
+    let digests = 2 + u64::from(question.is_some());
+    meter.hold(Quantity::ProofBytes, proof_size(copied as u64, digests))?;
     let mut steps = Steps {
         instance,
         listed: Vec::new(),
@@ -81,13 +86,16 @@ struct Steps<'a> {
 impl Steps<'_> {
     fn push(&mut self, step: ChaseStep, meter: &mut dyn Meter) -> Result<u32, Halt> {
         meter.reserve(1)?;
+        meter.hold(Quantity::ProofBytes, proof_size(1, 0))?;
         let place = u32::try_from(self.listed.len());
         self.listed.push(step);
         place.map_err(|_overflow| Halt::Failed(Mismatch::Length))
     }
 
     fn fire(&mut self, trigger: &Firing, meter: &mut dyn Meter) -> Result<u32, Halt> {
-        meter.reserve(trigger.witnesses.len() as u64)?;
+        let created = trigger.witnesses.len() as u64;
+        meter.reserve(created)?;
+        meter.hold(Quantity::ProofBytes, proof_size(created, 0))?;
         let witness = |&id: &u32| match self.instance.value(id)? {
             Value::Witness(witness) => Ok(witness),
             Value::Constant(_) => Err(Halt::Failed(Mismatch::Length)),
@@ -104,11 +112,13 @@ impl Steps<'_> {
 
     fn values(&self, ids: &[u32], meter: &mut dyn Meter) -> Result<Box<[Value]>, Halt> {
         meter.reserve(ids.len() as u64)?;
+        meter.hold(Quantity::ProofBytes, proof_size(ids.len() as u64, 0))?;
         ids.iter().map(|&id| self.instance.value(id)).collect()
     }
 
     fn premises(&self, facts: &[usize], meter: &mut dyn Meter) -> Result<Box<[u32]>, Halt> {
         meter.reserve(facts.len() as u64)?;
+        meter.hold(Quantity::ProofBytes, proof_size(facts.len() as u64, 0))?;
         let place = |&fact: &usize| self.places.get(fact).copied();
         let premises: Option<_> = facts.iter().map(place).collect();
         premises.ok_or(Halt::Failed(Mismatch::Length))

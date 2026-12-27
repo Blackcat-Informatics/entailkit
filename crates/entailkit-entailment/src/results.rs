@@ -161,9 +161,11 @@ impl<'a> Program<'a> {
             meter.reserve(1_u64.saturating_add(witness.frontier.len() as u64))?;
         }
         let identities = chase.witness_identities(theory).map_err(Halt::Failed)?;
-        let labels = identities.iter();
-        let labels = labels.map(|identity| label(identity, &self.labels));
-        let mut reading = Reading::open(self, theory, labels.collect())?;
+        let mut labels = Vec::with_capacity(identities.len());
+        for identity in &identities {
+            labels.push(label(identity, &self.labels, meter)?);
+        }
+        let mut reading = Reading::open(self, theory, labels)?;
         for step in &chase.steps {
             meter.reserve(1)?;
             match step {

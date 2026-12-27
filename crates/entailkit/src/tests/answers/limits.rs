@@ -72,6 +72,8 @@ fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
         let whole = investigate(&theory, &request);
         assert_eq!(whole.evaluation, Evaluation::Completed);
         let peak = whole.attempt.unwrap().peak;
+        let built = evidence(&whole).into_iter().map(Evidence::bytes);
+        assert_eq!(peak.of(Quantity::ProofBytes), built.sum());
         for quantity in Quantity::ALL {
             let mut ceiling = 0;
             while ceiling < peak.of(quantity) {

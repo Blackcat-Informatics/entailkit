@@ -4,9 +4,10 @@
 //! Why a draft was not admitted.
 
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::{Bound, HandleError, Kind};
+use entailkit_core::{Bound, Diagnostic, HandleError, Kind};
 use entailkit_terms::TermError;
 
 /// A part of the theory language that no registered evaluator covers.
@@ -205,4 +206,14 @@ impl From<TermError> for TheoryError {
             TermError::RepeatedBinder { variable } => Self::RepeatedVariable { name: variable },
         }
     }
+}
+
+/// Why a draft gave no theory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unprepared<S> {
+    /// The draft is at fault or passes a ceiling of its admission.
+    Faults(Vec<Diagnostic<TheoryError>>),
+    /// The account of the admission refused, which says nothing about the
+    /// draft.
+    Stopped(S),
 }

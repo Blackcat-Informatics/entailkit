@@ -23,7 +23,8 @@ use alloc::vec::Vec;
 
 use entailkit_contract::{Contract, Negation, ResourceEnvelope};
 use entailkit_core::{
-    Arena, Bound, Diagnostic, Digest, Domain, HandleError, KeyWriter, Kind, SourcePath,
+    Account, Arena, Bound, Diagnostic, Digest, Domain, HandleError, KeyWriter, Kind, Quantity,
+    SourcePath,
 };
 use entailkit_terms::{
     SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,
@@ -33,7 +34,7 @@ use crate::draft::{
     Force, Literal, Premise, RuleDecl, Sign, TermDecl, TermRef, TheoryDraft, TypeDecl, TypeRef,
     VariableRef,
 };
-use crate::error::{Fragment, TheoryError};
+use crate::error::{Fragment, TheoryError, Unprepared};
 use crate::theory::{
     Claim, Occurrence, OccurrenceId, Port, PreparedTheory, Query, Rule, Scope, ScopeId, SignedAtom,
     Site,
@@ -114,37 +115,43 @@ enum Fault {
 /// and queries are counted against `ceilings.expanded_occurrences` before
 /// any is recorded.
 ///
+/// `account` holds the size of every name, type and term before the store
+/// takes it in, as [`Quantity::TermBytes`]. The steps are counted against
+/// `ceilings.steps` alone and are not spent on the account.
+///
 /// A type that no symbol or variable uses and a term that no rule, claim or
 /// query reaches are counted as declarations, are not checked and are not
 /// part of the theory.
 ///
 /// # Errors
 ///
-/// Returns the diagnostics of the draft, each with the path of the part at
-/// fault: a handle of another draft, an ill-sorted argument, a wrong arity,
-/// a free or repeated variable, a type above the highest order, a symbol
-/// declared with two types, a literal the contract does not admit, or a
-/// ceiling that was reached. One fault can hide another: a draft above the
+/// Returns [`Unprepared::Stopped`] when the account refuses, and
+/// [`Unprepared::Faults`] with the diagnostics of the draft, each with the
+/// path of the part at fault: a handle of another draft, an ill-sorted
+/// argument, a wrong arity, a free or repeated variable, a type above the
+/// highest order, a symbol declared with two types, a literal the contract
+/// does not admit, or a ceiling that was reached. One fault can hide another: a draft above the
 /// source ceiling is not read, and an application reports the first of its
 /// arguments at fault.
-pub fn compile(
+pub fn compile<A: Account + ?Sized>(
     draft: &TheoryDraft,
     contract: &Contract,
     ceilings: &ResourceEnvelope,
-) -> Result<PreparedTheory, Vec<Diagnostic<TheoryError>>> {
+    account: &mut A,
+) -> Result<PreparedTheory, Unprepared<A::Stop>> {
     let source_units = source_units(draft);
     if source_units > ceilings.source_units {
-        return Err(alloc::vec![ceiling(
-            "source_units",
-            ceilings.source_units,
-            source_units
-        )]);
+        let fault = ceiling("source_units", ceilings.source_units, source_units);
+        return Err(Unprepared::Faults(alloc::vec![fault]));
     }
+    let whole = |error| Unprepared::Faults(alloc::vec![diagnostic(SourcePath::root(), error)]);
     let mut store = TermStore::new();
-    let prop = store
-        .prop()
-        .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error.into())])?;
+    let stated = account.hold(Quantity::TermBytes, TermStore::term_size(0));
+    stated.map_err(Unprepared::Stopped)?;
+    let prop = store.prop().map_err(|error| whole(error.into()))?;
     let mut compiler = Compiler {
+        account,
+        stopped: None,
         draft,
         explicit_negation: contract.selection().negation.contains(&Negation::Explicit),
         ceilings: *ceilings,
@@ -172,15 +179,15 @@ pub fn compile(
     let claims = compiler.lower_claims(&scopes, &scope_ids);
     let queries = compiler.lower_queries();
     compiler.check_whole();
-    if !compiler.diagnostics.is_empty() {
-        return Err(compiler.diagnostics);
+    if let Some(stop) = compiler.stopped.take() {
+        return Err(Unprepared::Stopped(stop));
     }
-    let snapshot = compiler
-        .snapshot(&scopes, &rules, &claims)
-        .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error)])?;
-    let program = compiler
-        .program(&rules)
-        .map_err(|error| alloc::vec![diagnostic(SourcePath::root(), error)])?;
+    if !compiler.diagnostics.is_empty() {
+        return Err(Unprepared::Faults(compiler.diagnostics));
+    }
+    let snapshot = compiler.snapshot(&scopes, &rules, &claims);
+    let snapshot = snapshot.map_err(whole)?;
+    let program = compiler.program(&rules).map_err(whole)?;
     let existential = (0_u32..)
         .zip(&rules)
         .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
@@ -200,6 +207,11 @@ pub fn compile(
         source_units,
         expanded_occurrences: compiler.expanded,
     })
+}
+
+/// The most bytes a declaration with a name adds to a store.
+const fn named(name: &str) -> u64 {
+    TermStore::term_size(1).saturating_add(name.len() as u64)
 }
 
 /// The diagnostic of one cause at one path.
@@ -433,7 +445,10 @@ struct Scopes {
 }
 
 /// The state of one admission.
-struct Compiler<'draft> {
+struct Compiler<'draft, 'a, A: Account + ?Sized> {
+    account: &'a mut A,
+    /// The first refusal of the account. Nothing is lowered after it.
+    stopped: Option<A::Stop>,
     draft: &'draft TheoryDraft,
     explicit_negation: bool,
     ceilings: ResourceEnvelope,
@@ -456,7 +471,35 @@ struct Compiler<'draft> {
     diagnostics: Diagnostics,
 }
 
-impl Compiler<'_> {
+/// Bytes held for what the store is about to take in.
+struct Room {
+    held: u64,
+    /// The size of the store before.
+    before: u64,
+}
+
+impl<A: Account + ?Sized> Compiler<'_, '_, A> {
+    /// Holds the most bytes that the next change of the store can add.
+    /// Once the account refuses, nothing more is held or reserved.
+    fn room(&mut self, held: u64) -> Result<Room, Fault> {
+        if self.stopped.is_some() {
+            return Err(Fault::Reported);
+        }
+        if let Err(stop) = self.account.hold(Quantity::TermBytes, held) {
+            self.stopped = Some(stop);
+            return Err(Fault::Reported);
+        }
+        let before = self.store.bytes();
+        Ok(Room { held, before })
+    }
+
+    /// Gives back what the change did not add.
+    fn settle(&mut self, room: &Room) {
+        let added = self.store.bytes().saturating_sub(room.before);
+        let spare = room.held.saturating_sub(added);
+        self.account.release(Quantity::TermBytes, spare);
+    }
+
     /// Records a diagnostic when the step ceiling admits it.
     fn report(&mut self, path: SourcePath, error: TheoryError) {
         if self.reserve(weight(&error)).is_ok() {
@@ -487,7 +530,7 @@ impl Compiler<'_> {
     /// Reserves steps for work about to be done. Once the ceiling is passed
     /// nothing more is reserved, and the caller does none of that work.
     fn reserve(&mut self, cost: u64) -> Result<(), Fault> {
-        if self.spent() {
+        if self.spent() || self.stopped.is_some() {
             return Err(Fault::Reported);
         }
         self.steps = self.steps.saturating_add(cost);
@@ -501,11 +544,19 @@ impl Compiler<'_> {
     fn lower_signature(&mut self) {
         let draft = self.draft;
         for (_, sort) in draft.sorts.iter() {
+            let Ok(room) = self.room(named(&sort.name)) else {
+                return;
+            };
             let lowered = self.store.sort(&sort.name).map_err(TheoryError::from);
+            self.settle(&room);
             self.sorts.push(lowered);
         }
         for (_, ty) in draft.types.iter() {
+            let Ok(room) = self.room(TermStore::term_size(2)) else {
+                return;
+            };
             let lowered = self.lower_type(ty);
+            self.settle(&room);
             self.types.push(lowered);
         }
         for (position, (_, symbol)) in (0_u32..).zip(draft.symbols.iter()) {
@@ -560,7 +611,10 @@ impl Compiler<'_> {
                 return None;
             }
         };
-        match declare(&mut self.store, name, ty) {
+        let room = self.room(named(name)).ok()?;
+        let declared = declare(&mut self.store, name, ty);
+        self.settle(&room);
+        match declared {
             Ok(declared) => Some(declared),
             Err(error) => {
                 self.report(path, error.into());
@@ -585,14 +639,19 @@ impl Compiler<'_> {
                 let checked = self.draft.symbols.get(*symbol);
                 checked.map_err(|error| Fault::Here(Step::Whole, error.into()))?;
                 let symbol = slot(&self.symbols, symbol.index()).copied().flatten();
-                self.store
-                    .constant(symbol.ok_or(Fault::Reported)?)
-                    .map_err(whole)
+                let symbol = symbol.ok_or(Fault::Reported)?;
+                let room = self.room(TermStore::term_size(1))?;
+                let lowered = self.store.constant(symbol).map_err(whole);
+                self.settle(&room);
+                lowered
             }
             TermDecl::Variable(variable) => {
                 self.reserve(1)?;
                 let variable = self.variable(*variable, Step::Whole)?;
-                self.store.free(variable).map_err(whole)
+                let room = self.room(TermStore::term_size(1))?;
+                let lowered = self.store.free(variable).map_err(whole);
+                self.settle(&room);
+                lowered
             }
             TermDecl::Apply { head, arguments } => {
                 let head = self.part(*head, Step::Head)?;
@@ -606,21 +665,27 @@ impl Compiler<'_> {
                 for (position, argument) in (0_u32..).zip(arguments) {
                     lowered.push(self.part(*argument, Step::Argument(position))?);
                 }
-                self.store
-                    .apply(head, &lowered)
-                    .map_err(|error| match error {
-                        TermError::IllSorted { position, .. } => {
-                            Fault::Here(Step::Argument(position), TheoryError::IllSorted)
-                        }
-                        other => whole(other),
-                    })
+                let room = self.room(TermStore::term_size(spine.saturating_add(1)))?;
+                let applied = self.store.apply(head, &lowered);
+                self.settle(&room);
+                applied.map_err(|error| match error {
+                    TermError::IllSorted { position, .. } => {
+                        Fault::Here(Step::Argument(position), TheoryError::IllSorted)
+                    }
+                    other => whole(other),
+                })
             }
             TermDecl::Lambda { variable, body } => {
                 let variable = self.variable(*variable, Step::Variable)?;
                 let body = self.part(*body, Step::Body)?;
                 let size = self.store.expanded_size(body).unwrap_or(u64::MAX);
                 self.reserve(size.saturating_add(1))?;
-                self.store.lambda(variable, body).map_err(whole)
+                // The abstraction and its type are two more.
+                let closed = TermStore::closed_size(size.saturating_add(2));
+                let room = self.room(closed)?;
+                let lowered = self.store.lambda(variable, body).map_err(whole);
+                self.settle(&room);
+                lowered
             }
         }
     }
@@ -741,7 +806,11 @@ impl Compiler<'_> {
     ) -> Result<(TermId, SymbolId), Fault> {
         let here = |error: TheoryError| Fault::Here(Step::Whole, error);
         let stored = |error: TermError| Fault::Here(Step::Whole, error.into());
-        let term = self.store.close(open, telescope).map_err(stored)?;
+        let nodes = self.store.expanded_size(open).map_err(stored)?;
+        let room = self.room(TermStore::closed_size(nodes))?;
+        let closed = self.store.close(open, telescope);
+        self.settle(&room);
+        let term = closed.map_err(stored)?;
         if let Some(variable) = self.store.free_variable(term).map_err(stored)? {
             self.report_named(
                 path.clone(),
@@ -1327,14 +1396,32 @@ impl Compiler<'_> {
 mod tests {
     use alloc::string::String;
     use alloc::vec::Vec;
+    use core::convert::Infallible;
 
     use entailkit_contract::{ResourceEnvelope, Selection};
-    use entailkit_core::SourceRef;
+    use entailkit_core::{Account, Quantity, SourceRef};
     use entailkit_terms::Term;
 
     use super::compile;
     use crate::draft::{Force, Literal, TheoryDraft};
     use crate::theory::{Port, PreparedTheory, Site};
+
+    /// An account that refuses nothing.
+    struct Free;
+
+    impl Account for Free {
+        type Stop = Infallible;
+
+        fn spend(&mut self, _: u64) -> Result<(), Infallible> {
+            Ok(())
+        }
+
+        fn hold(&mut self, _: Quantity, _: u64) -> Result<(), Infallible> {
+            Ok(())
+        }
+
+        fn release(&mut self, _: Quantity, _: u64) {}
+    }
 
     /// The names of the operands of the atom at a site, read from the
     /// occurrence table in the order it holds them.
@@ -1391,7 +1478,7 @@ mod tests {
             steps: 64,
             ..ResourceEnvelope::UNBOUNDED
         };
-        let theory = compile(&draft, &contract, &ceilings).unwrap();
+        let theory = compile(&draft, &contract, &ceilings, &mut Free).unwrap();
         assert_eq!(operands(&theory, Site::Claim(0)), ["b", "a"]);
         assert_eq!(operands(&theory, Site::Claim(1)), ["a", "b"]);
         assert_eq!(operands(&theory, Site::Query(0)), ["a", "a"]);

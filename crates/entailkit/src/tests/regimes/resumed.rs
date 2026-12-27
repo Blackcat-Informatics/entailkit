@@ -8,8 +8,9 @@ use alloc::vec::Vec;
 use super::{GRANT, Graph, WIDE, capped, complete};
 use crate::entailment::{Profile, Triple};
 use crate::{
-    Cancellation, Cause, Completeness, Engine, Evaluation, Input, MaterializationContinuation,
-    Materialized, Quantity, Regime, RequestError, ResourceEnvelope, Stop,
+    Cancellation, Cause, Completeness, Engine, Evaluation, Grounds, Input,
+    MaterializationContinuation, Materialized, Quantity, Regime, RequestError, ResourceEnvelope,
+    Stop,
 };
 
 /// A graph that fires a recursive rule under the six rules and creates a
@@ -85,6 +86,14 @@ fn resumes_from_every_ceiling(profile: Profile) {
     let quantities = Quantity::ALL.into_iter().map(Some);
     let limits: Vec<_> = [None].into_iter().chain(quantities).collect();
     let whole = complete(profile, &graph);
+    let certificate = whole.certificate.as_ref().expect("a certificate");
+    let proof = match &certificate.grounds {
+        Grounds::Closure(closure) => closure.bytes(),
+        Grounds::Chase(chase) => chase.bytes(),
+    };
+    assert_eq!(need(&whole, Some(Quantity::ProofBytes)), proof);
+    let names = certificate.theory.terms().bytes();
+    assert!(need(&whole, Some(Quantity::TermBytes)) >= names);
     for &limit in &limits {
         let need = need(&whole, limit);
         let (mut ceiling, mut admitted) = (0, 0);
@@ -103,7 +112,9 @@ fn resumes_from_every_ceiling(profile: Profile) {
             assert_eq!(done.report.run.expect("a run").carried, carried);
         }
         assert_eq!(ceiling, need);
-        assert!(admitted > 0);
+        // The names of a least model are all stated with its theory.
+        let stated = limit == Some(Quantity::TermBytes) && !profile.creates_nodes();
+        assert_eq!(admitted > 0, !stated);
         for enough in [need, need + 1] {
             same(&start(&graph, profile, capping(limit, enough)), &whole);
         }

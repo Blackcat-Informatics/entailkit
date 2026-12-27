@@ -11,7 +11,7 @@ use entailkit_chase::{State, certify, chase};
 use entailkit_core::Quantity;
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_evidence::{
-    Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported,
+    Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported, proof_size,
 };
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_kernel::{Inputs, Refusal, check_termination};
@@ -85,6 +85,8 @@ impl Chased {
         meter: &mut dyn Meter,
     ) -> Result<Vec<Body>, Halt> {
         ground(inputs.theory, &inputs.question, meter)?;
+        // The evidence names its snapshot beside the chase.
+        meter.hold(Quantity::ProofBytes, proof_size(0, 1))?;
         let question = Some(&inputs.question);
         let chase = self.close(inputs.theory, question, inputs.premises, meter)?;
         Ok(vec![Body::Chase(Box::new(chase))])

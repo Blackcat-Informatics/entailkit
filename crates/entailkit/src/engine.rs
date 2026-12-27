@@ -10,13 +10,15 @@ use alloc::vec::Vec;
 use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
-use entailkit_core::{Amounts, Bound, Diagnostic, Digest, Kind, Quantity, SourcePath};
+use entailkit_core::{
+    Account, Amounts, Bound, Diagnostic, Digest, Kind, Levels, Quantity, SourcePath,
+};
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
     Spend, Work,
 };
-use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, compile};
+use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, TheoryError, Unprepared, compile};
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
 use entailkit_session::{Cancellation, Carried, Ledger};
 
@@ -101,6 +103,27 @@ pub(crate) const ENGINE: &str = concat!("entailkit ", env!("CARGO_PKG_VERSION"))
 /// The faults of one admission.
 pub(crate) type Faults = Vec<Diagnostic<Cause>>;
 
+/// The account of a preparation, which is no attempt. A refusal is a fault
+/// of the draft under the grant.
+struct Preparation(Levels);
+
+impl Account for Preparation {
+    type Stop = Bound;
+
+    /// The admission counts its steps against the grant itself.
+    fn spend(&mut self, _: u64) -> Result<(), Bound> {
+        Ok(())
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Bound> {
+        self.0.hold(quantity, amount)
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        self.0.release(quantity, amount);
+    }
+}
+
 /// An engine bound to the grant of its host.
 ///
 /// An engine holds no theory and no mutable state. It reads nothing but the
@@ -157,8 +180,19 @@ impl Engine {
         let contract = selection
             .resolve()
             .map_err(|faults| Rejection::lift(faults, Cause::Contract))?;
-        compile(draft, &contract, &self.grant.resource)
-            .map_err(|faults| Rejection::lift(faults, Cause::Theory))
+        let resource = &self.grant.resource;
+        let mut account = Preparation(Levels::new(resource.quantities()));
+        compile(draft, &contract, resource, &mut account).map_err(|unprepared| {
+            let faults = match unprepared {
+                Unprepared::Faults(faults) => faults,
+                Unprepared::Stopped(bound) => {
+                    let cause = TheoryError::CeilingReached;
+                    let fault = Diagnostic::new(Kind::LimitExceeded, SourcePath::root(), cause);
+                    vec![fault.with_bound(bound)]
+                }
+            };
+            Rejection::lift(faults, Cause::Theory)
+        })
     }
 
     /// Checks a request against a prepared theory and the host grant.

@@ -9,8 +9,10 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::Account;
-use entailkit_evidence::{Body, Closure, Derivation, Interpretation, Mismatch, Step, Stop, Table};
+use entailkit_core::{Account, Quantity};
+use entailkit_evidence::{
+    Body, Closure, Derivation, Interpretation, Mismatch, Step, Stop, Table, proof_size,
+};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Relation, Run, Seek, Weight};
 use entailkit_terms::TermId;
@@ -48,6 +50,7 @@ pub(crate) fn propose(
         };
         match (fact, proofs) {
             (Some(fact), Proofs::Kept) => {
+                reader.prove(0, 1)?;
                 let steps = derivation(program, state, reader, selected, vec![fact])?;
                 proposals.push(Body::Derivation(steps));
             }
@@ -56,11 +59,13 @@ pub(crate) fn propose(
         }
     }
     if let (false, Some(goal)) = (lowest.is_empty(), &goal) {
+        reader.prove(0, lowest.len() as u64)?;
         let found = heights::explain(program, state, reader, selected, &lowest, goal)?;
         proposals.extend(found.into_iter().map(Body::Explanation));
     }
     if !open.is_empty() {
         let reached = reached(program, reader, open)?;
+        reader.prove(0, 1)?;
         let tables = interpretation(program, state, reader, &reached)?;
         proposals.push(Body::Interpretation(tables));
     }
@@ -76,6 +81,7 @@ pub(crate) fn closure(
     reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
 ) -> Result<Closure, Halt> {
+    reader.prove(0, 1)?;
     let [support, _] = program.sides;
     let reached = reached(program, reader, vec![support])?;
     let interpretation = interpretation(program, state, reader, &reached)?;
@@ -159,6 +165,7 @@ pub(crate) fn derivation(
             } => {
                 let copied = (substitution.len() as u64).saturating_add(premises.len() as u64);
                 reader.meter.reserve(copied.saturating_add(1))?;
+                reader.prove(copied.saturating_add(1), 0)?;
                 let earlier = |premise: &usize| places.get(premise).copied();
                 let constant = |&id: &u32| state.dictionary.constant(id);
                 let terms: Option<_> = substitution.iter().map(constant).collect();
@@ -170,6 +177,7 @@ pub(crate) fn derivation(
             }
             Origin::Stated => {
                 reader.meter.reserve(1)?;
+                reader.prove(1, 0)?;
                 Step::Claim(witness(program, reader, selected, &mut witnesses, entry)?)
             }
             // A derivation has no step for a row that rests on nothing here.
@@ -221,6 +229,7 @@ fn interpretation(
         .filter(|(_, flag)| **flag)
     {
         reader.meter.reserve(1)?;
+        reader.prove(1, 0)?;
         let run = extent.rows.sole().ok_or(Halt::Failed(Mismatch::Length))?;
         let rows = table(state, run, reader.meter)?;
         tables.push(Table {
@@ -263,7 +272,9 @@ where
     let fault = Halt::Failed(Mismatch::Foreign);
     let mut rows = Vec::new();
     let mut read = |row: &[u32], _: u64, account: &mut A| -> Result<(), Halt> {
-        account.spend(1_u64.saturating_add(row.len() as u64))?;
+        let entries = 1_u64.saturating_add(row.len() as u64);
+        account.spend(entries)?;
+        account.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
         let constant = |&id: &u32| state.dictionary.constant(id);
         let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
         rows.push(terms.ok_or(fault)?);

@@ -17,7 +17,7 @@ use entailkit_evidence::{
     Charge, Chase, Closure, Completeness, Evaluation, Information, Meter, Preservation, Spend,
     Stop, Work,
 };
-use entailkit_ir::{PreparedTheory, compile};
+use entailkit_ir::{PreparedTheory, Unprepared, compile};
 use entailkit_kernel::{Closed, Refusal, check_chase, check_closure};
 use entailkit_session::{Cancellation, Carried, Ledger};
 
@@ -213,6 +213,14 @@ struct Begun<'a> {
     held: Held,
 }
 
+impl Begun<'_> {
+    /// Holds in the account of a run what the runs before it left.
+    fn admit(&self, meter: &mut dyn Meter) -> Result<(), Stop> {
+        meter.hold(Quantity::TermBytes, self.theory.terms().bytes())?;
+        self.held.admit(meter)
+    }
+}
+
 /// The result of a materialization.
 #[derive(Debug)]
 pub struct Materialized<'a> {
@@ -252,11 +260,14 @@ impl Engine {
     ///
     /// The step ceiling bounds reading, evaluation, checking and the output
     /// together. The run stops at the first reservation that would pass it
-    /// or another ceiling of the regime, and at the first after `cancellation` is set. A stopped run returns no
-    /// triple, is incomplete, reports what remains and returns a continuation
-    /// for [`Engine::resume_materialization`]. The admission of the
+    /// or another ceiling of the regime, and at the first after
+    /// `cancellation` is set. A stopped run returns no triple, is incomplete,
+    /// reports what remains and returns a continuation for
+    /// [`Engine::resume_materialization`]. The admission of the
     /// theory is bounded by its size and by the step ceiling of the host
-    /// grant, as in [`Engine::prepare`], and is not charged to the run.
+    /// grant, as in [`Engine::prepare`], and its steps are not charged to
+    /// the run. The terms it states are held against the ceiling on term
+    /// bytes of the regime.
     ///
     /// A graph that is no RDF 1.2 graph, ceilings above the host grant and
     /// a theory above a size ceiling give a report with the diagnostics and
@@ -321,7 +332,7 @@ impl Engine {
         let ran = if let Some(started) = &mut begun {
             read.members = started.program.members().into();
             read.snapshot = Some(started.theory.snapshot());
-            let opened = started.held.admit(&mut meter);
+            let opened = started.admit(&mut meter);
             match opened.and_then(|()| started.program.is_of(graph, &mut meter)) {
                 Ok(true) => finish(started, &mut meter),
                 Ok(false) => {
@@ -399,8 +410,11 @@ impl Engine {
             steps: self.grant().resource.steps,
             ..regime.resource
         };
-        let theory = compile(program.draft(), contract, &ceilings)
-            .map_err(|faults| rejected(faults, Cause::Theory))?;
+        let theory = compile(program.draft(), contract, &ceilings, meter);
+        let theory = theory.map_err(|unprepared| match unprepared {
+            Unprepared::Stopped(stop) => End::Halted(Halt::Stopped(stop)),
+            Unprepared::Faults(faults) => rejected(faults, Cause::Theory),
+        })?;
         read.snapshot = Some(theory.snapshot());
         let held = Held::new(&theory, &Program::premises(&theory));
         Ok(Box::new(Begun {

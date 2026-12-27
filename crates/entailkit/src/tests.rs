@@ -40,6 +40,8 @@ fn capping(
         None => &mut resource.steps,
         Some(Quantity::Joins) => &mut resource.joins,
         Some(Quantity::Facts) => &mut resource.facts,
+        Some(Quantity::TermBytes) => &mut resource.term_bytes,
+        Some(Quantity::ProofBytes) => &mut resource.proof_bytes,
     } = amount;
     resource
 }
@@ -632,6 +634,22 @@ fn the_snapshot_ignores_declaration_order_and_follows_a_changed_claim() {
     assert_ne!(snapshot, stated(&[], &scoped));
 }
 
+/// The least ceiling on term bytes at which a draft is admitted. Each
+/// refusal states the amount that would have been reached.
+fn least_term_bytes(draft: &TheoryDraft) -> u64 {
+    let mut term_bytes = 0;
+    while let Err(rejection) = prepare_within(
+        draft,
+        ResourceEnvelope {
+            term_bytes,
+            ..GRANTED
+        },
+    ) {
+        term_bytes = rejection.diagnostics()[0].bound().unwrap().observed;
+    }
+    term_bytes
+}
+
 /// INVARIANT: a theory at a granted ceiling is admitted and one unit above
 /// it is refused with the ceiling and the size, for each ceiling.
 #[test]
@@ -642,8 +660,10 @@ fn a_theory_above_a_granted_ceiling_is_refused() {
         source_units: theory.source_units(),
         expanded_occurrences: theory.expanded_occurrences(),
         steps: least_steps(&order.draft, GRANTED),
+        term_bytes: least_term_bytes(&order.draft),
         ..GRANTED
     };
+    assert!(exact.term_bytes >= theory.terms().bytes());
     assert!(prepare_within(&order.draft, exact).is_ok());
 
     let below = [
@@ -665,6 +685,13 @@ fn a_theory_above_a_granted_ceiling_is_refused() {
             "steps",
             ResourceEnvelope {
                 steps: exact.steps - 1,
+                ..exact
+            },
+        ),
+        (
+            "term_bytes",
+            ResourceEnvelope {
+                term_bytes: exact.term_bytes - 1,
                 ..exact
             },
         ),
