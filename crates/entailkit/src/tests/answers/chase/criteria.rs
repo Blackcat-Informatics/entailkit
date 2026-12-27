@@ -197,6 +197,34 @@ fn a_forged_reach_is_refused() {
         reaches[0].positions[0].sign = Sign::Negative;
     });
     assert_eq!(unwritten, Uncertain::Reach { entry: 0 });
+    let doubled = forged(&held, &|reaches, _| {
+        let mut positions = reaches[0].positions.to_vec();
+        positions.push(positions[0].clone());
+        reaches[0].positions = positions.into();
+    });
+    assert_eq!(doubled, Uncertain::Reach { entry: 0 });
+}
+
+/// INVARIANT: a witness written beside a constant is read by an atom with a
+/// variable in the place of the constant. The reach leaves out the position
+/// the second rule carries the witness to, where it makes the first rule
+/// fire again, and the chase of `p a` does not end. A check that looked the
+/// read position up in the reach as it stands would accept that reach.
+#[test]
+fn a_reach_beside_a_constant_that_a_variable_reads_is_followed() {
+    let (theory, _) = stated(&["p x > s x y a", "s x y z > p y"], &["p a"], &[]);
+    let written = &theory.rules()[0].head[0];
+    let mut position = positions(&theory, written).remove(1);
+    position.constants[2] = Some(theory.arguments(written.term).unwrap()[2]);
+    let short = Reach {
+        rule: 0,
+        variable: 0,
+        positions: [position].into(),
+        rank: 0,
+    };
+    let certificate = proposal(&theory, Argument::Joint([short].into()));
+    let escape = Uncertain::Escape { entry: 0, rule: 1 };
+    assert_eq!(terminating(&theory, &certificate), Err(escape));
 }
 
 /// A certificate written by hand for rules whose first one creates a
@@ -273,6 +301,113 @@ fn a_false_block_certifies_no_endless_chase() {
     let (theory, _) = stated(&["p x > r x y, p y", "r x y > s y x"], &[], &[]);
     let other = by_hand(&theory, 0, Some(block()));
     assert_eq!(terminating(&theory, &other), open);
+}
+
+/// The fault of a certificate for rules that no criterion covers. Every
+/// existential variable reaches every position that a head writes, and the
+/// certificate holds one block. The rules hold no constant.
+fn excused(rules: &[&str], block: Block) -> Uncertain {
+    let (theory, _) = stated(rules, &[], &[]);
+    assert!(certify(&theory, &mut ledger()).is_err());
+    let mut everywhere = Vec::new();
+    for atom in theory.rules().iter().flat_map(|rule| &rule.head) {
+        for position in positions(&theory, atom) {
+            if !everywhere.contains(&position) {
+                everywhere.push(position);
+            }
+        }
+    }
+    let mut reaches = Vec::new();
+    for (rule, law) in (0_u32..).zip(theory.rules()) {
+        reaches.extend((0..law.existentials).map(|variable| Reach {
+            rule,
+            variable,
+            positions: everywhere.clone().into(),
+            rank: 0,
+        }));
+    }
+    let argument = Argument::Restricted {
+        reaches: reaches.into(),
+        blocks: [block].into(),
+    };
+    terminating(&theory, &proposal(&theory, argument)).unwrap_err()
+}
+
+/// INVARIANT: a block excuses the variable it names and no other. A witness
+/// of the first rule as `x` never fires the rule again, and as `y` it always
+/// does, so the chase of `r a b` does not end. The replay of the block is
+/// checked first and passes, or the fault would name the block. A check that
+/// skipped the rule for each of its variables would certify the chase.
+#[test]
+fn a_block_excuses_no_other_variable() {
+    let rules = ["r x y > r x z, s y z", "r x y, r y z > s z z"];
+    let block = Block {
+        steps: [BlockStep {
+            rule: 1,
+            substitution: [
+                Placeholder::Creator(0),
+                Placeholder::Creator(2),
+                Placeholder::Blocked(1),
+            ]
+            .into(),
+            premises: [Support::CreatorHead(0), Support::Body(0)].into(),
+        }]
+        .into(),
+        values: [Placeholder::Blocked(1)].into(),
+        head: [Support::Body(0), Support::Step(0)].into(),
+        ..block()
+    };
+    let fault = Uncertain::Precedence { entry: 0, rule: 0 };
+    assert_eq!(excused(&rules, block), fault);
+}
+
+/// INVARIANT: a block excuses the witness it names and no other of the same
+/// firing. The witness `y` has the member it was created for as a neighbour
+/// in both relations. The witness `z` has none, so each one creates the
+/// next. A check that read the creating rule alone would certify the chase.
+#[test]
+fn a_block_excuses_no_other_witness_of_its_rule() {
+    let rules = [
+        "p x > r x y, p y, t x z, p z",
+        "r x y > r y x",
+        "r x y > t y x",
+    ];
+    let turned = |rule| BlockStep {
+        rule,
+        ..block().steps[0].clone()
+    };
+    let (near, member) = (Placeholder::Creator(0), Support::CreatorBody(0));
+    let block = Block {
+        steps: [turned(1), turned(2)].into(),
+        values: [near, near].into(),
+        head: [Support::Step(0), member, Support::Step(1), member].into(),
+        ..block()
+    };
+    let fault = Uncertain::Precedence { entry: 1, rule: 0 };
+    assert_eq!(excused(&rules, block), fault);
+}
+
+/// INVARIANT: a block excuses the witnesses of the rule it names and of no
+/// other. A witness of the first rule satisfies the second with itself. A
+/// witness of the second rule fires it again without end. A check that
+/// skipped the second rule whatever had created the value would certify the
+/// chase.
+#[test]
+fn a_block_excuses_no_witness_of_another_rule() {
+    let rules = ["q x > r x y, p y", "p x > t x y, p y", "r x y > t y y"];
+    let block = Block {
+        rule: 1,
+        steps: [BlockStep {
+            rule: 2,
+            ..block().steps[0].clone()
+        }]
+        .into(),
+        values: [Placeholder::Creator(1)].into(),
+        head: [Support::Step(0), Support::CreatorHead(1)].into(),
+        ..block()
+    };
+    let fault = Uncertain::Precedence { entry: 1, rule: 1 };
+    assert_eq!(excused(&rules, block), fault);
 }
 
 /// INVARIANT: the kernel replays each step of a block and rereads its head.

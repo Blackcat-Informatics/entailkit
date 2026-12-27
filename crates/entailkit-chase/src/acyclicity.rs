@@ -39,7 +39,10 @@ use crate::joint;
 /// some of the rules does not hold for all of them. The proposal is checked
 /// by the kernel and not here. The ranks, the positions and the reaches are
 /// the least ones. Ranks and positions are in the order of their content,
-/// and reaches and blocks in the order of the rules. The reservations are
+/// and reaches in the order of the rules and their existential variables.
+/// Blocks are in that order of the variable whose witness they are about,
+/// and those of one variable in the order in which its reach was followed.
+/// The reservations are
 /// attributed to [`Charge::Reading`]: a step for each entry of a rule read,
 /// for each position, for each edge, and for each operand of two positions
 /// compared. The search for a block takes the steps of the evaluation of

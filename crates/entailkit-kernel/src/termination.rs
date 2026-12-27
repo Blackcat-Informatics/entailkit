@@ -183,6 +183,8 @@ impl<'a> Ranked<'a> {
             if used.contains(variable) {
                 let entry = self.entry(rule, position)?;
                 entry.read = true;
+                // The obligation holds for each position that is read, so
+                // the highest of them stands for all.
                 let highest = ranks.entry(*variable).or_insert(entry.rank);
                 *highest = entry.rank.max(*highest);
             }

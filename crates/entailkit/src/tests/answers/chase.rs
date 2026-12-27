@@ -329,6 +329,25 @@ fn proposal(theory: &PreparedTheory, argument: Argument) -> TerminationCertifica
     }
 }
 
+/// INVARIANT: a head position is at least as high as every position its
+/// variable is read at, which is what weak acyclicity states for each of
+/// them. The rule reads `y` at a position of rank zero and at one of rank
+/// one. A check against the first or the lowest of the two would accept a
+/// certificate that breaks the obligation it is about.
+#[test]
+fn a_rank_below_one_of_two_reads_of_a_variable_is_refused() {
+    let (theory, mut certificate) = certified(&["p x > r x y", "q y, r x y > s y"]);
+    let head = theory.rules()[1].head[0].relation;
+    let mut listed = ranks(&mut certificate).iter_mut();
+    let entry = listed
+        .find(|entry| entry.position.relation == head)
+        .unwrap();
+    assert_eq!(entry.rank, 1);
+    entry.rank = 0;
+    let order = Uncertain::Order { rule: 1 };
+    assert_eq!(terminating(&theory, &certificate), Err(order));
+}
+
 /// INVARIANT: a value written beside one constant and read beside any other
 /// operand keeps its rank. The two are different positions, so a check of
 /// each rule alone would accept a lower rank where the value is read.
