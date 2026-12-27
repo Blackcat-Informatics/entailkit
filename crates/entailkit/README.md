@@ -69,8 +69,8 @@ evaluates the relations that the question depends on once more, up to the
 height of the question, and a further question takes an attempt of its
 own.
 
-An `Investigation` governs several attempts on one question under one step
-ceiling. `Investigation::begin` leases steps to a first attempt,
+An `Investigation` governs several attempts on one question under one
+ceiling on steps, one on joins and one on memory. `Investigation::begin` leases steps to a first attempt,
 `Investigation::extend` leases more to an attempt that continues an
 earlier one, and `Investigation::run` runs it. Two branches from one
 continuation compete for what is left, and a branch that finds too few
@@ -78,6 +78,8 @@ steps receives a typed stop. The scopes of the opening request bound every
 attempt. Each attempt has a receipt of the steps reserved, spent by charge
 and replayed. An attempt that stops decides nothing, and its outcome holds
 the evidence that was already checked and the side that is still open.
+`Investigation::statement` gives the steps, the peak memory and the memory
+that the continuations and the records hold.
 
 A report carries the content identity of each piece of evidence it holds.
 An answer follows the content of a theory and not the order of its

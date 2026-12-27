@@ -12,7 +12,9 @@ It provides a content store of simply typed terms. A term is checked against
 its type when it enters the store, a bound variable is a position and not a
 name, and every type is of the fourth order or below. Two terms that differ
 only in the names of their bound variables are one term with one digest. The
-crate reads no graph and applies no vocabulary policy.
+store states its size and the memory it requests, and the most that a further
+part can add, so a caller can hold both before it adds the part. The crate
+reads no graph and applies no vocabulary policy.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

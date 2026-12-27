@@ -4,7 +4,7 @@
 
 The independent portable Rust kernel consumes admitted input, a selected calculus and proposed evidence. It reconstructs the exact judgment. Search, optimizer, accelerator, remote worker, model and explanation renderer remain outside that trust boundary. A digest identifies content. It cannot prove an inference.
 
-The trusted path includes input decoding, typing, primitive inference validation, arithmetic used by checks and the final scope comparison. Minimize it and publish its version. Expose a checked judgment only through successful verification. A checker budget stop leaves an unverified candidate. Reject malformed evidence with the first failed obligation and retain its diagnostic.
+The trusted path includes input decoding, typing, primitive inference validation, arithmetic used by checks and the final scope comparison. Minimize it and publish its version. Expose a checked judgment only through successful verification. A checker budget stop leaves an unverified candidate. The checker reserves its steps and its memory from the evidence and the theory it reads, and a stop on either is no failed obligation. Reject malformed evidence with the first failed obligation and retain its diagnostic.
 
 The kernel covers rules with one head atom and no existential variable in every form of evidence. It covers an [existential rule](../calculi/datalog-and-chase.md#rules-and-admission) in one form, the [chase](#chase). It refuses a derivation, an explanation, an interpretation and a closure of one relation about a theory that holds such a rule, so it accepts no countermodel that violates one.
 

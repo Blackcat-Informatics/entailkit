@@ -15,8 +15,8 @@ immutable prepared theory with an occurrence table and a snapshot identity,
 or the diagnostics of its faults, each with the path of the part at fault.
 The ceilings bound the size of the draft, the steps of admission and the
 term occurrences recorded, and each is checked before the work it bounds.
-The caller's account holds the size of each name, type and term before it is
-stored, and a refusal of that account is reported apart from a fault.
+The caller's account holds the size of each name, type and term and the
+memory of each list before it is stored, and a refusal of that account is reported apart from a fault.
 The size of a draft counts its declarations, the entries of the lists they
 hold and the bytes of its names. A diagnostic takes steps, and nothing is
 lowered or reported after the step ceiling is passed. A rule set can read
