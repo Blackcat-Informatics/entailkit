@@ -169,6 +169,27 @@ impl<'a> Program<'a> {
         })
     }
 
+    /// The identity of a graph that no program was read from: a digest of
+    /// the names of its terms, in the order of the triples. It is `None` for
+    /// triples that are no graph.
+    ///
+    /// It is one pass over text that the caller holds. It requests no memory
+    /// and takes no account.
+    #[must_use]
+    pub fn named(graph: &[Triple<'_>]) -> Option<Digest> {
+        let mut names = Names(Sha256::new());
+        for triple in graph {
+            names.triple(triple).ok()?;
+        }
+        Some(names.0.finish())
+    }
+
+    /// The identity of the graph, as [`Program::named`] gives it.
+    #[must_use]
+    pub const fn graph(&self) -> Digest {
+        self.graph
+    }
+
     /// Whether a graph is the one this program was read from: the same
     /// triples, compared by their text, in the same order.
     ///
@@ -621,19 +642,23 @@ fn named(term: Term<'_>) -> Option<String> {
 /// names of its parts.
 fn name(term: Term<'_>) -> String {
     let mut text = String::new();
-    let mut part = |kind: char, held: &str| {
-        // Writing to a string does not fail.
-        let _ = write!(text, "{kind}{}:{held}", held.len());
-    };
+    // Writing to a string does not fail.
+    let _ = spell(term, &mut text);
+    text
+}
+
+/// Writes the name of a term, or the first letter of that of a triple term.
+fn spell(term: Term<'_>, text: &mut dyn fmt::Write) -> fmt::Result {
+    let mut part = |kind: char, held: &str| write!(text, "{kind}{}:{held}", held.len());
     match term {
         Term::Iri(iri) => part('i', iri),
         Term::Blank(label) => part('b', label),
         Term::Literal(literal) => {
-            part('l', literal.lexical);
-            part('^', literal.datatype);
+            part('l', literal.lexical)?;
+            part('^', literal.datatype)?;
             match literal.language {
-                Some(language) => part('@', language),
-                None => part('-', ""),
+                Some(language) => part('@', language)?,
+                None => part('-', "")?,
             }
             part(
                 match literal.direction {
@@ -642,9 +667,42 @@ fn name(term: Term<'_>) -> String {
                     Some(Direction::RightToLeft) => '<',
                 },
                 "",
-            );
+            )
         }
-        Term::Triple(_) => text.push('t'),
+        Term::Triple(_) => text.write_char('t'),
     }
-    text
+}
+
+/// The digest of the names that are written to it.
+struct Names(Sha256);
+
+impl fmt::Write for Names {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.0.update(text.as_bytes());
+        Ok(())
+    }
+}
+
+impl Names {
+    /// Adds the names of the terms of a triple, as [`row`] gives them.
+    /// Refuses a triple that [`row`] refuses.
+    fn triple(&mut self, triple: &Triple<'_>) -> fmt::Result {
+        self.resource(triple.subject)?;
+        spell(Term::Iri(triple.predicate), self)?;
+        let mut object = triple.object;
+        while let Term::Triple(inner) = object {
+            spell(object, self)?;
+            self.resource(inner.subject)?;
+            spell(Term::Iri(inner.predicate), self)?;
+            object = inner.object;
+        }
+        spell(object, self)
+    }
+
+    fn resource(&mut self, term: Term<'_>) -> fmt::Result {
+        match term {
+            Term::Iri(_) | Term::Blank(_) => spell(term, self),
+            Term::Literal(_) | Term::Triple(_) => Err(fmt::Error),
+        }
+    }
 }

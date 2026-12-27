@@ -307,20 +307,18 @@ impl Step<'_> {
                 .zip(readers.chunks_exact_mut(width));
             for ((run, seek), readers) in scopes {
                 let span = seek.range(&key, account)?;
-                let span = match &mut found.picked {
-                    Some(picked) => {
-                        let picked = (picked, &mut *scratch);
-                        self.sift(run, at, span, picked, readers, account)?
-                    }
-                    None => span,
+                let span = if let Some(picked) = &mut found.picked {
+                    let picked = (picked, &mut *scratch);
+                    self.sift(run, at, span, picked, readers, account)?
+                } else {
+                    // The rows found stay counted when a later search stops.
+                    account.hold(Quantity::Joins, span.1 - span.0)?;
+                    span
                 };
                 found.reads += self.reads(run, span, found.picked.as_deref(), readers);
                 found.total += span.1 - span.0;
                 found.bounds.push(span);
             }
-        }
-        if found.picked.is_none() {
-            account.hold(Quantity::Joins, found.total)?;
         }
         Ok(found)
     }

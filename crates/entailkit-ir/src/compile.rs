@@ -169,19 +169,22 @@ pub fn compile<A: Account + ?Sized>(
         diagnostics: Vec::new(),
     };
     compiler.lower_signature();
+    compiler.stand()?;
     compiler.lower_terms();
+    compiler.stand()?;
     let Scopes {
         table: scopes,
         names: scope_names,
         ids: scope_ids,
     } = compiler.lower_scopes();
+    compiler.stand()?;
     let rules = compiler.lower_rules();
+    compiler.stand()?;
     let claims = compiler.lower_claims(&scopes, &scope_ids);
+    compiler.stand()?;
     let queries = compiler.lower_queries();
+    compiler.stand()?;
     compiler.check_whole();
-    if let Some(stop) = compiler.stopped.take() {
-        return Err(Unprepared::Stopped(stop));
-    }
     if !compiler.diagnostics.is_empty() {
         return Err(Unprepared::Faults(compiler.diagnostics));
     }
@@ -493,6 +496,23 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         Ok(Room { held, before })
     }
 
+    /// Whether the account lets the next declaration be read. It asks before
+    /// each one, so a cancelled admission ends there, and once the account
+    /// refuses it is not asked again.
+    fn proceeds(&mut self) -> bool {
+        if self.stopped.is_none() {
+            self.stopped = self.account.hold(Quantity::TermBytes, 0).err();
+        }
+        self.stopped.is_none()
+    }
+
+    /// Ends the admission when the account refused in the phase before.
+    fn stand(&mut self) -> Result<(), Unprepared<A::Stop>> {
+        self.stopped
+            .take()
+            .map_or(Ok(()), |stop| Err(Unprepared::Stopped(stop)))
+    }
+
     /// Gives back what the change did not add.
     fn settle(&mut self, room: &Room) {
         let added = self.store.bytes().saturating_sub(room.before);
@@ -560,11 +580,17 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             self.types.push(lowered);
         }
         for (position, (_, symbol)) in (0_u32..).zip(draft.symbols.iter()) {
+            if !self.proceeds() {
+                return;
+            }
             let path = SourcePath::root().field("symbols").index(position);
             let lowered = self.declare(path, &symbol.name, symbol.ty, TermStore::symbol);
             self.symbols.push(lowered);
         }
         for (position, (_, variable)) in (0_u32..).zip(draft.variables.iter()) {
+            if !self.proceeds() {
+                return;
+            }
             let path = SourcePath::root().field("variables").index(position);
             let lowered = self.declare(path, &variable.name, variable.ty, TermStore::variable);
             self.variables.push(lowered);
@@ -626,6 +652,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     fn lower_terms(&mut self) {
         let draft = self.draft;
         for ((_, term), reached) in draft.terms.iter().zip(reached(draft)) {
+            if !self.proceeds() {
+                return;
+            }
             let lowered = reached.then(|| self.lower_term(term));
             self.terms.push(lowered);
         }
@@ -862,6 +891,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         let mut names: BTreeMap<Box<str>, ScopeId> = BTreeMap::new();
         let mut ids = Vec::new();
         for (position, (_, scope)) in (0_u32..).zip(draft.scopes.iter()) {
+            if !self.proceeds() {
+                break;
+            }
             let known = names.get(&scope.name).copied();
             let id = known.or_else(|| {
                 let mut key = KeyWriter::new(Domain::Scope, VERSION);
@@ -895,7 +927,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         self.lower_never_derive();
         let mut rules = Vec::new();
         for (position, (_, rule)) in (0_u32..).zip(draft.rules.iter()) {
-            if self.spent() {
+            if self.spent() || !self.proceeds() {
                 break;
             }
             let path = SourcePath::root().field("rules").index(position);
@@ -908,7 +940,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     fn lower_never_derive(&mut self) {
         let draft = self.draft;
         for (position, (_, &symbol)) in (0_u32..).zip(draft.forbidden.iter()) {
-            if self.reserve(1).is_err() {
+            if !self.proceeds() || self.reserve(1).is_err() {
                 break;
             }
             let path = SourcePath::root().field("never_derive").index(position);
@@ -1253,7 +1285,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         let draft = self.draft;
         let mut claims = Vec::new();
         for (position, (_, claim)) in (0_u32..).zip(draft.claims.iter()) {
-            if self.spent() {
+            if self.spent() || !self.proceeds() {
                 break;
             }
             let path = SourcePath::root().field("claims").index(position);
@@ -1299,7 +1331,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         let draft = self.draft;
         let mut queries = Vec::new();
         for (position, (_, query)) in (0_u32..).zip(draft.queries.iter()) {
-            if self.spent() {
+            if self.spent() || !self.proceeds() {
                 break;
             }
             let path = SourcePath::root()
@@ -1404,6 +1436,7 @@ mod tests {
 
     use super::compile;
     use crate::draft::{Force, Literal, TheoryDraft};
+    use crate::error::Unprepared;
     use crate::theory::{Port, PreparedTheory, Site};
 
     /// An account that refuses nothing.
@@ -1421,6 +1454,74 @@ mod tests {
         }
 
         fn release(&mut self, _: Quantity, _: u64) {}
+    }
+
+    /// An account that refuses one request and every later one, and counts
+    /// the requests.
+    struct Ending {
+        left: usize,
+        asked: usize,
+    }
+
+    impl Account for Ending {
+        type Stop = ();
+
+        fn spend(&mut self, _: u64) -> Result<(), ()> {
+            self.asked += 1;
+            self.left = self.left.checked_sub(1).ok_or(())?;
+            Ok(())
+        }
+
+        fn hold(&mut self, _: Quantity, _: u64) -> Result<(), ()> {
+            self.spend(0)
+        }
+
+        fn release(&mut self, _: Quantity, _: u64) {}
+    }
+
+    /// INVARIANT: the admission ends at the first refusal of its account,
+    /// in whichever phase it falls, and asks for nothing after it. It asks
+    /// before each declaration, also one that adds no term, so a cancelled
+    /// admission does not read the rest of the draft.
+    #[test]
+    fn an_admission_ends_at_the_first_refusal() {
+        let contract = Selection::signed_rules().resolve().unwrap();
+        let ceilings = ResourceEnvelope::UNBOUNDED;
+        let mut whole = Vec::new();
+        for claims in [1, 9] {
+            let mut draft = TheoryDraft::new();
+            let sort = draft.sort("item").unwrap();
+            let item = draft.base(sort).unwrap();
+            let prop = draft.prop().unwrap();
+            let unary = draft.arrow(item, prop).unwrap();
+            let [p, a] = [("p", unary), ("a", item)].map(|(name, ty)| {
+                let symbol = draft.symbol(name, ty).unwrap();
+                draft.constant(symbol).unwrap()
+            });
+            let atom = draft.apply(p, &[a]).unwrap();
+            let survey = draft.scope("survey").unwrap();
+            for _ in 0..claims {
+                let stated = Literal::positive(atom);
+                let source = SourceRef::new("survey-1");
+                draft
+                    .claim(stated, survey, Force::Asserted, source)
+                    .unwrap();
+            }
+            draft.query(atom).unwrap();
+            for left in 0.. {
+                let mut account = Ending { left, asked: 0 };
+                match compile(&draft, &contract, &ceilings, &mut account) {
+                    Err(Unprepared::Stopped(())) => assert_eq!(account.asked, left + 1),
+                    Err(Unprepared::Faults(faults)) => panic!("{faults:?}"),
+                    Ok(_) => {
+                        assert_eq!(account.asked, left);
+                        whole.push(left);
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(whole[1] >= whole[0] + 8);
     }
 
     /// The names of the operands of the atom at a site, read from the

@@ -19,7 +19,8 @@
   and the resumed run ends with the triples, the counts and the identities
   of a run that was never interrupted. A continuation of another graph or
   another profile is refused as `RequestError::OtherGraph` or
-  `RequestError::OtherProfile` and returned. `Run::carried` states the
+  `RequestError::OtherProfile` and returned, also for a run that stopped
+  before it admitted its graph. `Run::carried` states the
   steps of the runs before.
 - `ResourceEnvelope` has five new fields: `joins`, `facts`, `term_bytes`,
   `proof_bytes` and `memory`. A host that writes the structure out must name

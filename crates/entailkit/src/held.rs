@@ -8,7 +8,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
-use entailkit_core::Quantity;
+use entailkit_core::{Amounts, Quantity};
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_evidence::{
     Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported, proof_size,
@@ -58,12 +58,11 @@ impl Held {
         }
     }
 
-    /// Holds in the account of an attempt what the attempts before it left,
-    /// and checks that what they compared is within its ceiling.
-    pub(crate) fn admit(&self, meter: &mut dyn Meter) -> Result<(), Stop> {
-        meter.hold(Quantity::Joins, 0)?;
-        meter.hold(Quantity::Facts, self.facts())?;
-        meter.hold(Quantity::Memory, self.memory())
+    /// What an attempt that takes this over holds from its start.
+    pub(crate) fn amounts(&self) -> Amounts {
+        Amounts::default()
+            .with(Quantity::Facts, self.facts())
+            .with(Quantity::Memory, self.memory())
     }
 
     /// Whether an attempt over some scopes continues it. Facts are
@@ -74,6 +73,12 @@ impl Held {
             Self::Chase(chased) => *chased.selection == *premises,
         }
     }
+}
+
+/// Checks that what an attempt holds from its start is within its ceilings.
+pub(crate) fn opened(meter: &mut dyn Meter) -> Result<(), Stop> {
+    let mut quantities = Quantity::ALL.into_iter();
+    quantities.try_for_each(|quantity| meter.hold(quantity, 0))
 }
 
 /// A chase over one selection of scopes.

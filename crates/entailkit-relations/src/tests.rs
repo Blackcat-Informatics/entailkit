@@ -683,6 +683,61 @@ fn a_head_reads_a_candidate_from_each_solution() {
     assert!(rows.len() < solutions.len());
 }
 
+/// An account that counts under a step ceiling.
+struct Stepped<'a> {
+    left: u64,
+    counted: Counting<'a>,
+}
+
+impl Account for Stepped<'_> {
+    type Stop = ();
+
+    fn spend(&mut self, steps: u64) -> Result<(), ()> {
+        self.left = self.left.checked_sub(steps).ok_or(())?;
+        Ok(())
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), ()> {
+        let Ok(()) = self.counted.hold(quantity, amount);
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// INVARIANT: a join that a step ceiling interrupts has counted the rows it
+/// found before the stop. A pattern finds two rows in one run and three in
+/// the next. A join that counted its rows once at the end would state none
+/// when the search of the second run stops.
+#[test]
+fn an_interrupted_join_counts_the_rows_it_found() {
+    let first = run_of(2, &[&[0, 1], &[1, 1], &[1, 2]], 0);
+    let second = run_of(2, &[&[1, 3], &[1, 4], &[1, 5], &[2, 1]], 3);
+    let pattern = [Slot::Constant(1), Slot::Variable(0)];
+    let start = Solutions::start(1, &mut Free).unwrap();
+    let mut counted = Vec::new();
+    for left in 0.. {
+        let (mut steps, mut joins) = (0, 0);
+        let account = Counting {
+            steps: &mut steps,
+            joins: &mut joins,
+        };
+        let mut account = Stepped {
+            left,
+            counted: account,
+        };
+        let found = start.extend(&pattern, &[&first, &second], &mut account);
+        counted.push(joins);
+        if let Ok(found) = found {
+            assert_eq!(found.len(), 5);
+            break;
+        }
+    }
+    assert!(counted.is_sorted());
+    counted.dedup();
+    assert_eq!(counted, [0, 2, 5]);
+}
+
 /// An account of memory that refuses one of its reservations, by its
 /// number from zero.
 struct Refusing {

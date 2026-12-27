@@ -6,7 +6,7 @@
 use core::fmt;
 
 use entailkit_contract::ResourceEnvelope;
-use entailkit_core::{Amounts, Digest, Generation};
+use entailkit_core::{Amounts, Digest, Generation, Quantity};
 use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
@@ -104,10 +104,10 @@ pub struct Continuation {
 
 impl Continuation {
     /// What an attempt that continues from here takes over.
-    pub(crate) const fn carried(&self) -> Carried {
+    pub(crate) fn carried(&self) -> Carried {
         Carried {
             work: self.work,
-            joins: self.joins,
+            held: self.state.amounts().with(Quantity::Joins, self.joins),
         }
     }
 

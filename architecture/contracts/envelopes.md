@@ -21,10 +21,9 @@ Distinguish a consumed proof premise from a unit of computing effort. Available 
 | `facts` | Rows of the relations that an evaluation holds, and the rows it holds a second time to find heights | A level |
 | `term_bytes` | The names, types and terms that an operation states: the bytes of each name, and four bytes for the kind of each sort, symbol, variable, type and term and for each part it names. The label of a created node is a name | A level |
 | `proof_bytes` | The evidence that an operation builds: eight bytes for each entry and 32 for each digest. An entry is a step, a row, a table, a level or a value that one of them names | A level |
-
 | `memory` | Bytes requested: the capacity of each list times the size of its entry, with what the entries box. An ordered map counts at a bound for its number of entries. The control space of 4096 bytes is held from the start | A level |
 
-A sum only grows. It counts the attempts that an attempt continues, and an investigation has one sum for all of its attempts. A level falls when the work releases what it holds. An attempt that continues another starts at the level that the continuation holds.
+A sum only grows. It counts the attempts that an attempt continues, and an investigation has one sum for all of its attempts. A level falls when the work releases what it holds. An attempt that continues another starts at the level that the continuation holds, and states that level as its peak also when it stops before it does anything. An interrupted join has counted the rows it found before the stop.
 
 The sizes of terms and of evidence are those of their content at fixed widths. They are the same on every target, and they are not the memory that holds the content. `Evidence::bytes` and `TermStore::bytes` give the size of a finished value. An attempt over a prepared theory states no term and holds none: the ceiling on term bytes bounds `prepare` and a materialization. A chain of runs builds its evidence anew in each run, so the ceiling on proof bytes binds each run alone. The ceiling bounds what an operation builds and not what a caller presents: `verify` holds no proof bytes.
 

@@ -133,7 +133,9 @@ fn a_chased_model_resumed_from_any_ceiling_is_the_uninterrupted_one() {
 
 /// INVARIANT: the step ceiling bounds the runs of a chain together. Each
 /// run that a ceiling stops carries every step before it, output included,
-/// and a chain of several stops and a cancellation ends as one run does.
+/// and a chain of several stops and a cancellation ends as one run does. A
+/// run that is cancelled before it does anything states as its peak what the
+/// runs before it left.
 #[test]
 fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
     let graph = graph();
@@ -150,6 +152,9 @@ fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
             assert!(carried.steps <= ceiling);
             stops += 1;
 
+            let kept = continuation.taken().held;
+            let admitted = continuation.snapshot().is_some();
+            assert_eq!(kept.of(Quantity::TermBytes) > 0, admitted);
             let cancellation = Cancellation::new();
             cancellation.cancel();
             let regime = Regime {
@@ -161,6 +166,12 @@ fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
                 engine.resume_materialization(&graph, &regime, continuation, &cancellation);
             let stop = Evaluation::Stopped(Stop::Cancelled);
             assert_eq!(cancelled.report.evaluation, stop);
+            let peak = cancelled.report.run.expect("a run").peak;
+            for quantity in [Quantity::Facts, Quantity::TermBytes, Quantity::Joins] {
+                assert_eq!(peak.of(quantity), kept.of(quantity));
+            }
+            let control = peak.of(Quantity::Memory) - kept.of(Quantity::Memory);
+            assert_eq!(control, entailkit_session::CONTROL);
             let continuation = cancelled.continuation.expect("it continues");
             assert_eq!(continuation.work(), carried);
 
@@ -176,6 +187,52 @@ fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
         }
         assert!(stops > 1);
         same(&done, &whole);
+    }
+}
+
+/// BOUNDARY: a run that stopped before its theory was admitted is continued
+/// with its own graph and profile only. A graph that differs in its last
+/// triple alone, the same triples in another order, triples that are no
+/// graph and another profile are refused, and each returns the continuation
+/// as it was given. A binding by what the stopped run had read would take
+/// the first of them.
+#[test]
+fn a_run_that_stopped_before_admission_is_bound_to_its_graph() {
+    let owned = graph();
+    let graph = owned.triples();
+    let last = graph.len() - 1;
+    let mut tail = graph.clone();
+    tail[last] = graph[0];
+    let reversed: Vec<Triple<'_>> = graph.iter().rev().copied().collect();
+    let mut faulty = graph.clone();
+    faulty[last].subject = graph[last].object;
+    for profile in [Profile::RdfsSix, Profile::Rdf] {
+        let whole = complete(profile, &graph);
+        let stopped = capped(profile, &graph, 1).continuation;
+        let mut continuation = stopped.expect("a stopped run continues");
+        assert!(continuation.snapshot().is_none());
+        let work = continuation.work();
+        let cases = [
+            (&tail, profile, Some(RequestError::OtherGraph)),
+            (&reversed, profile, Some(RequestError::OtherGraph)),
+            (&faulty, profile, None),
+            (&graph, Profile::Simple, Some(RequestError::OtherProfile)),
+        ];
+        for (graph, profile, expected) in cases {
+            let done = resume(graph, profile, WIDE, continuation);
+            assert!(done.triples.is_none());
+            let Input::Invalid(rejection) = &done.report.input else {
+                panic!("the continuation is refused");
+            };
+            let cause = rejection.diagnostics()[0].cause();
+            match expected {
+                Some(error) => assert_eq!(cause, &Cause::Request(error)),
+                None => assert!(!matches!(cause, Cause::Request(_))),
+            }
+            continuation = done.continuation.expect("it is returned");
+            assert_eq!(continuation.work(), work);
+        }
+        same(&resume(&graph, profile, WIDE, continuation), &whole);
     }
 }
 

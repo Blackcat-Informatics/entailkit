@@ -62,8 +62,9 @@ impl Cancellation {
 pub struct Carried {
     /// The steps they took.
     pub work: Work,
-    /// The candidate rows they compared, as [`Quantity::Joins`] counts them.
-    pub joins: u64,
+    /// What the later attempt starts with of each quantity: the candidate
+    /// rows they compared, and the size of what they left.
+    pub held: Amounts,
 }
 
 /// The memory held back to state how an attempt ended: its report and the
@@ -102,8 +103,9 @@ impl Ledger {
 
     /// Opens an account that continues another. The work carried from the
     /// earlier account counts toward the ceiling, so the ceiling bounds
-    /// the carried work and the new work together. The joins do likewise. A
-    /// ceiling below what is carried refuses the first reservation of its
+    /// the carried work and the new work together. What is held from the
+    /// start counts likewise, and the levels state it also when the first
+    /// reservation is refused. A ceiling below what is carried refuses the first reservation of its
     /// quantity, one of nothing included, and so does a memory ceiling below
     /// [`CONTROL`].
     #[must_use]
@@ -113,9 +115,10 @@ impl Ledger {
         carried: Carried,
         cancellation: &Cancellation,
     ) -> Self {
-        let held = Amounts::default()
-            .with(Quantity::Joins, carried.joins)
-            .with(Quantity::Memory, CONTROL);
+        let kept = carried.held.of(Quantity::Memory);
+        let held = carried
+            .held
+            .with(Quantity::Memory, kept.saturating_add(CONTROL));
         Self {
             ceiling,
             consumed: carried.work.steps,
@@ -238,7 +241,10 @@ mod tests {
     #[test]
     fn carried_work_counts_toward_the_ceiling() {
         let work = Work { steps: 4 };
-        let carried = Carried { work, joins: 6 };
+        let carried = Carried {
+            work,
+            held: Amounts::default().with(Quantity::Joins, 6),
+        };
         let quantities = Amounts::UNBOUNDED.with(Quantity::Joins, 7);
         let mut ledger = Ledger::carrying(5, quantities, carried, &Cancellation::new());
         assert_eq!(ledger.reserve(1), Ok(()));

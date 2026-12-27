@@ -379,7 +379,7 @@ mod tests {
 
         let carried = Carried {
             work: Work { steps: u64::MAX },
-            joins: 0,
+            ..Carried::default()
         };
         let mut last = budget.grant(9, carried, &Cancellation::new()).unwrap();
         assert!(last.reserve(1).is_err());
@@ -425,7 +425,7 @@ mod tests {
         let cancellation = Cancellation::new();
         let carried = Carried {
             work: Work { steps: 7 },
-            joins: 0,
+            ..Carried::default()
         };
         let mut lease = budget.grant(5, carried, &cancellation).unwrap();
         lease.attribute(Charge::Search);
@@ -459,7 +459,7 @@ mod tests {
         first.hold(Quantity::Joins, 6).unwrap();
         drop(first);
         let carried = Carried {
-            joins: 6,
+            held: Amounts::default().with(Quantity::Joins, 6),
             ..Carried::default()
         };
         let mut next = budget.grant(9, carried, &Cancellation::new()).unwrap();

@@ -22,7 +22,7 @@ use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, TheoryError, Unpr
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
 use entailkit_session::{Cancellation, Carried, Ledger};
 
-use crate::held::Held;
+use crate::held::{Held, opened};
 use crate::rejection::{Cause, Rejection};
 use crate::report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
@@ -536,7 +536,7 @@ pub(crate) fn run(
     // No derivation of least height is defined over the rows of a chase, so a
     // request for one reaches the evaluator, which refuses the theory.
     let mut refused = Materialization::default();
-    let opened = state.admit(meter).map_err(Halt::Stopped);
+    let opened = opened(meter).map_err(Halt::Stopped);
     let found = opened.and_then(|()| match (&mut state, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
         (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
