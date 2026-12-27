@@ -155,6 +155,9 @@ pub(crate) fn seed(
 /// A rule that reads no relation of the stratum is applied once, after
 /// the seed. Any other rule is applied once for each of its literals of
 /// the stratum, with that literal as the one that reads the newest facts.
+/// An application whose literal has no newest fact to read is left out for
+/// one step, before any join. It could derive nothing, and the applications
+/// that remain keep their order.
 /// The facts of a commit are numbered by relation and then by row.
 pub(crate) fn advance(
     stratum: &Stratum,
@@ -170,6 +173,10 @@ pub(crate) fn advance(
         let once = plan.deltas.is_empty() && state.commit == SETTLED;
         let deltas = plan.deltas.iter().copied().map(Some);
         for delta in once.then_some(None).into_iter().chain(deltas) {
+            if delta.is_some_and(|place| idle(state, plan, place)) {
+                reader.meter.reserve(1)?;
+                continue;
+            }
             let solutions = derive(state, reader, plan, lowered, delta)?;
             let head = &lowered.head;
             parts.push(Part {
@@ -207,6 +214,14 @@ pub(crate) fn advance(
         state.commit = 0;
     }
     Ok(())
+}
+
+/// Whether the relation that a body literal reads gained no row in the last
+/// commit.
+fn idle(state: &Materialization, plan: &Plan, place: usize) -> bool {
+    let source = plan.body.get(place).map(|subgoal| subgoal.source);
+    let extent = source.and_then(|source| state.extents.get(source));
+    extent.is_none_or(|extent| extent.rows.newest().is_empty())
 }
 
 /// The runs the body literal at `place` reads in one application of its

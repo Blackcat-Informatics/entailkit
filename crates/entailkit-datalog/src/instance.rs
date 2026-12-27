@@ -270,7 +270,12 @@ impl<'a> Instance<'a> {
             return Ok(once.into_iter().collect());
         }
         let mut batches = Vec::with_capacity(body.len());
-        for newest in 0..body.len() {
+        for (newest, read) in body.iter().enumerate() {
+            let added = self.split.get(&read.node).map(|(_, added)| added);
+            if added.is_some_and(Run::is_empty) {
+                meter.reserve(1)?;
+                continue;
+            }
             meter.reserve(1_u64.saturating_add(variables as u64))?;
             let mut solutions = Solutions::start(variables);
             for (place, pattern) in body.iter().enumerate() {

@@ -9,6 +9,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_chase::certify;
+use entailkit_datalog::{Instance, Passes};
 use entailkit_evidence::{source_identity, witness_identity};
 use entailkit_kernel::{Refusal, Terminating, check_termination};
 use entailkit_session::Ledger;
@@ -134,7 +135,11 @@ fn variable(word: &str) -> bool {
     word.len() == 1 && word >= "u"
 }
 
-fn stated(rules: &[&str], facts: &[&str], questions: &[&str]) -> (PreparedTheory, Vec<QueryRef>) {
+pub(super) fn stated(
+    rules: &[&str],
+    facts: &[&str],
+    questions: &[&str],
+) -> (PreparedTheory, Vec<QueryRef>) {
     let mut text = Text::new();
     for rule in rules {
         text.rule(rule);
@@ -983,4 +988,36 @@ fn an_investigation_charges_the_delivery_of_a_closure() {
     let evidence = outcome.report.closure.unwrap();
     // One step more delivers the report itself.
     assert_eq!(outcome.receipt.spent.output, evidence.entries() + 1);
+}
+
+/// INVARIANT: a rule that reads no row of the last pass has no new trigger,
+/// and finding that out costs one step for each body literal. The two
+/// literals of the rule join a relation that the last pass left as it was.
+/// A test that read the body first and the newest rows after it would pay
+/// for that join in every pass.
+#[test]
+fn a_body_that_gained_no_row_is_not_joined() {
+    let rules = ["b x y, b y z > e x w", "c x > d x"];
+    let (theory, _) = stated(&rules, &["b l m", "b m r", "c k"], &[]);
+    let survey = [theory.scope("survey").unwrap()];
+    let (mut passes, mut meter) = (Passes::default(), ledger());
+    let mut instance = Instance::open(&theory, &survey, &mut passes, &mut meter).unwrap();
+    instance.close(&mut meter).unwrap();
+    let rule = &theory.rules()[0];
+    let width = rule.variables.len();
+    let read = |atom| instance.pattern(atom, width, &mut ledger());
+    let body: Vec<_> = rule.body.iter().map(|atom| read(atom).unwrap()).collect();
+    let found = instance.matches(&body, width, &mut meter).unwrap();
+    assert_eq!(found.len(), 1);
+
+    instance.add(&[], &[], &mut meter).unwrap();
+    instance.close(&mut meter).unwrap();
+    let found = instance.matches(&body, width, &mut meter).unwrap();
+    assert_eq!(found.len(), 0);
+    // The rows are read in two parts by now, so what is left is the test.
+    let mut again = ledger();
+    entailkit_evidence::Meter::attribute(&mut again, crate::Charge::Search);
+    let found = instance.matches(&body, width, &mut again).unwrap();
+    assert_eq!(found.len(), 0);
+    assert_eq!(again.spend().work().steps, 2);
 }

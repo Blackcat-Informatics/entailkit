@@ -7,10 +7,13 @@
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use entailkit_core::Digest;
 
+use super::chase::stated;
 use super::recursion::{BACK, CHAINS, FACTS, FAR, LINE, RULES, place};
 use super::{
     Fact, Frame, Law, Relation, SELECTIONS, Shape, Statement, WIDE, asked, capped, chosen,
@@ -914,4 +917,38 @@ fn an_explanation_is_charged_and_stops_at_every_ceiling_below_its_work() {
     let asked = explain(&theory, &request, None);
     assert_eq!(asked.countermodel, plain.countermodel);
     assert_eq!(asked.attempt.unwrap().spend, plain.attempt.unwrap().spend);
+}
+
+/// INVARIANT: an application of a rule whose newest relation gained no row
+/// in the last commit reads no row. The second rule joins a relation with
+/// itself that no commit adds to and that no join of the chain reads. One
+/// more commit, for one more link of the chain, therefore costs the same
+/// whether that relation holds one row or many, in the search and in the
+/// evaluation by height. An evaluation that applied the rule in every
+/// commit would read all of its rows once more.
+#[test]
+fn a_commit_joins_no_relation_that_gained_no_row() {
+    let rules = [
+        "s x y > t x y",
+        "b x y, b y z > t x z",
+        "t x y, s y z > t x z",
+        "t x y, stop x > b x y",
+    ];
+    let spent = |links: usize, beside: usize| {
+        let link = |at: usize| format!("s n{at} n{}", at + 1);
+        let pair = |at: usize| format!("b l{at} r{at}");
+        let facts: Vec<String> = (0..links).map(link).chain((0..beside).map(pair)).collect();
+        let facts: Vec<&str> = facts.iter().map(String::as_str).collect();
+        let (theory, queries) = stated(&rules, &facts, &[&format!("t n0 n{links}")]);
+        let request = asked(queries[0], &["survey"], WIDE.steps);
+        let report = explain(&theory, &request, None);
+        assert_eq!(report.information, Information::Supported);
+        let spend = report.attempt.unwrap().spend;
+        [spend.search, spend.evidence]
+    };
+    let commit = |beside| {
+        let (short, long) = (spent(12, beside), spent(13, beside));
+        [long[0] - short[0], long[1] - short[1]]
+    };
+    assert_eq!(commit(96), commit(1));
 }

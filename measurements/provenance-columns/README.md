@@ -306,18 +306,18 @@ charges them to evidence.
 
 | Input | When | Height | Steps | Bytes of steps | Bytes of identities and levels | Checking | From the pair | By the engine |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| deep 128 | before | 127 | 254 | 3,802 | 75,782 | 141,725 | 65,961 | 390,326 |
-| | after | 126 | 252 | 3,772 | 74,681 | 139,538 | 65,443 | 383,363 |
-| deep 512 | before | 511 | 1,022 | 15,322 | 1,089,926 | 2,238,173 | 1,007,395 | 20,283,685 |
-| | after | 510 | 1,020 | 15,292 | 1,085,753 | 2,229,458 | 1,006,476 | 20,201,510 |
-| bulk 128 | before | 8 | 16 | 232 | 126,827 | 513,206 | 66,989 | 422,487 |
-| | after | 8 | 16 | 232 | 125,595 | 505,138 | 66,410 | 417,534 |
-| bulk 512 | before | 11 | 22 | 322 | 1,974,722 | 8,111,849 | 1,027,828 | 7,879,759 |
-| | after | 9 | 18 | 262 | 1,884,456 | 7,740,153 | 991,704 | 7,586,295 |
-| layered 128 | before | 3 | 5 | 69 | 3,227 | 4,162 | 19,285 | 15,375 |
-| | after | 128 | 255 | 3,819 | 141,968 | 223,535 | 99,026 | 742,532 |
-| layered 512 | before | 3 | 5 | 69 | 12,443 | 16,450 | 300,042 | 67,975 |
-| | after | 512 | 1,023 | 15,339 | 2,141,072 | 3,548,399 | 1,546,044 | 39,982,133 |
+| deep 128 | before | 127 | 254 | 3,802 | 75,782 | 141,725 | 65,961 | 174,993 |
+| | after | 126 | 252 | 3,772 | 74,681 | 139,538 | 65,443 | 172,880 |
+| deep 512 | before | 511 | 1,022 | 15,322 | 1,089,926 | 2,238,173 | 1,007,395 | 4,261,007 |
+| | after | 510 | 1,020 | 15,292 | 1,085,753 | 2,229,458 | 1,006,476 | 4,249,994 |
+| bulk 128 | before | 8 | 16 | 232 | 126,827 | 513,206 | 66,989 | 403,623 |
+| | after | 8 | 16 | 232 | 125,595 | 505,138 | 66,410 | 398,954 |
+| bulk 512 | before | 11 | 22 | 322 | 1,974,722 | 8,111,849 | 1,027,828 | 7,382,591 |
+| | after | 9 | 18 | 262 | 1,884,456 | 7,740,153 | 991,704 | 7,269,998 |
+| layered 128 | before | 3 | 5 | 69 | 3,227 | 4,162 | 19,285 | 15,179 |
+| | after | 128 | 255 | 3,819 | 141,968 | 223,535 | 99,026 | 309,542 |
+| layered 512 | before | 3 | 5 | 69 | 12,443 | 16,450 | 300,042 | 67,235 |
+| | after | 512 | 1,023 | 15,339 | 2,141,072 | 3,548,399 | 1,546,044 | 7,366,931 |
 
 The checking steps depend on the certificate and not on the arm. On the
 bulk inputs they exceed the evaluation of `none`.
@@ -329,9 +329,10 @@ damaged ones. `round` fails on every counterexample and agrees on every
 closure instance. The WebAssembly build gives the same counts.
 
 The output of `check`, `arms` and `memory` is in `results.txt`
-(`6bae7f80260c9bc53430f04ee47e6e52923e5926297a7e4e9a23d143cab6d147`), with
-the figures at 128 nodes that the second table leaves out. They come from
-an AMD Ryzen AI Max+ 395 that ran other work, with
+(`033a21b309ca51b5181ebbbba2f253fdc717e9cb655dc06a27e82d22611bd24e`), with
+the figures at 128 nodes that the second table leaves out. The `engine`
+lines are from a run of `arms` of their own. All come from an AMD Ryzen
+AI Max+ 395 that ran other work, with
 `rustc 1.103.0-nightly (47a8f579a 2026-12-20)`. `arms` took 49 seconds
 and `check` 92 seconds.
 
@@ -361,13 +362,11 @@ and `check` 92 seconds.
   evaluate to the fixpoint. That is why the engine takes fewer steps for
   the explanation of height 3.
 - `Engine::explain` applies a rule once for each body literal in each
-  commit, also when that literal has no newest row. The arms leave such
-  an application out. The explanation of height 512 on layered 512, after
-  the withdrawal, shows the cost: the engine spends 39,982,133 steps on
-  it. An evaluation of `flat` under `survey`, which is the rebuild in the
-  table, takes 4,230,834 steps, and 36,420,920 when it applies those rules
-  too. These applications account for most of what the engine spends
-  there.
+  commit. It leaves out an application whose literal has no newest row,
+  as the arms do, and pays one step to see that. The explanation of
+  height 512 on layered 512, after the withdrawal, takes 7,366,931 steps.
+  An evaluation of `flat` under `survey`, which is the rebuild in the
+  table, and its explanation from the pair take 5,776,878 together.
 - The engine charges for reading rules and claims, and reserves each step
   under a ceiling. The package counts the first in no phase and has no
   ceiling.
