@@ -1383,19 +1383,20 @@ fn tagged<'a>(datatype: &'a str, language: &'a str) -> Literal<'a> {
 
 /// INVARIANT: `rdfD1` creates one node for a literal of a recognized
 /// datatype, which has the type and stands in each triple that has the
-/// literal as its object. An implementation of the rule for each occurrence
-/// would create two nodes for `"x"`, and one that compared the lexical form
-/// alone would create one for the two literals.
+/// literal as its object. `"x"@en` and `"x"@EN` share one node. The plain
+/// string `"x"` has its own node across all three occurrences.
 #[test]
 fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
     let language = full("rdf:langString");
     let stated = Graph::new(["a p \"x\"", "a q \"x\"", "b p \"x\""]);
     let mut graph = stated.triples();
-    graph.push(Triple {
-        subject: Term::Iri("c"),
-        predicate: "p",
-        object: Term::Literal(tagged(&language, "en")),
-    });
+    for (subject, tag) in [("c", "en"), ("d", "EN")] {
+        graph.push(Triple {
+            subject: Term::Iri(subject),
+            predicate: "p",
+            object: Term::Literal(tagged(&language, tag)),
+        });
+    }
     let done = complete(Profile::Rdf, &graph);
     assert_eq!(creating(&done), [(Rule::RdfD1, 2), (Rule::RdfD1a, 3)]);
     let [node] = &node_at(&done, "a p ")[..] else {
@@ -1410,6 +1411,7 @@ fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
         "a q _:0",
         "b p _:0",
         "c p _:1",
+        "d p _:1",
         &format!("_:0 rdf:type {XSD_STRING}"),
         "_:1 rdf:type rdf:langString",
     ];
