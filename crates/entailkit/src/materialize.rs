@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use entailkit_contract::{
     Contract, Envelopes, EpistemicEnvelope, ResourceEnvelope, Selection, ValueEnvelope,
 };
-use entailkit_core::{Amounts, Digest, Quantity, SourcePath};
+use entailkit_core::{Amounts, Digest, Quantity, Scratch, SourcePath, bytes_of};
 use entailkit_datalog::Halt;
 use entailkit_entailment::{
     Profile, Program, Results, Rule, Tally, Triple, Triples, Unread, same_graph,
@@ -159,6 +159,14 @@ pub enum Grounds {
 }
 
 impl Grounds {
+    /// The most memory that [`Grounds::identity`] requests.
+    fn naming(&self) -> u64 {
+        match self {
+            Self::Closure(closure) => closure.naming(),
+            Self::Chase(chase) => chase.naming(),
+        }
+    }
+
     /// The content identity of the closure or the chase.
     fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Halt> {
         let identity = match self {
@@ -225,10 +233,23 @@ impl<'a> Begun<'a> {
     /// The members for the report of a run that continues this one. Its
     /// steps are reserved before the list is copied.
     fn listed(&self, meter: &mut dyn Meter) -> Result<Vec<&'a str>, Stop> {
-        let members = self.program.members();
-        meter.reserve(members.len() as u64)?;
-        Ok(members.into())
+        meter.reserve(self.program.members().len() as u64)?;
+        listed(&self.program, meter)
     }
+
+    /// The memory of what is held besides the facts.
+    fn memory(&self) -> u64 {
+        let owned = bytes_of::<Self>(1).saturating_add(self.program.memory());
+        owned.saturating_add(self.theory.memory())
+    }
+}
+
+/// The members of a program for a report, whose memory is held before they
+/// are copied.
+fn listed<'a>(program: &Program<'a>, meter: &mut dyn Meter) -> Result<Vec<&'a str>, Stop> {
+    let members = program.members();
+    meter.hold(Quantity::Memory, bytes_of::<&str>(members.len()))?;
+    Ok(members.into())
 }
 
 impl MaterializationContinuation<'_, '_> {
@@ -236,7 +257,11 @@ impl MaterializationContinuation<'_, '_> {
     pub(crate) fn taken(&self) -> Carried {
         let kept = self.begun.as_ref().map(|begun| {
             let terms = begun.theory.terms().bytes();
-            begun.held.amounts().with(Quantity::TermBytes, terms)
+            let amounts = begun.held.amounts();
+            let memory = amounts.of(Quantity::Memory).saturating_add(begun.memory());
+            amounts
+                .with(Quantity::TermBytes, terms)
+                .with(Quantity::Memory, memory)
         });
         let joins = self.carried.held.of(Quantity::Joins);
         Carried {
@@ -397,6 +422,7 @@ impl Engine {
         let resource = self.grant().resource;
         let quantities = resource.quantities();
         let mut ledger = Ledger::new(resource.steps, quantities, &Cancellation::new());
+        opened(&mut ledger).map_err(Refusal::Stopped)?;
         let Certificate { theory, grounds } = certificate;
         Ok(accept(theory, grounds, &mut ledger)?)
     }
@@ -429,12 +455,12 @@ impl Engine {
         meter: &mut dyn Meter,
         read: &mut Read<'_, 'a>,
     ) -> Result<Box<Begun<'a>>, End> {
-        let program =
+        let mut program =
             Program::read(regime.profile, read.graph, meter).map_err(|unread| match unread {
                 Unread::Stopped(stop) => stop.into(),
                 Unread::Faults(faults) => rejected(faults, Cause::Graph),
             })?;
-        read.members = program.members().into();
+        read.members = listed(&program, meter)?;
         let ceilings = ResourceEnvelope {
             steps: self.grant().resource.steps,
             ..regime.resource
@@ -445,7 +471,11 @@ impl Engine {
             Unprepared::Faults(faults) => rejected(faults, Cause::Theory),
         })?;
         read.snapshot = Some(theory.snapshot());
-        let held = Held::new(&theory, &Program::premises(&theory));
+        program.admitted(meter);
+        let premises = Program::premises(&theory);
+        let opening = Held::opening(&theory, &premises).saturating_add(bytes_of::<Begun<'_>>(1));
+        meter.hold(Quantity::Memory, opening)?;
+        let held = Held::new(&theory, &premises);
         Ok(Box::new(Begun {
             program,
             theory,
@@ -462,6 +492,7 @@ fn finish<'a>(begun: &mut Begun<'a>, meter: &mut dyn Meter) -> Result<Done<'a>, 
         Held::Facts(facts) => Grounds::Closure(Program::derive(theory, facts, meter)?),
         Held::Chase(chased) => {
             let premises = Program::premises(theory);
+            meter.hold(Quantity::Memory, bytes_of::<Chase>(1))?;
             Grounds::Chase(Box::new(chased.close(theory, None, &premises, meter)?))
         }
     };
@@ -470,9 +501,13 @@ fn finish<'a>(begun: &mut Begun<'a>, meter: &mut dyn Meter) -> Result<Done<'a>, 
         Grounds::Closure(closure) => begun.program.results(theory, closure, meter)?,
         Grounds::Chase(chase) => begun.program.chased(theory, chase, meter)?,
     };
+    let mut scratch = Scratch::default();
+    scratch.hold(grounds.naming(), meter)?;
+    let identity = grounds.identity(theory)?;
+    scratch.end(meter);
     Ok(Done {
         results,
-        identity: grounds.identity(theory)?,
+        identity,
         grounds,
     })
 }

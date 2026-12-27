@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::collections::btree_map::Entry;
 
-use entailkit_core::{Digest, bytes_of, map_bytes};
+use entailkit_core::{Digest, bytes_of, listed, map_bytes};
 use entailkit_terms::{TermError, TermId, TermStore};
 
 /// The digests of the terms of a row.
@@ -24,7 +24,7 @@ pub type Key = Box<[Digest]>;
 /// Returns the [`TermError`] of the first term that has a free variable or
 /// that another store issued.
 pub fn key(terms: &TermStore, row: &[TermId]) -> Result<Key, TermError> {
-    row.iter().map(|&term| terms.digest(term)).collect()
+    listed(row.iter().map(|&term| terms.digest(term))).map(Into::into)
 }
 
 /// The rows of one relation, each with one annotation.

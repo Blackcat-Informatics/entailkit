@@ -20,7 +20,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Account, Digest, Quantity, bytes_of, grow};
+use entailkit_core::{Account, Digest, Quantity, Scratch, bytes_of, grow, lists_bytes};
 use entailkit_evidence::{Derivation, Explanation, Mismatch, Step, Stop, Table, proof_size};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Run, lines};
@@ -28,7 +28,7 @@ use entailkit_terms::TermId;
 
 use crate::Halt;
 use crate::program::{Plan, Program, Reader, Stratum};
-use crate::propose::{derivation, find, reached};
+use crate::propose::{derivation, find, reached, terms};
 use crate::rounds::{advance, lower, seed};
 use crate::state::Materialization;
 
@@ -47,7 +47,8 @@ impl Layers {
 }
 
 /// Explains why the question holds in each of the relations `sides`, which
-/// the state holds it in. `goal` is its row.
+/// the state holds it in. `goal` is its row. Each explanation is held as
+/// memory at [`Explanation::memory`].
 pub(crate) fn explain(
     program: &Program<'_>,
     state: &Materialization,
@@ -56,6 +57,8 @@ pub(crate) fn explain(
     sides: &[usize],
     goal: &[u32],
 ) -> Result<Vec<Explanation>, Halt> {
+    let listed = bytes_of::<(Vec<bool>, usize, Explanation)>(sides.len());
+    reader.memory.hold(listed, reader.meter)?;
     let mut cones = Vec::with_capacity(sides.len());
     for &side in sides {
         cones.push(reached(program, reader, vec![side])?);
@@ -65,11 +68,15 @@ pub(crate) fn explain(
     let mut explanations = Vec::with_capacity(sides.len());
     for (fact, cone) in found.into_iter().zip(&cones) {
         let derivation = derivation(program, &layers.facts, reader, selected, vec![fact])?;
-        explanations.push(Explanation {
+        let (mark, held) = (reader.memory.held(), derivation.memory());
+        let explanation = Explanation {
             identities: identities(reader, &derivation)?,
             derivation,
             levels: levels(&layers, reader, cone, layers.height(fact as u64))?,
-        });
+        };
+        let rest = explanation.memory().saturating_sub(held);
+        reader.memory.keep(mark, rest, reader.meter);
+        explanations.push(explanation);
     }
     reader.meter.release(Quantity::Facts, layers.facts.facts());
     let ends = bytes_of::<u64>(layers.ends.capacity());
@@ -96,6 +103,10 @@ fn single(
         let entries = length.saturating_add(plan.body.len());
         let copied = (plan.width as u64).saturating_add(entries as u64);
         reader.meter.reserve(copied.saturating_add(1))?;
+        let deltas = bytes_of::<usize>(plan.body.len());
+        let copy = plan.memory().saturating_add(deltas);
+        reader.memory.hold(copy, reader.meter)?;
+        reader.memory.grow(&mut plans, 1, reader.meter)?;
         let mut plan: Plan = plan.clone();
         plan.deltas = (0..plan.body.len()).collect();
         for subgoal in &mut plan.body {
@@ -103,10 +114,14 @@ fn single(
         }
         plans.push(plan);
     }
+    let number = program.nodes.len();
+    reader
+        .memory
+        .hold(bytes_of::<usize>(number), reader.meter)?;
+    let mut nodes = Vec::with_capacity(number);
+    nodes.extend((0..number).filter(|&node| inside(node)));
     Ok(Stratum {
-        nodes: (0..program.nodes.len())
-            .filter(|&node| inside(node))
-            .collect(),
+        nodes,
         plans,
         recursive: true,
     })
@@ -137,6 +152,8 @@ fn layered(
     let mut ends = Vec::new();
     grow(&mut ends, 1, reader.meter)?;
     ends.push(facts.facts.len() as u64);
+    let listed = bytes_of::<(Option<usize>, usize)>(sides.len());
+    reader.memory.hold(listed, reader.meter)?;
     let mut found: Vec<Option<usize>> = vec![None; sides.len()];
     loop {
         for (fact, &side) in found.iter_mut().zip(sides) {
@@ -144,8 +161,10 @@ fn layered(
                 *fact = find(&facts, reader, side, goal)?;
             }
         }
-        if let Some(found) = found.iter().copied().collect() {
-            return Ok((Layers { facts, ends }, found));
+        if found.iter().all(Option::is_some) {
+            let mut known = Vec::with_capacity(sides.len());
+            known.extend(found.into_iter().flatten());
+            return Ok((Layers { facts, ends }, known));
         }
         if facts.stratum > 0 {
             // No fact is left to add, and the state holds the question.
@@ -174,8 +193,13 @@ fn identities(reader: &mut Reader<'_, '_>, derivation: &Derivation) -> Result<Bo
             rule.map(|rule| rule.identity)
         }
     };
-    let named: Option<Box<[Digest]>> = derivation.steps.iter().map(identity).collect();
-    named.ok_or(Halt::Failed(Mismatch::Length))
+    let listed = bytes_of::<Digest>(derivation.steps.len());
+    reader.memory.hold(listed, reader.meter)?;
+    let mut named = Vec::with_capacity(derivation.steps.len());
+    for step in &derivation.steps {
+        named.push(identity(step).ok_or(Halt::Failed(Mismatch::Length))?);
+    }
+    Ok(named.into())
 }
 
 /// The levels that exclude a derivation lower than `height`: the facts of
@@ -194,16 +218,30 @@ fn levels(
     }
     reader.meter.reserve(number as u64)?;
     reader.prove(number as u64, 0)?;
+    // Each level is boxed, and its list then moves to a list of boxes.
+    let listed = bytes_of::<(Vec<Table>, Box<[Table]>)>(number);
+    reader.memory.hold(listed, reader.meter)?;
     let mut levels: Vec<Vec<Table>> = vec![Vec::new(); number];
     let related = layers.facts.nodes.iter().zip(&layers.facts.extents);
     for ((&(sign, relation), extent), _) in related.zip(cone).filter(|(_, inside)| **inside) {
         reader.meter.reserve(1)?;
         let mut held = Held::new();
         for run in extent.rows.runs() {
-            sorted(layers, run, number, &mut held, reader.meter)?;
+            sorted(
+                layers,
+                run,
+                number,
+                (&mut held, &mut reader.memory),
+                reader.meter,
+            )?;
         }
         reader.meter.reserve(held.len() as u64)?;
         reader.prove(held.len() as u64, 0)?;
+        // A list that is boxed moves to a space of its own length.
+        let tables = lists_bytes::<Table>(held.len(), held.len());
+        let most = held.values().map(Vec::len).sum();
+        let boxed = tables.saturating_add(bytes_of::<Box<[TermId]>>(most));
+        reader.memory.hold(boxed, reader.meter)?;
         for (level, rows) in held {
             if let Some(level) = levels.get_mut(level) {
                 level.push(Table {
@@ -227,7 +265,7 @@ fn sorted<A>(
     layers: &Layers,
     run: &Run,
     number: usize,
-    held: &mut Held,
+    (held, memory): (&mut Held, &mut Scratch),
     account: &mut A,
 ) -> Result<(), Halt>
 where
@@ -242,10 +280,13 @@ where
         account.spend(row.len() as u64)?;
         let entries = 1_u64.saturating_add(row.len() as u64);
         account.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
-        let constant = |&id: &u32| layers.facts.dictionary.constant(id);
-        let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
-        let terms = terms.ok_or(Halt::Failed(Mismatch::Foreign))?;
-        held.entry(level).or_default().push(terms);
+        if !held.contains_key(&level) {
+            memory.enter::<(usize, Vec<Box<[TermId]>>), _>(held.len(), account)?;
+        }
+        memory.hold(bytes_of::<TermId>(row.len()), account)?;
+        let rows = held.entry(level).or_default();
+        memory.grow(rows, 1, account)?;
+        rows.push(terms(&layers.facts, row).ok_or(Halt::Failed(Mismatch::Foreign))?);
         Ok(())
     };
     run.each(&mut read, account)

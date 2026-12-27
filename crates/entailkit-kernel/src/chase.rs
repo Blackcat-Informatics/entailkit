@@ -31,10 +31,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Bound;
 
-use entailkit_core::{Digest, Quantity};
-use entailkit_evidence::{
-    Chase, ChaseFault, ChaseStep, Meter, Mismatch, Unsupported, Value, Witness,
-};
+use entailkit_core::{Digest, Quantity, bytes_of, gather_bytes, listed, map_bytes};
+use entailkit_evidence::{Chase, ChaseFault, ChaseStep, Mismatch, Unsupported, Value, Witness};
 use entailkit_ir::{Force, Operand, PreparedTheory, Query, Rule, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
@@ -68,6 +66,7 @@ pub(crate) fn check(
     let asked = reader.theory.terms().digest(question.goal)?;
     let tables = closed(reader, Some(asked), chase)?;
     let goal = reader.goal(question)?;
+    reader.hold(bytes_of::<Value>(goal.len()))?;
     let goal: Vec<Value> = goal.iter().copied().map(Value::Constant).collect();
     let holds = |sign| {
         let rows = tables.get(&(sign, question.relation));
@@ -94,14 +93,21 @@ pub(crate) fn closed<'a>(
     let laws = laws(reader)?;
     witnesses(reader, &laws, &chase.witnesses)?;
     let mut tables = read(reader, chase)?;
-    let firings = replay(reader, &laws, chase, &mut tables)?;
+    let done = replay(reader, &laws, chase, &mut tables)?;
     founded(reader, &tables)?;
     claims(reader, &tables)?;
+    let mark = reader.mark();
     for (rule, law) in (0_u32..).zip(&laws) {
-        law.closed(reader.meter, rule, &tables)?;
+        law.closed(reader, rule, &tables)?;
+        reader.rewind(mark);
     }
-    for firing in &firings {
-        firing.eligible(reader.meter, &tables)?;
+    let firings = done.iter().filter_map(|done| match done {
+        Done::Fired(firing) => Some(firing),
+        Done::Row(..) => None,
+    });
+    for firing in firings {
+        firing.eligible(reader, &tables)?;
+        reader.rewind(mark);
     }
     Ok(tables)
 }
@@ -125,26 +131,29 @@ impl Atom {
     }
 
     /// The row of the atom when each variable has its value.
-    fn under(&self, meter: &mut dyn Meter, values: &[Value]) -> Result<Box<[Value]>, Refusal> {
-        self.row(meter, Value::Constant, values)
+    fn under(&self, reader: &mut Reader<'_>, values: &[Value]) -> Result<Box<[Value]>, Refusal> {
+        self.row(reader, Value::Constant, values)
     }
 
     /// The row of the atom over values of any kind.
     pub(crate) fn row<V: Copy>(
         &self,
-        meter: &mut dyn Meter,
+        reader: &mut Reader<'_>,
         constant: fn(TermId) -> V,
         values: &[V],
     ) -> Result<Box<[V]>, Refusal> {
-        meter.reserve(1_u64.saturating_add(self.operands.len() as u64))?;
+        reader
+            .meter
+            .reserve(1_u64.saturating_add(self.operands.len() as u64))?;
         let value = |operand: &Operand| match *operand {
             Operand::Constant(term) => Ok(constant(term)),
             Operand::Variable(variable) => {
                 let value = usize::try_from(variable).ok().and_then(|at| values.get(at));
-                value.copied().ok_or(Mismatch::Foreign.into())
+                value.copied().ok_or(Mismatch::Foreign)
             }
         };
-        self.operands.iter().map(value).collect()
+        reader.hold(bytes_of::<V>(self.operands.len()))?;
+        Ok(listed(self.operands.iter().map(value))?.into())
     }
 }
 
@@ -164,6 +173,7 @@ struct Law {
 /// variables is not covered.
 fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
     let theory = reader.theory;
+    reader.hold(bytes_of::<Law>(theory.rules().len()))?;
     let mut laws = Vec::with_capacity(theory.rules().len());
     for (position, rule) in (0_u32..).zip(theory.rules()) {
         reader.meter.reserve(1)?;
@@ -175,12 +185,21 @@ fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
 fn law(reader: &mut Reader<'_>, position: u32, rule: &Rule) -> Result<Law, Refusal> {
     let width = count(rule.variables.len());
     let mut read = |atoms: &[SignedAtom]| -> Result<Vec<Atom>, Refusal> {
-        atoms
-            .iter()
-            .map(|atom| Atom::read(reader, atom, width))
-            .collect()
+        reader.hold(bytes_of::<Atom>(atoms.len()))?;
+        let mut read = Vec::with_capacity(atoms.len());
+        for atom in atoms {
+            read.push(Atom::read(reader, atom, width)?);
+        }
+        Ok(read)
     };
     let (body, head) = (read(&rule.body)?, read(&rule.head)?);
+    let universals = rule.universals();
+    let place = |variable: u32| usize::try_from(variable).ok();
+    let listed = place(universals).unwrap_or(usize::MAX);
+    reader.hold(bytes_of::<usize>(listed))?;
+    let mark = reader.mark();
+    let read = body.iter().chain(&head).map(|atom| atom.operands.len());
+    reader.hold(gather_bytes::<u32>(read.sum()).saturating_mul(2))?;
     let variables = |atoms: &[Atom]| -> BTreeSet<u32> {
         let operands = atoms.iter().flat_map(|atom| &atom.operands);
         operands
@@ -191,19 +210,19 @@ fn law(reader: &mut Reader<'_>, position: u32, rule: &Rule) -> Result<Law, Refus
             .collect()
     };
     let (bound, used) = (variables(&body), variables(&head));
-    let universals = rule.universals();
     reader.meter.reserve(u64::from(universals))?;
     if let Some(variable) = (0..universals).find(|variable| !bound.contains(variable)) {
         let rule = position;
         return Err(Mismatch::Unsupported(Unsupported::Variable { rule, variable }).into());
     }
-    let place = |variable: u32| usize::try_from(variable).ok();
-    let frontier = used.range(..universals).copied().filter_map(place);
+    let mut frontier = Vec::with_capacity(listed);
+    frontier.extend(used.range(..universals).copied().filter_map(place));
+    reader.rewind(mark);
     Ok(Law {
         identity: rule.identity,
         width: rule.variables.len(),
-        universals: place(universals).unwrap_or(usize::MAX),
-        frontier: frontier.collect(),
+        universals: listed,
+        frontier,
         body,
         head,
     })
@@ -220,6 +239,8 @@ pub(crate) fn at<T>(entries: &[T], position: u32) -> Option<&T> {
 /// frontier of that rule, rests on earlier witnesses, and is not listed
 /// before.
 fn witnesses(reader: &mut Reader<'_>, laws: &[Law], witnesses: &[Witness]) -> Result<(), Refusal> {
+    let mark = reader.mark();
+    reader.hold(map_bytes::<(Digest, u32, &[Value])>(witnesses.len()))?;
     let mut listed = BTreeSet::new();
     for (position, held) in witnesses.iter().enumerate() {
         let entries = 1_u64.saturating_add(held.frontier.len() as u64);
@@ -243,16 +264,21 @@ fn witnesses(reader: &mut Reader<'_>, laws: &[Law], witnesses: &[Witness]) -> Re
             return Err(ChaseFault::Twin { witness }.into());
         }
     }
+    reader.rewind(mark);
     Ok(())
 }
 
 /// Reads the tables. No row is listed twice.
 fn read<'a>(reader: &mut Reader<'_>, chase: &'a Chase) -> Result<Tables<'a>, Refusal> {
+    reader.hold(map_bytes::<(Node, Rows<'_>)>(chase.tables.len()))?;
     let mut tables = Tables::new();
     for (position, table) in chase.tables.iter().enumerate() {
         reader.meter.reserve(1)?;
         let position = count(position);
+        let mark = reader.mark();
         signature(reader, position, table.relation)?;
+        reader.rewind(mark);
+        reader.hold(map_bytes::<(&[Value], Held)>(table.rows.len()))?;
         let rows = tables.entry((table.sign, table.relation)).or_default();
         for (row, entries) in table.rows.iter().enumerate() {
             let length = entries.values.len() as u64;
@@ -297,21 +323,28 @@ struct Firing<'a> {
 }
 
 /// Checks every step and that each row it concludes is a row of the tables
-/// with the pass of the step, concluded once. Returns the firings.
+/// with the pass of the step, concluded once. Returns what each obtained.
 fn replay<'a>(
     reader: &mut Reader<'_>,
     laws: &'a [Law],
     chase: &Chase,
     tables: &mut Tables<'_>,
-) -> Result<Vec<Firing<'a>>, Refusal> {
-    let mut done: Vec<Done<'a>> = Vec::new();
+) -> Result<Vec<Done<'a>>, Refusal> {
+    let listed = bytes_of::<Done<'_>>(chase.steps.len());
+    reader.hold(listed.saturating_add(bytes_of::<bool>(chase.witnesses.len())))?;
+    let mut done: Vec<Done<'a>> = Vec::with_capacity(chase.steps.len());
     let mut created = vec![false; chase.witnesses.len()];
     for (index, step) in chase.steps.iter().enumerate() {
         reader.meter.reserve(1)?;
         let position = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
         let next = match step {
             ChaseStep::Claim(claim) => {
+                let mark = reader.mark();
                 let ground = crate::derivation::premise(reader, position, *claim)?;
+                // The values stay and the terms are dropped.
+                let boxed = bytes_of::<Value>(ground.arguments.len());
+                reader.hold(boxed)?;
+                reader.rewind(mark.saturating_add(boxed));
                 let values = ground.arguments.iter().copied().map(Value::Constant);
                 Done::Row((ground.sign, ground.relation), values.collect(), 0)
             }
@@ -320,15 +353,15 @@ fn replay<'a>(
                 substitution,
                 premises,
             } => {
-                let law = applied(reader.meter, position, laws, *rule, substitution)?;
+                let law = applied(reader, position, laws, *rule, substitution)?;
                 let [head] = &*law.head else {
                     return Err(ChaseFault::Kind { step: position }.into());
                 };
                 if law.width != law.universals {
                     return Err(ChaseFault::Kind { step: position }.into());
                 }
-                let pass = matched(reader.meter, position, law, substitution, premises, &done)?;
-                let row = head.under(reader.meter, substitution)?;
+                let pass = matched(reader, position, law, substitution, premises, &done)?;
+                let row = head.under(reader, substitution)?;
                 Done::Row(head.node, row, pass)
             }
             ChaseStep::Trigger {
@@ -337,15 +370,18 @@ fn replay<'a>(
                 witnesses,
                 premises,
             } => {
-                let law = applied(reader.meter, position, laws, *rule, substitution)?;
+                let law = applied(reader, position, laws, *rule, substitution)?;
                 if law.width == law.universals {
                     return Err(ChaseFault::Kind { step: position }.into());
                 }
-                let pass = matched(reader.meter, position, law, substitution, premises, &done)?;
+                let pass = matched(reader, position, law, substitution, premises, &done)?;
+                reader.hold(bytes_of::<Value>(law.width))?;
+                let mut values = Vec::with_capacity(law.width);
+                values.extend_from_slice(substitution);
                 let mut firing = Firing {
                     step: position,
                     law,
-                    values: substitution.to_vec(),
+                    values,
                     pass: pass.saturating_add(1),
                 };
                 firing.creates(reader, *rule, witnesses, chase, &mut created)?;
@@ -357,7 +393,7 @@ fn replay<'a>(
                     return Err(missing.into());
                 };
                 let head = at(&firing.law.head, *atom).ok_or(missing)?;
-                let row = head.under(reader.meter, &firing.values)?;
+                let row = head.under(reader, &firing.values)?;
                 Done::Row(head.node, row, firing.pass)
             }
         };
@@ -370,23 +406,19 @@ fn replay<'a>(
         let witness = count(orphan);
         return Err(ChaseFault::Orphan { witness }.into());
     }
-    let firings = done.into_iter().filter_map(|done| match done {
-        Done::Fired(firing) => Some(firing),
-        Done::Row(..) => None,
-    });
-    Ok(firings.collect())
+    Ok(done)
 }
 
 /// The rule a step applies, when the substitution has a value for each of
 /// its universal variables.
 fn applied<'a>(
-    meter: &mut dyn Meter,
+    reader: &mut Reader<'_>,
     step: u32,
     laws: &'a [Law],
     rule: u32,
     substitution: &[Value],
 ) -> Result<&'a Law, Refusal> {
-    meter.reserve(substitution.len() as u64)?;
+    reader.meter.reserve(substitution.len() as u64)?;
     let law = at(laws, rule).ok_or(Mismatch::Rule { step })?;
     if substitution.len() != law.universals {
         return Err(Mismatch::Substitution {
@@ -402,7 +434,7 @@ fn applied<'a>(
 /// Checks that each premise of a step is an earlier one that concludes its
 /// body literal, and returns the latest pass of the premises.
 fn matched(
-    meter: &mut dyn Meter,
+    reader: &mut Reader<'_>,
     step: u32,
     law: &Law,
     substitution: &[Value],
@@ -420,7 +452,8 @@ fn matched(
     let mut latest = 0;
     for ((port, &premise), literal) in (0_u32..).zip(premises).zip(&law.body) {
         let earlier = at(done, premise).ok_or(Mismatch::Order { step, port })?;
-        let row = literal.under(meter, substitution)?;
+        let mark = reader.mark();
+        let row = literal.under(reader, substitution)?;
         let concludes = match earlier {
             Done::Row(node, values, _) => *node == literal.node && *values == row,
             Done::Fired(_) => false,
@@ -428,6 +461,8 @@ fn matched(
         if !concludes {
             return Err(Mismatch::Premise { step, port }.into());
         }
+        drop(row);
+        reader.rewind(mark);
         latest = earlier.pass().max(latest);
     }
     Ok(latest)
@@ -478,7 +513,9 @@ fn claims(reader: &mut Reader<'_>, tables: &Tables<'_>) -> Result<(), Refusal> {
         if claim.force != Force::Asserted || !reader.scopes.contains(&claim.scope) {
             continue;
         }
+        let mark = reader.mark();
         let fact = reader.instance(&claim.content, &[])?;
+        reader.hold(bytes_of::<Value>(fact.arguments.len()))?;
         let values: Vec<Value> = fact
             .arguments
             .iter()
@@ -490,6 +527,7 @@ fn claims(reader: &mut Reader<'_>, tables: &Tables<'_>) -> Result<(), Refusal> {
         if held.is_none_or(|held| held.pass != 0) {
             return Err(Mismatch::Asserted { claim: position }.into());
         }
+        reader.rewind(mark);
     }
     Ok(())
 }
@@ -507,10 +545,11 @@ impl Firing<'_> {
         created: &mut [bool],
     ) -> Result<(), Refusal> {
         let fault = ChaseFault::Created { step: self.step };
-        let frontier = self.law.frontier.iter();
-        let frontier: Vec<Value> = frontier
-            .filter_map(|&at| self.values.get(at).copied())
-            .collect();
+        let mark = reader.mark();
+        reader.hold(bytes_of::<Value>(self.law.frontier.len()))?;
+        let mut frontier: Vec<Value> = Vec::with_capacity(self.law.frontier.len());
+        let used = self.law.frontier.iter();
+        frontier.extend(used.filter_map(|&at| self.values.get(at).copied()));
         if witnesses.len() != self.law.width.saturating_sub(self.law.universals) {
             return Err(fault.into());
         }
@@ -528,24 +567,31 @@ impl Firing<'_> {
             *flag = true;
             self.values.push(Value::Witness(witness));
         }
+        reader.rewind(mark);
         Ok(())
     }
 
     /// Checks that every head atom of a firing is a row by its pass, and
     /// that no rows of the passes before satisfy the whole head.
-    fn eligible(&self, meter: &mut dyn Meter, tables: &Tables<'_>) -> Result<(), Refusal> {
+    fn eligible(&self, reader: &mut Reader<'_>, tables: &Tables<'_>) -> Result<(), Refusal> {
         let step = self.step;
         for atom in &self.law.head {
-            let row = atom.under(meter, &self.values)?;
+            let mark = reader.mark();
+            let row = atom.under(reader, &self.values)?;
             let held = tables.get(&atom.node).and_then(|rows| rows.get(&*row));
             if held.is_none_or(|held| held.pass > self.pass) {
                 return Err(ChaseFault::Unlisted { step }.into());
             }
+            drop(row);
+            reader.rewind(mark);
         }
         let known = self.values.iter().take(self.law.universals).copied();
-        let mut binding: Vec<Option<Value>> = known.map(Some).collect();
+        let searched = bytes_of::<Option<Value>>(self.law.width);
+        reader.hold(searched.saturating_add(Ways::memory(&self.law.head)))?;
+        let mut binding: Vec<Option<Value>> = Vec::with_capacity(self.law.width);
+        binding.extend(known.map(Some));
         let before = self.pass.saturating_sub(1);
-        if self.law.satisfied(meter, &mut binding, before, tables)? {
+        if self.law.satisfied(reader, &mut binding, before, tables)? {
             return Err(ChaseFault::Satisfied { step }.into());
         }
         Ok(())
@@ -557,7 +603,7 @@ impl Law {
     /// of its existential variables. The binding has the universal ones.
     fn satisfied(
         &self,
-        meter: &mut dyn Meter,
+        reader: &mut Reader<'_>,
         binding: &mut Vec<Option<Value>>,
         limit: u32,
         tables: &Tables<'_>,
@@ -565,31 +611,44 @@ impl Law {
         binding.truncate(self.universals);
         binding.resize(self.width, None);
         let mut ways = Ways::open(&self.head, tables, limit);
-        Ok(ways.next(meter, binding)?.is_some())
+        Ok(ways.next(reader, binding)?.is_some())
     }
 
     /// Checks the head for every way the body holds.
-    fn closed(&self, meter: &mut dyn Meter, rule: u32, tables: &Tables<'_>) -> Result<(), Refusal> {
-        meter.reserve(self.width as u64)?;
+    fn closed(
+        &self,
+        reader: &mut Reader<'_>,
+        rule: u32,
+        tables: &Tables<'_>,
+    ) -> Result<(), Refusal> {
+        reader.meter.reserve(self.width as u64)?;
+        // The binding of the body, that of the head and the values of a way.
+        let bound = bytes_of::<Option<Value>>(self.width).saturating_mul(3);
+        let ways = Ways::memory(&self.body).saturating_add(Ways::memory(&self.head));
+        reader.hold(bound.saturating_add(ways))?;
         let mut binding = vec![None; self.width];
         let mut ways = Ways::open(&self.body, tables, u32::MAX);
-        while let Some(latest) = ways.next(meter, &mut binding)? {
+        while let Some(latest) = ways.next(reader, &mut binding)? {
             if self.width > self.universals {
-                meter.reserve(self.width as u64)?;
+                reader.meter.reserve(self.width as u64)?;
                 let mut known = binding.clone();
                 let next = latest.saturating_add(1);
-                if !self.satisfied(meter, &mut known, next, tables)? {
+                if !self.satisfied(reader, &mut known, next, tables)? {
                     return Err(ChaseFault::Active { rule }.into());
                 }
                 continue;
             }
-            let values: Vec<Value> = binding.iter().copied().flatten().collect();
+            let mut values: Vec<Value> = Vec::with_capacity(self.width);
+            values.extend(binding.iter().copied().flatten());
             for head in &self.head {
-                let row = head.under(meter, &values)?;
+                let mark = reader.mark();
+                let row = head.under(reader, &values)?;
                 let held = tables.get(&head.node).and_then(|rows| rows.get(&*row));
                 if held.is_none_or(|held| held.pass > latest) {
                     return Err(Mismatch::Law { rule }.into());
                 }
+                drop(row);
+                reader.rewind(mark);
             }
         }
         Ok(())
@@ -621,12 +680,19 @@ struct Ways<'a> {
 }
 
 impl<'a> Ways<'a> {
-    const fn open(atoms: &'a [Atom], tables: &'a Tables<'a>, limit: u32) -> Self {
+    /// The bytes that the ways of some atoms request.
+    fn memory(atoms: &[Atom]) -> u64 {
+        let known = atoms.iter().map(|atom| atom.operands.len()).sum();
+        let frames = bytes_of::<Frame<'_>>(atoms.len());
+        frames.saturating_add(bytes_of::<(Value, usize)>(known))
+    }
+
+    fn open(atoms: &'a [Atom], tables: &'a Tables<'a>, limit: u32) -> Self {
         Self {
             atoms,
             tables,
             limit,
-            frames: Vec::new(),
+            frames: Vec::with_capacity(atoms.len()),
             begun: false,
         }
     }
@@ -640,7 +706,7 @@ impl<'a> Ways<'a> {
     /// row that is read costs the same.
     fn next(
         &mut self,
-        meter: &mut dyn Meter,
+        reader: &mut Reader<'_>,
         binding: &mut [Option<Value>],
     ) -> Result<Option<u32>, Refusal> {
         let mut descend = !self.begun;
@@ -651,7 +717,9 @@ impl<'a> Ways<'a> {
                 let Some(atom) = self.atoms.get(self.frames.len()) else {
                     return Ok(Some(latest));
                 };
-                meter.reserve(1_u64.saturating_add(atom.operands.len() as u64))?;
+                reader
+                    .meter
+                    .reserve(1_u64.saturating_add(atom.operands.len() as u64))?;
                 let Some(rows) = self.tables.get(&atom.node) else {
                     descend = false;
                     if self.frames.is_empty() {
@@ -679,8 +747,10 @@ impl<'a> Ways<'a> {
                 descend = false;
                 continue;
             };
-            meter.reserve(1_u64.saturating_add(row.len() as u64))?;
-            meter.hold(Quantity::Joins, 1)?;
+            reader
+                .meter
+                .reserve(1_u64.saturating_add(row.len() as u64))?;
+            reader.meter.hold(Quantity::Joins, 1)?;
             frame.latest = held.pass.max(before);
             descend =
                 held.pass <= self.limit && matches(frame.operands, row, binding, &mut frame.bound);
@@ -699,14 +769,15 @@ impl<'a> Frame<'a> {
                 place.and_then(|at| binding.get(at)).copied().flatten()
             }
         };
-        let prefix: Vec<Value> = operands.iter().map_while(known).collect();
+        let mut prefix: Vec<Value> = Vec::with_capacity(operands.len());
+        prefix.extend(operands.iter().map_while(known));
         let from = Bound::Included(prefix.as_slice());
         let rows = rows.range::<[Value], _>((from, Bound::Unbounded));
         Self {
             operands,
             prefix,
             rows,
-            bound: Vec::new(),
+            bound: Vec::with_capacity(operands.len()),
             latest: 0,
         }
     }

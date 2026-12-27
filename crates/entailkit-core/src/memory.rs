@@ -39,6 +39,64 @@ pub const fn map_bytes<T>(entries: usize) -> u64 {
     first.saturating_add(each.saturating_mul(entries as u64))
 }
 
+/// The most bytes that a map or a set of some entries requests more when it
+/// takes in others, as [`map_bytes`] counts it.
+#[must_use]
+pub const fn entered<T>(entries: usize, more: usize) -> u64 {
+    let after = map_bytes::<T>(entries.saturating_add(more));
+    after.saturating_sub(map_bytes::<T>(entries))
+}
+
+/// The most bytes that a list requests beyond its capacity while it grows by
+/// one entry at a time to some entries.
+pub(crate) const fn regrown<T>(capacity: usize, needed: usize) -> u64 {
+    if needed <= capacity {
+        return 0;
+    }
+    let (mut left, mut next) = (0, capacity.saturating_mul(2));
+    if next < LEAST {
+        next = LEAST;
+    }
+    while next < needed {
+        left = next;
+        next = next.saturating_mul(2);
+    }
+    bytes_of::<T>(next).saturating_add(bytes_of::<T>(left))
+}
+
+/// The most bytes that collecting some entries into an ordered map or set
+/// requests: a list of them as it grows, the room that their sort takes, and
+/// the nodes. Entries that repeat a key count too.
+#[must_use]
+pub const fn gather_bytes<T>(entries: usize) -> u64 {
+    let listed = lists_bytes::<T>(1, entries).saturating_add(bytes_of::<T>(entries));
+    listed.saturating_add(map_bytes::<T>(entries))
+}
+
+/// Lists some entries in a list that requests its full length at once.
+///
+/// # Errors
+///
+/// Returns the first error of an entry.
+pub fn listed<T, E>(entries: impl ExactSizeIterator<Item = Result<T, E>>) -> Result<Vec<T>, E> {
+    let mut list = Vec::with_capacity(entries.len());
+    for entry in entries {
+        list.push(entry?);
+    }
+    Ok(list)
+}
+
+/// The most bytes that some lists request together while each grows by one
+/// entry at a time to its part of some entries.
+///
+/// A list that grows by itself starts at four entries and doubles, and the
+/// space it leaves is requested until its entries have moved.
+#[must_use]
+pub const fn lists_bytes<T>(lists: usize, entries: usize) -> u64 {
+    let first = bytes_of::<T>(LEAST).saturating_mul(lists as u64);
+    first.saturating_add(bytes_of::<T>(entries).saturating_mul(3))
+}
+
 /// Makes room for some more entries of a list, at least doubling it.
 ///
 /// The new space is held before it is requested, and the old space is given
@@ -95,6 +153,21 @@ impl Scratch {
         Ok(())
     }
 
+    /// Holds what a map or a set can request more when it takes in one entry
+    /// beside some others, as [`map_bytes`] counts it. `T` is a key with its
+    /// value.
+    ///
+    /// # Errors
+    ///
+    /// Returns the stop of the account.
+    pub fn enter<T, A: Account + ?Sized>(
+        &mut self,
+        entries: usize,
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        self.hold(entered::<T>(entries, 1), account)
+    }
+
     /// Makes room in a list as [`grow`] does, and holds the space of the
     /// list until the operation ends.
     ///
@@ -114,6 +187,29 @@ impl Scratch {
         Ok(())
     }
 
+    /// What is held so far.
+    #[must_use]
+    pub const fn held(&self) -> u64 {
+        self.0
+    }
+
+    /// Gives back everything that was held after the total was `mark`.
+    pub fn rewind<A: Account + ?Sized>(&mut self, mark: u64, account: &mut A) {
+        let later = self.0.saturating_sub(mark);
+        if later > 0 {
+            account.release(Quantity::Memory, later);
+        }
+        self.0 = self.0.min(mark);
+    }
+
+    /// Ends the total after `mark` for a value that is returned: its bytes
+    /// stay held outside this total, and the rest is given back. The bytes
+    /// are at most those that were held after the mark.
+    pub fn keep<A: Account + ?Sized>(&mut self, mark: u64, bytes: u64, account: &mut A) {
+        self.rewind(mark.saturating_add(bytes), account);
+        self.0 = self.0.min(mark);
+    }
+
     /// Gives back what was held.
     pub fn end<A: Account + ?Sized>(self, account: &mut A) {
         if self.0 > 0 {
@@ -126,7 +222,7 @@ impl Scratch {
 mod tests {
     use alloc::vec::Vec;
 
-    use super::{Scratch, bytes_of, grow, map_bytes};
+    use super::{Scratch, bytes_of, entered, gather_bytes, grow, lists_bytes, map_bytes, regrown};
     use crate::account::{Account, Amounts, Levels, Quantity};
     use crate::diagnostic::Bound;
 
@@ -195,5 +291,55 @@ mod tests {
         scratch.end(&mut account);
         assert_eq!(account.0.held().of(Quantity::Memory), 7);
         assert_eq!(map_bytes::<u64>(0), 0);
+    }
+
+    /// BOUNDARY: a value that is returned stays held at its size when the
+    /// total goes back to a mark, and what was held before the mark stays in
+    /// the total.
+    #[test]
+    fn a_returned_value_stays_held_beside_the_total() {
+        let mut account = capped(u64::MAX);
+        let mut scratch = Scratch::default();
+        scratch.hold(10, &mut account).expect("no ceiling");
+        let mark = scratch.held();
+        scratch.hold(100, &mut account).expect("no ceiling");
+        scratch.keep(mark, 30, &mut account);
+        assert_eq!(
+            (scratch.held(), account.0.held().of(Quantity::Memory)),
+            (10, 40)
+        );
+        scratch
+            .enter::<u64, _>(3, &mut account)
+            .expect("no ceiling");
+        scratch.rewind(mark, &mut account);
+        scratch.end(&mut account);
+        assert_eq!(account.0.held().of(Quantity::Memory), 30);
+    }
+
+    /// BOUNDARY: the bounds on what grows by one entry at a time hold at each
+    /// size around a doubling: the space of a list with the space it leaves,
+    /// and the entries of a map one after another.
+    #[test]
+    fn the_bounds_cover_each_step_of_a_growth() {
+        for entries in 0..40_usize {
+            let mut list: Vec<u64> = Vec::new();
+            let (mut left, mut most) = (0, 0);
+            for value in 0..entries as u64 {
+                let before = list.capacity();
+                list.push(value);
+                if list.capacity() > before {
+                    left = before;
+                }
+                most = most.max(bytes_of::<u64>(left + list.capacity()));
+            }
+            assert!(most <= regrown::<u64>(0, entries));
+            assert!(regrown::<u64>(0, entries) <= lists_bytes::<u64>(1, entries));
+            assert_eq!(regrown::<u64>(list.capacity(), entries), 0);
+            let entered = (0..entries)
+                .map(|held| entered::<u64>(held, 1))
+                .sum::<u64>();
+            assert_eq!(entered, map_bytes::<u64>(entries));
+            assert!(gather_bytes::<u64>(entries) >= map_bytes::<u64>(entries) + most);
+        }
     }
 }

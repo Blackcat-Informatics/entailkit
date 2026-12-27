@@ -31,9 +31,17 @@ An operation reserves an amount before it takes it. A refused reservation change
 
 `Attempt::peak` and `Run::peak` state the greatest amount of each quantity that the work held. Under ceilings equal to these amounts and to the steps, the same work ends in the same result, and under any less it stops.
 
-**Memory.** An operator holds the memory of what it returns, and whoever drops the value gives it back. A list that grows holds its new space before it requests it and gives the old space back after the entries have moved, so both count during the move. A merge of runs holds each block of its output while the runs it reads still count, and gives them back when the new run takes their place. The account therefore states the greatest amount held at one time, compaction included. After each whole step the level is that of the facts kept, and an attempt that continues another starts at that level.
+**Memory.** An operator holds the memory of what it returns, and whoever drops the value gives it back. A list that grows holds its new space before it requests it and gives the old space back after the entries have moved, so both count during the move. A merge of runs holds each block of its output while the runs it reads still count, and gives them back when the new run takes their place. The account therefore states the greatest amount held at one time, compaction included. After each whole step the level is that of the facts kept, and an attempt that continues another starts at that level. A continuation keeps its totals as it changes, so a stop and a resumed run state what is held without a pass over the rows.
 
-The ceiling on memory covers search, maintenance and compaction. Preparation, evidence, checking and delivery hold no memory in the account. The account also leaves out what the allocator itself uses and loses in fragments, the stack, and every value that belongs to the host: the theory, the graph and the request. The sizes are those that safe code states for its own lists, and no allocator confirms them.
+The ceiling on memory covers every phase:
+
+- **Setup.** The reading of a graph holds the names it copies, its maps and the draft. An admission holds its working lists, the terms, the rules, the claims and the occurrences, and each diagnostic with its path. A materialization drops the draft once the theory is admitted and holds the theory to its end. `Engine::prepare` holds the control space and the admission under the host grant, and refuses a theory that does not fit as any other above a ceiling.
+- **Search.** The runs, the joins, the candidates, the records and the maintenance of a change of scopes.
+- **Evidence.** The certificate that a chase ends, each step and each table row while the evidence is built, and the finished evidence to the end of the attempt.
+- **Checking.** The tables of the checker, sized from the evidence it is given and from the theory. The checker trusts no size that search states. `verify` and `verify_closure` hold the control space from their start and stop on memory like any other operation.
+- **Delivery.** The identity of each piece of evidence, the labels of created nodes, the triples and the lists of a report.
+
+An operation whose size only a bound states holds the bound first and gives back what it did not take. A small fixed list, such as the scopes of a graph, is part of the control space. The account leaves out what the allocator itself uses and loses in fragments, the stack, and every value that belongs to the host: the graph, the request, a prepared theory that an attempt reads and evidence that a caller presents. The sizes are those that safe code states for its own lists, and no allocator confirms them.
 
 A memory ceiling below the control space stops an attempt before its first step. The space pays for the report of a stop and for the record that a later attempt continues from, so a stop at the ceiling needs none that was not held.
 

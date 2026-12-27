@@ -146,6 +146,14 @@ impl KeyWriter {
     }
 }
 
+/// The most bytes that a key of some bytes requests while it is written. Its
+/// list doubles as it grows, and the space it leaves is requested until its
+/// bytes have moved.
+#[must_use]
+pub const fn key_bytes(written: u64) -> u64 {
+    written.saturating_add(128).saturating_mul(3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Domain, KeyWriter, StructuralKey};

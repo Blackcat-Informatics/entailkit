@@ -9,6 +9,7 @@
 
 use alloc::vec::Vec;
 
+use entailkit_core::bytes_of;
 use entailkit_evidence::{Derivation, Mismatch, Step};
 use entailkit_ir::{Force, Query};
 use entailkit_terms::{Term, TermId};
@@ -39,7 +40,8 @@ pub(crate) fn replay(
     reader: &mut Reader<'_>,
     derivation: &Derivation,
 ) -> Result<Vec<Ground>, Refusal> {
-    let mut conclusions: Vec<Ground> = Vec::new();
+    reader.hold(bytes_of::<Ground>(derivation.steps.len()))?;
+    let mut conclusions: Vec<Ground> = Vec::with_capacity(derivation.steps.len());
     for (index, step) in derivation.steps.iter().enumerate() {
         reader.meter.reserve(1)?;
         let position = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
@@ -139,9 +141,11 @@ fn infer(
         let Some(concluded) = concluded else {
             return Err(Mismatch::Order { step, port }.into());
         };
+        let mark = reader.mark();
         if reader.instance(literal, substitution)? != *concluded {
             return Err(Mismatch::Premise { step, port }.into());
         }
+        reader.rewind(mark);
     }
     reader.instance(crate::head(law, rule)?, substitution)
 }

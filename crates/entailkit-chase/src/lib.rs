@@ -46,7 +46,7 @@ mod triggers;
 
 use alloc::vec::Vec;
 
-use entailkit_core::{Quantity, bytes_of};
+use entailkit_core::{Quantity, Scratch, bytes_of};
 use entailkit_datalog::{Halt, Instance, Passes};
 use entailkit_evidence::{Charge, Chase, Meter, Mismatch, TerminationCertificate, Uncertain};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
@@ -147,7 +147,8 @@ pub fn chase(
         meter.release(Quantity::Memory, part);
     }
     let mut instance = Instance::open(theory, premises, &mut state.passes, meter)?;
-    let laws = triggers::laws(theory, &instance, meter)?;
+    let mut memory = Scratch::default();
+    let laws = triggers::laws(theory, &mut instance, &mut memory, meter)?;
     if !state.begun {
         state.begun = true;
         meter.applied();
@@ -173,5 +174,6 @@ pub fn chase(
     let question = question.transpose()?;
     let chase = evidence::build(question, &instance, &state.fired, certificate, meter)?;
     instance.end(meter);
+    memory.end(meter);
     Ok(chase)
 }

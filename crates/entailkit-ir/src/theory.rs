@@ -7,7 +7,9 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use entailkit_core::{Arena, Digest, Generation, Handle, HandleError, SourceRef};
+use entailkit_core::{
+    Arena, Digest, Generation, Handle, HandleError, SourceRef, bytes_of, map_bytes,
+};
 use entailkit_terms::{SymbolId, Term, TermError, TermId, TermStore, TypeId};
 
 use crate::draft::{Force, QueryRef, Sign};
@@ -123,6 +125,12 @@ pub struct Rule {
 }
 
 impl Rule {
+    /// The bytes the rule boxes.
+    pub(crate) fn boxed(&self) -> u64 {
+        bytes_of::<TypeId>(self.variables.len())
+            + bytes_of::<SignedAtom>(self.body.len() + self.head.len())
+    }
+
     /// The head of a rule with no existential variable, or `None` for an
     /// existential rule.
     #[must_use]
@@ -191,9 +199,26 @@ pub struct PreparedTheory {
     pub(crate) contract: Digest,
     pub(crate) source_units: u64,
     pub(crate) expanded_occurrences: u64,
+    /// The bytes that the scopes, the rules and the claims box.
+    pub(crate) boxed: u64,
 }
 
 impl PreparedTheory {
+    /// The bytes the theory requests besides itself, with its maps at an
+    /// upper bound.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        self.terms
+            .memory()
+            .saturating_add(self.scopes.memory())
+            .saturating_add(map_bytes::<(Box<str>, ScopeId)>(self.scope_names.len()))
+            .saturating_add(bytes_of::<Rule>(self.rules.capacity()))
+            .saturating_add(bytes_of::<Claim>(self.claims.capacity()))
+            .saturating_add(bytes_of::<Query>(self.queries.capacity()))
+            .saturating_add(self.occurrences.memory())
+            .saturating_add(self.boxed)
+    }
+
     /// The identity of the theory's content.
     #[must_use]
     pub const fn snapshot(&self) -> Digest {

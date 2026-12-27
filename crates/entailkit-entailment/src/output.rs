@@ -8,7 +8,7 @@ use alloc::format;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use entailkit_core::{Digest, Quantity};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow};
 use entailkit_evidence::{Meter, Stop};
 use entailkit_rdf::{Term, Triple};
 
@@ -33,6 +33,10 @@ pub(crate) fn label(
     taken: &BTreeSet<&str>,
     meter: &mut dyn Meter,
 ) -> Result<Arc<str>, Stop> {
+    // The digest is 64 letters, and a number is at most 20 digits.
+    let most = (PREFIX.len() + 64 + 1 + 20) as u64;
+    let mut scratch = Scratch::default();
+    scratch.hold(most.saturating_mul(5), meter)?;
     let base = format!("{PREFIX}{identity}");
     let mut label = base.clone();
     let mut number = 0_u64;
@@ -41,7 +45,18 @@ pub(crate) fn label(
         label = format!("{base}-{number}");
     }
     meter.hold(Quantity::TermBytes, label.len() as u64)?;
-    Ok(label.into())
+    meter.hold(Quantity::Memory, shared(&label))?;
+    let label = label.into();
+    scratch.end(meter);
+    Ok(label)
+}
+
+/// The bytes that a shared label requests: its text, and two counts beside
+/// it.
+pub(crate) const fn shared(label: &str) -> u64 {
+    bytes_of::<[usize; 2]>(1)
+        .saturating_add(label.len() as u64)
+        .next_multiple_of(align_of::<usize>() as u64)
 }
 
 /// A term of an output triple.
@@ -100,7 +115,15 @@ impl<'a> Triples<'a> {
         })
     }
 
-    pub(crate) fn push(&mut self, subject: Node<'a>, predicate: &'a str, object: Node<'a>) {
+    pub(crate) fn push(
+        &mut self,
+        subject: Node<'a>,
+        predicate: &'a str,
+        object: Node<'a>,
+        meter: &mut dyn Meter,
+    ) -> Result<(), Stop> {
+        grow(&mut self.0, 1, meter)?;
         self.0.push((subject, predicate, object));
+        Ok(())
     }
 }

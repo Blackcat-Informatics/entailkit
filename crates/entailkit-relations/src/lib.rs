@@ -57,5 +57,5 @@ pub use lines::lines;
 pub use pattern::Slot;
 pub use records::{Records, Sorted};
 pub use relation::{Key, Relation, key};
-pub use run::{Run, Seek};
+pub use run::{Run, Seek, seeking};
 pub use tiers::{Push, Tiers, merged};

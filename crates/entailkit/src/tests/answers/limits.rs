@@ -7,7 +7,10 @@
 use alloc::vec::Vec;
 use core::mem::size_of;
 
+use entailkit_core::bytes_of;
 use entailkit_datalog::{Halt, Proofs};
+use entailkit_evidence::Meter;
+use entailkit_kernel::{Refusal, check};
 use entailkit_session::{CONTROL, Carried, Ledger};
 
 use super::super::capping;
@@ -15,8 +18,9 @@ use super::budget::{answer, attempt, open};
 use super::chase::stated;
 use super::recursion::{BACK, FACTS, FAR, LINE, line, place, resumed};
 use super::{Relation, WIDE, asked, chosen, engine, generated, investigate};
-use crate::engine::{Delivery, run};
+use crate::engine::{Delivery, Settled, inputs, run};
 use crate::held::Held;
+use crate::report::Checked;
 use crate::{
     Amounts, Cancellation, Completeness, Continuation, Evaluation, Evidence, Information,
     MaterializationContinuation, Materialized, PreparedTheory, Quantity, Report, Request, Stop,
@@ -105,8 +109,14 @@ fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
     }
 }
 
-/// INVARIANT: an attempt that ends holds the memory of the facts it keeps and
-/// the control space, and nothing else. One that stops holds at least that.
+/// The memory of the evidence that an attempt returns.
+fn delivered(settled: &Settled) -> u64 {
+    let pieces = settled.checked.iter().map(|held| held.evidence.memory());
+    bytes_of::<Checked>(settled.checked.capacity()) + pieces.sum::<u64>()
+}
+
+/// INVARIANT: an attempt that ends holds the memory of the facts it keeps, of
+/// the evidence it returns and of the control space, and nothing else. One that stops holds at least that.
 /// A list that was dropped and not given back would leave more, and one that
 /// was given back twice would leave less.
 #[test]
@@ -125,7 +135,7 @@ fn an_attempt_leaves_the_memory_of_what_it_keeps() {
                 &mut ledger,
             );
             let held = ledger.levels().held().of(Quantity::Memory);
-            let kept = CONTROL + ran.state.memory();
+            let kept = CONTROL + ran.state.memory() + delivered(&ran.settled);
             match ran.halt {
                 None => {
                     assert_eq!(held, kept);
@@ -164,7 +174,8 @@ fn a_relation_that_loses_its_last_row_gives_back_its_memory() {
         let ran = run(&theory, &admitted, state, kept, unpriced, &mut ledger);
         assert_eq!(ran.halt, None);
         let held = ledger.levels().held();
-        assert_eq!(held.of(Quantity::Memory), CONTROL + ran.state.memory());
+        let kept = ran.state.memory() + delivered(&ran.settled);
+        assert_eq!(held.of(Quantity::Memory), CONTROL + kept);
         left.push((ran.state.facts(), ran.state.memory()));
         state = Some(ran.state);
     }
@@ -183,6 +194,76 @@ fn the_control_space_covers_the_report_of_a_stop() {
     let request = limited(&request, Quantity::Memory, CONTROL - 1);
     let attempt = investigate(&theory, &request).attempt.unwrap();
     assert_eq!(attempt.spend.total(), 0);
+}
+
+/// A meter that cancels one request and every later one.
+struct Cancelling {
+    left: usize,
+}
+
+impl Meter for Cancelling {
+    fn reserve(&mut self, _: u64) -> Result<(), Stop> {
+        self.left = self.left.checked_sub(1).ok_or(Stop::Cancelled)?;
+        Ok(())
+    }
+
+    fn hold(&mut self, _: Quantity, amount: u64) -> Result<(), Stop> {
+        self.reserve(amount)
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// INVARIANT: a check that is refused at any of its requests, of steps or of
+/// any quantity, ends in that stop and never in a mismatch, and the same
+/// evidence is accepted once nothing is refused. A check that read a table
+/// it had no room for as an empty one would refuse sound evidence.
+#[test]
+fn a_check_refused_at_any_request_stops_and_finds_no_fault() {
+    for (theory, request) in questions() {
+        let whole = investigate(&theory, &request);
+        let admitted = engine().admit(&theory, &request).unwrap();
+        let inputs = inputs(&theory, &admitted);
+        for piece in evidence(&whole) {
+            let accepted = engine().verify(&theory, &request, piece).unwrap();
+            let mut requests = 0;
+            loop {
+                match check(&inputs, piece, &mut Cancelling { left: requests }) {
+                    Ok(judgment) => {
+                        assert_eq!(judgment, accepted);
+                        break;
+                    }
+                    Err(refused) => assert_eq!(refused, Refusal::Stopped(Stop::Cancelled)),
+                }
+                requests += 1;
+            }
+            assert!(requests > 3);
+        }
+    }
+}
+
+/// BOUNDARY: a check of evidence takes no step below the control space, and
+/// names the ceiling on memory. It accepts at the amount it stops at last.
+#[test]
+fn a_check_below_the_control_space_stops_on_memory() {
+    for (theory, request) in questions() {
+        let whole = investigate(&theory, &request);
+        for piece in evidence(&whole) {
+            for ceiling in [0, CONTROL - 1] {
+                let request = limited(&request, Quantity::Memory, ceiling);
+                let refused = engine().verify(&theory, &request, piece);
+                let Err(Unverified::Stopped(stop)) = refused else {
+                    panic!("a check holds the control space");
+                };
+                assert_eq!(reached(stop, Quantity::Memory, ceiling), CONTROL);
+            }
+            let request = limited(&request, Quantity::Memory, CONTROL);
+            let Err(Unverified::Stopped(stop)) = engine().verify(&theory, &request, piece) else {
+                panic!("the tables of the checker are held");
+            };
+            assert!(reached(stop, Quantity::Memory, CONTROL) > CONTROL);
+        }
+    }
 }
 
 /// INVARIANT: a check that reaches the ceiling of a quantity stops and

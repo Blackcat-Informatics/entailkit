@@ -8,13 +8,17 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::{self, Write as _};
+use core::mem::take;
 
-use entailkit_core::{Diagnostic, HandleError, Kind, SourcePath, SourceRef};
+use entailkit_core::{
+    Diagnostic, HandleError, Kind, Quantity, Scratch, Segment, SourcePath, SourceRef, bytes_of,
+    entered, grow, map_bytes,
+};
 use entailkit_datalog::{Halt, Materialization, saturate};
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
 use entailkit_ir::{
-    Force, Literal as Signed, Premise, PreparedTheory, ScopeId, ScopeRef, TermRef, TheoryDraft,
-    TypeRef,
+    Force, Literal as Signed, Part, Premise, PreparedTheory, ScopeId, ScopeRef, TermRef,
+    TheoryDraft, TypeRef, VariableRef,
 };
 use entailkit_rdf::{Direction, Term, Triple};
 use entailkit_terms::SymbolId;
@@ -102,6 +106,8 @@ pub struct Program<'a> {
     /// The labels of the graph that a new blank node could have, those
     /// inside a triple term included.
     pub(crate) labels: BTreeSet<&'a str>,
+    /// The bytes of the names of the constants.
+    named: u64,
 }
 
 impl<'a> Program<'a> {
@@ -112,7 +118,9 @@ impl<'a> Program<'a> {
     /// reading reserves a step for each term, for each line of 64 bytes of
     /// its name, for each triple and for each place of a rule or an axiom,
     /// charged to [`Charge::Reading`]. The steps of a triple are reserved
-    /// before its text is read and before a fault in it is recorded.
+    /// together, with those of its names, before its text is read or copied
+    /// and before a fault in it is recorded. Those of the parts of a triple
+    /// term come before them.
     ///
     /// # Errors
     ///
@@ -128,12 +136,18 @@ impl<'a> Program<'a> {
     ) -> Result<Self, Unread> {
         meter.attribute(Charge::Reading);
         let mut reader = Reader::open(meter).map_err(Unread::whole)?;
-        let mut faults = Vec::new();
+        let mut faults: Vec<Diagnostic<GraphFault>> = Vec::new();
         for (index, triple) in graph.iter().enumerate() {
             match reader.triple(triple) {
                 Ok(()) => {}
                 Err((Fault::Stopped(stop), _)) => return Err(Unread::Stopped(stop)),
                 Err((Fault::Graph(fault), depth)) => {
+                    // A path grows by one segment at a time.
+                    let segments = depth.saturating_mul(2).saturating_add(8);
+                    let boxed = bytes_of::<Segment>(segments);
+                    let held = reader.meter.hold(Quantity::Memory, boxed);
+                    held.and_then(|()| grow(&mut faults, 1, &mut *reader.meter))
+                        .map_err(Unread::Stopped)?;
                     let position = u32::try_from(index).unwrap_or(u32::MAX);
                     let mut path = SourcePath::root().field("triples").index(position);
                     if fault == GraphFault::Subject {
@@ -152,20 +166,56 @@ impl<'a> Program<'a> {
         let stated = reader.rows.len() as u64;
         reader.objects(profile).map_err(Unread::whole)?;
         reader.laws(profile).map_err(Unread::whole)?;
-        let members = reader.members.into_iter();
+        let count = match profile.member_axioms().next() {
+            Some(_) => reader.members.len(),
+            None => 0,
+        };
+        let held = reader.meter.hold(Quantity::Memory, bytes_of::<&str>(count));
+        held.map_err(Unread::Stopped)?;
+        let mut members = Vec::with_capacity(count);
+        members.extend(reader.members.iter().take(count));
+        let Reader {
+            meter,
+            draft,
+            terms,
+            labels,
+            named,
+            memory,
+            ..
+        } = reader;
+        memory.end(meter);
         Ok(Self {
             profile,
-            draft: reader.draft,
-            terms: reader.terms,
+            draft,
+            terms,
             stated,
-            members: members
-                .filter(|_| profile.member_axioms().next().is_some())
-                .collect(),
-            labels: reader.labels,
+            members,
+            labels,
+            named,
         })
     }
 
-    /// The theory, for admission.
+    /// The bytes the program requests besides itself, with its maps at an
+    /// upper bound. [`Program::read`] leaves them held.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        self.draft
+            .memory()
+            .saturating_add(map_bytes::<(Box<str>, Term<'_>)>(self.terms.len()))
+            .saturating_add(self.named)
+            .saturating_add(bytes_of::<&str>(self.members.capacity()))
+            .saturating_add(map_bytes::<&str>(self.labels.len()))
+    }
+
+    /// Drops the draft of the theory, which nothing reads once the theory is
+    /// admitted, and gives its memory back.
+    pub fn admitted(&mut self, meter: &mut dyn Meter) {
+        let bytes = self.draft.memory();
+        drop(take(&mut self.draft));
+        meter.release(Quantity::Memory, bytes);
+    }
+
+    /// The theory, for admission. It is empty after [`Program::admitted`].
     #[must_use]
     pub const fn draft(&self) -> &TheoryDraft {
         &self.draft
@@ -277,15 +327,33 @@ struct Reader<'a, 'm> {
     labels: BTreeSet<&'a str>,
     /// The relations beside that of the triples that the rules use.
     marks: BTreeMap<Relation, TermRef>,
+    /// The bytes of the names of the constants.
+    named: u64,
+    /// The memory of what the reading drops when it ends: the names of the
+    /// triple that is read, and every map that the program does not keep.
+    memory: Scratch,
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
     fn open(meter: &'m mut dyn Meter) -> Result<Self, Fault> {
         let mut draft = TheoryDraft::new();
+        let first = [
+            Part::Sort,
+            Part::Type,
+            Part::Symbol,
+            Part::Term,
+            Part::Scope,
+        ];
+        for part in first {
+            draft.room(part, meter)?;
+        }
+        let names = ["term", RELATION, GRAPH, AXIOMS].map(str::len);
+        meter.hold(Quantity::Memory, names.into_iter().sum::<usize>() as u64)?;
         let sort = draft.sort("term")?;
         let ty = draft.base(sort)?;
         let mut relation = draft.prop()?;
         for _ in 0..3 {
+            draft.room(Part::Type, meter)?;
             relation = draft.arrow(ty, relation)?;
         }
         let relation = draft.symbol(RELATION, relation)?;
@@ -303,40 +371,81 @@ impl<'a, 'm> Reader<'a, 'm> {
             members: BTreeSet::new(),
             labels: BTreeSet::new(),
             marks: BTreeMap::new(),
+            named: 0,
+            memory: Scratch::default(),
         })
     }
 
     /// States a triple of the graph. A subject at fault comes with the
     /// number of triple terms it lies in.
     fn triple(&mut self, triple: &Triple<'a>) -> Result<(), (Fault, usize)> {
-        let Self {
-            meter,
-            members,
-            labels,
-            ..
-        } = self;
-        let names = row(triple, &mut **meter, &mut |term| match term {
-            Term::Iri(name) if is_member(name) => {
-                members.insert(name);
-            }
-            Term::Blank(label) if is_reserved(label) => {
-                labels.insert(label);
-            }
-            _ => {}
-        })?;
         let whole = |fault| (fault, 0);
-        let [subject, predicate, object] = names;
-        let subject = self.constant(subject, triple.subject).map_err(whole)?;
-        let predicate = self
-            .constant(predicate, Term::Iri(triple.predicate))
-            .map_err(whole)?;
-        let object = self.constant(object, triple.object).map_err(whole)?;
-        self.claim([subject, predicate, object], self.graph)
-            .map_err(whole)
+        let sizes = Sizes::of(triple, self.meter)?;
+        self.room(&sizes).map_err(|stop| (stop.into(), 0))?;
+        let predicate = Term::Iri(triple.predicate);
+        let terms = [triple.subject, predicate, triple.object];
+        let (members, labels) = (self.members.len(), self.labels.len());
+        let mut row = [self.relation; 3];
+        for ((term, size), place) in terms.into_iter().zip(sizes.names).zip(&mut row) {
+            let name = name(term, size, &mut |term| match term {
+                Term::Iri(name) if is_member(name) => {
+                    self.members.insert(name);
+                }
+                Term::Blank(label) if is_reserved(label) => {
+                    self.labels.insert(label);
+                }
+                _ => {}
+            });
+            *place = self.constant(name, term).map_err(whole)?;
+        }
+        let spare = entered::<&str>(members, sizes.parts)
+            .saturating_sub(entered::<&str>(members, self.members.len() - members));
+        self.forget(spare);
+        let spare = entered::<&str>(labels, sizes.parts)
+            .saturating_sub(entered::<&str>(labels, self.labels.len() - labels));
+        self.meter.release(Quantity::Memory, spare);
+        self.claim(row, self.graph).map_err(whole)
     }
 
-    /// The constant of a term, by its name. It is stated once.
+    /// Holds the memory of the names of a triple, and of the members and the
+    /// labels that its terms can add.
+    fn room(&mut self, sizes: &Sizes) -> Result<(), Stop> {
+        let names = sizes.names.iter().map(|&size| size as u64);
+        let members = entered::<&str>(self.members.len(), sizes.parts);
+        let held = names.fold(members, u64::saturating_add);
+        self.memory.hold(held, self.meter)?;
+        let labels = entered::<&str>(self.labels.len(), sizes.parts);
+        self.meter.hold(Quantity::Memory, labels)
+    }
+
+    /// Gives back some of what the reading holds until it ends.
+    fn forget(&mut self, bytes: u64) {
+        let left = self.memory.held().saturating_sub(bytes);
+        self.memory.rewind(left, self.meter);
+    }
+
+    /// States a declaration that boxes at most some bytes, once the draft
+    /// has room for it. What it does not box is given back.
+    fn declare<T>(
+        &mut self,
+        part: Part,
+        most: u64,
+        state: impl FnOnce(&mut TheoryDraft) -> Result<T, HandleError>,
+    ) -> Result<T, Fault> {
+        self.draft.room(part, self.meter)?;
+        self.meter.hold(Quantity::Memory, most)?;
+        let before = self.draft.memory();
+        let stated = state(&mut self.draft)?;
+        let boxed = self.draft.memory().saturating_sub(before);
+        self.meter
+            .release(Quantity::Memory, most.saturating_sub(boxed));
+        Ok(stated)
+    }
+
+    /// The constant of a term, by its name, whose memory is held. It is
+    /// stated once.
     fn constant(&mut self, name: String, term: Term<'a>) -> Result<TermRef, Fault> {
+        let size = name.capacity() as u64;
         if let Some(&known) = self.constants.get(name.as_str()) {
             // Borrow the least spelling present so input order cannot
             // choose the case of a tag in the output.
@@ -346,12 +455,21 @@ impl<'a, 'm> Reader<'a, 'm> {
             {
                 *held = term;
             }
+            drop(name);
+            self.forget(size);
             return Ok(known);
         }
-        let symbol = self.draft.symbol(&name, self.ty)?;
-        let constant = self.draft.constant(symbol)?;
+        let ty = self.ty;
+        let symbol = self.declare(Part::Symbol, size, |draft| draft.symbol(&name, ty))?;
+        let constant = self.declare(Part::Term, 0, |draft| draft.constant(symbol))?;
+        self.memory
+            .enter::<(Box<str>, TermRef), _>(self.constants.len(), self.meter)?;
+        let entry = entered::<(Box<str>, Term<'_>)>(self.terms.len(), 1);
+        self.meter
+            .hold(Quantity::Memory, entry.saturating_add(size))?;
         let name: Box<str> = name.into();
         self.constants.insert(name.clone(), constant);
+        self.named = self.named.saturating_add(size);
         self.terms.insert(name, term);
         Ok(constant)
     }
@@ -359,19 +477,38 @@ impl<'a, 'm> Reader<'a, 'm> {
     fn iri(&mut self, iri: &'a str) -> Result<TermRef, Fault> {
         let term = Term::Iri(iri);
         let size = length(term);
-        priced(size, self.meter)?;
+        self.meter.reserve(price(size))?;
+        self.memory.hold(size as u64, self.meter)?;
         self.constant(name(term, size, &mut |_| {}), term)
     }
 
-    /// Asserts a row in a scope unless it is stated already.
+    /// Asserts a row in a scope unless it is stated already. Its step is
+    /// reserved by the caller.
     fn claim(&mut self, row: [TermRef; 3], scope: ScopeRef) -> Result<(), Fault> {
-        self.meter.reserve(1)?;
+        self.memory
+            .enter::<[TermRef; 3], _>(self.rows.len(), self.meter)?;
         if self.rows.insert(row) {
-            let atom = self.draft.apply(self.relation, &row)?;
-            let source = self.source.clone();
-            self.draft
-                .claim(Signed::positive(atom), scope, Force::Asserted, source)?;
+            let atom = self.apply(self.relation, &row)?;
+            self.assert(atom, scope)?;
+        } else {
+            self.forget(entered::<[TermRef; 3]>(self.rows.len(), 1));
         }
+        Ok(())
+    }
+
+    /// The atom of a relation over a row.
+    fn apply(&mut self, relation: TermRef, row: &[TermRef]) -> Result<Signed, Fault> {
+        let most = bytes_of::<TermRef>(row.len());
+        let atom = self.declare(Part::Term, most, |draft| draft.apply(relation, row))?;
+        Ok(Signed::positive(atom))
+    }
+
+    fn assert(&mut self, atom: Signed, scope: ScopeRef) -> Result<(), Fault> {
+        let named = self.source.as_str().len() as u64;
+        self.draft.room(Part::Claim, self.meter)?;
+        self.meter.hold(Quantity::Memory, named)?;
+        let source = self.source.clone();
+        self.draft.claim(atom, scope, Force::Asserted, source)?;
         Ok(())
     }
 
@@ -386,6 +523,7 @@ impl<'a, 'm> Reader<'a, 'm> {
             return Ok(());
         }
         self.meter.reserve(self.terms.len() as u64)?;
+        let mark = self.memory.held();
         let mut stated = Vec::new();
         for (name, term) in &self.terms {
             let datatype = match term {
@@ -396,9 +534,11 @@ impl<'a, 'm> Reader<'a, 'm> {
                 _ => continue,
             };
             if let Some(&constant) = self.constants.get(name) {
+                self.memory.grow(&mut stated, 1, self.meter)?;
                 stated.push((constant, datatype));
             }
         }
+        let listed = self.memory.held().saturating_sub(mark);
         for (constant, datatype) in stated {
             if let Some(datatype) = datatype {
                 let datatype = self.iri(datatype)?;
@@ -407,6 +547,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 self.given(Relation::TripleTerm, &[constant])?;
             }
         }
+        self.forget(listed);
         Ok(())
     }
 
@@ -414,11 +555,8 @@ impl<'a, 'm> Reader<'a, 'm> {
     fn given(&mut self, relation: Relation, row: &[TermRef]) -> Result<(), Fault> {
         self.meter.reserve(1)?;
         let relation = self.marking(relation, row.len())?;
-        let atom = Signed::positive(self.draft.apply(relation, row)?);
-        let source = self.source.clone();
-        self.draft
-            .claim(atom, self.graph, Force::Asserted, source)?;
-        Ok(())
+        let atom = self.apply(relation, row)?;
+        self.assert(atom, self.graph)
     }
 
     /// States the axioms and the rules of a profile.
@@ -426,11 +564,14 @@ impl<'a, 'm> Reader<'a, 'm> {
         for &[subject, predicate, object] in profile.axioms() {
             self.axiom([subject, predicate, object])?;
         }
-        for member in self.members.clone() {
+        // An axiom adds no member, so the set is put back as it was.
+        let members = take(&mut self.members);
+        for &member in &members {
             for &[predicate, object] in profile.member_axioms() {
                 self.axiom([member, predicate, object])?;
             }
         }
+        self.members = members;
         for clause in profile.clauses() {
             self.law(clause)?;
         }
@@ -446,9 +587,10 @@ impl<'a, 'm> Reader<'a, 'm> {
             let mut name = String::new();
             // Writing to a string does not fail.
             let _ = write!(name, "v{number}");
-            let variable = self.draft.variable(&name, self.ty)?;
+            let (ty, most) = (self.ty, name.len() as u64);
+            let variable = self.declare(Part::Variable, most, |draft| draft.variable(&name, ty))?;
             variables.push(variable);
-            references.push(self.draft.reference(variable)?);
+            references.push(self.declare(Part::Term, 0, |draft| draft.reference(variable))?);
         }
         let mut literals = Vec::with_capacity(clause.body.len().saturating_add(1));
         for pattern in clause.body {
@@ -458,8 +600,16 @@ impl<'a, 'm> Reader<'a, 'm> {
             literals.push(self.mark(mark, &references)?);
         }
         let head = self.literal(&clause.head, &references)?;
+        let atoms = literals.len().saturating_add(2);
+        let boxed = bytes_of::<VariableRef>(variables.len()).saturating_add(bytes_of::<(
+            Premise,
+            Signed,
+            Box<[Signed]>,
+        )>(atoms));
         let Some(mark) = &clause.node else {
-            return Ok(self.draft.rule(&variables, &literals, head)?);
+            return self.declare(Part::Rule, boxed, |draft| {
+                draft.rule(&variables, &literals, head)
+            });
         };
         // The row that names what the node is for comes first: a check of
         // the head then looks up one row in place of a pass over the triples.
@@ -467,12 +617,13 @@ impl<'a, 'm> Reader<'a, 'm> {
         let premises: Vec<Premise> = literals.into_iter().map(Premise::Literal).collect();
         let universals = variables.len().saturating_sub(1);
         let (universals, nodes) = variables.split_at(universals);
-        Ok(self
-            .draft
-            .clause(universals, nodes, &premises, &[&[mark, head]])?)
+        self.declare(Part::Rule, boxed, |draft| {
+            draft.clause(universals, nodes, &premises, &[&[mark, head]])
+        })
     }
 
     fn axiom(&mut self, [subject, predicate, object]: [&'a str; 3]) -> Result<(), Fault> {
+        self.meter.reserve(1)?;
         let row = [self.iri(subject)?, self.iri(predicate)?, self.iri(object)?];
         self.claim(row, self.axioms)
     }
@@ -480,14 +631,14 @@ impl<'a, 'm> Reader<'a, 'm> {
     /// The literal of a pattern of a clause.
     fn literal(&mut self, pattern: &[Slot; 3], variables: &[TermRef]) -> Result<Signed, Fault> {
         let row = self.row(pattern, variables)?;
-        Ok(Signed::positive(self.draft.apply(self.relation, &row)?))
+        self.apply(self.relation, &row)
     }
 
     /// The literal of a row beside the triples.
     fn mark(&mut self, mark: &Mark, variables: &[TermRef]) -> Result<Signed, Fault> {
         let row = self.row(mark.slots, variables)?;
         let relation = self.marking(mark.relation, row.len())?;
-        Ok(Signed::positive(self.draft.apply(relation, &row)?))
+        self.apply(relation, &row)
     }
 
     /// A relation beside that of the triples. It is stated at its first use.
@@ -495,16 +646,21 @@ impl<'a, 'm> Reader<'a, 'm> {
         if let Some(&known) = self.marks.get(&relation) {
             return Ok(known);
         }
-        let mut ty = self.draft.prop()?;
+        let mut ty = self.declare(Part::Type, 0, TheoryDraft::prop)?;
+        let item = self.ty;
         for _ in 0..width {
             self.meter.reserve(1)?;
-            ty = self.draft.arrow(self.ty, ty)?;
+            ty = self.declare(Part::Type, 0, |draft| draft.arrow(item, ty))?;
         }
-        let symbol = self.draft.symbol(relation.name(), ty)?;
+        let name = relation.name();
+        let most = name.len() as u64;
+        let symbol = self.declare(Part::Symbol, most, |draft| draft.symbol(name, ty))?;
         if relation.is_stated() {
-            self.draft.never_derive(symbol)?;
+            self.declare(Part::Forbidden, 0, |draft| draft.never_derive(symbol))?;
         }
-        let stated = self.draft.constant(symbol)?;
+        let stated = self.declare(Part::Term, 0, |draft| draft.constant(symbol))?;
+        self.memory
+            .enter::<(Relation, TermRef), _>(self.marks.len(), self.meter)?;
         self.marks.insert(relation, stated);
         Ok(stated)
     }
@@ -557,7 +713,7 @@ pub fn same_graph<'a>(
         loop {
             let predicate = Term::Iri(given.predicate);
             for term in [given.subject, predicate, given.object] {
-                priced(length(term), meter)?;
+                meter.reserve(price(length(term)))?;
             }
             let subjects = (given.subject, held.subject);
             let quoted = matches!(subjects, (Term::Triple(_), Term::Triple(_)));
@@ -574,58 +730,64 @@ pub fn same_graph<'a>(
     Ok(true)
 }
 
-/// Reserves the reading of a term with a name of a size.
-fn priced(size: usize, meter: &mut dyn Meter) -> Result<(), Stop> {
-    let lines = (size as u64).div_ceil(64);
-    meter.reserve(lines.saturating_add(1))
+/// The steps of the reading of a term with a name of a size.
+const fn price(size: usize) -> u64 {
+    (size as u64).div_ceil(64).saturating_add(1)
 }
 
-/// The names of the subject, the predicate and the object of a triple. Each
-/// term that has a name of its own goes to `note`, those inside a triple term
-/// included. A subject at fault comes with the number of triple terms it
-/// lies in.
-///
-/// The steps of the three names are reserved before a subject is refused and
-/// before the text of a term is read or copied.
-fn row<'a>(
-    triple: &Triple<'a>,
-    meter: &mut dyn Meter,
-    note: &mut dyn FnMut(Term<'a>),
-) -> Result<[String; 3], (Fault, usize)> {
-    let stopped = |stop: Stop| (stop.into(), 0);
-    let predicate = Term::Iri(triple.predicate);
-    let object = object(triple.object, meter)?;
-    let (subject, relation) = (length(triple.subject), length(predicate));
-    for size in [subject, relation, object] {
-        priced(size, meter).map_err(stopped)?;
-    }
-    if !is_resource(triple.subject) {
-        return Err((Fault::Graph(GraphFault::Subject), 0));
-    }
-    Ok([
-        name(triple.subject, subject, note),
-        name(predicate, relation, note),
-        name(triple.object, object, note),
-    ])
+/// The sizes of the names of a triple that is paid for and is not at fault.
+struct Sizes {
+    /// Those of the subject, the predicate and the object.
+    names: [usize; 3],
+    /// The terms that have a name of their own, those inside a triple term
+    /// included.
+    parts: usize,
 }
 
-/// The size of the name of an object. A triple term nests only by its
+impl Sizes {
+    /// Measures a triple. A subject at fault comes with the number of triple
+    /// terms it lies in.
+    ///
+    /// The steps of the triple and of its three names are reserved together,
+    /// before a subject is refused and before the text of a term is read or
+    /// copied. Those of the parts of a triple term are reserved before them.
+    fn of(triple: &Triple<'_>, meter: &mut dyn Meter) -> Result<Self, (Fault, usize)> {
+        let stopped = |stop: Stop| (stop.into(), 0);
+        let (object, depth, nested) = object(triple.object, meter).map_err(stopped)?;
+        let predicate = length(Term::Iri(triple.predicate));
+        let names = [length(triple.subject), predicate, object];
+        let steps = names.map(price).into_iter().fold(1, u64::saturating_add);
+        meter.reserve(steps).map_err(stopped)?;
+        let whole = (!is_resource(triple.subject)).then_some(0);
+        if let Some(depth) = nested.or(whole) {
+            return Err((Fault::Graph(GraphFault::Subject), depth));
+        }
+        let parts = depth.saturating_mul(2).saturating_add(3);
+        Ok(Self { names, parts })
+    }
+}
+
+/// The size of the name of an object, the triple terms it nests, and the
+/// number of them that the first subject at fault lies in. A triple term nests only by its
 /// object, so one pass measures any depth. It reads no text.
-fn object(mut object: Term<'_>, meter: &mut dyn Meter) -> Result<usize, (Fault, usize)> {
-    let mut size = 0_usize;
-    let mut depth = 0;
+fn object(
+    mut object: Term<'_>,
+    meter: &mut dyn Meter,
+) -> Result<(usize, usize, Option<usize>), Stop> {
+    let (mut size, mut depth) = (0_usize, 0);
+    let mut fault = None;
     while let Term::Triple(inner) = object {
         depth += 1;
-        meter.reserve(3).map_err(|stop| (stop.into(), depth))?;
-        if !is_resource(inner.subject) {
-            return Err((Fault::Graph(GraphFault::Subject), depth));
+        meter.reserve(3)?;
+        if fault.is_none() && !is_resource(inner.subject) {
+            fault = Some(depth);
         }
         for term in [object, inner.subject, Term::Iri(inner.predicate)] {
             size = size.saturating_add(length(term));
         }
         object = inner.object;
     }
-    Ok(size.saturating_add(length(object)))
+    Ok((size.saturating_add(length(object)), depth, fault))
 }
 
 /// Whether a term can be a subject.

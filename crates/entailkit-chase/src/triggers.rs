@@ -8,7 +8,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, map_bytes};
+use entailkit_core::{
+    Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes,
+};
 use entailkit_datalog::{Halt, Instance, Pattern};
 use entailkit_evidence::{Meter, Mismatch, Unsupported, Value, Witness, witness_identity};
 use entailkit_ir::PreparedTheory;
@@ -32,7 +34,8 @@ pub(crate) struct Law {
 /// one identity are one rule, and the first position names it.
 pub(crate) fn laws(
     theory: &PreparedTheory,
-    instance: &Instance<'_>,
+    instance: &mut Instance<'_>,
+    memory: &mut Scratch,
     meter: &mut dyn Meter,
 ) -> Result<Vec<Law>, Halt> {
     let mut found = BTreeMap::new();
@@ -42,13 +45,22 @@ pub(crate) fn laws(
             continue;
         }
         let width = rule.variables.len();
+        memory.enter::<(Digest, Law), _>(found.len(), meter)?;
+        let atoms = rule.body.len().saturating_add(rule.head.len());
+        memory.hold(bytes_of::<Pattern>(atoms), meter)?;
         let mut read = |atoms: &[_]| -> Result<Vec<Pattern>, Halt> {
-            let atoms = atoms.iter();
-            atoms
-                .map(|atom| instance.pattern(atom, width, meter))
-                .collect()
+            let mut read = Vec::with_capacity(atoms.len());
+            for atom in atoms {
+                read.push(instance.pattern(atom, width, meter)?);
+            }
+            Ok(read)
         };
         let (body, head) = (read(&rule.body)?, read(&rule.head)?);
+        // The variables of the body, those of the head and the frontier.
+        let slots = body.iter().chain(&head).map(|atom| atom.slots().len());
+        let sets = gather_bytes::<u32>(slots.sum()).saturating_mul(2);
+        let listed = lists_bytes::<u32>(1, width);
+        memory.hold(sets.saturating_add(listed), meter)?;
         let (bound, used) = (variables(&body), variables(&head));
         let universals = rule.universals();
         if let Some(variable) = (0..universals).find(|variable| !bound.contains(variable)) {
@@ -66,7 +78,10 @@ pub(crate) fn laws(
         };
         found.insert(rule.identity, law);
     }
-    Ok(found.into_values().collect())
+    memory.hold(bytes_of::<Law>(found.len()), meter)?;
+    let mut laws = Vec::with_capacity(found.len());
+    laws.extend(found.into_values());
+    Ok(laws)
 }
 
 /// The variables of some atoms.
@@ -102,9 +117,8 @@ impl Trigger<'_> {
     /// The ids of the frontier.
     fn frontier(&self) -> Result<Vec<u32>, Halt> {
         let variables = self.law.frontier.iter();
-        let values = variables.map(|&variable| self.value(variable));
-        let values: Option<_> = values.collect();
-        values.ok_or(Halt::Failed(Mismatch::Length))
+        let fault = Halt::Failed(Mismatch::Length);
+        listed(variables.map(|&variable| self.value(variable).ok_or(fault)))
     }
 }
 
@@ -157,7 +171,9 @@ impl Law {
     ) -> Result<(), Halt> {
         // A batch is of the width of the rule, which is reserved with it.
         let batches = instance.matches(&self.body, self.width, meter)?;
+        let solved = bytes_of::<Solutions>(batches.capacity());
         if batches.is_empty() {
+            meter.release(Quantity::Memory, solved);
             return Ok(());
         }
         let shared = self.frontier.iter().copied().map(Slot::Variable);
@@ -197,7 +213,7 @@ impl Law {
                 witnesses: Vec::with_capacity(self.width.saturating_sub(self.universals)),
             });
         }
-        let listed = bytes_of::<u64>(kept.capacity());
+        let listed = solved.saturating_add(bytes_of::<u64>(kept.capacity()));
         let read = batches.iter();
         let read = read.fold(listed, |sum, batch| sum + batch.memory());
         meter.release(Quantity::Memory, read);
@@ -312,6 +328,10 @@ impl Fired {
             u64::saturating_add,
         );
         scratch.hold(rows, meter)?;
+        // The atom with its values, one at a time.
+        let atoms = active.iter().flat_map(|trigger| &trigger.law.head);
+        let longest = atoms.map(|atom| atom.slots().len()).max().unwrap_or(0);
+        scratch.hold(bytes_of::<Slot<u32>>(longest), meter)?;
         scratch.hold(bytes_of::<(usize, u32)>(given), meter)?;
         scratch.hold(bytes_of::<Witness>(new), meter)?;
         Ok(Room { new, given, boxed })
@@ -341,11 +361,11 @@ impl Fired {
         for (id, &(_, place, variable)) in (first..).zip(&created) {
             let trigger = active.get(place).ok_or(fault)?;
             let values = trigger.frontier()?;
-            let values = values.iter().map(|&id| instance.value(id));
+            let values = listed(values.iter().map(|&id| instance.value(id)))?;
             witnesses.push(Witness {
                 rule: trigger.law.rule,
                 variable,
-                frontier: values.collect::<Result<_, _>>()?,
+                frontier: values.into(),
             });
             ids.insert((place, variable), id);
         }
@@ -415,7 +435,7 @@ fn create(
         for (variable, _) in (0_u32..).zip(law.universals..law.width) {
             meter.reserve(2_u64.saturating_add(frontier.len() as u64))?;
             let digests = frontier.iter().map(|&id| instance.identity(id));
-            let digests: Vec<Digest> = digests.collect::<Result<_, _>>()?;
+            let digests = listed(digests)?;
             let identity = witness_identity(&law.identity, variable, &digests);
             created.push((identity, place, variable));
         }

@@ -9,12 +9,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Account, Quantity};
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, gather_bytes, map_bytes};
 use entailkit_evidence::{
     Body, Closure, Derivation, Interpretation, Meter, Mismatch, Step, Stop, Table, proof_size,
 };
 use entailkit_ir::ScopeId;
-use entailkit_relations::{Relation, Run, Seek, Weight};
+use entailkit_relations::{Relation, Run, Seek, Weight, seeking};
 use entailkit_terms::TermId;
 
 use crate::heights;
@@ -37,12 +37,19 @@ pub(crate) fn propose(
     goal: &[TermId],
     proofs: Proofs,
 ) -> Result<Vec<Body>, Halt> {
-    let mut proposals = Vec::new();
-    let mut lowest = Vec::new();
-    let mut open = Vec::new();
+    // Each side gives at most a derivation, and both share one
+    // interpretation.
+    reader.meter.hold(Quantity::Memory, bytes_of::<Body>(3))?;
+    let mut proposals = Vec::with_capacity(3);
+    let sides = bytes_of::<(usize, usize)>(2);
+    let named = bytes_of::<u32>(goal.len());
+    let listed = sides.saturating_add(named);
+    reader.memory.hold(listed, reader.meter)?;
+    let (mut lowest, mut open) = (Vec::with_capacity(2), Vec::with_capacity(2));
     reader.meter.reserve(goal.len() as u64)?;
-    let id = |&term: &TermId| state.dictionary.id(term);
-    let goal: Option<Vec<u32>> = goal.iter().map(id).collect();
+    let mut row = Vec::with_capacity(goal.len());
+    row.extend(goal.iter().filter_map(|&term| state.dictionary.id(term)));
+    let goal = (row.len() == goal.len()).then_some(row);
     for &side in &program.sides {
         let fact = match &goal {
             Some(goal) => find(state, reader, side, goal)?,
@@ -87,9 +94,14 @@ pub(crate) fn closure(
     let interpretation = interpretation(program, state, reader, &reached)?;
     reader.meter.reserve(state.facts.len() as u64)?;
     let held = |entry: &Entry| reached.get(entry.node) == Some(&true);
-    let facts = state.facts.iter().enumerate();
-    let facts = facts.filter(|(_, entry)| entry.as_ref().is_some_and(held));
-    let facts = facts.map(|(fact, _)| fact).collect();
+    let recorded = state.facts.iter().enumerate();
+    let recorded = recorded.filter(|(_, entry)| entry.as_ref().is_some_and(held));
+    let number = recorded.clone().count();
+    reader
+        .memory
+        .hold(bytes_of::<usize>(number), reader.meter)?;
+    let mut facts = Vec::with_capacity(number);
+    facts.extend(recorded.map(|(fact, _)| fact));
     Ok(Closure {
         snapshot: reader.theory.snapshot(),
         interpretation,
@@ -108,7 +120,10 @@ pub(crate) fn find(
 ) -> Result<Option<usize>, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
     let account = &mut *reader.meter;
+    let sought = seeking(row.len());
+    account.hold(Quantity::Memory, sought)?;
     let extent = state.extents.get(side);
+    let mut held = None;
     let runs = extent.into_iter().flat_map(|extent| extent.rows.runs());
     for run in runs.filter(|run| run.arity() == row.len()) {
         let mut seek = Seek::new(run);
@@ -116,15 +131,18 @@ pub(crate) fn find(
         if low < high {
             let fact = seek.note(low, account)?;
             let fact = fact.and_then(|fact| usize::try_from(fact).ok());
-            return fact.ok_or(fault).map(Some);
+            held = Some(fact.ok_or(fault)?);
+            break;
         }
     }
-    Ok(None)
+    account.release(Quantity::Memory, sought);
+    Ok(held)
 }
 
 /// The derivation of some facts: those facts and every fact they rest on
 /// in the order they were recorded, renumbered from zero. The derivation of
-/// one fact ends with it.
+/// one fact ends with it. The derivation is held as memory at
+/// [`Derivation::memory`].
 pub(crate) fn derivation(
     program: &Program<'_>,
     state: &Materialization,
@@ -133,6 +151,9 @@ pub(crate) fn derivation(
     mut pending: Vec<usize>,
 ) -> Result<Derivation, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
+    let mark = reader.memory.held();
+    let listed = gather_bytes::<usize>(pending.len());
+    reader.memory.hold(listed, reader.meter)?;
     let mut needed: BTreeSet<usize> = pending.iter().copied().collect();
     while let Some(fact) = pending.pop() {
         let entry = state.facts.get(fact).and_then(Option::as_ref);
@@ -141,11 +162,18 @@ pub(crate) fn derivation(
             .meter
             .reserve(1_u64.saturating_add(premises.len() as u64))?;
         for &premise in premises {
-            if needed.insert(premise) {
+            if !needed.contains(&premise) {
+                let entries = needed.len();
+                reader.memory.enter::<usize, _>(entries, reader.meter)?;
+                reader.memory.grow(&mut pending, 1, reader.meter)?;
+                needed.insert(premise);
                 pending.push(premise);
             }
         }
     }
+    let listed = map_bytes::<(usize, u32)>(needed.len());
+    let listed = listed.saturating_add(bytes_of::<Step>(needed.len()));
+    reader.memory.hold(listed, reader.meter)?;
     let mut witnesses = Witnesses::new();
     let mut places = BTreeMap::new();
     let mut steps = Vec::with_capacity(needed.len());
@@ -166,13 +194,16 @@ pub(crate) fn derivation(
                 let copied = (substitution.len() as u64).saturating_add(premises.len() as u64);
                 reader.meter.reserve(copied.saturating_add(1))?;
                 reader.prove(copied.saturating_add(1), 0)?;
+                let boxed = bytes_of::<TermId>(substitution.len());
+                let boxed = boxed.saturating_add(bytes_of::<u32>(premises.len()));
+                reader.memory.hold(boxed, reader.meter)?;
                 let earlier = |premise: &usize| places.get(premise).copied();
-                let constant = |&id: &u32| state.dictionary.constant(id);
-                let terms: Option<_> = substitution.iter().map(constant).collect();
+                let mut rests = Vec::with_capacity(premises.len());
+                rests.extend(premises.iter().filter_map(earlier));
                 Step::Rule {
                     rule: *rule,
-                    substitution: terms.ok_or(fault)?,
-                    premises: premises.iter().filter_map(earlier).collect(),
+                    substitution: terms(state, substitution).ok_or(fault)?,
+                    premises: rests.into(),
                 }
             }
             Origin::Stated => {
@@ -185,9 +216,22 @@ pub(crate) fn derivation(
         });
     }
     forget(witnesses, reader.meter);
-    Ok(Derivation {
+    let derivation = Derivation {
         steps: steps.into(),
-    })
+    };
+    drop((needed, places));
+    reader.memory.keep(mark, derivation.memory(), reader.meter);
+    Ok(derivation)
+}
+
+/// The constants of some ids, in a list that requests no more than they
+/// take.
+pub(crate) fn terms(state: &Materialization, ids: &[u32]) -> Option<Box<[TermId]>> {
+    let mut terms = Vec::with_capacity(ids.len());
+    for &id in ids {
+        terms.push(state.dictionary.constant(id)?);
+    }
+    Some(terms.into())
 }
 
 /// Gives back the memory of the claims that [`witness`] listed.
@@ -207,10 +251,14 @@ pub(crate) fn witness(
     witnesses: &mut Witnesses,
     entry: &Entry,
 ) -> Result<u32, Halt> {
+    let entries = witnesses.len();
     let first = match witnesses.entry(entry.node) {
         Slot::Occupied(slot) => slot.into_mut(),
         Slot::Vacant(slot) => {
             let weight = |scope: ScopeId| Weight::from(selected.contains(&scope));
+            reader
+                .memory
+                .enter::<(usize, Relation<u32>), _>(entries, reader.meter)?;
             let read = reader.stating(program, entry.node, &weight)?;
             let arity = read.first().map_or(0, |(_, _, key, _)| key.len());
             let most = Relation::<u32>::most(read.len(), arity);
@@ -231,14 +279,20 @@ pub(crate) fn witness(
     stated.ok_or(Halt::Failed(Mismatch::Foreign))
 }
 
-/// The rows of every marked signed relation.
+/// The rows of every marked signed relation. The interpretation is held as
+/// memory at [`Interpretation::memory`].
 fn interpretation(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_, '_>,
     reached: &[bool],
 ) -> Result<Interpretation, Halt> {
-    let mut tables = Vec::new();
+    let mark = reader.memory.held();
+    let number = reached.iter().filter(|&&flag| flag).count();
+    reader
+        .memory
+        .hold(bytes_of::<Table>(number), reader.meter)?;
+    let mut tables = Vec::with_capacity(number);
     for ((&(sign, relation), extent), _) in program
         .nodes
         .iter()
@@ -249,16 +303,18 @@ fn interpretation(
         reader.meter.reserve(1)?;
         reader.prove(1, 0)?;
         let run = extent.rows.sole().ok_or(Halt::Failed(Mismatch::Length))?;
-        let rows = table(state, run, reader.meter)?;
+        let rows = table(state, run, &mut reader.memory, reader.meter)?;
         tables.push(Table {
             sign,
             relation,
             rows: rows.into(),
         });
     }
-    Ok(Interpretation {
+    let tables = Interpretation {
         tables: tables.into(),
-    })
+    };
+    reader.memory.keep(mark, tables.memory(), reader.meter);
+    Ok(tables)
 }
 
 /// Marks each signed relation that some relation of a list depends on, and
@@ -268,6 +324,8 @@ pub(crate) fn reached(
     reader: &mut Reader<'_, '_>,
     mut pending: Vec<usize>,
 ) -> Result<Vec<bool>, Halt> {
+    let flags = bytes_of::<bool>(program.nodes.len());
+    reader.memory.hold(flags, reader.meter)?;
     let mut reached = vec![false; program.nodes.len()];
     while let Some(node) = pending.pop() {
         reader.meter.reserve(1)?;
@@ -275,7 +333,11 @@ pub(crate) fn reached(
             && !*flag
         {
             *flag = true;
-            pending.extend(program.reads.get(node).into_iter().flatten());
+            let reads = program.reads.get(node).map_or(&[][..], Vec::as_slice);
+            reader
+                .memory
+                .grow(&mut pending, reads.len(), reader.meter)?;
+            pending.extend_from_slice(reads);
         }
     }
     Ok(reached)
@@ -283,19 +345,25 @@ pub(crate) fn reached(
 
 /// The rows of a run as terms, in order. A row costs a step and one more
 /// for each of its terms, besides the pass over the run.
-fn table<A>(state: &Materialization, run: &Run, account: &mut A) -> Result<Vec<Box<[TermId]>>, Halt>
+fn table<A>(
+    state: &Materialization,
+    run: &Run,
+    memory: &mut Scratch,
+    account: &mut A,
+) -> Result<Vec<Box<[TermId]>>, Halt>
 where
     A: Account<Stop = Stop> + ?Sized,
 {
     let fault = Halt::Failed(Mismatch::Foreign);
-    let mut rows = Vec::new();
+    let number = usize::try_from(run.len()).map_err(|_overflow| fault)?;
+    memory.hold(bytes_of::<Box<[TermId]>>(number), account)?;
+    let mut rows = Vec::with_capacity(number);
     let mut read = |row: &[u32], _: u64, account: &mut A| -> Result<(), Halt> {
         let entries = 1_u64.saturating_add(row.len() as u64);
         account.spend(entries)?;
         account.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
-        let constant = |&id: &u32| state.dictionary.constant(id);
-        let terms: Option<Box<[TermId]>> = row.iter().map(constant).collect();
-        rows.push(terms.ok_or(fault)?);
+        memory.hold(bytes_of::<TermId>(row.len()), account)?;
+        rows.push(terms(state, row).ok_or(fault)?);
         Ok(())
     };
     run.each(&mut read, account)?;

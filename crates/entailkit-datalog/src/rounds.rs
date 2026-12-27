@@ -23,7 +23,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
-use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow};
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow, listed};
 use entailkit_evidence::{Mismatch, Stop};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Batch, Relation, Run, Slot, Solutions, Weight};
@@ -49,8 +49,12 @@ pub(crate) fn lower(
     dictionary: &Dictionary,
     reader: &mut Reader<'_, '_>,
 ) -> Result<Vec<Lowered>, Halt> {
+    let listed = bytes_of::<Lowered>(plans.len());
+    reader.memory.hold(listed, reader.meter)?;
     let mut rules = Vec::with_capacity(plans.len());
     for plan in plans {
+        let listed = bytes_of::<Vec<Slot<u32>>>(plan.body.len());
+        reader.memory.hold(listed, reader.meter)?;
         let mut body = Vec::with_capacity(plan.body.len());
         for subgoal in &plan.body {
             body.push(lowered(&subgoal.pattern, dictionary, reader)?);
@@ -75,8 +79,10 @@ pub(crate) fn lowered(
         Slot::Constant(term) => dictionary.id(term).map(Slot::Constant),
         Slot::Variable(variable) => Some(Slot::Variable(variable)),
     };
-    let lowered: Option<Vec<_>> = pattern.iter().map(id).collect();
-    lowered.ok_or(Halt::Failed(Mismatch::Foreign))
+    let size = bytes_of::<Slot<u32>>(pattern.len());
+    reader.memory.hold(size, reader.meter)?;
+    let read = |slot| id(slot).ok_or(Halt::Failed(Mismatch::Foreign));
+    listed(pattern.iter().map(read))
 }
 
 /// Takes the state to the end of its last stratum.

@@ -6,7 +6,7 @@
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, map_bytes};
 use entailkit_evidence::{Closure, Mismatch};
 use entailkit_ir::{PreparedTheory, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
@@ -78,6 +78,9 @@ pub(crate) fn check(
     let conclusions = derivation::replay(reader, &closure.derivation)?;
     // Each concluded row, with whether a table has listed it.
     let mut grounds: BTreeMap<(Sign, SymbolId, &[TermId]), bool> = BTreeMap::new();
+    reader.hold(map_bytes::<((Sign, SymbolId, &[TermId]), bool)>(
+        conclusions.len(),
+    ))?;
     for held in &conclusions {
         reader
             .meter

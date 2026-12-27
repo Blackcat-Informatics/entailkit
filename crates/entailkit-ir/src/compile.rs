@@ -24,10 +24,10 @@ use alloc::vec::Vec;
 use entailkit_contract::{Contract, Negation, ResourceEnvelope};
 use entailkit_core::{
     Account, Arena, Bound, Diagnostic, Digest, Domain, HandleError, KeyWriter, Kind, Quantity,
-    SourcePath,
+    Scratch, Segment, SourcePath, bytes_of, gather_bytes, grow, key_bytes, lists_bytes, map_bytes,
 };
 use entailkit_terms::{
-    SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,
+    Addition, SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,
 };
 
 use crate::draft::{
@@ -145,23 +145,22 @@ pub fn compile<A: Account + ?Sized>(
         return Err(Unprepared::Faults(alloc::vec![fault]));
     }
     let whole = |error| Unprepared::Faults(alloc::vec![diagnostic(SourcePath::root(), error)]);
-    let mut store = TermStore::new();
-    let stated = account.hold(Quantity::TermBytes, TermStore::term_size(0));
-    stated.map_err(Unprepared::Stopped)?;
-    let prop = store.prop().map_err(|error| whole(error.into()))?;
+    let (store, prop, memory) = opened(draft, account)?;
     let mut compiler = Compiler {
         account,
         stopped: None,
+        memory,
+        boxed: 0,
         draft,
         explicit_negation: contract.selection().negation.contains(&Negation::Explicit),
         ceilings: *ceilings,
         store,
         prop,
-        sorts: Vec::new(),
-        types: Vec::new(),
-        symbols: Vec::new(),
-        variables: Vec::new(),
-        terms: Vec::new(),
+        sorts: Vec::with_capacity(draft.sorts.len()),
+        types: Vec::with_capacity(draft.types.len()),
+        symbols: Vec::with_capacity(draft.symbols.len()),
+        variables: Vec::with_capacity(draft.variables.len()),
+        terms: Vec::with_capacity(draft.terms.len()),
         forbidden: BTreeSet::new(),
         occurrences: Arena::new(),
         expanded: 0,
@@ -172,30 +171,37 @@ pub fn compile<A: Account + ?Sized>(
     compiler.stand()?;
     compiler.lower_terms();
     compiler.stand()?;
-    let Scopes {
-        table: scopes,
-        names: scope_names,
-        ids: scope_ids,
-    } = compiler.lower_scopes();
+    let scopes = compiler.lower_scopes();
     compiler.stand()?;
     let rules = compiler.lower_rules();
     compiler.stand()?;
-    let claims = compiler.lower_claims(&scopes, &scope_ids);
+    let claims = compiler.lower_claims(&scopes);
     compiler.stand()?;
     let queries = compiler.lower_queries();
     compiler.stand()?;
     compiler.check_whole();
+    compiler.stand()?;
     if !compiler.diagnostics.is_empty() {
         return Err(Unprepared::Faults(compiler.diagnostics));
     }
+    let boxed = compiler.boxed;
+    compiler.naming(scopes.table.len(), rules.len(), claims.len());
+    compiler.stand()?;
+    let Scopes {
+        table: scopes,
+        names: scope_names,
+        ..
+    } = scopes;
     let snapshot = compiler.snapshot(&scopes, &rules, &claims);
     let snapshot = snapshot.map_err(whole)?;
     let program = compiler.program(&rules).map_err(whole)?;
     let existential = (0_u32..)
         .zip(&rules)
         .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
+    compiler.memory.end(compiler.account);
     Ok(PreparedTheory {
         existential,
+        boxed,
         terms: compiler.store,
         scopes,
         scope_names,
@@ -213,6 +219,82 @@ pub fn compile<A: Account + ?Sized>(
 }
 
 /// The most bytes a declaration with a name adds to a store.
+/// A store with the type of propositions, once the working lists of the
+/// admission are held.
+fn opened<A: Account + ?Sized>(
+    draft: &TheoryDraft,
+    account: &mut A,
+) -> Result<(TermStore, TypeId, Scratch), Unprepared<A::Stop>> {
+    let (mut store, mut memory) = (TermStore::new(), Scratch::default());
+    let room = store.room(Addition::Type);
+    account
+        .hold(Quantity::TermBytes, TermStore::term_size(0))
+        .and_then(|()| memory.hold(working(draft), account))
+        .and_then(|()| account.hold(Quantity::Memory, room))
+        .map_err(Unprepared::Stopped)?;
+    let prop = store.prop().map_err(|error| {
+        let fault = diagnostic(SourcePath::root(), error.into());
+        Unprepared::Faults(alloc::vec![fault])
+    })?;
+    account.release(Quantity::Memory, room.saturating_sub(store.memory()));
+    Ok((store, prop, memory))
+}
+
+/// The bytes of the lists that an admission of a draft works on, each as
+/// long as the draft states: a result for each declaration, whether each
+/// term is reached, and the relations that are never derived.
+fn working(draft: &TheoryDraft) -> u64 {
+    [
+        bytes_of::<Result<SortId, TheoryError>>(draft.sorts.len()),
+        bytes_of::<Result<TypeId, TheoryError>>(draft.types.len()),
+        bytes_of::<Option<SymbolId>>(draft.symbols.len()),
+        bytes_of::<Option<VariableId>>(draft.variables.len()),
+        bytes_of::<Option<Result<TermId, Fault>>>(draft.terms.len()),
+        bytes_of::<(&TermDecl, bool)>(draft.terms.len()),
+        map_bytes::<SymbolId>(draft.forbidden.len()),
+    ]
+    .into_iter()
+    .fold(0, u64::saturating_add)
+}
+
+/// The most bytes that the lowering of a clause requests: the lists of its
+/// rules, and the lists and the sets it works on. The terms of its literals
+/// have some nodes together.
+fn clause_size(decl: &RuleDecl, nodes: u64) -> u64 {
+    let nodes = usize::try_from(nodes).unwrap_or(usize::MAX);
+    let variables = decl.variables.len().saturating_add(decl.existentials.len());
+    let atoms = decl.head.iter().map(|all| all.len());
+    let head = atoms.fold(0, usize::saturating_add);
+    let rules = if decl.existentials.is_empty() {
+        head
+    } else {
+        1
+    };
+    let literals = decl.body.len().saturating_add(head);
+    let kept = bytes_of::<TypeId>(variables)
+        .saturating_add(bytes_of::<SignedAtom>(decl.body.len()))
+        .saturating_mul(rules as u64)
+        .saturating_add(bytes_of::<SignedAtom>(head));
+    let digests = variables.saturating_add(literals).saturating_add(4);
+    let named = bytes_of::<[u64; 5]>(digests);
+    [
+        kept,
+        // A list becomes a box in a second place.
+        kept,
+        bytes_of::<VariableId>(variables),
+        map_bytes::<VariableId>(variables).saturating_mul(4),
+        bytes_of::<Literal>(decl.body.len()),
+        bytes_of::<Option<SignedAtom>>(literals),
+        lists_bytes::<SignedAtom>(2, literals),
+        lists_bytes::<TermId>(2, literals),
+        map_bytes::<TermId>(nodes),
+        lists_bytes::<TermId>(1, nodes),
+        key_bytes(named),
+    ]
+    .into_iter()
+    .fold(0, u64::saturating_add)
+}
+
 const fn named(name: &str) -> u64 {
     TermStore::term_size(1).saturating_add(name.len() as u64)
 }
@@ -452,6 +534,10 @@ struct Compiler<'draft, 'a, A: Account + ?Sized> {
     account: &'a mut A,
     /// The first refusal of the account. Nothing is lowered after it.
     stopped: Option<A::Stop>,
+    /// The memory that the admission gives back when it ends.
+    memory: Scratch,
+    /// The bytes that the scopes, the rules and the claims box.
+    boxed: u64,
     draft: &'draft TheoryDraft,
     explicit_negation: bool,
     ceilings: ResourceEnvelope,
@@ -474,26 +560,69 @@ struct Compiler<'draft, 'a, A: Account + ?Sized> {
     diagnostics: Diagnostics,
 }
 
-/// Bytes held for what the store is about to take in.
+/// What is held for what the store is about to take in.
 struct Room {
-    held: u64,
-    /// The size of the store before.
-    before: u64,
+    /// The term bytes held.
+    terms: u64,
+    /// The memory held.
+    memory: u64,
+    /// The term bytes of the store before.
+    stated: u64,
+    /// The memory of the store before.
+    requested: u64,
 }
 
 impl<A: Account + ?Sized> Compiler<'_, '_, A> {
-    /// Holds the most bytes that the next change of the store can add.
-    /// Once the account refuses, nothing more is held or reserved.
-    fn room(&mut self, held: u64) -> Result<Room, Fault> {
+    /// Holds the most term bytes and memory that the next change of the
+    /// store can add. Once the account refuses, nothing more is held or
+    /// reserved.
+    fn room(&mut self, terms: u64, addition: Addition) -> Result<Room, Fault> {
+        let memory = self.store.room(addition);
+        self.hold(Quantity::TermBytes, terms)?;
+        self.hold(Quantity::Memory, memory)?;
+        Ok(Room {
+            terms,
+            memory,
+            stated: self.store.bytes(),
+            requested: self.store.memory(),
+        })
+    }
+
+    /// Holds an amount of a quantity, unless the account refused before.
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Fault> {
         if self.stopped.is_some() {
             return Err(Fault::Reported);
         }
-        if let Err(stop) = self.account.hold(Quantity::TermBytes, held) {
-            self.stopped = Some(stop);
+        let held = self.account.hold(quantity, amount);
+        self.asked(held)
+    }
+
+    /// Holds memory until the total of the admission is taken back.
+    fn work(&mut self, bytes: u64) -> Result<(), Fault> {
+        if self.stopped.is_some() {
             return Err(Fault::Reported);
         }
-        let before = self.store.bytes();
-        Ok(Room { held, before })
+        let held = self.memory.hold(bytes, &mut *self.account);
+        self.asked(held)
+    }
+
+    /// Records a refusal of the account.
+    fn asked(&mut self, held: Result<(), A::Stop>) -> Result<(), Fault> {
+        held.map_err(|stop| {
+            self.stopped = Some(stop);
+            Fault::Reported
+        })
+    }
+
+    /// Adds an entry to a list of the theory, which grows under the account.
+    fn list<T>(&mut self, list: &mut Vec<T>, entry: T) -> Result<(), Fault> {
+        if self.stopped.is_some() {
+            return Err(Fault::Reported);
+        }
+        let grown = grow(list, 1, &mut *self.account);
+        self.asked(grown)?;
+        list.push(entry);
+        Ok(())
     }
 
     /// Whether the account lets the next declaration be read. It asks before
@@ -515,16 +644,31 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
 
     /// Gives back what the change did not add.
     fn settle(&mut self, room: &Room) {
-        let added = self.store.bytes().saturating_sub(room.before);
-        let spare = room.held.saturating_sub(added);
+        let stated = self.store.bytes().saturating_sub(room.stated);
+        let spare = room.terms.saturating_sub(stated);
         self.account.release(Quantity::TermBytes, spare);
+        let requested = self.store.memory().saturating_sub(room.requested);
+        let spare = room.memory.saturating_sub(requested);
+        self.account.release(Quantity::Memory, spare);
     }
 
     /// Records a diagnostic when the step ceiling admits it.
     fn report(&mut self, path: SourcePath, error: TheoryError) {
-        if self.reserve(weight(&error)).is_ok() {
+        let weight = weight(&error);
+        if self.reserve(weight).is_ok() && self.describe(&path, weight).is_ok() {
             self.diagnostics.push(diagnostic(path, error));
         }
+    }
+
+    /// Holds the memory of one more diagnostic, with the path and the name it
+    /// boxes, and makes room for it.
+    fn describe(&mut self, path: &SourcePath, name: u64) -> Result<(), Fault> {
+        // A path grows by one segment at a time.
+        let segments = path.segments().len().saturating_mul(2).saturating_add(4);
+        let boxed = bytes_of::<Segment>(segments).saturating_add(name);
+        self.hold(Quantity::Memory, boxed)?;
+        let grown = grow(&mut self.diagnostics, 1, &mut *self.account);
+        self.asked(grown)
     }
 
     /// Records a diagnostic that carries a name the store holds. The steps
@@ -536,7 +680,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         error: fn(Box<str>) -> TheoryError,
     ) {
         let bytes = name(&self.store).map_or(0, str::len) as u64;
-        if self.reserve(bytes.saturating_add(1)).is_ok() {
+        if self.reserve(bytes.saturating_add(1)).is_ok() && self.describe(&path, bytes).is_ok() {
             let name = name(&self.store).unwrap_or_default().into();
             self.diagnostics.push(diagnostic(path, error(name)));
         }
@@ -564,7 +708,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     fn lower_signature(&mut self) {
         let draft = self.draft;
         for (_, sort) in draft.sorts.iter() {
-            let Ok(room) = self.room(named(&sort.name)) else {
+            let Ok(room) = self.room(named(&sort.name), Addition::Sort(sort.name.len())) else {
                 return;
             };
             let lowered = self.store.sort(&sort.name).map_err(TheoryError::from);
@@ -572,7 +716,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             self.sorts.push(lowered);
         }
         for (_, ty) in draft.types.iter() {
-            let Ok(room) = self.room(TermStore::term_size(2)) else {
+            let Ok(room) = self.room(TermStore::term_size(2), Addition::Type) else {
                 return;
             };
             let lowered = self.lower_type(ty);
@@ -584,7 +728,8 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 return;
             }
             let path = SourcePath::root().field("symbols").index(position);
-            let lowered = self.declare(path, &symbol.name, symbol.ty, TermStore::symbol);
+            let added = Addition::Symbol(symbol.name.len());
+            let lowered = self.declare(path, &symbol.name, symbol.ty, added, TermStore::symbol);
             self.symbols.push(lowered);
         }
         for (position, (_, variable)) in (0_u32..).zip(draft.variables.iter()) {
@@ -592,7 +737,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 return;
             }
             let path = SourcePath::root().field("variables").index(position);
-            let lowered = self.declare(path, &variable.name, variable.ty, TermStore::variable);
+            let added = Addition::Variable(variable.name.len());
+            let named = &variable.name;
+            let lowered = self.declare(path, named, variable.ty, added, TermStore::variable);
             self.variables.push(lowered);
         }
     }
@@ -628,6 +775,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         path: SourcePath,
         name: &str,
         ty: TypeRef,
+        added: Addition,
         declare: fn(&mut TermStore, &str, TypeId) -> Result<T, TermError>,
     ) -> Option<T> {
         let ty = match self.resolve_type(ty) {
@@ -637,7 +785,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 return None;
             }
         };
-        let room = self.room(named(name)).ok()?;
+        let room = self.room(named(name), added).ok()?;
         let declared = declare(&mut self.store, name, ty);
         self.settle(&room);
         match declared {
@@ -669,7 +817,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 checked.map_err(|error| Fault::Here(Step::Whole, error.into()))?;
                 let symbol = slot(&self.symbols, symbol.index()).copied().flatten();
                 let symbol = symbol.ok_or(Fault::Reported)?;
-                let room = self.room(TermStore::term_size(1))?;
+                let room = self.room(TermStore::term_size(1), Addition::Term(0))?;
                 let lowered = self.store.constant(symbol).map_err(whole);
                 self.settle(&room);
                 lowered
@@ -677,7 +825,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             TermDecl::Variable(variable) => {
                 self.reserve(1)?;
                 let variable = self.variable(*variable, Step::Whole)?;
-                let room = self.room(TermStore::term_size(1))?;
+                let room = self.room(TermStore::term_size(1), Addition::Term(0))?;
                 let lowered = self.store.free(variable).map_err(whole);
                 self.settle(&room);
                 lowered
@@ -690,13 +838,18 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 };
                 let spine = earlier.saturating_add(arguments.len()) as u64;
                 self.reserve(spine.saturating_add(1))?;
+                let mark = self.memory.held();
+                self.work(bytes_of::<TermId>(arguments.len()))?;
                 let mut lowered = Vec::with_capacity(arguments.len());
                 for (position, argument) in (0_u32..).zip(arguments) {
                     lowered.push(self.part(*argument, Step::Argument(position))?);
                 }
-                let room = self.room(TermStore::term_size(spine.saturating_add(1)))?;
+                let parts = TermStore::term_size(spine.saturating_add(1));
+                let added = earlier.saturating_add(arguments.len());
+                let room = self.room(parts, Addition::Term(added))?;
                 let applied = self.store.apply(head, &lowered);
                 self.settle(&room);
+                self.memory.rewind(mark, &mut *self.account);
                 applied.map_err(|error| match error {
                     TermError::IllSorted { position, .. } => {
                         Fault::Here(Step::Argument(position), TheoryError::IllSorted)
@@ -711,7 +864,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 self.reserve(size.saturating_add(1))?;
                 // The abstraction and its type are two more.
                 let closed = TermStore::closed_size(size.saturating_add(2));
-                let room = self.room(closed)?;
+                let room = self.room(closed, Addition::Abstraction(size))?;
                 let lowered = self.store.lambda(variable, body).map_err(whole);
                 self.settle(&room);
                 lowered
@@ -805,7 +958,15 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         if self.over_occurrences() || !self.diagnostics.is_empty() {
             return None;
         }
-        match materialize(&self.store, &mut self.occurrences, term, site) {
+        let parts = usize::try_from(added).unwrap_or(usize::MAX);
+        let mark = self.memory.held();
+        self.work(lists_bytes::<(TermId, OccurrenceId)>(1, parts))
+            .ok()?;
+        let grown = self.occurrences.grow(parts, &mut *self.account);
+        self.asked(grown).ok()?;
+        let listed = materialize(&self.store, &mut self.occurrences, term, site);
+        self.memory.rewind(mark, &mut *self.account);
+        match listed {
             Ok(occurrence) => Some(SignedAtom {
                 sign: literal.sign,
                 term,
@@ -836,7 +997,11 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         let here = |error: TheoryError| Fault::Here(Step::Whole, error);
         let stored = |error: TermError| Fault::Here(Step::Whole, error.into());
         let nodes = self.store.expanded_size(open).map_err(stored)?;
-        let room = self.room(TermStore::closed_size(nodes))?;
+        let closing = Addition::Closed {
+            nodes,
+            variables: telescope.len(),
+        };
+        let room = self.room(TermStore::closed_size(nodes), closing)?;
         let closed = self.store.close(open, telescope);
         self.settle(&room);
         let term = closed.map_err(stored)?;
@@ -884,12 +1049,38 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         })
     }
 
+    /// Holds the memory of the scopes of the draft, and returns the most of
+    /// it that their names take: each once in its place and once as a key.
+    fn scoped(&mut self, scopes: &mut Arena<Scope>) -> Result<u64, Fault> {
+        let count = self.draft.scopes.len();
+        let sizes = self.draft.scopes.iter();
+        let sizes = sizes.map(|(_, scope)| scope.name.len());
+        let (total, widest) = sizes.fold((0_usize, 0), |(sum, most), size| {
+            (sum.saturating_add(size), most.max(size))
+        });
+        let held =
+            map_bytes::<(Box<str>, ScopeId)>(count).saturating_add(bytes_of::<[u8; 2]>(total));
+        self.hold(Quantity::Memory, held)?;
+        let listed = bytes_of::<Option<ScopeId>>(count);
+        self.work(listed.saturating_add(key_bytes(widest as u64)))?;
+        let grown = scopes.grow(count, &mut *self.account);
+        self.asked(grown)?;
+        Ok(held)
+    }
+
     /// Lowers the draft's scopes. Declarations with one name are one scope.
     fn lower_scopes(&mut self) -> Scopes {
         let draft = self.draft;
-        let mut scopes = Arena::new();
-        let mut names: BTreeMap<Box<str>, ScopeId> = BTreeMap::new();
-        let mut ids = Vec::new();
+        let (mut scopes, mut names) = (Arena::new(), BTreeMap::new());
+        let count = draft.scopes.len();
+        let Ok(held) = self.scoped(&mut scopes) else {
+            return Scopes {
+                table: scopes,
+                names,
+                ids: Vec::new(),
+            };
+        };
+        let mut ids = Vec::with_capacity(count);
         for (position, (_, scope)) in (0_u32..).zip(draft.scopes.iter()) {
             if !self.proceeds() {
                 break;
@@ -915,6 +1106,12 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             });
             ids.push(id);
         }
+        let sizes = scopes.iter().map(|(_, scope)| scope.name.len());
+        let boxed = bytes_of::<[u8; 2]>(sizes.fold(0, usize::saturating_add));
+        self.boxed = self.boxed.saturating_add(boxed);
+        let kept = map_bytes::<(Box<str>, ScopeId)>(names.len()).saturating_add(boxed);
+        self.account
+            .release(Quantity::Memory, held.saturating_sub(kept));
         Scopes {
             table: scopes,
             names,
@@ -931,7 +1128,22 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 break;
             }
             let path = SourcePath::root().field("rules").index(position);
+            let literals = rule.body.iter().map(|premise| match premise {
+                Premise::Literal(literal) | Premise::NegationAsFailure(literal) => literal,
+            });
+            let nodes = literals.chain(rule.head.iter().flatten());
+            let nodes = nodes.filter_map(|literal| self.content(*literal));
+            let nodes = nodes.filter_map(|atom| self.store.expanded_size(atom).ok());
+            let nodes = nodes.fold(0, u64::saturating_add);
+            let (mark, first) = (self.memory.held(), rules.len());
+            if self.work(clause_size(rule, nodes)).is_err() {
+                break;
+            }
             self.lower_rule(rule, &path, &mut rules);
+            let added = rules.iter().skip(first).map(Rule::boxed);
+            let boxed = added.fold(0, u64::saturating_add);
+            self.boxed = self.boxed.saturating_add(boxed);
+            self.memory.keep(mark, boxed, &mut *self.account);
         }
         rules
     }
@@ -1237,7 +1449,8 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         rules: &mut Vec<Rule>,
     ) {
         match self.rule(telescope, existentials, body, head) {
-            Ok(rule) => rules.push(rule),
+            // A refusal of the account ends the admission.
+            Ok(rule) => drop(self.list(rules, rule)),
             Err(error) => self.report(path.clone(), error),
         }
     }
@@ -1281,7 +1494,10 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         })
     }
 
-    fn lower_claims(&mut self, scopes: &Arena<Scope>, ids: &[Option<ScopeId>]) -> Vec<Claim> {
+    fn lower_claims(&mut self, scopes: &Scopes) -> Vec<Claim> {
+        let Scopes {
+            table: scopes, ids, ..
+        } = scopes;
         let draft = self.draft;
         let mut claims = Vec::new();
         for (position, (_, claim)) in (0_u32..).zip(draft.claims.iter()) {
@@ -1301,6 +1517,13 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             let (Some(content), Some(scope)) = (content, scope) else {
                 continue;
             };
+            let source = claim.source.as_str().len() as u64;
+            let mark = self.memory.held();
+            // The key holds three digests and the source beside four numbers.
+            let named = key_bytes(source.saturating_add(4 * bytes_of::<Digest>(1)));
+            if self.hold(Quantity::Memory, source).is_err() || self.work(named).is_err() {
+                break;
+            }
             let identity = scopes
                 .get(scope)
                 .map_err(TheoryError::from)
@@ -1313,14 +1536,21 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                     key.text(claim.source.as_str());
                     Ok(key.finish().digest())
                 });
+            self.memory.rewind(mark, &mut *self.account);
+            self.boxed = self.boxed.saturating_add(source);
             match identity {
-                Ok(identity) => claims.push(Claim {
-                    content,
-                    scope,
-                    force: claim.force,
-                    source: claim.source.clone(),
-                    identity,
-                }),
+                Ok(identity) => {
+                    let claim = Claim {
+                        content,
+                        scope,
+                        force: claim.force,
+                        source: claim.source.clone(),
+                        identity,
+                    };
+                    if self.list(&mut claims, claim).is_err() {
+                        break;
+                    }
+                }
                 Err(error) => self.report(path, error),
             }
         }
@@ -1340,11 +1570,14 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 .field("goal");
             let goal = Literal::positive(query.goal);
             if let Some(atom) = self.atom(goal, &[], path, Site::Query(position)) {
-                queries.push(Query {
+                let query = Query {
                     goal: atom.term,
                     relation: atom.relation,
                     occurrence: atom.occurrence,
-                });
+                };
+                if self.list(&mut queries, query).is_err() {
+                    break;
+                }
             }
         }
         queries
@@ -1363,6 +1596,26 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             self.diagnostics
                 .push(ceiling("expanded_occurrences", limit, self.expanded));
         }
+    }
+
+    /// Holds what the identities of the theory and of its rules request: a
+    /// set of digests for each kind of declaration, and the key.
+    fn naming(&mut self, scopes: usize, rules: usize, claims: usize) {
+        let forbidden = self.forbidden.len();
+        let kinds = [
+            self.sorts.len(),
+            self.symbols.len(),
+            scopes,
+            rules,
+            claims,
+            forbidden,
+        ];
+        let sets = kinds.iter().map(|&kind| gather_bytes::<Digest>(kind));
+        let sets = sets.fold(0, u64::saturating_add);
+        let named = kinds.into_iter().fold(6, usize::saturating_add);
+        let key = key_bytes(bytes_of::<Digest>(named));
+        // A refusal is read where the phase ends.
+        let _ = self.work(sets.saturating_add(key));
     }
 
     /// The identity of the theory's content: its sorts, symbols, scopes,

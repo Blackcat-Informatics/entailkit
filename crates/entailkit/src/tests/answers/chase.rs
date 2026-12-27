@@ -1012,7 +1012,7 @@ fn a_body_that_gained_no_row_is_not_joined() {
     instance.close(&mut meter).unwrap();
     let rule = &theory.rules()[0];
     let width = rule.variables.len();
-    let read = |atom| instance.pattern(atom, width, &mut ledger());
+    let mut read = |atom| instance.pattern(atom, width, &mut ledger());
     let body: Vec<_> = rule.body.iter().map(|atom| read(atom).unwrap()).collect();
     let found = instance.matches(&body, width, &mut meter).unwrap();
     assert_eq!(found.len(), 1);

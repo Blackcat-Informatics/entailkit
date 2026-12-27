@@ -7,12 +7,17 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use entailkit_entailment::Program;
+use entailkit_evidence::Meter;
+use entailkit_ir::compile;
+use entailkit_session::Ledger;
+
 use super::{GRANT, Graph, WIDE, capped, complete, full, tagged};
 use crate::entailment::{Profile, Term, Triple};
 use crate::{
-    Cancellation, Cause, Completeness, Engine, Evaluation, Grounds, Input,
+    Amounts, Cancellation, Cause, Completeness, Engine, Evaluation, Grounds, HostGrant, Input,
     MaterializationContinuation, Materialized, Quantity, Regime, RequestError, ResourceEnvelope,
-    Stop,
+    Selection, Stop, Unverified,
 };
 
 /// A graph that fires a recursive rule under the six rules and creates a
@@ -114,9 +119,10 @@ fn resumes_from_every_ceiling(profile: Profile) {
             assert_eq!(done.report.run.expect("a run").carried, carried);
         }
         assert_eq!(ceiling, need);
-        // The names of a least model are all stated with its theory.
-        let stated = limit == Some(Quantity::TermBytes) && !profile.creates_nodes();
-        assert_eq!(admitted > 0, !stated);
+        // The names of a least model are all stated with its theory. That of
+        // this graph is smaller than its draft and its theory together.
+        let stated = [Some(Quantity::TermBytes), Some(Quantity::Memory)].contains(&limit);
+        assert_eq!(admitted > 0, !stated || profile.creates_nodes());
         for enough in [need, need + 1] {
             same(&start(&graph, profile, capping(limit, enough)), &whole);
         }
@@ -236,6 +242,83 @@ fn a_run_that_stopped_before_admission_is_bound_to_its_graph() {
     }
 }
 
+/// INVARIANT: each phase of the setup leaves held what it returns and nothing
+/// else. The reading of a graph leaves the program, with its draft. The
+/// admission leaves the theory beside it. The program then gives up its
+/// draft. A stop before the end holds at least the program.
+#[test]
+fn the_setup_leaves_the_memory_of_the_program_and_the_theory() {
+    let owned = Graph::new([
+        "C rdfs:subClassOf D",
+        "a p \"x\"",
+        "a p \"x\"",
+        "_:ek1 rdf:_1 C",
+        "a p _:b",
+    ]);
+    let graph = owned.triples();
+    let contract = Selection::signed_rules().resolve().unwrap();
+    for profile in [
+        Profile::Simple,
+        Profile::RdfsSix,
+        Profile::Rdf,
+        Profile::Rdfs,
+    ] {
+        let mut ledger = Ledger::new(WIDE.steps, Amounts::UNBOUNDED, &Cancellation::new());
+        let mut program = Program::read(profile, &graph, &mut ledger).unwrap();
+        let level = |ledger: &Ledger| {
+            let held = ledger.levels().held().of(Quantity::Memory);
+            held - entailkit_session::CONTROL
+        };
+        assert_eq!(level(&ledger), program.memory());
+        let theory = {
+            let meter: &mut dyn Meter = &mut ledger;
+            compile(program.draft(), &contract, &WIDE, meter).unwrap()
+        };
+        assert_eq!(level(&ledger), program.memory() + theory.memory());
+        let before = program.memory();
+        program.admitted(&mut ledger);
+        assert!(program.memory() < before);
+        assert_eq!(level(&ledger), program.memory() + theory.memory());
+    }
+}
+
+/// BOUNDARY: a check of a certificate takes no step below the control space,
+/// and names the ceiling on memory, at every host grant below what the check
+/// holds. It accepts at that amount.
+#[test]
+fn a_check_of_a_certificate_stops_below_the_memory_it_needs() {
+    let graph = graph();
+    let graph = graph.triples();
+    for profile in [Profile::Simple, Profile::RdfsSix, Profile::Rdf] {
+        let whole = complete(profile, &graph);
+        let certificate = whole.certificate.as_ref().expect("a certificate");
+        let mut ceiling = 0;
+        let mut stops = 0;
+        loop {
+            let grant = HostGrant {
+                resource: capping(Some(Quantity::Memory), ceiling),
+                ..GRANT
+            };
+            match Engine::new(grant).verify_closure(certificate) {
+                Ok(closed) => {
+                    let wide = Engine::new(GRANT).verify_closure(certificate);
+                    assert_eq!(Ok(closed), wide);
+                    break;
+                }
+                Err(Unverified::Stopped(stop @ Stop::BudgetExhausted(bound))) => {
+                    assert_eq!(stop.quantity(), Some(Quantity::Memory));
+                    let floor = entailkit_session::CONTROL;
+                    assert_eq!(stops == 0, bound.observed == floor);
+                    ceiling = bound.observed;
+                    stops += 1;
+                }
+                Err(refused) => panic!("{refused:?}"),
+            }
+        }
+        assert!(stops > 1);
+    }
+}
+
 /// BOUNDARY: a graph that spells a language tag in another case is the same
 /// graph, before the stopped run admitted it and after. The output spells
 /// the tag as an uninterrupted run over the graph of the first run does,
@@ -269,8 +352,8 @@ fn a_resumed_run_keeps_the_spelling_of_the_graph_it_began_with() {
 }
 
 /// BOUNDARY: a run that no step is left for, or that is cancelled before it
-/// begins, does no work for its graph: it takes no step, holds the control
-/// space alone and is still bound to every triple. What a comparison with
+/// begins, does no work for its graph: it takes no step, holds what it holds
+/// for a graph of one triple and is still bound to every triple. What a comparison with
 /// another copy reads is charged to the run that asks for it. That run stops
 /// in the comparison at any ceiling below its size and returns the
 /// continuation. A last triple that differs is found when the ceiling
@@ -289,10 +372,13 @@ fn a_stop_does_no_work_for_the_graph_it_leaves() {
         }
         let run = done.report.run.expect("a run");
         assert_eq!(run.spend.total(), 0);
-        assert_eq!(run.peak.of(Quantity::Memory), entailkit_session::CONTROL);
+        run.peak.of(Quantity::Memory)
     };
+    let control = entailkit_session::CONTROL;
     let idle = start(&graph, profile, capping(None, 0));
-    stopped(&idle, None);
+    // The declarations that every theory opens with are read without a step.
+    let single = start(&graph[..1], profile, capping(None, 0));
+    assert_eq!(stopped(&idle, None), stopped(&single, None));
     let cancellation = Cancellation::new();
     cancellation.cancel();
     let regime = Regime {
@@ -300,12 +386,12 @@ fn a_stop_does_no_work_for_the_graph_it_leaves() {
         resource: WIDE,
     };
     let cancelled = Engine::new(GRANT).materialize(&graph, &regime, &cancellation);
-    stopped(&cancelled, Some(Stop::Cancelled));
+    assert_eq!(stopped(&cancelled, Some(Stop::Cancelled)), control);
 
     for done in [idle, cancelled] {
         let continuation = done.continuation.expect("a stopped run continues");
         let unread = resume(&other, profile, capping(None, 0), continuation);
-        stopped(&unread, None);
+        assert_eq!(stopped(&unread, None), control);
         let mut continuation = unread.continuation.expect("it continues");
         for ceiling in [400, 800] {
             let part = resume(&other, profile, capping(None, ceiling), continuation);
@@ -321,6 +407,28 @@ fn a_stop_does_no_work_for_the_graph_it_leaves() {
     }
 }
 
+/// BOUNDARY: the steps of a triple are one reservation, and nothing of the
+/// triple is copied below it. Three names of 4096 bytes take 66 steps each
+/// and the triple takes one. A ceiling one step lower, and one of no step,
+/// leave the memory of a run that has not read its graph.
+#[test]
+fn a_triple_is_copied_once_its_steps_are_reserved_together() {
+    let long = "x".repeat(4096);
+    let graph = [Triple {
+        subject: Term::Iri(&long),
+        predicate: &long,
+        object: Term::Iri(&long),
+    }];
+    let peaks = [0, 197, 198, 199].map(|ceiling| {
+        let done = start(&graph, Profile::Simple, capping(None, ceiling));
+        let run = done.report.run.expect("a run");
+        (next(&done, None), run.peak.of(Quantity::Memory))
+    });
+    assert_eq!(peaks[0].0, 199);
+    assert_eq!([peaks[1], peaks[2]], [peaks[0]; 2]);
+    assert!(peaks[3].0 > 199 && peaks[3].1 >= peaks[0].1 + 3 * 4096);
+}
+
 /// BOUNDARY: a fault in a triple is recorded once the steps of the triple are
 /// reserved. A graph of many triples at fault, by a literal as the subject
 /// and by one inside a triple term, stops at a ceiling of no step with no
@@ -334,7 +442,10 @@ fn a_fault_is_recorded_once_its_triple_is_paid_for() {
     plain.object = Term::Iri("b");
     let mut nested = owned.triples()[2];
     nested.object = Term::Triple(&plain);
-    for triple in [plain, nested] {
+    let long = "x".repeat(4096);
+    let mut outer = nested;
+    (outer.subject, outer.predicate) = (Term::Iri(&long), &long);
+    for (triple, least) in [(plain, 4), (nested, 7), (outer, 3 + 2 * 66 + 2)] {
         let faulty = alloc::vec![triple; 100];
         for whole in [&faulty[..], &faulty[..1]] {
             let mut ceiling = 0;
@@ -352,8 +463,16 @@ fn a_fault_is_recorded_once_its_triple_is_paid_for() {
                 }
             };
             assert_eq!(rejection.diagnostics().len(), whole.len());
-            assert!(stops >= whole.len() && ceiling >= 3 * whole.len() as u64);
+            assert!(stops >= whole.len() && ceiling >= least * whole.len() as u64);
         }
+        // The diagnostics are held too, so they stop at a memory ceiling.
+        let ceiling = entailkit_session::CONTROL + 2000;
+        let done = start(
+            &faulty,
+            Profile::RdfsSix,
+            capping(Some(Quantity::Memory), ceiling),
+        );
+        assert!(next(&done, Some(Quantity::Memory)) > ceiling);
     }
 }
 

@@ -5,8 +5,9 @@
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
+use core::mem::size_of;
 
-use entailkit_core::{Arena, Digest, Domain, Handle, KeyWriter};
+use entailkit_core::{Arena, Digest, Domain, Handle, KeyWriter, entered, key_bytes, map_bytes};
 
 use crate::error::TermError;
 
@@ -72,6 +73,34 @@ pub(crate) struct Types {
 pub(crate) const PART: u64 = 4;
 
 impl Types {
+    /// The bytes the types request.
+    pub(crate) fn memory(&self) -> u64 {
+        self.sorts
+            .memory()
+            .saturating_add(map_bytes::<(Box<str>, SortId)>(self.sort_names.len()))
+            .saturating_add(self.names)
+            .saturating_add(self.entries.memory())
+            .saturating_add(map_bytes::<(Type, TypeId)>(self.interned.len()))
+    }
+
+    /// The most bytes that stating a sort with a name of some bytes requests.
+    pub(crate) fn sort_room(&self, name: usize) -> u64 {
+        let name = name as u64;
+        self.sorts
+            .room(1)
+            .saturating_add(entered::<(Box<str>, SortId)>(self.sort_names.len(), 1))
+            .saturating_add(name)
+            .saturating_add(key_bytes(name))
+    }
+
+    /// The most bytes that stating a type requests.
+    pub(crate) fn type_room(&self) -> u64 {
+        self.entries
+            .room(1)
+            .saturating_add(entered::<(Type, TypeId)>(self.interned.len(), 1))
+            .saturating_add(key_bytes(2 * size_of::<Digest>() as u64))
+    }
+
     /// The size of the sorts and the types.
     pub(crate) const fn bytes(&self) -> u64 {
         self.names.saturating_add(self.parts.saturating_mul(PART))

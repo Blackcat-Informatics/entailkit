@@ -188,13 +188,11 @@ impl Materialization {
 
     /// The bytes the value requests besides itself. An evaluation holds this
     /// memory for as long as it holds the value.
+    ///
+    /// The value keeps its totals as it changes. This reads the lists of its
+    /// relations and of their runs, and no fact and no row.
     #[must_use]
     pub fn memory(&self) -> u64 {
-        debug_assert_eq!(
-            self.boxed,
-            self.facts.iter().flatten().map(Entry::boxed).sum::<u64>(),
-            "each fact adds what it boxes once"
-        );
         let listed = bytes_of::<Node>(self.nodes.capacity())
             + bytes_of::<ScopeId>(self.selection.capacity())
             + bytes_of::<Extent>(self.extents.capacity())

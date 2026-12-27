@@ -16,11 +16,11 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Scratch, bytes_of, listed, lists_bytes, map_bytes};
 use entailkit_datalog::Halt;
 use entailkit_evidence::{
     Argument, Aside, Charge, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Unsupported,
-    source_identity,
+    source_identity, source_size,
 };
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
@@ -55,6 +55,8 @@ use crate::joint;
 /// A stopped search leaves nothing behind. A later call starts it again and
 /// ends with the same certificate or the same refusal.
 ///
+/// The certificate is held as memory at [`TerminationCertificate::memory`].
+///
 /// # Errors
 ///
 /// Returns [`Halt::Unsupported`] with [`Unsupported::Uncertified`] for
@@ -68,12 +70,20 @@ pub fn certify(
 ) -> Result<TerminationCertificate, Halt> {
     meter.attribute(Charge::Reading);
     meter.reserve(1_u64.saturating_add(premises.len() as u64))?;
+    let mut memory = Scratch::default();
+    memory.hold(source_size(premises.len()), meter)?;
     let source = source_identity(theory, premises.iter().copied()).map_err(Halt::Failed)?;
+    memory.rewind(0, meter);
+    memory.hold(SCHEDULE.len() as u64, meter)?;
     // The search keeps nothing, so no part of it is a step of the caller.
-    let meter = &mut Aside::new(meter);
-    let argument = match weak(theory, meter)? {
+    let mut aside = Aside::new(meter);
+    let desk = &mut Desk {
+        meter: &mut aside,
+        memory,
+    };
+    let argument = match weak(theory, desk)? {
         Some(argument) => argument,
-        None => joint::argue(theory, meter)?,
+        None => joint::argue(theory, desk)?,
     };
     let certificate = TerminationCertificate {
         law: 0,
@@ -83,25 +93,47 @@ pub fn certify(
         argument,
     };
     let law = certificate.criterion().law();
+    desk.memory.keep(0, certificate.memory(), desk.meter);
     Ok(TerminationCertificate { law, ..certificate })
+}
+
+/// The meter of a certification and the memory it requests. What it builds
+/// is held until a part of it is dropped as a whole, or until it ends.
+pub(crate) struct Desk<'m> {
+    pub(crate) meter: &'m mut dyn Meter,
+    pub(crate) memory: Scratch,
+}
+
+/// Adds a node to a set of them.
+fn include(nodes: &mut BTreeSet<usize>, node: usize, desk: &mut Desk<'_>) -> Result<(), Halt> {
+    if !nodes.contains(&node) {
+        desk.memory.enter::<usize, _>(nodes.len(), desk.meter)?;
+        nodes.insert(node);
+    }
+    Ok(())
 }
 
 /// The ranks of the positions of the rules, or `None` for rules that are
 /// not weakly acyclic.
-fn weak(theory: &PreparedTheory, meter: &mut dyn Meter) -> Result<Option<Argument>, Halt> {
+fn weak(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Option<Argument>, Halt> {
+    let mark = desk.memory.held();
     let mut graph = Graph::default();
     for (position, rule) in (0_u32..).zip(theory.rules()) {
-        meter.reserve(1)?;
-        graph.rule(theory, position, rule, meter)?;
+        desk.meter.reserve(1)?;
+        graph.rule(theory, position, rule, desk)?;
     }
-    graph.flows(meter)?;
-    let Ok(ranks) = graph.steps.ranks(meter)? else {
+    graph.flows(desk)?;
+    let Ok(ranks) = graph.steps.ranks(desk)? else {
+        drop(graph);
+        desk.memory.rewind(mark, desk.meter);
         return Ok(None);
     };
+    let listed = bytes_of::<(Content, Rank, Rank)>(ranks.len());
+    desk.memory.hold(listed, desk.meter)?;
     let mut ordered = Vec::with_capacity(ranks.len());
     for (position, node) in graph.index {
         if let Some(&rank) = ranks.get(node) {
-            ordered.push((content(theory, &position)?, Rank { position, rank }));
+            ordered.push((content(theory, &position, desk)?, Rank { position, rank }));
         }
     }
     ordered.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
@@ -115,15 +147,22 @@ pub(crate) type Slot = (Sign, SymbolId, u32);
 /// What a position is, by content.
 pub(crate) type Content = (Sign, Digest, u32, Vec<Option<Digest>>);
 
-pub(crate) fn content(theory: &PreparedTheory, position: &Position) -> Result<Content, Halt> {
+pub(crate) fn content(
+    theory: &PreparedTheory,
+    position: &Position,
+    desk: &mut Desk<'_>,
+) -> Result<Content, Halt> {
     let terms = theory.terms();
+    let width = position.constants.len();
+    desk.memory
+        .hold(bytes_of::<Option<Digest>>(width), desk.meter)?;
     let constants = position.constants.iter();
     let constants = constants.map(|held| held.map(|term| terms.digest(term)).transpose());
     Ok((
         position.sign,
         terms.symbol_digest(position.relation)?,
         position.slot,
-        constants.collect::<Result<_, _>>()?,
+        listed(constants)?,
     ))
 }
 
@@ -139,10 +178,16 @@ struct Graph {
 }
 
 impl Graph {
-    fn node(&mut self, position: Position) -> usize {
-        let steps = &mut self.steps;
-        let node = self.index.entry(position);
-        *node.or_insert_with(|| steps.node())
+    fn node(&mut self, position: Position, desk: &mut Desk<'_>) -> Result<usize, Halt> {
+        if let Some(&node) = self.index.get(&position) {
+            return Ok(node);
+        }
+        let entries = self.index.len();
+        desk.memory
+            .enter::<(Position, usize), _>(entries, desk.meter)?;
+        let node = self.steps.node(desk)?;
+        self.index.insert(position, node);
+        Ok(node)
     }
 
     /// Adds the positions of one rule and the edges between them.
@@ -151,14 +196,19 @@ impl Graph {
         theory: &PreparedTheory,
         position: u32,
         rule: &Rule,
-        meter: &mut dyn Meter,
+        desk: &mut Desk<'_>,
     ) -> Result<(), Halt> {
-        let body = places(theory, rule, &rule.body, meter)?;
-        let head = places(theory, rule, &rule.head, meter)?;
+        let body = places(theory, rule, &rule.body, desk)?;
+        let head = places(theory, rule, &rule.head, desk)?;
+        // The targets are parted into two maps.
+        let targets = map_bytes::<(u32, Vec<usize>)>(head.len()).saturating_mul(2);
+        let listed = lists_bytes::<usize>(head.len(), head.len());
+        desk.memory
+            .hold(targets.saturating_add(listed), desk.meter)?;
         let mut heads: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
         for (variable, place) in head {
-            let node = self.node(place);
-            self.written.insert(node);
+            let node = self.node(place, desk)?;
+            include(&mut self.written, node, desk)?;
             heads.entry(variable).or_default().push(node);
         }
         let created = heads.split_off(&rule.universals());
@@ -166,13 +216,13 @@ impl Graph {
             let Some(targets) = heads.get(&variable) else {
                 continue;
             };
-            let node = self.node(place);
-            self.read.insert(node);
+            let node = self.node(place, desk)?;
+            include(&mut self.read, node, desk)?;
             for &target in targets {
-                self.steps.link(node, (target, None), meter)?;
+                self.steps.link(node, (target, None), desk)?;
             }
             for &target in created.values().flatten() {
-                self.steps.link(node, (target, Some(position)), meter)?;
+                self.steps.link(node, (target, Some(position)), desk)?;
             }
         }
         Ok(())
@@ -180,7 +230,12 @@ impl Graph {
 
     /// Adds an edge from each position written to each compatible position
     /// read.
-    fn flows(&mut self, meter: &mut dyn Meter) -> Result<(), Halt> {
+    fn flows(&mut self, desk: &mut Desk<'_>) -> Result<(), Halt> {
+        let number = self.index.len();
+        let listed = lists_bytes::<(&Position, usize)>(number, number);
+        let parted = map_bytes::<(Slot, Vec<(&Position, usize)>)>(number);
+        desk.memory
+            .hold(parted.saturating_add(listed), desk.meter)?;
         let mut slots: BTreeMap<Slot, Vec<(&Position, usize)>> = BTreeMap::new();
         for (position, &node) in &self.index {
             let slot = (position.sign, position.relation, position.slot);
@@ -195,15 +250,16 @@ impl Graph {
                 let read = places.iter().filter(|(_, node)| self.read.contains(node));
                 for &(other, to) in read {
                     let width = position.constants.len() as u64;
-                    meter.reserve(width.saturating_add(1))?;
+                    desk.meter.reserve(width.saturating_add(1))?;
                     if from != to && compatible(position, other) {
+                        desk.memory.grow(&mut flows, 1, desk.meter)?;
                         flows.push((from, to));
                     }
                 }
             }
         }
         for (from, to) in flows {
-            self.steps.link(from, (to, None), meter)?;
+            self.steps.link(from, (to, None), desk)?;
         }
         Ok(())
     }
@@ -223,15 +279,18 @@ pub(crate) fn places(
     theory: &PreparedTheory,
     rule: &Rule,
     atoms: &[SignedAtom],
-    meter: &mut dyn Meter,
+    desk: &mut Desk<'_>,
 ) -> Result<Vec<(u32, Position)>, Halt> {
     let width = u32::try_from(rule.variables.len()).unwrap_or(u32::MAX);
     let mut places = Vec::new();
     for atom in atoms {
         let arguments = theory.arguments(atom.term)?;
-        meter.reserve(1_u64.saturating_add(arguments.len() as u64))?;
+        desk.meter
+            .reserve(1_u64.saturating_add(arguments.len() as u64))?;
+        let listed = bytes_of::<(Option<TermId>, (u32, u32))>(arguments.len());
+        desk.memory.hold(listed, desk.meter)?;
         let mut constants = Vec::with_capacity(arguments.len());
-        let mut variables = Vec::new();
+        let mut variables = Vec::with_capacity(arguments.len());
         for (slot, &argument) in (0_u32..).zip(arguments) {
             match theory.operand(argument, width)? {
                 Some(Operand::Constant(term)) => constants.push(Some(term)),
@@ -246,7 +305,10 @@ pub(crate) fn places(
             }
         }
         for (slot, variable) in variables {
-            meter.reserve(constants.len() as u64)?;
+            desk.meter.reserve(constants.len() as u64)?;
+            let boxed = bytes_of::<Option<TermId>>(constants.len());
+            desk.memory.hold(boxed, desk.meter)?;
+            desk.memory.grow(&mut places, 1, desk.meter)?;
             let position = Position {
                 sign: atom.sign,
                 relation: atom.relation,

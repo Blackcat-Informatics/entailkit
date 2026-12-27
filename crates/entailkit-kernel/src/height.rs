@@ -18,12 +18,12 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Bound;
 
-use entailkit_core::Quantity;
+use entailkit_core::{Quantity, bytes_of, lists_bytes, map_bytes};
 use entailkit_evidence::{Explanation, Meter, Mismatch, Step, Table};
 use entailkit_ir::{Force, Operand, Query, Rule, Sign};
 use entailkit_terms::{SymbolId, TermId};
 
-use crate::interpretation::{matches, signature, value, well_formed};
+use crate::interpretation::{bindings, matches, searching, signature, value, well_formed};
 use crate::{Ground, Reader, Refusal, count};
 
 /// A relation read with one sign.
@@ -68,10 +68,12 @@ pub(crate) fn check(
     if expected > 0 {
         for (&node, rules) in &cone {
             for &(position, rule) in rules {
+                let mark = reader.mark();
                 let law = Law::read(reader, &levels, expected, &goal, (node, position, rule))?;
                 if let Some(law) = law {
-                    law.closed(reader.meter)?;
+                    law.closed(reader)?;
                 }
+                reader.rewind(mark);
             }
         }
     }
@@ -83,6 +85,7 @@ pub(crate) fn check(
 fn height(reader: &mut Reader<'_>, explanation: &Explanation) -> Result<u32, Refusal> {
     let theory = reader.theory;
     let mut identities = explanation.identities.iter();
+    reader.hold(bytes_of::<u32>(explanation.derivation.steps.len()))?;
     let mut heights: Vec<u32> = Vec::with_capacity(explanation.derivation.steps.len());
     for (index, step) in explanation.derivation.steps.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -117,11 +120,15 @@ fn height(reader: &mut Reader<'_>, explanation: &Explanation) -> Result<u32, Ref
 /// Reads the levels. A row of several levels is at the lowest of them.
 fn read<'a>(reader: &mut Reader<'_>, levels: &'a [Box<[Table]>]) -> Result<Levels<'a>, Refusal> {
     let mut held = Levels::new();
+    let tables = levels.iter().map(|level| level.len()).sum();
+    reader.hold(map_bytes::<(Node, Rows<'_>)>(tables))?;
     let mut position = 0;
     for (level, tables) in (0_u32..).zip(levels) {
         reader.meter.reserve(1)?;
         for table in tables {
             reader.meter.reserve(1)?;
+            reader.hold(map_bytes::<(&[TermId], u32)>(table.rows.len()))?;
+            let mark = reader.mark();
             let operands = signature(reader, position, table.relation)?;
             let rows = held.entry((table.sign, table.relation)).or_default();
             for (row, entries) in table.rows.iter().enumerate() {
@@ -130,6 +137,7 @@ fn read<'a>(reader: &mut Reader<'_>, levels: &'a [Box<[Table]>]) -> Result<Level
                 well_formed(reader.theory, position, count(row), &operands, entries)?;
                 rows.entry(&**entries).or_insert(level);
             }
+            reader.rewind(mark);
             position = position.saturating_add(1);
         }
     }
@@ -141,12 +149,20 @@ fn read<'a>(reader: &mut Reader<'_>, levels: &'a [Box<[Table]>]) -> Result<Level
 /// those relations.
 fn cone<'a>(reader: &mut Reader<'a>, goal: Node) -> Result<Cone<'a>, Refusal> {
     let mut heads = Cone::new();
+    let rules = reader.theory.rules().len();
+    let listed = lists_bytes::<(u32, &Rule)>(rules, rules);
+    reader.hold(map_bytes::<(Node, Vec<(u32, &Rule)>)>(rules).saturating_add(listed))?;
+    let mut read = 1;
     for (position, rule) in reader.theory.rules().iter().enumerate() {
         reader.meter.reserve(1)?;
         let head = crate::head(rule, count(position))?;
         let node = (head.sign, head.relation);
         heads.entry(node).or_default().push((count(position), rule));
+        read += rule.body.len();
     }
+    // Each relation of the cone is the question's or that of a body literal.
+    let found = map_bytes::<Node>(read).saturating_add(lists_bytes::<Node>(1, read));
+    reader.hold(found.saturating_add(map_bytes::<(Node, Vec<(u32, &Rule)>)>(read)))?;
     let mut cone = Cone::new();
     let mut seen = BTreeSet::from([goal]);
     let mut pending = vec![goal];
@@ -184,6 +200,7 @@ fn premises(
         if !selected || !cone.contains_key(&node) {
             continue;
         }
+        let mark = reader.mark();
         let fact = reader.instance(&claim.content, &[])?;
         if fact == *goal {
             return Err(Mismatch::Lower { height: 0 }.into());
@@ -195,6 +212,7 @@ fn premises(
             let claim = count(position);
             return Err(Mismatch::Base { claim }.into());
         }
+        reader.rewind(mark);
     }
     Ok(())
 }
@@ -243,14 +261,15 @@ impl<'a> Frame<'a> {
                 place.and_then(|at| binding.get(at)).copied().flatten()
             }
         };
-        let prefix: Vec<TermId> = pattern.iter().map_while(known).collect();
+        let mut prefix: Vec<TermId> = Vec::with_capacity(pattern.len());
+        prefix.extend(pattern.iter().map_while(known));
         let from = Bound::Included(prefix.as_slice());
         let rows = rows.range::<[TermId], _>((from, Bound::Unbounded));
         Self {
             pattern,
             prefix,
             rows,
-            bound: Vec::new(),
+            bound: Vec::with_capacity(pattern.len()),
             level: 0,
         }
     }
@@ -272,6 +291,7 @@ impl<'a> Law<'a> {
     ) -> Result<Option<Self>, Refusal> {
         let width = count(rule.variables.len());
         reader.meter.reserve(rule.body.len() as u64)?;
+        reader.hold(bytes_of::<(Vec<Operand>, &Rows<'_>)>(rule.body.len()))?;
         let mut body = Vec::with_capacity(rule.body.len());
         for literal in &rule.body {
             let Some(rows) = levels.get(&(literal.sign, literal.relation)) else {
@@ -294,10 +314,14 @@ impl<'a> Law<'a> {
     }
 
     /// Checks the head for every way the body holds in the levels.
-    fn closed(&self, meter: &mut dyn Meter) -> Result<(), Refusal> {
+    fn closed(&self, reader: &mut Reader<'_>) -> Result<(), Refusal> {
+        // Each operand can be known or bound once.
+        let known = searching::<Frame<'_>, (TermId, usize), _>(&self.body);
+        reader.hold(known + bindings(self.variables, &self.head))?;
+        let meter = &mut *reader.meter;
         meter.reserve(self.variables as u64)?;
         let mut binding: Vec<Option<TermId>> = vec![None; self.variables];
-        let mut frames: Vec<Frame<'_>> = Vec::new();
+        let mut frames: Vec<Frame<'_>> = Vec::with_capacity(self.body.len());
         let mut descend = true;
         loop {
             if descend {

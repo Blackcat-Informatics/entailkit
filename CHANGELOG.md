@@ -38,7 +38,10 @@
   `Balance::joins` states the joins of an investigation. A `Meter` that a
   caller implements also implements `hold` and `release`. `Evidence::bytes`,
   `Closure::bytes`, `Chase::bytes` and `TermStore::bytes` give the sizes
-  that the ceilings on term bytes and proof bytes bound.
+  that the ceilings on term bytes and proof bytes bound. The ceiling on
+  memory also covers the admission of a theory, the checker and the
+  delivery of a result, and `Engine::verify` and `Engine::verify_closure`
+  stop at it.
 
 ## 0.1.1
 

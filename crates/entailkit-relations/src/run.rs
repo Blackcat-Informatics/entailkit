@@ -57,6 +57,12 @@ impl Run {
         self.rows
     }
 
+    /// The number of rows.
+    #[must_use]
+    pub const fn len(&self) -> u64 {
+        self.rows
+    }
+
     /// Whether the run has no row.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
@@ -70,7 +76,8 @@ impl Run {
         columns.fold(0, |sum, column| sum + column.bytes())
     }
 
-    /// The bytes the run requests besides itself.
+    /// The bytes the run requests besides itself. It reads no row, and takes
+    /// one look at each column.
     #[must_use]
     pub fn memory(&self) -> u64 {
         let listed = bytes_of::<Column>(self.columns.capacity());
@@ -139,7 +146,8 @@ pub(crate) const fn reading(arity: usize) -> u64 {
 }
 
 /// The most bytes that searching a run of an arity requests.
-pub(crate) const fn seeking(arity: usize) -> u64 {
+#[must_use]
+pub const fn seeking(arity: usize) -> u64 {
     let seek = size_of::<Seek<'_>>() as u64;
     let column = size_of::<u32>() + size_of::<(u64, u64)>() + size_of::<Reader>();
     seek.saturating_add((column as u64).saturating_mul(arity as u64))

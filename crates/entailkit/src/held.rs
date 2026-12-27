@@ -8,7 +8,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
-use entailkit_core::{Amounts, Quantity};
+use entailkit_core::{Amounts, Quantity, bytes_of};
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_evidence::{
     Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported, proof_size,
@@ -42,6 +42,14 @@ impl Held {
         }))
     }
 
+    /// The memory that [`Held::new`] requests.
+    pub(crate) fn opening(theory: &PreparedTheory, premises: &[ScopeId]) -> u64 {
+        match theory.existential_rule() {
+            None => 0,
+            Some(_) => bytes_of::<Chased>(1) + bytes_of::<ScopeId>(premises.len()),
+        }
+    }
+
     /// The facts held.
     pub(crate) fn facts(&self) -> u64 {
         match self {
@@ -50,11 +58,12 @@ impl Held {
         }
     }
 
-    /// The memory of the facts held, as [`Quantity::Memory`] counts it.
+    /// The memory of what is held, as [`Quantity::Memory`] counts it: the
+    /// facts, and for a chase its scopes and its certificate.
     pub(crate) fn memory(&self) -> u64 {
         match self {
             Self::Facts(facts) => facts.memory(),
-            Self::Chase(chased) => chased.state.memory(),
+            Self::Chase(chased) => chased.memory(),
         }
     }
 
@@ -92,6 +101,14 @@ pub(crate) struct Chased {
 }
 
 impl Chased {
+    fn memory(&self) -> u64 {
+        let certificate = self.certificate.as_ref();
+        bytes_of::<Self>(1)
+            + bytes_of::<ScopeId>(self.selection.len())
+            + certificate.map_or(0, TerminationCertificate::memory)
+            + self.state.memory()
+    }
+
     /// Chases the whole theory of a question.
     pub(crate) fn answer(
         &mut self,
@@ -101,6 +118,7 @@ impl Chased {
         ground(inputs.theory, &inputs.question, meter)?;
         // The evidence names its snapshot beside the chase.
         meter.hold(Quantity::ProofBytes, proof_size(0, 1))?;
+        meter.hold(Quantity::Memory, bytes_of::<Body>(1) + bytes_of::<Chase>(1))?;
         let question = Some(&inputs.question);
         let chase = self.close(inputs.theory, question, inputs.premises, meter)?;
         Ok(vec![Body::Chase(Box::new(chase))])
@@ -114,6 +132,8 @@ impl Chased {
     /// reading. An attempt that continues a chase checks the held certificate again.
     /// That is part of what every such attempt reads, so it is charged to
     /// [`Charge::Reading`].
+    ///
+    /// The chase is held as memory at [`Chase::memory`].
     pub(crate) fn close(
         &mut self,
         theory: &PreparedTheory,
@@ -140,8 +160,12 @@ impl Chased {
         let chase = chase(theory, question, premises, certificate, state, meter);
         // The certificate, the reading of the theory and the opening of pass
         // zero are one step, so what each attempt repeats is accounted for.
-        if !self.state.begun() {
-            self.certificate = None;
+        if !self.state.begun()
+            && let Some(dropped) = self.certificate.take()
+        {
+            let bytes = dropped.memory();
+            drop(dropped);
+            meter.release(Quantity::Memory, bytes);
         }
         chase
     }

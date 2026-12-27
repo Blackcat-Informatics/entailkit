@@ -18,11 +18,14 @@ use alloc::collections::btree_map::Entry as Slotted;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
+use core::mem;
 
-use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, map_bytes};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, map_bytes};
 use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value, proof_size};
 use entailkit_ir::{PreparedTheory, ScopeId, SignedAtom};
 use entailkit_relations::{Records, Run, Slot, Solutions, merged};
+
+use entailkit_terms::TermId;
 
 use crate::Halt;
 use crate::commit::{identity, room, runs};
@@ -63,10 +66,11 @@ impl Pattern {
     #[must_use]
     pub fn row(&self) -> Option<Box<[u32]>> {
         let id = |slot: &Slot<u32>| match *slot {
-            Slot::Constant(id) => Some(id),
-            Slot::Variable(_) => None,
+            Slot::Constant(id) => Ok(id),
+            Slot::Variable(_) => Err(()),
         };
-        self.slots.iter().map(id).collect()
+        let row = listed(self.slots.iter().map(id));
+        row.ok().map(Vec::into_boxed_slice)
     }
 }
 
@@ -87,6 +91,9 @@ pub enum Ground<'a> {
     /// The caller gave it, as the row of this number among all it gave.
     Given(usize),
 }
+
+/// A size that does not fit.
+const FAULT: Halt = Halt::Failed(Mismatch::Length);
 
 /// The rows before a pass and the rows it added, of one relation.
 type Split = (Run, Run);
@@ -148,6 +155,8 @@ pub struct Instance<'a> {
     passes: &'a mut Passes,
     /// The relations read in two parts since the last pass closed.
     split: BTreeMap<usize, Split>,
+    /// The memory of all of this but the passes and the rows in two parts.
+    memory: Scratch,
 }
 
 impl core::fmt::Debug for Instance<'_> {
@@ -183,9 +192,13 @@ impl<'a> Instance<'a> {
         meter: &mut dyn Meter,
     ) -> Result<Self, Halt> {
         meter.reserve(premises.len() as u64)?;
+        let mut reader = Reader::new(theory, meter);
+        let chosen = gather_bytes::<ScopeId>(premises.len());
+        reader.memory.hold(chosen, reader.meter)?;
         let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
-        let mut reader = Reader { theory, meter };
         let (program, named) = reader.whole()?;
+        let listed = bytes_of::<TermId>(named.capacity());
+        let mark = reader.memory.held().saturating_sub(listed);
         let state = &mut passes.state;
         if passes.starts.is_empty() {
             let dictionary = reader.constants(&program, named)?;
@@ -195,6 +208,12 @@ impl<'a> Instance<'a> {
         } else if state.nodes != program.nodes || !state.selection.iter().eq(&selected) {
             return Err(Halt::Failed(Mismatch::Foreign));
         }
+        reader.memory.rewind(mark, reader.meter);
+        let number = program.nodes.len();
+        let listed = bytes_of::<Vec<Lowered>>(program.strata.len());
+        let listed = listed.saturating_add(gather_bytes::<(Node, usize)>(number));
+        let listed = listed.saturating_add(map_bytes::<(usize, Split)>(number));
+        reader.memory.hold(listed, reader.meter)?;
         let mut plans = Vec::with_capacity(program.strata.len());
         for stratum in &program.strata {
             plans.push(lower(&stratum.plans, &state.dictionary, &mut reader)?);
@@ -209,10 +228,12 @@ impl<'a> Instance<'a> {
             plans,
             passes,
             split: BTreeMap::new(),
+            memory: reader.memory,
         })
     }
 
-    /// Reads an atom of a rule with a number of variables.
+    /// Reads an atom of a rule with a number of variables. The memory of the
+    /// pattern is held until the instance ends.
     ///
     /// # Errors
     ///
@@ -221,27 +242,30 @@ impl<'a> Instance<'a> {
     /// a variable of the rule, and [`Halt::Failed`] for an atom of another
     /// theory.
     pub fn pattern(
-        &self,
+        &mut self,
         atom: &SignedAtom,
         variables: usize,
         meter: &mut dyn Meter,
     ) -> Result<Pattern, Halt> {
         let fault = Halt::Failed(Mismatch::Foreign);
         meter.reserve(variables as u64)?;
-        let mut reader = self.reader(meter);
+        let mut reader = Reader::new(self.theory, meter);
+        reader.memory = mem::take(&mut self.memory);
+        let mark = reader.memory.held();
+        reader
+            .memory
+            .hold(bytes_of::<bool>(variables), reader.meter)?;
         let slots = reader.operands(atom, &mut vec![false; variables])?;
         let node = self.index.get(&(atom.sign, atom.relation)).copied();
-        Ok(Pattern {
+        let pattern = Pattern {
             node: node.ok_or(fault)?,
             slots: lowered(&slots, &self.passes.state.dictionary, &mut reader)?,
-        })
-    }
-
-    const fn reader<'m>(&self, meter: &'m mut dyn Meter) -> Reader<'a, 'm> {
-        Reader {
-            theory: self.theory,
-            meter,
-        }
+        };
+        let kept = bytes_of::<Slot<u32>>(pattern.slots.capacity());
+        let kept = mark.saturating_add(kept);
+        reader.memory.rewind(kept, reader.meter);
+        self.memory = reader.memory;
+        Ok(pattern)
     }
 
     /// Adds every row that follows from the rows by the rules with no
@@ -254,7 +278,7 @@ impl<'a> Instance<'a> {
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
     pub fn close(&mut self, meter: &mut dyn Meter) -> Result<(), Halt> {
         let theory = self.theory;
-        let mut reader = Reader { theory, meter };
+        let mut reader = Reader::new(theory, meter);
         let state = &mut self.passes.state;
         run(
             &self.program,
@@ -262,14 +286,16 @@ impl<'a> Instance<'a> {
             state,
             &mut reader,
             &self.selected,
-        )
+        )?;
+        reader.end();
+        Ok(())
     }
 
     /// The ways a body holds in the closed rows that read a row added in
     /// the last pass, each way once: one batch for each literal, of the ways
     /// in which it is the last to read such a row. A body with no literal
-    /// holds once, in pass zero. Each batch is held as memory at
-    /// [`Solutions::memory`].
+    /// holds once, in pass zero. The capacity of the list is held as memory,
+    /// and each batch at [`Solutions::memory`].
     ///
     /// The ways follow the content of the rows. A relation is parted once in
     /// a pass into the rows before it and the rows it added, and that spends
@@ -292,8 +318,10 @@ impl<'a> Instance<'a> {
                 return Ok(Vec::new());
             }
             meter.reserve(1_u64.saturating_add(variables as u64))?;
+            meter.hold(Quantity::Memory, bytes_of::<Solutions>(1))?;
             return Ok(vec![Solutions::start(variables, meter)?]);
         }
+        meter.hold(Quantity::Memory, bytes_of::<Solutions>(body.len()))?;
         let mut batches = Vec::with_capacity(body.len());
         for (newest, read) in body.iter().enumerate() {
             let added = self.split.get(&read.node).map(|(_, added)| added);
@@ -358,6 +386,7 @@ impl<'a> Instance<'a> {
     /// instance holds beside them.
     pub fn end(mut self, meter: &mut dyn Meter) {
         self.join(meter);
+        self.memory.end(meter);
     }
 
     /// Extends some solutions by every row that an atom reads. The memory
@@ -539,7 +568,7 @@ impl<'a> Instance<'a> {
         let mut entries = room(kept.len(), meter)?;
         let keys = bytes_of::<Digest>(arity).saturating_mul(kept.len() as u64);
         meter.hold(Quantity::Memory, keys)?;
-        let listed = bytes_of::<u64>(kept.capacity());
+        let numbers_held = bytes_of::<u64>(kept.capacity());
         for number in kept {
             let place = usize::try_from(number).ok();
             let number = place.and_then(|at| numbers.get(at)).ok_or(fault)?;
@@ -547,24 +576,27 @@ impl<'a> Instance<'a> {
             meter.reserve(2_u64.saturating_add(row.len() as u64))?;
             entries.push(Entry {
                 node,
-                key: row.iter().map(identity).collect::<Result<_, Halt>>()?,
+                key: listed(row.iter().map(identity))?.into(),
                 origin: Origin::Given(self.passes.given.saturating_add(*number)),
             });
         }
-        meter.release(Quantity::Memory, listed);
+        meter.release(Quantity::Memory, numbers_held);
         scratch.end(meter);
         Ok((run, entries))
     }
 
     /// How each fact came to hold, in the order of their numbers. A fact
-    /// rests only on facts before it.
+    /// rests only on facts before it. The capacity of the list is held as
+    /// memory.
     ///
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
     pub fn grounds(&self, meter: &mut dyn Meter) -> Result<Vec<Ground<'_>>, Halt> {
-        let mut reader = self.reader(meter);
+        let mut reader = Reader::new(self.theory, meter);
         reader.meter.reserve(self.passes.state.facts.len() as u64)?;
+        let listed = bytes_of::<Ground<'_>>(self.passes.state.facts.len());
+        reader.meter.hold(Quantity::Memory, listed)?;
         let mut stating = Witnesses::new();
         let mut grounds = Vec::with_capacity(self.passes.state.facts.len());
         for entry in self.passes.state.facts.iter().flatten() {
@@ -589,21 +621,30 @@ impl<'a> Instance<'a> {
             });
         }
         forget(stating, reader.meter);
+        reader.end();
         Ok(grounds)
     }
 
     /// The rows of every signed relation that has one, each with the pass
-    /// that added it. The relations are in the order of their content.
+    /// that added it. The relations are in the order of their content. The
+    /// list and each table, at [`ChaseTable::memory`], are held as memory.
     ///
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
     pub fn tables<'m>(&self, meter: &mut (dyn Meter + 'm)) -> Result<Box<[ChaseTable]>, Halt> {
-        let mut tables = Vec::new();
+        let mut memory = Scratch::default();
+        let number = self.program.nodes.len();
+        // The tables move to a space of their own number.
+        memory.hold(bytes_of::<[ChaseTable; 2]>(number), meter)?;
+        let mut tables = Vec::with_capacity(number);
         for (&(sign, relation), extent) in self.program.nodes.iter().zip(&self.passes.state.extents)
         {
             meter.reserve(1)?;
-            let (mut rows, mut filled) = (Vec::new(), false);
+            let number = extent.rows.runs().map(Run::len).sum::<u64>();
+            let number = usize::try_from(number).map_err(|_overflow| FAULT)?;
+            memory.hold(bytes_of::<ChaseRow>(number), meter)?;
+            let (mut rows, mut filled) = (Vec::with_capacity(number), false);
             let mut read =
                 |row: &[u32], fact: u64, meter: &mut (dyn Meter + 'm)| -> Result<(), Halt> {
                     let entries = 1_u64.saturating_add(row.len() as u64);
@@ -614,13 +655,14 @@ impl<'a> Instance<'a> {
                         filled = true;
                     }
                     meter.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
-                    let values = row.iter().map(|&id| self.value(id));
+                    memory.hold(bytes_of::<Value>(row.len()), meter)?;
+                    let values = listed(row.iter().map(|&id| self.value(id)))?;
                     let begun = self
                         .passes
                         .starts
                         .partition_point(|&start| start as u64 <= fact);
                     rows.push(ChaseRow {
-                        values: values.collect::<Result<_, Halt>>()?,
+                        values: values.into(),
                         pass: u32::try_from(begun.saturating_sub(1)).unwrap_or(u32::MAX),
                     });
                     Ok(())
@@ -636,6 +678,10 @@ impl<'a> Instance<'a> {
                 });
             }
         }
-        Ok(tables.into())
+        let tables: Box<[ChaseTable]> = tables.into();
+        let rows = tables.iter().map(ChaseTable::memory).sum::<u64>();
+        let kept = bytes_of::<ChaseTable>(tables.len()).saturating_add(rows);
+        memory.keep(0, kept, meter);
+        Ok(tables)
     }
 }

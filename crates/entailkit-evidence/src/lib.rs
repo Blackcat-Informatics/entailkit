@@ -31,6 +31,7 @@ extern crate alloc;
 mod certificate;
 mod chase;
 mod identity;
+mod memory;
 mod mismatch;
 mod proof;
 mod result;
@@ -43,6 +44,7 @@ pub use certificate::{
 pub use chase::{
     Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
 };
+pub use memory::source_size;
 pub use mismatch::Mismatch;
 pub use proof::{
     Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table, proof_size,

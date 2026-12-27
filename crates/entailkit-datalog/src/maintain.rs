@@ -18,7 +18,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow, map_bytes};
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, gather_bytes, grow};
 use entailkit_evidence::{Charge, Mismatch, Stop};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Batch, Change, Run, Weight, merged};
@@ -69,7 +69,7 @@ pub(crate) fn rebase(
     }
     reader.meter.attribute(Charge::Maintenance);
     let mut scratch = Scratch::default();
-    let known = map_bytes::<ScopeId>(state.selection.len());
+    let known = gather_bytes::<ScopeId>(state.selection.len());
     let listed = bytes_of::<(Option<Batch>, Option<Change>, (usize, Run), u64)>;
     scratch.hold(known + listed(program.nodes.len()), reader.meter)?;
     let chosen = bytes_of::<ScopeId>(selected.len());
@@ -281,6 +281,11 @@ fn install<A: Account + ?Sized>(state: &mut Materialization, moved: Move, accoun
     state.boxed = state.boxed.saturating_sub(freed);
     account.release(Quantity::Memory, freed);
     state.record(moved.entries, account);
+    debug_assert_eq!(
+        state.boxed,
+        state.facts.iter().flatten().map(Entry::boxed).sum::<u64>(),
+        "each fact adds what it boxes once"
+    );
     for (node, run) in moved.runs {
         if let Some(extent) = state.extents.get_mut(node) {
             extent.rows.replace(run, account);

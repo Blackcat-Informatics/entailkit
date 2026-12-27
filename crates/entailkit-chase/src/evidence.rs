@@ -7,10 +7,11 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Digest, Quantity};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, listed};
 use entailkit_datalog::{Ground, Halt, Instance};
 use entailkit_evidence::{
-    Chase, ChaseStep, Meter, Mismatch, TerminationCertificate, Value, proof_size,
+    Chase, ChaseStep, ChaseTable, Meter, Mismatch, TerminationCertificate, Value, Witness,
+    proof_size,
 };
 
 use crate::triggers::{Fired, Firing};
@@ -32,13 +33,26 @@ pub(crate) fn build(
     // The digests are those of the question, the program and the source.
     let digests = 2 + u64::from(question.is_some());
     meter.hold(Quantity::ProofBytes, proof_size(copied as u64, digests))?;
+    let boxed = fired.witnesses.iter().map(Witness::boxed);
+    let boxed = boxed.fold(certificate.memory(), u64::saturating_add);
+    let mut memory = Scratch::default();
+    memory.hold(boxed, meter)?;
+    memory.hold(bytes_of::<Witness>(fired.witnesses.len()), meter)?;
+    let grounds = instance.grounds(meter)?;
+    let most = grounds.len().saturating_add(fired.triggers.len());
+    let listed = bytes_of::<ChaseStep>(most);
+    let listed = listed.saturating_add(bytes_of::<u32>(grounds.len()));
+    let listed = listed.saturating_add(bytes_of::<Option<u32>>(fired.triggers.len()));
+    memory.hold(listed, meter)?;
     let mut steps = Steps {
         instance,
-        listed: Vec::new(),
-        places: Vec::new(),
+        listed: Vec::with_capacity(most),
+        places: Vec::with_capacity(grounds.len()),
+        memory,
     };
     let mut firings: Vec<Option<u32>> = vec![None; fired.triggers.len()];
-    for ground in instance.grounds(meter)? {
+    let read = bytes_of::<Ground<'_>>(grounds.capacity());
+    for ground in grounds {
         let step = match ground {
             Ground::Claim(claim) => ChaseStep::Claim(claim),
             Ground::Rule {
@@ -65,14 +79,28 @@ pub(crate) fn build(
         let place = steps.push(step, meter)?;
         steps.places.push(place);
     }
-    let steps = steps.listed.into();
-    Ok(Chase {
+    meter.release(Quantity::Memory, read);
+    let Steps {
+        listed, mut memory, ..
+    } = steps;
+    if listed.len() < most {
+        // The list moves to a space of its own length.
+        memory.hold(bytes_of::<ChaseStep>(listed.len()), meter)?;
+    }
+    let steps = listed.into();
+    let tables = instance.tables(meter)?;
+    let rows = tables.iter().map(ChaseTable::memory);
+    let rows = rows.fold(bytes_of::<ChaseTable>(tables.len()), u64::saturating_add);
+    let chase = Chase {
         question,
         certificate: certificate.clone(),
         witnesses: fired.witnesses.as_slice().into(),
         steps,
-        tables: instance.tables(meter)?,
-    })
+        tables,
+    };
+    // The tables are held apart.
+    memory.keep(0, chase.memory().saturating_sub(rows), meter);
+    Ok(chase)
 }
 
 /// The steps written so far.
@@ -81,6 +109,7 @@ struct Steps<'a> {
     listed: Vec<ChaseStep>,
     /// The step of each fact.
     places: Vec<u32>,
+    memory: Scratch,
 }
 
 impl Steps<'_> {
@@ -96,31 +125,36 @@ impl Steps<'_> {
         let created = trigger.witnesses.len() as u64;
         meter.reserve(created)?;
         meter.hold(Quantity::ProofBytes, proof_size(created, 0))?;
+        let size = bytes_of::<u32>(trigger.witnesses.len());
+        self.memory.hold(size, meter)?;
         let witness = |&id: &u32| match self.instance.value(id)? {
             Value::Witness(witness) => Ok(witness),
             Value::Constant(_) => Err(Halt::Failed(Mismatch::Length)),
         };
-        let witnesses = trigger.witnesses.iter().map(witness);
+        let witnesses = listed(trigger.witnesses.iter().map(witness))?;
         let step = ChaseStep::Trigger {
             rule: trigger.rule,
-            witnesses: witnesses.collect::<Result<_, Halt>>()?,
+            witnesses: witnesses.into(),
             substitution: self.values(&trigger.substitution, meter)?,
             premises: self.premises(&trigger.premises, meter)?,
         };
         self.push(step, meter)
     }
 
-    fn values(&self, ids: &[u32], meter: &mut dyn Meter) -> Result<Box<[Value]>, Halt> {
+    fn values(&mut self, ids: &[u32], meter: &mut dyn Meter) -> Result<Box<[Value]>, Halt> {
         meter.reserve(ids.len() as u64)?;
         meter.hold(Quantity::ProofBytes, proof_size(ids.len() as u64, 0))?;
-        ids.iter().map(|&id| self.instance.value(id)).collect()
+        self.memory.hold(bytes_of::<Value>(ids.len()), meter)?;
+        let values = listed(ids.iter().map(|&id| self.instance.value(id)))?;
+        Ok(values.into())
     }
 
-    fn premises(&self, facts: &[usize], meter: &mut dyn Meter) -> Result<Box<[u32]>, Halt> {
+    fn premises(&mut self, facts: &[usize], meter: &mut dyn Meter) -> Result<Box<[u32]>, Halt> {
         meter.reserve(facts.len() as u64)?;
         meter.hold(Quantity::ProofBytes, proof_size(facts.len() as u64, 0))?;
-        let place = |&fact: &usize| self.places.get(fact).copied();
-        let premises: Option<_> = facts.iter().map(place).collect();
-        premises.ok_or(Halt::Failed(Mismatch::Length))
+        self.memory.hold(bytes_of::<u32>(facts.len()), meter)?;
+        let fault = Halt::Failed(Mismatch::Length);
+        let place = |&fact: &usize| self.places.get(fact).copied().ok_or(fault);
+        Ok(listed(facts.iter().map(place))?.into())
     }
 }

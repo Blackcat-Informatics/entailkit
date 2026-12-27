@@ -7,13 +7,14 @@ use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, key_bytes, lists_bytes};
 use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_rdf::Term;
 use entailkit_terms::{SymbolId, Term as Stored};
 
-use crate::output::{Node, Triples, label};
+use crate::output::{Node, Triples, label, shared};
 use crate::program::Program;
 use crate::rules::Rule;
 
@@ -108,7 +109,7 @@ impl<'a> Program<'a> {
         meter: &mut dyn Meter,
     ) -> Result<Results<'a>, Halt> {
         meter.attribute(Charge::Output);
-        let mut reading = Reading::open(self, theory, Vec::new())?;
+        let mut reading = Reading::open(self, theory, Vec::new(), meter)?;
         for step in &closure.derivation.steps {
             meter.reserve(1)?;
             match step {
@@ -123,10 +124,10 @@ impl<'a> Program<'a> {
             for row in &table.rows {
                 meter.reserve(4)?;
                 let values: Vec<Value> = row.iter().copied().map(Value::Constant).collect();
-                reading.row(&values)?;
+                reading.row(&values, meter)?;
             }
         }
-        Ok(reading.close())
+        Ok(reading.close(meter))
     }
 
     /// Reads the triples and the counts of a chase that a checker accepted
@@ -160,12 +161,25 @@ impl<'a> Program<'a> {
         for witness in &chase.witnesses {
             meter.reserve(1_u64.saturating_add(witness.frontier.len() as u64))?;
         }
+        let count = chase.witnesses.len();
+        let widest = chase.witnesses.iter().map(|held| held.frontier.len()).max();
+        let named = bytes_of::<Digest>(widest.unwrap_or(0).saturating_add(3));
+        let mut scratch = Scratch::default();
+        scratch.hold(
+            bytes_of::<Digest>(count)
+                .saturating_add(named.saturating_mul(3))
+                .saturating_add(key_bytes(named)),
+            meter,
+        )?;
+        meter.hold(Quantity::Memory, bytes_of::<Arc<str>>(count))?;
         let identities = chase.witness_identities(theory).map_err(Halt::Failed)?;
-        let mut labels = Vec::with_capacity(identities.len());
+        let mut labels = Vec::with_capacity(count);
         for identity in &identities {
             labels.push(label(identity, &self.labels, meter)?);
         }
-        let mut reading = Reading::open(self, theory, labels)?;
+        drop(identities);
+        scratch.end(meter);
+        let mut reading = Reading::open(self, theory, labels, meter)?;
         for step in &chase.steps {
             meter.reserve(1)?;
             match step {
@@ -192,10 +206,10 @@ impl<'a> Program<'a> {
             }
             for row in &table.rows {
                 meter.reserve(4)?;
-                reading.row(&row.values)?;
+                reading.row(&row.values, meter)?;
             }
         }
-        Ok(reading.close())
+        Ok(reading.close(meter))
     }
 }
 
@@ -219,6 +233,8 @@ struct Reading<'p, 'a> {
     labels: Vec<Arc<str>>,
     known: BTreeMap<Value, Node<'a>>,
     results: Results<'a>,
+    /// The memory of what the results do not keep.
+    memory: Scratch,
 }
 
 impl<'p, 'a> Reading<'p, 'a> {
@@ -226,7 +242,15 @@ impl<'p, 'a> Reading<'p, 'a> {
         program: &'p Program<'a>,
         theory: &'p PreparedTheory,
         labels: Vec<Arc<str>>,
+        meter: &mut dyn Meter,
     ) -> Result<Self, Halt> {
+        let rules = program.profile.rules();
+        meter.hold(Quantity::Memory, bytes_of::<Fired>(rules.len()))?;
+        let mut memory = Scratch::default();
+        memory.hold(
+            lists_bytes::<Rule>(1, program.profile.clauses().count()),
+            meter,
+        )?;
         let fired = |&rule: &Rule| Fired {
             rule,
             concluded: 0,
@@ -242,6 +266,7 @@ impl<'p, 'a> Reading<'p, 'a> {
                 .map(|clause| clause.rule)
                 .collect(),
             labels,
+            memory,
             known: BTreeMap::new(),
             results: Results {
                 triples: Triples::default(),
@@ -275,25 +300,26 @@ impl<'p, 'a> Reading<'p, 'a> {
     }
 
     /// Adds the triple of a row, or counts it as withheld.
-    fn row(&mut self, row: &[Value]) -> Result<(), Halt> {
+    fn row(&mut self, row: &[Value], meter: &mut dyn Meter) -> Result<(), Halt> {
         let &[subject, predicate, object] = row else {
             return Err(FOREIGN);
         };
-        let (subject, predicate) = (self.node(subject)?, self.node(predicate)?);
+        let (subject, predicate) = (self.node(subject, meter)?, self.node(predicate, meter)?);
         let withheld = &mut self.results.tally.withheld;
         match (subject, predicate) {
             (Node::Given(Term::Literal(_)), _) => withheld.literal_subject += 1,
             (Node::Given(Term::Triple(_)), _) => withheld.triple_term_subject += 1,
             (subject, Node::Given(Term::Iri(predicate))) => {
-                let object = self.node(object)?;
-                self.results.triples.push(subject, predicate, object);
+                let object = self.node(object, meter)?;
+                let triples = &mut self.results.triples;
+                triples.push(subject, predicate, object, meter)?;
             }
             _ => withheld.predicate += 1,
         }
         Ok(())
     }
 
-    fn node(&mut self, value: Value) -> Result<Node<'a>, Halt> {
+    fn node(&mut self, value: Value, meter: &mut dyn Meter) -> Result<Node<'a>, Halt> {
         if let Some(node) = self.known.get(&value) {
             return Ok(node.clone());
         }
@@ -306,14 +332,28 @@ impl<'p, 'a> Reading<'p, 'a> {
                     return Err(FOREIGN);
                 };
                 let name = self.theory.terms().symbol_name(*symbol)?;
-                Node::new(*self.program.terms.get(name).ok_or(FOREIGN)?)
+                let term = *self.program.terms.get(name).ok_or(FOREIGN)?;
+                if let Term::Blank(label) = term {
+                    meter.hold(Quantity::Memory, shared(label))?;
+                }
+                Node::new(term)
             }
         };
+        self.memory
+            .enter::<(Value, Node<'_>), _>(self.known.len(), meter)?;
         self.known.insert(value, node.clone());
         Ok(node)
     }
 
-    fn close(self) -> Results<'a> {
-        self.results
+    fn close(self, meter: &mut dyn Meter) -> Results<'a> {
+        let Self {
+            results,
+            labels,
+            memory,
+            ..
+        } = self;
+        meter.release(Quantity::Memory, bytes_of::<Arc<str>>(labels.capacity()));
+        memory.end(meter);
+        results
     }
 }

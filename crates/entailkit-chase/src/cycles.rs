@@ -9,8 +9,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::{bytes_of, lists_bytes};
 use entailkit_datalog::Halt;
-use entailkit_evidence::{Meter, Mismatch};
+use entailkit_evidence::Mismatch;
+
+use crate::acyclicity::Desk;
 
 /// A step from one node to another: the node it leads to and, for a
 /// creating edge, the rule that creates the witness.
@@ -24,19 +27,21 @@ pub(crate) struct Steps {
 
 impl Steps {
     /// Adds a node and returns its number.
-    pub(crate) fn node(&mut self) -> usize {
+    pub(crate) fn node(&mut self, desk: &mut Desk<'_>) -> Result<usize, Halt> {
+        desk.memory.grow(&mut self.edges, 1, desk.meter)?;
         self.edges.push(Vec::new());
-        self.edges.len() - 1
+        Ok(self.edges.len() - 1)
     }
 
     pub(crate) fn link(
         &mut self,
         from: usize,
         edge: Edge,
-        meter: &mut dyn Meter,
+        desk: &mut Desk<'_>,
     ) -> Result<(), Halt> {
-        meter.reserve(1)?;
+        desk.meter.reserve(1)?;
         if let Some(edges) = self.edges.get_mut(from) {
+            desk.memory.grow(edges, 1, desk.meter)?;
             edges.push(edge);
         }
         Ok(())
@@ -45,9 +50,13 @@ impl Steps {
     /// The greatest number of creating edges on a path to each node. For a
     /// graph with a cycle through a creating edge, the first rule whose
     /// witness such a cycle creates.
-    pub(crate) fn ranks(&self, meter: &mut dyn Meter) -> Result<Result<Vec<u32>, u32>, Halt> {
+    pub(crate) fn ranks(&self, desk: &mut Desk<'_>) -> Result<Result<Vec<u32>, u32>, Halt> {
         let fault = Halt::Failed(Mismatch::Length);
-        let (part, parts) = self.parts(meter)?;
+        let mark = desk.memory.held();
+        let number = self.edges.len();
+        let listed = bytes_of::<u32>(number).saturating_mul(2);
+        desk.memory.hold(listed, desk.meter)?;
+        let (part, parts) = self.parts(desk)?;
         let home = |node: usize| part.get(node).copied().ok_or(fault);
         let mut refused: Option<u32> = None;
         let mut ranks = vec![0_u32; parts.len()];
@@ -60,7 +69,7 @@ impl Steps {
                 .filter_map(|&node| self.edges.get(node))
                 .flatten()
             {
-                meter.reserve(1)?;
+                desk.meter.reserve(1)?;
                 let to = home(target)?;
                 if to == from {
                     let least = creates.into_iter().chain(refused).min();
@@ -73,17 +82,33 @@ impl Steps {
             }
         }
         if let Some(rule) = refused {
+            drop((part, parts, ranks));
+            desk.memory.rewind(mark, desk.meter);
             return Ok(Err(rule));
         }
-        let nodes = 0..self.edges.len();
-        let ranks = nodes.map(|node| ranks.get(home(node)?).copied().ok_or(fault));
-        ranks.collect::<Result<_, _>>().map(Ok)
+        let mut ranked = Vec::with_capacity(number);
+        for node in 0..number {
+            ranked.push(ranks.get(home(node)?).copied().ok_or(fault)?);
+        }
+        drop((part, parts, ranks));
+        let kept = mark.saturating_add(bytes_of::<u32>(number));
+        desk.memory.rewind(kept, desk.meter);
+        Ok(Ok(ranked))
     }
 
     /// The strongly connected parts of the graph, each after every part it
     /// leads to, and the part of each node.
-    fn parts(&self, meter: &mut dyn Meter) -> Result<(Vec<usize>, Vec<Vec<usize>>), Halt> {
+    fn parts(&self, desk: &mut Desk<'_>) -> Result<(Vec<usize>, Vec<Vec<usize>>), Halt> {
         const OPEN: usize = usize::MAX;
+        let number = self.edges.len();
+        let flat = bytes_of::<(usize, Option<(usize, usize)>)>(number);
+        let walked = lists_bytes::<(usize, usize)>(1, number.saturating_add(1));
+        let grouped = lists_bytes::<Vec<usize>>(1, number);
+        // The groups and the stack hold each node once.
+        let members = lists_bytes::<usize>(number.saturating_add(1), number.saturating_mul(2));
+        for listed in [flat, walked, grouped, members] {
+            desk.memory.hold(listed, desk.meter)?;
+        }
         let mut part = vec![OPEN; self.edges.len()];
         let mut parts: Vec<Vec<usize>> = Vec::new();
         // The number of each node in the order the walk enters it, and the
@@ -97,7 +122,7 @@ impl Steps {
             }
             let mut frames = vec![(root, 0_usize)];
             while let Some((node, taken)) = frames.pop() {
-                meter.reserve(1)?;
+                desk.meter.reserve(1)?;
                 if taken == 0 {
                     set(&mut numbers, node, Some((entered, entered)));
                     entered += 1;

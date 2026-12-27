@@ -5,7 +5,7 @@
 
 use alloc::boxed::Box;
 
-use entailkit_core::{Arena, Generation, Handle, HandleError, SourceRef};
+use entailkit_core::{Account, Arena, Generation, Handle, HandleError, SourceRef, bytes_of};
 
 /// A base sort as the caller named it.
 #[derive(Debug)]
@@ -191,6 +191,33 @@ pub struct TheoryDraft {
     pub(crate) forbidden: Arena<SymbolRef>,
     pub(crate) claims: Arena<ClaimDecl>,
     pub(crate) queries: Arena<QueryDecl>,
+    /// The bytes that the declarations box.
+    boxed: u64,
+}
+
+/// A list of declarations of a draft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The sorts.
+    Sort,
+    /// The types.
+    Type,
+    /// The symbols.
+    Symbol,
+    /// The variables.
+    Variable,
+    /// The terms.
+    Term,
+    /// The scopes.
+    Scope,
+    /// The rules.
+    Rule,
+    /// The relations that are never derived.
+    Forbidden,
+    /// The claims.
+    Claim,
+    /// The queries.
+    Query,
 }
 
 #[expect(
@@ -204,8 +231,61 @@ impl TheoryDraft {
         Self::default()
     }
 
+    /// The bytes the draft requests besides itself.
+    #[must_use]
+    pub const fn memory(&self) -> u64 {
+        let lists = [
+            self.sorts.memory(),
+            self.types.memory(),
+            self.symbols.memory(),
+            self.variables.memory(),
+            self.terms.memory(),
+            self.scopes.memory(),
+            self.rules.memory(),
+            self.forbidden.memory(),
+            self.claims.memory(),
+            self.queries.memory(),
+        ];
+        let (mut sum, mut rest) = (self.boxed, lists.as_slice());
+        while let [list, others @ ..] = rest {
+            sum = sum.saturating_add(*list);
+            rest = others;
+        }
+        sum
+    }
+
+    /// Makes room for one more declaration in a list, so stating it requests
+    /// only what the declaration boxes: its name, or the entries it lists.
+    ///
+    /// # Errors
+    ///
+    /// Returns the stop of the account. The draft is then as it was.
+    pub fn room<A: Account + ?Sized>(
+        &mut self,
+        part: Part,
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        match part {
+            Part::Sort => self.sorts.grow(1, account),
+            Part::Type => self.types.grow(1, account),
+            Part::Symbol => self.symbols.grow(1, account),
+            Part::Variable => self.variables.grow(1, account),
+            Part::Term => self.terms.grow(1, account),
+            Part::Scope => self.scopes.grow(1, account),
+            Part::Rule => self.rules.grow(1, account),
+            Part::Forbidden => self.forbidden.grow(1, account),
+            Part::Claim => self.claims.grow(1, account),
+            Part::Query => self.queries.grow(1, account),
+        }
+    }
+
+    const fn boxes(&mut self, bytes: u64) {
+        self.boxed = self.boxed.saturating_add(bytes);
+    }
+
     /// Declares a base sort. Two declarations with one name are one sort.
     pub fn sort(&mut self, name: &str) -> Result<SortRef, HandleError> {
+        self.boxes(name.len() as u64);
         self.sorts.push(SortDecl { name: name.into() })
     }
 
@@ -226,6 +306,7 @@ impl TheoryDraft {
 
     /// Declares a symbol with its type.
     pub fn symbol(&mut self, name: &str, ty: TypeRef) -> Result<SymbolRef, HandleError> {
+        self.boxes(name.len() as u64);
         self.symbols.push(SymbolDecl {
             name: name.into(),
             ty,
@@ -235,6 +316,7 @@ impl TheoryDraft {
     /// Declares a variable with its type. Two declarations with one name
     /// are two variables.
     pub fn variable(&mut self, name: &str, ty: TypeRef) -> Result<VariableRef, HandleError> {
+        self.boxes(name.len() as u64);
         self.variables.push(VariableDecl {
             name: name.into(),
             ty,
@@ -253,6 +335,7 @@ impl TheoryDraft {
 
     /// States a head applied to arguments in order.
     pub fn apply(&mut self, head: TermRef, arguments: &[TermRef]) -> Result<TermRef, HandleError> {
+        self.boxes(bytes_of::<TermRef>(arguments.len()));
         self.terms.push(TermDecl::Apply {
             head,
             arguments: arguments.into(),
@@ -266,6 +349,7 @@ impl TheoryDraft {
 
     /// Declares a scope. Two declarations with one name are one scope.
     pub fn scope(&mut self, name: &str) -> Result<ScopeRef, HandleError> {
+        self.boxes(name.len() as u64);
         self.scopes.push(ScopeDecl { name: name.into() })
     }
 
@@ -277,6 +361,11 @@ impl TheoryDraft {
         body: &[Literal],
         head: Literal,
     ) -> Result<(), HandleError> {
+        self.boxes(
+            bytes_of::<VariableRef>(variables.len())
+                + bytes_of::<Premise>(body.len())
+                + bytes_of::<(Box<[Literal]>, Literal)>(1),
+        );
         self.rules
             .push(RuleDecl {
                 variables: variables.into(),
@@ -303,6 +392,13 @@ impl TheoryDraft {
         body: &[Premise],
         disjuncts: &[&[Literal]],
     ) -> Result<(), HandleError> {
+        let atoms = disjuncts.iter().map(|all| bytes_of::<Literal>(all.len()));
+        self.boxes(
+            bytes_of::<VariableRef>(universals.len() + existentials.len())
+                + bytes_of::<Premise>(body.len())
+                + bytes_of::<Box<[Literal]>>(disjuncts.len())
+                + atoms.sum::<u64>(),
+        );
         self.rules
             .push(RuleDecl {
                 variables: universals.into(),
@@ -327,6 +423,7 @@ impl TheoryDraft {
         force: Force,
         source: SourceRef,
     ) -> Result<(), HandleError> {
+        self.boxes(source.as_str().len() as u64);
         self.claims
             .push(ClaimDecl {
                 content,

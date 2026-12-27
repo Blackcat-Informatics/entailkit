@@ -11,7 +11,8 @@ use entailkit_contract::{
     Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
 };
 use entailkit_core::{
-    Account, Amounts, Bound, Diagnostic, Digest, Kind, Levels, Quantity, SourcePath,
+    Account, Amounts, Bound, Diagnostic, Digest, Kind, Levels, Quantity, Scratch, SourcePath,
+    bytes_of, grow,
 };
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
@@ -20,7 +21,7 @@ use entailkit_evidence::{
 };
 use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, TheoryError, Unprepared, compile};
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
-use entailkit_session::{Cancellation, Carried, Ledger};
+use entailkit_session::{CONTROL, Cancellation, Carried, Ledger};
 
 use crate::held::{Held, opened};
 use crate::rejection::{Cause, Rejection};
@@ -182,7 +183,11 @@ impl Engine {
             .map_err(|faults| Rejection::lift(faults, Cause::Contract))?;
         let resource = &self.grant.resource;
         let mut account = Preparation(Levels::new(resource.quantities()));
-        compile(draft, &contract, resource, &mut account).map_err(|unprepared| {
+        let prepared = match account.hold(Quantity::Memory, CONTROL) {
+            Ok(()) => compile(draft, &contract, resource, &mut account),
+            Err(bound) => Err(Unprepared::Stopped(bound)),
+        };
+        prepared.map_err(|unprepared| {
             let faults = match unprepared {
                 Unprepared::Faults(faults) => faults,
                 Unprepared::Stopped(bound) => {
@@ -460,6 +465,7 @@ impl Engine {
             admitted.resource.quantities(),
             &Cancellation::new(),
         );
+        opened(&mut ledger).map_err(Refusal::Stopped)?;
         Ok(check(&inputs, evidence, &mut ledger)?)
     }
 }
@@ -531,12 +537,17 @@ pub(crate) fn run(
     let inputs = inputs(theory, admitted);
     let question = theory.terms().digest(admitted.question.goal).ok();
     let (goal, premises) = (&admitted.question, &admitted.premises);
+    let opening = match &held {
+        Some(_) => 0,
+        None => Held::opening(theory, premises),
+    };
+    let opened = opened(meter).and_then(|()| meter.hold(Quantity::Memory, opening));
+    let opened = opened.map_err(Halt::Stopped);
     let mut state = held.unwrap_or_else(|| Held::new(theory, premises));
     let mut settled = Settled::default();
     // No derivation of least height is defined over the rows of a chase, so a
     // request for one reaches the evaluator, which refuses the theory.
     let mut refused = Materialization::default();
-    let opened = opened(meter).map_err(Halt::Stopped);
     let found = opened.and_then(|()| match (&mut state, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
         (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
@@ -741,6 +752,7 @@ pub(crate) fn accept(
     meter: &mut dyn Meter,
     settled: &mut Settled,
 ) -> Result<(), Halt> {
+    let listed = bytes_of::<Body>(proposals.capacity());
     for body in proposals {
         let evidence = Evidence {
             snapshot: inputs.theory.snapshot(),
@@ -751,7 +763,11 @@ pub(crate) fn accept(
             meter.attribute(Charge::Output);
             meter.reserve(evidence.entries())?;
         }
+        let mut scratch = Scratch::default();
+        scratch.hold(evidence.naming(), meter)?;
         let identity = evidence.identity(inputs.theory).map_err(Halt::Failed)?;
+        scratch.end(meter);
+        grow(&mut settled.checked, 1, meter)?;
         settled.checked.push(Checked {
             evidence,
             identity,
@@ -759,6 +775,7 @@ pub(crate) fn accept(
             contract: inputs.theory.contract(),
         });
     }
+    meter.release(Quantity::Memory, listed);
     Ok(())
 }
 

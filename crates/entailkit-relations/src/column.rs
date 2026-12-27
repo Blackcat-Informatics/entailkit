@@ -156,6 +156,8 @@ fn spot(block: usize, offset: usize, width: u64) -> u64 {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Column {
     blocks: Vec<Block>,
+    /// The bytes that the values of the blocks take.
+    packed: u64,
     len: u64,
 }
 
@@ -166,11 +168,9 @@ impl Column {
         blocks.fold(0, |sum, block| sum + HEADER + block.bytes())
     }
 
-    /// The bytes the column requests besides itself.
-    pub(crate) fn memory(&self) -> u64 {
-        let listed = bytes_of::<Block>(self.blocks.capacity());
-        let blocks = self.blocks.iter();
-        blocks.fold(listed, |sum, block| sum + block.bytes())
+    /// The bytes the column requests besides itself. It reads no block.
+    pub(crate) const fn memory(&self) -> u64 {
+        bytes_of::<Block>(self.blocks.capacity()).saturating_add(self.packed)
     }
 
     /// The steps of a pass in order over every value.
@@ -294,6 +294,8 @@ pub(crate) struct Builder {
     blocks: Vec<Block>,
     pending: Vec<u64>,
     len: u64,
+    /// The bytes that the values of those blocks take.
+    packed: u64,
 }
 
 impl Builder {
@@ -324,7 +326,9 @@ impl Builder {
         account.hold(Quantity::Memory, bytes)?;
         grow(&mut self.blocks, 1, account)?;
         self.len += self.pending.len() as u64;
-        self.blocks.push(Block::pack(&self.pending, width));
+        let block = Block::pack(&self.pending, width);
+        self.packed += block.bytes();
+        self.blocks.push(block);
         self.pending.clear();
         Ok(())
     }
@@ -340,6 +344,7 @@ impl Builder {
         account.release(Quantity::Memory, waited);
         Ok(Column {
             blocks: self.blocks,
+            packed: self.packed,
             len: self.len,
         })
     }
