@@ -16,8 +16,9 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::mem::size_of;
 
-use entailkit_core::Account;
+use entailkit_core::{Account, Quantity, bytes_of};
 
 use crate::column::{Builder, Column, Values};
 use crate::lines::Reader;
@@ -69,6 +70,14 @@ impl Run {
         columns.fold(0, |sum, column| sum + column.bytes())
     }
 
+    /// The bytes the run requests besides itself.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        let listed = bytes_of::<Column>(self.columns.capacity());
+        let columns = self.columns.iter().chain([&self.notes]);
+        columns.fold(listed, |sum, column| sum + column.memory())
+    }
+
     /// The steps of a pass in order over the whole run.
     #[must_use]
     pub fn lines(&self) -> u64 {
@@ -92,13 +101,17 @@ impl Run {
         A: Account + ?Sized,
         E: From<A::Stop>,
     {
-        if self.rows > 0 {
-            account.spend(self.lines())?;
+        if self.rows == 0 {
+            return Ok(());
         }
+        account.spend(self.lines())?;
+        let reading = reading(self.arity());
+        account.hold(Quantity::Memory, reading)?;
         let mut rows = Cursor::new(self);
         while rows.advance() {
             visit(&rows.head, rows.note, account)?;
         }
+        account.release(Quantity::Memory, reading);
         Ok(())
     }
 
@@ -116,6 +129,20 @@ impl Run {
     pub(crate) const fn notes(&self) -> &Column {
         &self.notes
     }
+}
+
+/// The most bytes that reading a run of an arity in order requests.
+pub(crate) const fn reading(arity: usize) -> u64 {
+    let cursor = size_of::<Cursor<'_>>() as u64;
+    let column = (size_of::<Values<'_>>() + size_of::<u32>()) as u64;
+    cursor.saturating_add(column.saturating_mul(arity as u64))
+}
+
+/// The most bytes that searching a run of an arity requests.
+pub(crate) const fn seeking(arity: usize) -> u64 {
+    let seek = size_of::<Seek<'_>>() as u64;
+    let column = size_of::<u32>() + size_of::<(u64, u64)>() + size_of::<Reader>();
+    seek.saturating_add((column as u64).saturating_mul(arity as u64))
 }
 
 /// The rows of a run in order, one at a time.
@@ -163,14 +190,15 @@ pub(crate) struct Rows {
 
 impl Rows {
     /// A builder of rows of one arity.
-    pub(crate) fn new(arity: usize) -> Self {
+    pub(crate) fn new<A: Account + ?Sized>(arity: usize, account: &mut A) -> Result<Self, A::Stop> {
+        account.hold(Quantity::Memory, bytes_of::<Builder>(arity))?;
         let mut columns = Vec::with_capacity(arity);
         columns.resize_with(arity, Builder::default);
-        Self {
+        Ok(Self {
             columns,
             notes: Builder::default(),
             len: 0,
-        }
+        })
     }
 
     /// Appends a row with its annotation.
@@ -188,20 +216,26 @@ impl Rows {
         Ok(())
     }
 
-    /// The run of the rows appended.
+    /// The run of the rows appended. It stays held as memory at
+    /// [`Run::memory`].
     pub(crate) fn finish<A: Account + ?Sized>(self, account: &mut A) -> Result<Run, A::Stop> {
-        if self.len == 0 {
-            return Ok(Run::default());
-        }
-        let mut columns = Vec::with_capacity(self.columns.len());
-        for column in self.columns {
-            columns.push(column.finish(account)?);
-        }
-        Ok(Run {
-            columns,
-            notes: self.notes.finish(account)?,
-            rows: self.len,
-        })
+        let arity = self.columns.len();
+        let run = if self.len == 0 {
+            Run::default()
+        } else {
+            account.hold(Quantity::Memory, bytes_of::<Column>(arity))?;
+            let mut columns = Vec::with_capacity(arity);
+            for column in self.columns {
+                columns.push(column.finish(account)?);
+            }
+            Run {
+                columns,
+                notes: self.notes.finish(account)?,
+                rows: self.len,
+            }
+        };
+        account.release(Quantity::Memory, bytes_of::<Builder>(arity));
+        Ok(run)
     }
 }
 
@@ -227,8 +261,8 @@ impl<'a> Seek<'a> {
     pub fn new(run: &'a Run) -> Self {
         Self {
             run,
-            key: Vec::new(),
-            spans: Vec::new(),
+            key: Vec::with_capacity(run.arity()),
+            spans: Vec::with_capacity(run.arity()),
             readers: vec![Reader::new(); run.arity()],
             notes: Reader::new(),
         }

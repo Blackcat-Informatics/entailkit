@@ -144,7 +144,7 @@ impl<'p> State<'p> {
                 let runs: Vec<&Run> = extent.rows.runs().collect();
                 let mut held = |number| ledger.height(node, number).is_some();
                 let run = merged(&runs, &mut held, &mut count(&mut tally.search))?;
-                extent.rows.replace(run);
+                extent.rows.replace(run, &mut count(&mut tally.search));
             }
             ledger.prune(tally)?;
             self.ledger = Some(ledger);
@@ -252,7 +252,7 @@ impl<'p> State<'p> {
     fn derive(&self, plan: &Plan, delta: Option<usize>, tally: &mut Tally) -> Spent<Solutions> {
         let mut spend = count(&mut tally.search);
         spend.spend(plan.width as u64)?;
-        let mut solutions = Solutions::start(plan.width);
+        let mut solutions = Solutions::start(plan.width, &mut spend)?;
         for (place, (subgoal, pattern)) in plan.body.iter().zip(&plan.patterns).enumerate() {
             if solutions.is_empty() {
                 break;
@@ -455,7 +455,7 @@ impl<'p> State<'p> {
             let mut spend = count(&mut tally.search);
             if grows {
                 let push = extent.rows.push(run, &mut spend)?;
-                extent.rows.install(push);
+                extent.rows.install(push, &mut spend);
                 continue;
             }
             let mut runs: Vec<&Run> = extent.rows.runs().collect();
@@ -468,7 +468,7 @@ impl<'p> State<'p> {
                 runs.push(&run);
                 merged(&runs, &mut |_| true, &mut spend)?
             };
-            extent.rows.replace(whole);
+            extent.rows.replace(whole, &mut spend);
         }
         Ok(())
     }

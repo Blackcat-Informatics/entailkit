@@ -11,14 +11,14 @@ use alloc::vec::Vec;
 
 use entailkit_core::{Account, Quantity};
 use entailkit_evidence::{
-    Body, Closure, Derivation, Interpretation, Mismatch, Step, Stop, Table, proof_size,
+    Body, Closure, Derivation, Interpretation, Meter, Mismatch, Step, Stop, Table, proof_size,
 };
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Relation, Run, Seek, Weight};
 use entailkit_terms::TermId;
 
 use crate::heights;
-use crate::program::{Program, Reader};
+use crate::program::{Program, Reader, listed};
 use crate::state::{Entry, Materialization, Origin, rests_on};
 use crate::{Halt, Proofs};
 
@@ -184,13 +184,22 @@ pub(crate) fn derivation(
             Origin::Given(_) => return Err(fault),
         });
     }
+    forget(witnesses, reader.meter);
     Ok(Derivation {
         steps: steps.into(),
     })
 }
 
+/// Gives back the memory of the claims that [`witness`] listed.
+pub(crate) fn forget(witnesses: Witnesses, account: &mut dyn Meter) {
+    let held = witnesses.values().fold(0, |sum, held| sum + held.memory());
+    drop(witnesses);
+    account.release(Quantity::Memory, held);
+}
+
 /// The position of the first claim in force that states the row of a
-/// stated fact.
+/// stated fact. The claims about its relation stay listed in `witnesses`,
+/// held as memory.
 pub(crate) fn witness(
     program: &Program<'_>,
     reader: &mut Reader<'_, '_>,
@@ -202,10 +211,19 @@ pub(crate) fn witness(
         Slot::Occupied(slot) => slot.into_mut(),
         Slot::Vacant(slot) => {
             let weight = |scope: ScopeId| Weight::from(selected.contains(&scope));
+            let read = reader.stating(program, entry.node, &weight)?;
+            let arity = read.first().map_or(0, |(_, _, key, _)| key.len());
+            let most = Relation::<u32>::most(read.len(), arity);
+            reader.meter.hold(Quantity::Memory, most)?;
+            let listed = listed(&read);
             let mut first = Relation::new();
-            for (position, _, key, row) in reader.stating(program, entry.node, &weight)? {
+            for (position, _, key, row) in read {
                 first.insert(key, row, position);
             }
+            let spare = most.saturating_sub(first.memory());
+            reader
+                .meter
+                .release(Quantity::Memory, listed.saturating_add(spare));
             slot.insert(first)
         }
     };

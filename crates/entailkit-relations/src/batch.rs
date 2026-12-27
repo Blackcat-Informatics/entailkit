@@ -9,7 +9,7 @@ use alloc::collections::btree_map::Entry;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, bytes_of};
 use entailkit_terms::TermId;
 
 use crate::relation::{Key, Relation};
@@ -50,6 +50,25 @@ impl Batch {
                 }
             }
         }
+    }
+
+    /// The bytes the batch requests besides itself.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        let arity = self.changes.keys().next().map_or(0, |key| key.len());
+        Relation::<Weight>::most(self.len(), arity)
+    }
+
+    /// The most bytes that a [`Change`] by this batch requests while it is
+    /// found.
+    #[must_use]
+    pub fn changing(&self) -> u64 {
+        let arity = self.changes.keys().next().map_or(0, |key| key.len());
+        // Two lists that double hold at most three times their entries, and
+        // each at least four.
+        let listed = bytes_of::<Key>(self.len().saturating_mul(3).saturating_add(8));
+        let keys = bytes_of::<Digest>(arity).saturating_mul(self.len() as u64);
+        listed.saturating_add(keys)
     }
 
     /// The number of rows the batch changes.
@@ -113,6 +132,15 @@ impl fmt::Display for Underflow {
 impl core::error::Error for Underflow {}
 
 impl Relation<u64> {
+    /// The most bytes that the relation requests once a batch is applied.
+    #[must_use]
+    pub fn moved(&self, batch: &Batch) -> u64 {
+        let own = self.rows().next().map(|(key, ..)| key.len());
+        let given = batch.changes().next().map(|(key, ..)| key.len());
+        let arity = own.or(given).unwrap_or(0);
+        Self::most(self.len().saturating_add(batch.len()), arity)
+    }
+
     /// The rows whose support a batch would create or end. The relation
     /// does not change.
     ///

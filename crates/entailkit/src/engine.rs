@@ -512,7 +512,7 @@ pub(crate) struct Ran {
     question: Option<Digest>,
     proofs: Proofs,
     /// What a later attempt can continue from.
-    state: Held,
+    pub(crate) state: Held,
     /// The evidence the checker accepted, before a halt when there was one.
     pub(crate) settled: Settled,
     pub(crate) halt: Option<Halt>,

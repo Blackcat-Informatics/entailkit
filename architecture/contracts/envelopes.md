@@ -22,6 +22,8 @@ Distinguish a consumed proof premise from a unit of computing effort. Available 
 | `term_bytes` | The names, types and terms that an operation states: the bytes of each name, and four bytes for the kind of each sort, symbol, variable, type and term and for each part it names. The label of a created node is a name | A level |
 | `proof_bytes` | The evidence that an operation builds: eight bytes for each entry and 32 for each digest. An entry is a step, a row, a table, a level or a value that one of them names | A level |
 
+| `memory` | Bytes requested: the capacity of each list times the size of its entry, with what the entries box. An ordered map counts at a bound for its number of entries. The control space of 4096 bytes is held from the start | A level |
+
 A sum only grows. It counts the attempts that an attempt continues, and an investigation has one sum for all of its attempts. A level falls when the work releases what it holds. An attempt that continues another starts at the level that the continuation holds.
 
 The sizes of terms and of evidence are those of their content at fixed widths. They are the same on every target, and they are not the memory that holds the content. `Evidence::bytes` and `TermStore::bytes` give the size of a finished value. An attempt over a prepared theory states no term and holds none: the ceiling on term bytes bounds `prepare` and a materialization. A chain of runs builds its evidence anew in each run, so the ceiling on proof bytes binds each run alone. The ceiling bounds what an operation builds and not what a caller presents: `verify` holds no proof bytes.
@@ -30,7 +32,13 @@ An operation reserves an amount before it takes it. A refused reservation change
 
 `Attempt::peak` and `Run::peak` state the greatest amount of each quantity that the work held. Under ceilings equal to these amounts and to the steps, the same work ends in the same result, and under any less it stops.
 
-Counting is part of enforcement and is the same on every target. It measures nothing of the host. A measurement of elapsed time or of physical memory is made outside the library and has no account here.
+**Memory.** An operator holds the memory of what it returns, and whoever drops the value gives it back. A list that grows holds its new space before it requests it and gives the old space back after the entries have moved, so both count during the move. A merge of runs holds each block of its output while the runs it reads still count, and gives them back when the new run takes their place. The account therefore states the greatest amount held at one time, compaction included. After each whole step the level is that of the facts kept, and an attempt that continues another starts at that level.
+
+The ceiling on memory covers search, maintenance and compaction. Preparation, evidence, checking and delivery hold no memory in the account. The account also leaves out what the allocator itself uses and loses in fragments, the stack, and every value that belongs to the host: the theory, the graph and the request. The sizes are those that safe code states for its own lists, and no allocator confirms them.
+
+A memory ceiling below the control space stops an attempt before its first step. The space pays for the report of a stop and for the record that a later attempt continues from, so a stop at the ceiling needs none that was not held.
+
+Counting is part of enforcement. Every quantity but memory is counted the same on every target. Memory follows the size of a pointer on the target, and the width of a column of ids follows the order in which a theory names its terms. Counting measures nothing of the host. A measurement of elapsed time or of physical memory is made outside the library and has no account here.
 
 ### Implemented step account
 

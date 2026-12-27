@@ -206,7 +206,7 @@ fn joined(state: &State<'_>, plan: &Plan, row: &[u32], steps: &mut u64) -> Spent
     let sorted = records.sort(&mut spend)?;
     let mut pick = |group: &[u64], _: &mut _| Spent::Ok(group[0]);
     let (head, _) = sorted.run(&[], 0, &mut pick, &mut spend)?;
-    let mut solutions = Solutions::start(plan.width);
+    let mut solutions = Solutions::start(plan.width, &mut spend)?;
     solutions = solutions.extend(&plan.pattern, &[&head], &mut spend)?;
     for (subgoal, pattern) in plan.body.iter().zip(&plan.patterns) {
         let runs: Vec<&Run> = state.extents[subgoal.source].rows.runs().collect();

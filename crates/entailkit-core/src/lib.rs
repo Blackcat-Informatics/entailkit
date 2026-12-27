@@ -25,6 +25,7 @@ mod arena;
 mod diagnostic;
 mod digest;
 mod framing;
+mod memory;
 mod source;
 
 pub use account::{Account, Amounts, Levels, Quantity};
@@ -32,4 +33,5 @@ pub use arena::{Arena, Generation, Handle, HandleError};
 pub use diagnostic::{Bound, Diagnostic, Kind, Segment, SourcePath};
 pub use digest::{Digest, Sha256};
 pub use framing::{Domain, KeyWriter, StructuralKey};
+pub use memory::{Scratch, bytes_of, grow, map_bytes};
 pub use source::SourceRef;

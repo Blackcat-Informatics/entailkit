@@ -19,16 +19,16 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Digest, Quantity};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, map_bytes};
 use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value, proof_size};
 use entailkit_ir::{PreparedTheory, ScopeId, SignedAtom};
 use entailkit_relations::{Records, Run, Slot, Solutions, merged};
 
 use crate::Halt;
-use crate::commit::identity;
+use crate::commit::{identity, room, runs};
 use crate::program::{Node, Program, Reader};
-use crate::propose::{Witnesses, witness};
-use crate::rounds::{Lowered, lower, lowered, run};
+use crate::propose::{Witnesses, forget, witness};
+use crate::rounds::{Lowered, extended, lower, lowered, run};
 use crate::state::{Entry, Materialization, Origin, SETTLED};
 
 /// An atom of a rule, read for an [`Instance`].
@@ -118,6 +118,14 @@ impl Passes {
     pub fn facts(&self) -> u64 {
         self.state.facts()
     }
+
+    /// The bytes the passes request besides themselves. An instance holds
+    /// this memory for as long as it holds the passes.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        let starts = bytes_of::<usize>(self.starts.capacity());
+        starts.saturating_add(self.state.memory())
+    }
 }
 
 /// The rows of every signed relation of a theory, closed under its rules
@@ -181,7 +189,8 @@ impl<'a> Instance<'a> {
         let state = &mut passes.state;
         if passes.starts.is_empty() {
             let dictionary = reader.constants(&program, named)?;
-            state.begin(&program.nodes, &selected, dictionary);
+            state.begin(&program.nodes, &selected, dictionary, reader.meter)?;
+            grow(&mut passes.starts, 1, reader.meter)?;
             passes.starts.push(0);
         } else if state.nodes != program.nodes || !state.selection.iter().eq(&selected) {
             return Err(Halt::Failed(Mismatch::Foreign));
@@ -259,7 +268,8 @@ impl<'a> Instance<'a> {
     /// The ways a body holds in the closed rows that read a row added in
     /// the last pass, each way once: one batch for each literal, of the ways
     /// in which it is the last to read such a row. A body with no literal
-    /// holds once, in pass zero.
+    /// holds once, in pass zero. Each batch is held as memory at
+    /// [`Solutions::memory`].
     ///
     /// The ways follow the content of the rows. A relation is parted once in
     /// a pass into the rows before it and the rows it added, and that spends
@@ -282,7 +292,7 @@ impl<'a> Instance<'a> {
                 return Ok(Vec::new());
             }
             meter.reserve(1_u64.saturating_add(variables as u64))?;
-            return Ok(vec![Solutions::start(variables)]);
+            return Ok(vec![Solutions::start(variables, meter)?]);
         }
         let mut batches = Vec::with_capacity(body.len());
         for (newest, read) in body.iter().enumerate() {
@@ -292,7 +302,7 @@ impl<'a> Instance<'a> {
                 continue;
             }
             meter.reserve(1_u64.saturating_add(variables as u64))?;
-            let mut solutions = Solutions::start(variables);
+            let mut solutions = Solutions::start(variables, meter)?;
             for (place, pattern) in body.iter().enumerate() {
                 if solutions.is_empty() {
                     break;
@@ -306,9 +316,11 @@ impl<'a> Instance<'a> {
                     core::cmp::Ordering::Greater => &[before],
                 };
                 meter.reserve(1)?;
-                solutions = solutions.extend(&pattern.slots, runs, meter)?;
+                solutions = extended(&solutions, &pattern.slots, runs, meter)?;
             }
-            if !solutions.is_empty() {
+            if solutions.is_empty() {
+                meter.release(Quantity::Memory, solutions.memory());
+            } else {
                 batches.push(solutions);
             }
         }
@@ -321,16 +333,35 @@ impl<'a> Instance<'a> {
         if let Slotted::Vacant(slot) = self.split.entry(node) {
             let fault = Halt::Failed(Mismatch::Length);
             let extent = self.passes.state.extents.get(node).ok_or(fault)?;
-            let runs: Vec<&Run> = extent.rows.runs().collect();
+            let mut scratch = Scratch::default();
+            let runs = runs(&extent.rows, &mut scratch, meter)?;
             let start = self.passes.starts.last().map_or(0, |&start| start as u64);
             let before = merged(&runs, &mut |fact| fact < start, meter)?;
             let added = merged(&runs, &mut |fact| fact >= start, meter)?;
+            scratch.end(meter);
             slot.insert((before, added));
         }
         Ok(())
     }
 
-    /// Extends some solutions by every row that an atom reads.
+    /// Gives back the memory of the relations that were read in two parts.
+    fn join(&mut self, meter: &mut dyn Meter) {
+        let split = self.split.values();
+        let parted = split.fold(0, |sum, (before, added)| {
+            sum + before.memory() + added.memory()
+        });
+        self.split.clear();
+        meter.release(Quantity::Memory, parted);
+    }
+
+    /// Ends the use of the passes and gives back the memory of what the
+    /// instance holds beside them.
+    pub fn end(mut self, meter: &mut dyn Meter) {
+        self.join(meter);
+    }
+
+    /// Extends some solutions by every row that an atom reads. The memory
+    /// of those solutions stays held beside that of the result.
     ///
     /// # Errors
     ///
@@ -344,8 +375,11 @@ impl<'a> Instance<'a> {
         meter.reserve(1)?;
         let extent = self.passes.state.extents.get(pattern.node);
         let extent = extent.ok_or(Halt::Failed(Mismatch::Length))?;
-        let runs: Vec<&Run> = extent.rows.runs().collect();
-        Ok(solutions.extend(&pattern.slots, &runs, meter)?)
+        let mut scratch = Scratch::default();
+        let runs = runs(&extent.rows, &mut scratch, meter)?;
+        let found = solutions.extend(&pattern.slots, &runs, meter)?;
+        scratch.end(meter);
+        Ok(found)
     }
 
     /// The content identity of the value with an id: the digest of a
@@ -412,12 +446,20 @@ impl<'a> Instance<'a> {
         if u32::try_from(end).is_err() {
             return Err(fault);
         }
+        let mut scratch = Scratch::default();
+        let nodes = self.program.nodes.len();
+        let listed = map_bytes::<(usize, Vec<usize>)>(rows.len().min(nodes));
+        // A list that doubles holds at most three times its entries.
+        let numbers = bytes_of::<usize>(rows.len()).saturating_mul(4);
+        scratch.hold(listed.saturating_add(numbers), meter)?;
         let mut listed: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for (number, (pattern, _)) in rows.iter().enumerate() {
             listed.entry(pattern.node).or_default().push(number);
         }
         let mut first = self.passes.state.facts.len();
-        let mut taken = Vec::with_capacity(self.program.nodes.len());
+        let mut taken = Vec::new();
+        scratch.grow(&mut taken, nodes, meter)?;
+        scratch.hold(bytes_of::<Vec<Entry>>(nodes), meter)?;
         for (node, extent) in self.passes.state.extents.iter().enumerate() {
             let numbers = listed.remove(&node).unwrap_or_default();
             let (run, entries) = self.enter(node, (witnesses, rows), &numbers, first, meter)?;
@@ -426,13 +468,23 @@ impl<'a> Instance<'a> {
             // of the pass before.
             taken.push((extent.rows.push(run, meter)?, entries));
         }
+        let passes = &mut *self.passes;
+        let new = first.saturating_sub(passes.state.facts.len());
+        grow(&mut passes.state.facts, new, meter)?;
+        grow(&mut passes.starts, 1, meter)?;
+        let issued = &mut passes.state.dictionary.witnesses;
+        grow(issued, witnesses.len(), meter)?;
         // Every step is reserved, so the pass opens whole.
-        self.split.clear();
+        self.join(meter);
         let passes = &mut *self.passes;
         passes.starts.push(passes.state.facts.len());
+        let mut added = Vec::with_capacity(nodes);
         for (extent, (push, entries)) in passes.state.extents.iter_mut().zip(taken) {
-            extent.rows.install(push);
-            passes.state.facts.extend(entries.into_iter().map(Some));
+            extent.rows.install(push, meter);
+            added.push(entries);
+        }
+        for entries in added {
+            passes.state.record(entries, meter);
         }
         let dictionary = &mut passes.state.dictionary;
         dictionary.witnesses.extend_from_slice(witnesses);
@@ -440,6 +492,7 @@ impl<'a> Instance<'a> {
         passes.state.stratum = 0;
         // Past the seed, a rule that reads no row is not applied again.
         passes.state.commit = SETTLED + 1;
+        scratch.end(meter);
         Ok(())
     }
 
@@ -465,10 +518,13 @@ impl<'a> Instance<'a> {
             records.push(row, meter)?;
         }
         let extent = self.passes.state.extents.get(node).ok_or(fault)?;
-        let held: Vec<&Run> = extent.rows.runs().collect();
+        let mut scratch = Scratch::default();
+        let held = runs(&extent.rows, &mut scratch, meter)?;
         let sorted = records.sort(meter)?;
         let mut least = |group: &[u64], _: &mut _| group.first().copied().ok_or(fault);
         let (run, kept) = sorted.run(&held, first as u64, &mut least, meter)?;
+        meter.release(Quantity::Memory, sorted.memory());
+        drop(sorted);
         meter.hold(Quantity::Facts, kept.len() as u64)?;
         let issued = self.issued();
         let identity = |&id: &u32| {
@@ -480,7 +536,10 @@ impl<'a> Instance<'a> {
                 |place| witnesses.get(place).copied().ok_or(fault),
             )
         };
-        let mut entries = Vec::with_capacity(kept.len());
+        let mut entries = room(kept.len(), meter)?;
+        let keys = bytes_of::<Digest>(arity).saturating_mul(kept.len() as u64);
+        meter.hold(Quantity::Memory, keys)?;
+        let listed = bytes_of::<u64>(kept.capacity());
         for number in kept {
             let place = usize::try_from(number).ok();
             let number = place.and_then(|at| numbers.get(at)).ok_or(fault)?;
@@ -492,6 +551,8 @@ impl<'a> Instance<'a> {
                 origin: Origin::Given(self.passes.given.saturating_add(*number)),
             });
         }
+        meter.release(Quantity::Memory, listed);
+        scratch.end(meter);
         Ok((run, entries))
     }
 
@@ -527,6 +588,7 @@ impl<'a> Instance<'a> {
                 Origin::Given(number) => Ground::Given(*number),
             });
         }
+        forget(stating, reader.meter);
         Ok(grounds)
     }
 

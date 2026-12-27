@@ -50,11 +50,20 @@ impl Held {
         }
     }
 
+    /// The memory of the facts held, as [`Quantity::Memory`] counts it.
+    pub(crate) fn memory(&self) -> u64 {
+        match self {
+            Self::Facts(facts) => facts.memory(),
+            Self::Chase(chased) => chased.state.memory(),
+        }
+    }
+
     /// Holds in the account of an attempt what the attempts before it left,
     /// and checks that what they compared is within its ceiling.
     pub(crate) fn admit(&self, meter: &mut dyn Meter) -> Result<(), Stop> {
         meter.hold(Quantity::Joins, 0)?;
-        meter.hold(Quantity::Facts, self.facts())
+        meter.hold(Quantity::Facts, self.facts())?;
+        meter.hold(Quantity::Memory, self.memory())
     }
 
     /// Whether an attempt over some scopes continues it. Facts are

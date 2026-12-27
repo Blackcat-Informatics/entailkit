@@ -42,6 +42,7 @@ fn capping(
         Some(Quantity::Facts) => &mut resource.facts,
         Some(Quantity::TermBytes) => &mut resource.term_bytes,
         Some(Quantity::ProofBytes) => &mut resource.proof_bytes,
+        Some(Quantity::Memory) => &mut resource.memory,
     } = amount;
     resource
 }

@@ -14,11 +14,11 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::{convert, iter};
 
-use entailkit_core::{Account, Quantity};
+use entailkit_core::{Account, Quantity, Scratch, bytes_of};
 
 use crate::lines::{Reader, line, lines};
 use crate::pattern::Slot;
-use crate::run::{Run, Seek, id};
+use crate::run::{Run, Seek, id, seeking};
 
 /// The bytes of the rows one solution reads from one run: two positions.
 const BOUNDS: u64 = 16;
@@ -59,15 +59,35 @@ pub struct Solutions {
 }
 
 impl Solutions {
-    /// The one way no literal holds, over a number of variables.
-    #[must_use]
-    pub fn start(variables: usize) -> Self {
-        Self {
+    /// The one way no literal holds, over a number of variables. It is held
+    /// as memory at [`Solutions::memory`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the first stop of the account.
+    pub fn start<A: Account + ?Sized>(variables: usize, account: &mut A) -> Result<Self, A::Stop> {
+        account.hold(Quantity::Memory, table(variables, 0))?;
+        Ok(Self {
             len: 1,
             values: vec![None; variables],
             facts: Vec::new(),
             ordered: true,
-        }
+        })
+    }
+
+    /// The bytes the solutions request besides themselves, with those of
+    /// one [`Probe`] of them.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        let table = table(self.values.capacity(), self.facts.capacity());
+        let values = self.values.iter().flatten();
+        let values = values.fold(table, |sum, column| {
+            sum + bytes_of::<u32>(column.capacity())
+        });
+        let facts = self.facts.iter();
+        facts.fold(values, |sum, column| {
+            sum + bytes_of::<u64>(column.capacity())
+        })
     }
 
     /// The number of solutions.
@@ -116,8 +136,8 @@ impl Solutions {
     /// and a pattern that names a variable the solutions are not over
     /// reads no row.
     ///
-    /// The step counts its result and spends its work before it allocates
-    /// the result: the lines each search of a run brings in, the lines of
+    /// The step counts its result, spends its work and holds the result as
+    /// memory before it allocates it, at [`Solutions::memory`]: the lines each search of a run brings in, the lines of
     /// the solutions it reads, the lines of the rows it reads from the
     /// runs, the lines of the positions of the rows it finds, written once
     /// and read once, and the lines of the result it writes. It holds one of
@@ -133,18 +153,22 @@ impl Solutions {
         runs: &[&Run],
         account: &mut A,
     ) -> Result<Self, A::Stop> {
+        let mut scratch = Scratch::default();
+        let listed = bytes_of::<&Run>(runs.len());
+        let named = bytes_of::<(Role, u32)>(pattern.len());
+        let firsts = bytes_of::<Option<usize>>(self.values.len());
+        scratch.hold(listed + named + firsts, account)?;
         let fits = |run: &&Run| !run.is_empty() && run.arity() == pattern.len();
-        let runs: Vec<&Run> = runs.iter().copied().filter(fits).collect();
-        let none = Self {
-            len: 0,
-            ..Self::start(self.values.len())
+        let mut read = Vec::with_capacity(runs.len());
+        read.extend(runs.iter().copied().filter(fits));
+        let runs: Vec<&Run> = read;
+        let roles = self.roles(pattern);
+        let roles = roles.filter(|_| !runs.is_empty() && self.len > 0);
+        let Some(roles) = roles else {
+            let start = Self::start(self.values.len(), account)?;
+            scratch.end(account);
+            return Ok(Self { len: 0, ..start });
         };
-        let Some(roles) = self.roles(pattern) else {
-            return Ok(none);
-        };
-        if runs.is_empty() || self.len == 0 {
-            return Ok(none);
-        }
         let prefix = roles.iter().take_while(|role| role.fixed()).count();
         let step = Step {
             held: self,
@@ -152,8 +176,10 @@ impl Solutions {
             prefix,
             runs,
         };
-        let found = step.find(account)?;
-        step.build(&found, account)
+        let found = step.find(&mut scratch, account)?;
+        let built = step.build(&found, account)?;
+        scratch.end(account);
+        Ok(built)
     }
 
     /// What each position of a pattern does under these solutions, or
@@ -181,6 +207,13 @@ impl Solutions {
         }
         Some(roles)
     }
+}
+
+/// The bytes of the lists that some variables and literals take in
+/// solutions, with the readers of a probe.
+const fn table(variables: usize, literals: usize) -> u64 {
+    let values = bytes_of::<(Option<Vec<u32>>, Reader)>(variables);
+    values.saturating_add(bytes_of::<(Vec<u64>, Reader)>(literals))
 }
 
 /// One step of a join: the solutions it extends, what each position of
@@ -230,8 +263,13 @@ impl Step<'_> {
         })
     }
 
-    /// Seeks the rows of each run for each solution.
-    fn find<A: Account + ?Sized>(&self, account: &mut A) -> Result<Found, A::Stop> {
+    /// Seeks the rows of each run for each solution. The rows found are held
+    /// as memory in `scratch`.
+    fn find<A: Account + ?Sized>(
+        &self,
+        scratch: &mut Scratch,
+        account: &mut A,
+    ) -> Result<Found, A::Stop> {
         let len = self.held.len as u64;
         let slots = len * self.runs.len() as u64;
         let bound = self
@@ -244,6 +282,11 @@ impl Step<'_> {
             .iter()
             .skip(self.prefix)
             .any(|role| !matches!(role, Role::Free(_)));
+        let width = self.roles.len() + 1;
+        let probed = bytes_of::<(Reader, u32)>(self.runs.len() * width);
+        let sought = seeking(self.roles.len()).saturating_mul(self.runs.len() as u64);
+        scratch.hold(probed.saturating_add(sought), account)?;
+        scratch.hold(BOUNDS.saturating_mul(slots), account)?;
         let mut found = Found {
             bounds: Vec::with_capacity(usize::try_from(slots).unwrap_or(0)),
             picked: sifted.then(Vec::new),
@@ -251,7 +294,6 @@ impl Step<'_> {
             reads: 0,
         };
         let mut seeks: Vec<Seek<'_>> = self.runs.iter().copied().map(Seek::new).collect();
-        let width = self.roles.len() + 1;
         let mut readers = vec![Reader::new(); self.runs.len() * width];
         let mut key = vec![0; self.prefix];
         for at in 0..self.held.len {
@@ -266,7 +308,10 @@ impl Step<'_> {
             for ((run, seek), readers) in scopes {
                 let span = seek.range(&key, account)?;
                 let span = match &mut found.picked {
-                    Some(picked) => self.sift(run, at, span, picked, readers, account)?,
+                    Some(picked) => {
+                        let picked = (picked, &mut *scratch);
+                        self.sift(run, at, span, picked, readers, account)?
+                    }
                     None => span,
                 };
                 found.reads += self.reads(run, span, found.picked.as_deref(), readers);
@@ -292,7 +337,7 @@ impl Step<'_> {
         run: &Run,
         at: usize,
         (low, high): (u64, u64),
-        picked: &mut Vec<u64>,
+        (picked, scratch): (&mut Vec<u64>, &mut Scratch),
         readers: &mut [Reader],
         account: &mut A,
     ) -> Result<(u64, u64), A::Stop> {
@@ -328,6 +373,7 @@ impl Step<'_> {
                 wanted.is_some() && held(position, row) == wanted
             };
             if compared.clone().all(agrees) {
+                scratch.grow(picked, 1, account)?;
                 picked.push(row);
             }
         }
@@ -385,6 +431,10 @@ impl Step<'_> {
             (carried + fresh) * lines(4 * found.total) + (literals + 1) * lines(8 * found.total);
         account.spend(lines(BOUNDS * found.bounds.len() as u64) + found.reads + read + written)?;
         let total = usize::try_from(found.total).unwrap_or(0);
+        let listed = table(held.values.len(), held.facts.len() + 1);
+        let entries = 4 * (carried + fresh) + 8 * (literals + 1);
+        let columns = entries.saturating_mul(found.total);
+        account.hold(Quantity::Memory, listed.saturating_add(columns))?;
         let room = |column: &Option<Vec<u32>>| column.as_ref().map(|_| Vec::with_capacity(total));
         let mut values: Vec<Option<Vec<u32>>> = held.values.iter().map(room).collect();
         for (_, variable) in self.frees() {

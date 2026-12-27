@@ -142,7 +142,7 @@ fn fixpoint(input: &Input, tally: &mut Tally) -> Spent<Outcome> {
         let sorted = records.sort(&mut search)?;
         let (run, _) = fresh(&sorted, &[], 0, &mut search)?;
         let push = edge.push(run, &mut search)?;
-        edge.install(push);
+        edge.install(push, &mut search);
     }
     tally.logging += STATED * log.len() as u64;
     let mut path = Tiers::default();
@@ -188,7 +188,8 @@ fn commit(
     let mut search = count(&mut tally.search);
     let mut parts = Vec::new();
     if first {
-        let solutions = Solutions::start(arity).extend(&rules.whole, &edges, &mut search)?;
+        let solutions =
+            Solutions::start(arity, &mut search)?.extend(&rules.whole, &edges, &mut search)?;
         let (rule, head) = (0, &rules.whole[..]);
         parts.push(Part {
             rule,
@@ -197,7 +198,8 @@ fn commit(
         });
     }
     let newest = [path.newest()];
-    let mut solutions = Solutions::start(arity + 1).extend(&rules.whole, &newest, &mut search)?;
+    let mut solutions =
+        Solutions::start(arity + 1, &mut search)?.extend(&rules.whole, &newest, &mut search)?;
     if !solutions.is_empty() {
         solutions = solutions.extend(&rules.step, &edges, &mut search)?;
     }
@@ -233,11 +235,11 @@ fn commit(
             None
         };
         if let Some(whole) = whole {
-            path.replace(whole);
+            path.replace(whole, &mut search);
         }
     } else {
         let push = path.push(run, &mut search)?;
-        path.install(push);
+        path.install(push, &mut search);
     }
     Ok(kept.len())
 }

@@ -23,11 +23,21 @@ pub enum Quantity {
     /// The size of the evidence built: eight bytes for each of its entries
     /// and thirty-two for each digest.
     ProofBytes,
+    /// Memory requested at one time, in bytes: what the values of the
+    /// operation hold, with the space a value is copied to until the copy
+    /// ends.
+    Memory,
 }
 
 impl Quantity {
     /// Every quantity, in the order of the declaration.
-    pub const ALL: [Self; 4] = [Self::Joins, Self::Facts, Self::TermBytes, Self::ProofBytes];
+    pub const ALL: [Self; 5] = [
+        Self::Joins,
+        Self::Facts,
+        Self::TermBytes,
+        Self::ProofBytes,
+        Self::Memory,
+    ];
 
     /// The name of the quantity, which is that of its ceiling.
     #[must_use]
@@ -37,6 +47,7 @@ impl Quantity {
             Self::Facts => "facts",
             Self::TermBytes => "term_bytes",
             Self::ProofBytes => "proof_bytes",
+            Self::Memory => "memory",
         }
     }
 }

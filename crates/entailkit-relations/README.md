@@ -42,7 +42,11 @@ The crate knows no rule and derives nothing. An operator over runs takes
 the account of its caller. It spends steps there, where a step is one line
 of 64 bytes of memory brought in, and holds each candidate row it compares
 as a join. The count follows the stored sizes and not
-the machine, so it is the same on every target.
+the machine, so it is the same on every target. An operator also holds the
+memory of each list before the list grows, and returns a value whose memory
+is held. The caller gives that back when it drops the value. An operator
+that is refused changes no value of the caller, so a merge that is
+interrupted leaves its runs as they were.
 
 The crate is `no_std`, depends on no package outside the EntailKit
 workspace and compiles for `wasm32-unknown-unknown`.

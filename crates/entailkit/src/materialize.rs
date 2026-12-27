@@ -400,6 +400,8 @@ impl Engine {
         meter: &mut dyn Meter,
         read: &mut Read<'a>,
     ) -> Result<Box<Begun<'a>>, End> {
+        let opened = meter.hold(Quantity::Memory, 0);
+        opened.map_err(|stop| End::Halted(Halt::Stopped(stop)))?;
         let program =
             Program::read(regime.profile, graph, meter).map_err(|unread| match unread {
                 Unread::Stopped(stop) => End::Halted(Halt::Stopped(stop)),

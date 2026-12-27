@@ -8,9 +8,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, map_bytes};
 use entailkit_datalog::{Halt, Instance, Pattern};
-use entailkit_evidence::{Meter, Mismatch, Unsupported, Witness, witness_identity};
+use entailkit_evidence::{Meter, Mismatch, Unsupported, Value, Witness, witness_identity};
 use entailkit_ir::PreparedTheory;
 use entailkit_relations::{Probe, Records, Run, Slot, Solutions};
 
@@ -162,6 +162,10 @@ impl Law {
         }
         let shared = self.frontier.iter().copied().map(Slot::Variable);
         let shared: Vec<Slot<u32>> = shared.collect();
+        let mut scratch = Scratch::default();
+        let probed = bytes_of::<(u64, Probe<'_>, Solutions)>(batches.len());
+        let listed = bytes_of::<Slot<u32>>(shared.len());
+        scratch.hold(probed.saturating_add(listed), meter)?;
         let mut records = Records::new(shared.len());
         let mut matches = Matches {
             batches: Vec::with_capacity(batches.len()),
@@ -177,15 +181,27 @@ impl Law {
             sorted.run(&[], 0, &mut first, meter)?
         };
         let satisfied = self.satisfied(instance, &shared, &run, kept.len(), meter)?;
+        meter.release(Quantity::Memory, sorted.memory() + run.memory());
+        drop((sorted, run));
+        scratch.hold(bytes_of::<bool>(kept.len()), meter)?;
+        let new = satisfied.iter().filter(|&&held| !held).count();
+        grow(active, new, meter)?;
+        let boxed = bytes_of::<u32>(self.width) + bytes_of::<usize>(self.body.len());
+        meter.hold(Quantity::Memory, boxed.saturating_mul(new as u64))?;
         for (number, _) in kept.iter().zip(satisfied).filter(|&(_, held)| !held) {
             let (substitution, premises) = matches.read(self, *number, meter)?;
             active.push(Trigger {
                 law: self,
                 substitution,
                 premises,
-                witnesses: Vec::new(),
+                witnesses: Vec::with_capacity(self.width.saturating_sub(self.universals)),
             });
         }
+        let listed = bytes_of::<u64>(kept.capacity());
+        let read = batches.iter();
+        let read = read.fold(listed, |sum, batch| sum + batch.memory());
+        meter.release(Quantity::Memory, read);
+        scratch.end(meter);
         Ok(())
     }
 
@@ -200,13 +216,16 @@ impl Law {
         meter: &mut dyn Meter,
     ) -> Result<Vec<bool>, Halt> {
         meter.reserve(1_u64.saturating_add(self.width as u64))?;
-        let start = Solutions::start(self.width);
+        let start = Solutions::start(self.width, meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
+        meter.release(Quantity::Memory, start.memory());
         for atom in &self.head {
             if solutions.is_empty() {
                 break;
             }
-            solutions = instance.extend(&solutions, atom, meter)?;
+            let next = instance.extend(&solutions, atom, meter)?;
+            meter.release(Quantity::Memory, solutions.memory());
+            solutions = next;
         }
         meter.reserve(frontiers as u64)?;
         let mut satisfied = vec![false; frontiers];
@@ -218,6 +237,7 @@ impl Law {
                 *held = true;
             }
         }
+        meter.release(Quantity::Memory, solutions.memory());
         Ok(satisfied)
     }
 }
@@ -243,9 +263,60 @@ pub(crate) struct Fired {
     pub(crate) triggers: Vec<Firing>,
     /// The trigger and the head atom of each row given to the instance.
     pub(crate) heads: Vec<(usize, u32)>,
+    /// The bytes that the witnesses and the triggers box.
+    boxed: u64,
 }
 
 impl Fired {
+    /// The bytes the record requests besides itself.
+    pub(crate) fn memory(&self) -> u64 {
+        let witnesses = bytes_of::<Witness>(self.witnesses.capacity());
+        let triggers = bytes_of::<Firing>(self.triggers.capacity());
+        let heads = bytes_of::<(usize, u32)>(self.heads.capacity());
+        witnesses + triggers + heads + self.boxed
+    }
+
+    /// Reserves the memory of what a pass adds and of the lists it is made
+    /// from.
+    fn room(
+        &mut self,
+        active: &[Trigger<'_>],
+        scratch: &mut Scratch,
+        meter: &mut dyn Meter,
+    ) -> Result<Room, Halt> {
+        let laws = active.iter().map(|trigger| trigger.law);
+        let new = laws.clone().map(|law| law.width - law.universals).sum();
+        let given = laws.clone().map(|law| law.head.len()).sum();
+        let widest = laws
+            .clone()
+            .map(|law| law.frontier.len())
+            .max()
+            .unwrap_or(0);
+        let made = bytes_of::<((Digest, usize, u32), Digest)>(new);
+        let named = map_bytes::<((usize, u32), u32)>(new);
+        scratch.hold(made.saturating_add(named), meter)?;
+        scratch.hold(bytes_of::<(Digest, u32)>(widest), meter)?;
+        let frontiers = laws.clone().map(|law| {
+            let values = bytes_of::<Value>(law.frontier.len());
+            values.saturating_mul((law.width - law.universals) as u64)
+        });
+        let boxed = frontiers.fold(0, u64::saturating_add);
+        meter.hold(Quantity::Memory, boxed)?;
+        grow(&mut self.witnesses, new, meter)?;
+        grow(&mut self.heads, given, meter)?;
+        grow(&mut self.triggers, active.len(), meter)?;
+        let rows = laws.flat_map(|law| &law.head);
+        let rows = rows.map(|atom| bytes_of::<u32>(atom.slots().len()));
+        let rows = rows.fold(
+            bytes_of::<(&Pattern, Box<[u32]>)>(given),
+            u64::saturating_add,
+        );
+        scratch.hold(rows, meter)?;
+        scratch.hold(bytes_of::<(usize, u32)>(given), meter)?;
+        scratch.hold(bytes_of::<Witness>(new), meter)?;
+        Ok(Room { new, given, boxed })
+    }
+
     /// Creates the witnesses of the active triggers and adds the heads as
     /// the rows of the next pass, all in one step. A refused reservation
     /// leaves the record and the instance as they were.
@@ -259,18 +330,9 @@ impl Fired {
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
         let fault = Halt::Failed(Mismatch::Length);
-        let mut created = Vec::new();
-        for (place, trigger) in active.iter().enumerate() {
-            let frontier = trigger.frontier()?;
-            let law = trigger.law;
-            for (variable, _) in (0_u32..).zip(law.universals..law.width) {
-                meter.reserve(2_u64.saturating_add(frontier.len() as u64))?;
-                let digests = frontier.iter().map(|&id| instance.identity(id));
-                let digests: Vec<Digest> = digests.collect::<Result<_, _>>()?;
-                let identity = witness_identity(&law.identity, variable, &digests);
-                created.push((identity, place, variable));
-            }
-        }
+        let mut scratch = Scratch::default();
+        let Room { new, given, boxed } = self.room(&active, &mut scratch, meter)?;
+        let mut created = create(&active, new, instance, meter)?;
         created.sort_unstable();
         let identities: Vec<Digest> = created.iter().map(|&(identity, ..)| identity).collect();
         let first = instance.next()?;
@@ -291,8 +353,8 @@ impl Fired {
             let trigger = active.get_mut(place).ok_or(fault)?;
             trigger.witnesses.push(id);
         }
-        let mut rows = Vec::new();
-        let mut heads = Vec::new();
+        let mut rows = Vec::with_capacity(given);
+        let mut heads = Vec::with_capacity(given);
         for (place, trigger) in (self.triggers.len()..).zip(&active) {
             for (atom, pattern) in (0_u32..).zip(&trigger.law.head) {
                 meter.reserve(1_u64.saturating_add(pattern.slots().len() as u64))?;
@@ -302,6 +364,16 @@ impl Fired {
             }
         }
         instance.add(&identities, &rows, meter)?;
+        let fired = active.iter().map(|trigger| {
+            let values = trigger
+                .law
+                .width
+                .saturating_add(trigger.witnesses.capacity());
+            let values = values.saturating_sub(trigger.witnesses.len());
+            bytes_of::<u32>(values) + bytes_of::<usize>(trigger.premises.len())
+        });
+        self.boxed = fired.fold(self.boxed.saturating_add(boxed), u64::saturating_add);
+        let listed = bytes_of::<Trigger<'_>>(active.capacity());
         self.witnesses.append(&mut witnesses);
         self.heads.append(&mut heads);
         self.triggers
@@ -311,7 +383,42 @@ impl Fired {
                 premises: trigger.premises,
                 witnesses: trigger.witnesses.into(),
             }));
+        meter.release(Quantity::Memory, listed);
+        scratch.end(meter);
         meter.applied();
         Ok(())
     }
+}
+
+/// What one pass adds.
+struct Room {
+    /// The number of witnesses.
+    new: usize,
+    /// The number of head rows.
+    given: usize,
+    /// The bytes that the witnesses box.
+    boxed: u64,
+}
+
+/// The identity of each witness of the active triggers, with the position of
+/// its trigger and its variable.
+fn create(
+    active: &[Trigger<'_>],
+    new: usize,
+    instance: &Instance<'_>,
+    meter: &mut dyn Meter,
+) -> Result<Vec<(Digest, usize, u32)>, Halt> {
+    let mut created = Vec::with_capacity(new);
+    for (place, trigger) in active.iter().enumerate() {
+        let frontier = trigger.frontier()?;
+        let law = trigger.law;
+        for (variable, _) in (0_u32..).zip(law.universals..law.width) {
+            meter.reserve(2_u64.saturating_add(frontier.len() as u64))?;
+            let digests = frontier.iter().map(|&id| instance.identity(id));
+            let digests: Vec<Digest> = digests.collect::<Result<_, _>>()?;
+            let identity = witness_identity(&law.identity, variable, &digests);
+            created.push((identity, place, variable));
+        }
+    }
+    Ok(created)
 }

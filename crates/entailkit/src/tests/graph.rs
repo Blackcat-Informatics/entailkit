@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 
 use crate::{
     Cancellation, Engine, Envelopes, EpistemicEnvelope, Evaluation, Force, HostGrant, Identities,
-    Information, Kind, Literal as Signed, PreparedTheory, QueryRef, Report, Request,
+    Information, Kind, Literal as Signed, PreparedTheory, Quantity, QueryRef, Report, Request,
     ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Stop, SymbolRef, TermRef,
     TheoryDraft, TypeRef, ValueEnvelope,
 };
@@ -335,7 +335,14 @@ fn a_graph_and_its_native_statement_have_one_snapshot_and_answer_alike() {
         assert_eq!(found.completeness, stated.completeness);
         assert_eq!(found.preservation, stated.preservation);
         assert_eq!(found.information, stated.information);
-        assert_eq!(found.attempt, stated.attempt);
+        // The width of a column of ids follows the order of the names, so the
+        // two hold the same facts in a few bytes more or less.
+        let but_memory = |report: &Report| {
+            let mut attempt = report.attempt?;
+            attempt.peak = attempt.peak.with(Quantity::Memory, 0);
+            Some(attempt)
+        };
+        assert_eq!(but_memory(&found), but_memory(&stated));
         assert_eq!(found.identities, stated.identities);
         assert_ne!(found.identities, Identities::default());
     }

@@ -8,7 +8,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Account, Digest, Quantity, bytes_of};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Key, Relation, Tiers};
 use entailkit_terms::TermId;
@@ -44,6 +44,28 @@ pub(crate) struct Entry {
     pub(crate) origin: Origin,
 }
 
+impl Entry {
+    /// The bytes the fact boxes.
+    pub(crate) fn boxed(&self) -> u64 {
+        let key = bytes_of::<Digest>(self.key.len());
+        key.saturating_add(self.origin.boxed())
+    }
+}
+
+impl Origin {
+    /// The bytes a justification boxes.
+    pub(crate) fn boxed(&self) -> u64 {
+        match self {
+            Self::Stated | Self::Given(_) => 0,
+            Self::Rule {
+                substitution,
+                premises,
+                ..
+            } => bytes_of::<u32>(substitution.len()) + bytes_of::<usize>(premises.len()),
+        }
+    }
+}
+
 /// The facts a fact was derived from. A stated or given fact rests on none.
 pub(crate) fn rests_on(entry: &Entry) -> &[usize] {
     match &entry.origin {
@@ -70,6 +92,13 @@ pub(crate) struct Dictionary {
 }
 
 impl Dictionary {
+    /// The bytes the dictionary requests besides itself.
+    pub(crate) fn memory(&self) -> u64 {
+        let constants = bytes_of::<TermId>(self.constants.capacity());
+        let ranks = bytes_of::<u32>(self.ranks.capacity());
+        constants + ranks + bytes_of::<Digest>(self.witnesses.capacity())
+    }
+
     /// The id of a constant, or `None` for a term that no rule and no
     /// claim of the question names.
     pub(crate) fn id(&self, term: TermId) -> Option<u32> {
@@ -135,6 +164,8 @@ pub struct Materialization {
     /// The facts in the order they were recorded. A fact is recorded after
     /// the facts it rests on, and a removed fact leaves its place empty.
     pub(crate) facts: Vec<Option<Entry>>,
+    /// The bytes those facts box.
+    pub(crate) boxed: u64,
     /// The stratum in progress.
     pub(crate) stratum: usize,
     /// The last commit of that stratum, or zero before its seed.
@@ -155,17 +186,61 @@ impl Materialization {
         rows.sum()
     }
 
+    /// The bytes the value requests besides itself. An evaluation holds this
+    /// memory for as long as it holds the value.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        debug_assert_eq!(
+            self.boxed,
+            self.facts.iter().flatten().map(Entry::boxed).sum::<u64>(),
+            "each fact adds what it boxes once"
+        );
+        let listed = bytes_of::<Node>(self.nodes.capacity())
+            + bytes_of::<ScopeId>(self.selection.capacity())
+            + bytes_of::<Extent>(self.extents.capacity())
+            + bytes_of::<Option<Entry>>(self.facts.capacity());
+        let extents = self.extents.iter();
+        let rows = extents.fold(listed, |sum, extent| {
+            sum + extent.rows.memory() + extent.base.memory()
+        });
+        rows + self.dictionary.memory() + self.boxed
+    }
+
     /// Binds a value that holds nothing to the relations of a question and
-    /// to the constants they name.
-    pub(crate) fn begin(
+    /// to the constants they name. The dictionary is held as memory already.
+    pub(crate) fn begin<A: Account + ?Sized>(
         &mut self,
         nodes: &[Node],
         selected: &BTreeSet<ScopeId>,
         dictionary: Dictionary,
-    ) {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        let listed = bytes_of::<(Node, Extent)>(nodes.len());
+        account.hold(
+            Quantity::Memory,
+            listed + bytes_of::<ScopeId>(selected.len()),
+        )?;
         self.nodes = nodes.into();
         self.extents = vec![Extent::default(); nodes.len()];
-        self.selection = selected.iter().copied().collect();
+        self.selection = selection(selected);
         self.dictionary = dictionary;
+        Ok(())
     }
+
+    /// Records facts whose memory is held, in a list that has room for
+    /// them, and gives back the memory of the list they came in.
+    pub(crate) fn record<A: Account + ?Sized>(&mut self, entries: Vec<Entry>, account: &mut A) {
+        let listed = bytes_of::<Entry>(entries.capacity());
+        let boxed = entries.iter().map(Entry::boxed);
+        self.boxed = boxed.fold(self.boxed, u64::saturating_add);
+        self.facts.extend(entries.into_iter().map(Some));
+        account.release(Quantity::Memory, listed);
+    }
+}
+
+/// The selected scopes as a list of their number.
+pub(crate) fn selection(selected: &BTreeSet<ScopeId>) -> Vec<ScopeId> {
+    let mut listed = Vec::with_capacity(selected.len());
+    listed.extend(selected);
+    listed
 }

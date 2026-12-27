@@ -66,6 +66,14 @@ pub struct Carried {
     pub joins: u64,
 }
 
+/// The memory held back to state how an attempt ended: its report and the
+/// record that a later attempt continues from, with what each boxes itself.
+/// The facts of a continuation are held apart from it.
+///
+/// Every account holds it from its start, so a memory ceiling below it stops
+/// an attempt at once.
+pub const CONTROL: u64 = 4096;
+
 /// The account of the steps of one attempt, and of the other quantities it
 /// holds.
 ///
@@ -96,7 +104,8 @@ impl Ledger {
     /// earlier account counts toward the ceiling, so the ceiling bounds
     /// the carried work and the new work together. The joins do likewise. A
     /// ceiling below what is carried refuses the first reservation of its
-    /// quantity, one of nothing included.
+    /// quantity, one of nothing included, and so does a memory ceiling below
+    /// [`CONTROL`].
     #[must_use]
     pub fn carrying(
         ceiling: u64,
@@ -104,7 +113,9 @@ impl Ledger {
         carried: Carried,
         cancellation: &Cancellation,
     ) -> Self {
-        let held = Amounts::default().with(Quantity::Joins, carried.joins);
+        let held = Amounts::default()
+            .with(Quantity::Joins, carried.joins)
+            .with(Quantity::Memory, CONTROL);
         Self {
             ceiling,
             consumed: carried.work.steps,

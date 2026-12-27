@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::collections::btree_map::Entry;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, bytes_of, map_bytes};
 use entailkit_terms::{TermError, TermId, TermStore};
 
 /// The digests of the terms of a row.
@@ -61,6 +61,21 @@ impl<A> Relation<A> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
+    }
+
+    /// The bytes the relation requests besides itself.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        let arity = self.rows.keys().next().map_or(0, |key| key.len());
+        Self::most(self.len(), arity)
+    }
+
+    /// The most bytes that a relation of some rows of one arity requests.
+    #[must_use]
+    pub const fn most(rows: usize, arity: usize) -> u64 {
+        let nodes = map_bytes::<(Key, (Box<[TermId]>, A))>(rows);
+        let row = bytes_of::<(Digest, TermId)>(arity);
+        nodes.saturating_add(row.saturating_mul(rows as u64))
     }
 
     /// The row under a key, with its annotation.

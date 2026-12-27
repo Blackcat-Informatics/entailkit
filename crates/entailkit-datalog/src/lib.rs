@@ -234,7 +234,7 @@ fn complete(
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
     if state.is_empty() {
         let dictionary = reader.constants(program, Vec::new())?;
-        state.begin(&program.nodes, &selected, dictionary);
+        state.begin(&program.nodes, &selected, dictionary, reader.meter)?;
         reader.meter.applied();
     } else if state.nodes == program.nodes {
         maintain::rebase(program, state, reader, &selected)?;

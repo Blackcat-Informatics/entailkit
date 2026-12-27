@@ -44,6 +44,7 @@ pub(crate) fn search(
     let mut passes = Passes::default();
     let found = blocked(theory, firing, &mut passes, meter);
     meter.release(Quantity::Facts, passes.facts());
+    meter.release(Quantity::Memory, passes.memory());
     found
 }
 
@@ -61,12 +62,16 @@ fn blocked(
     let presumed = Presumed::add(&mut instance, firing, meter)?;
     instance.close(meter)?;
     let width = rule.variables.len();
-    let mut solutions = Solutions::start(width);
+    let mut solutions = Solutions::start(width, meter)?;
     for atom in &rule.head {
         let atom = instance.pattern(atom, width, meter)?;
         let atom = atom.bound(|variable| presumed.values.get(&variable).copied());
-        solutions = instance.extend(&solutions, &atom, meter)?;
+        let next = instance.extend(&solutions, &atom, meter)?;
+        meter.release(Quantity::Memory, solutions.memory());
+        solutions = next;
         if solutions.is_empty() {
+            meter.release(Quantity::Memory, solutions.memory());
+            instance.end(meter);
             return Ok(None);
         }
     }
@@ -85,9 +90,10 @@ fn blocked(
                 .ok_or(FAULT)?,
         );
     }
+    meter.release(Quantity::Memory, solutions.memory());
     let (steps, places) = presumed.steps(&instance, &facts, meter)?;
     let head = facts.iter().map(|fact| places.get(fact).copied());
-    Ok(Some(Block {
+    let block = Block {
         rule: position,
         variable: firing.variable,
         creator: firing.creator.0,
@@ -95,7 +101,9 @@ fn blocked(
         steps: steps.into(),
         values: presumed.placeholders(&instance, &values)?.into(),
         head: head.collect::<Option<_>>().ok_or(FAULT)?,
-    }))
+    };
+    instance.end(meter);
+    Ok(Some(block))
 }
 
 /// The rows that a firing presumes, as an instance holds them.

@@ -10,7 +10,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::convert::Infallible;
 
-use entailkit_core::{Account, Quantity};
+use entailkit_core::{Account, Quantity, bytes_of};
 use entailkit_terms::{Term, TermId, TermStore};
 
 use crate::{
@@ -323,7 +323,8 @@ fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
         )
         .unwrap();
     let (mut steps, mut joins) = (0, 0);
-    let all = Solutions::start(3)
+    let all = Solutions::start(3, &mut Free)
+        .unwrap()
         .extend(
             &[seven, y],
             &[&run],
@@ -347,7 +348,8 @@ fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
     // One row is found, and each row is tested to find it.
     for at in [4095_u32, 4096] {
         let (mut steps, mut joins) = (0, 0);
-        let last = Solutions::start(3)
+        let last = Solutions::start(3, &mut Free)
+            .unwrap()
             .extend(
                 &[x, Slot::Constant(at)],
                 &[&run],
@@ -444,7 +446,7 @@ fn tiers_merge_settled_runs_that_are_close_in_size() {
     for at in 0..6_u32 {
         let run = run_of(1, &[&[at * 5 % 6]], u64::from(at));
         let push = tiers.push(run.clone(), &mut Free).unwrap();
-        tiers.install(push);
+        tiers.install(push, &mut Free);
         assert_eq!(tiers.newest(), &run);
         let settled = tiers.settled();
         assert!(
@@ -467,7 +469,7 @@ fn tiers_merge_settled_runs_that_are_close_in_size() {
         .map(|(row, note)| (row[0], note))
         .collect();
     assert_eq!(held, [(0, 0), (1, 5), (2, 4), (3, 3), (4, 2), (5, 1)]);
-    tiers.replace(all.clone());
+    tiers.replace(all.clone(), &mut Free);
     assert_eq!(tiers.sole(), Some(&all));
 }
 
@@ -611,7 +613,7 @@ fn a_join_step_reads_what_reading_row_by_row_reads() {
         &[&[x, y], &[y, Slot::Variable(3)]],
     ];
     for body in bodies {
-        let mut solutions = Solutions::start(3);
+        let mut solutions = Solutions::start(3, &mut Free).unwrap();
         let mut expected = vec![(vec![None; 3], Vec::new())];
         for (literal, pattern) in body.iter().enumerate() {
             solutions = solutions.extend(pattern, &runs, &mut Free).unwrap();
@@ -636,7 +638,8 @@ fn solutions_stay_in_row_order_while_each_step_reads_one_run() {
     let new = run_of(2, &[&[1, 0]], 2);
     let wide = run_of(3, &[&[1, 1, 1]], 3);
     let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
-    let one = Solutions::start(3)
+    let one = Solutions::start(3, &mut Free)
+        .unwrap()
         .extend(&[x, y], &[&old, &wide], &mut Free)
         .unwrap();
     assert!(one.ordered());
@@ -652,7 +655,8 @@ fn solutions_stay_in_row_order_while_each_step_reads_one_run() {
 fn a_head_reads_a_candidate_from_each_solution() {
     let edges = run_of(2, &[&[0, 1], &[1, 2], &[2, 1], &[3, 1]], 0);
     let (x, y, z) = (Slot::Variable(0), Slot::Variable(1), Slot::Variable(2));
-    let first = Solutions::start(3)
+    let first = Solutions::start(3, &mut Free)
+        .unwrap()
         .extend(&[x, y], &[&edges], &mut Free)
         .unwrap();
     let solutions = first.extend(&[y, z], &[&edges], &mut Free).unwrap();
@@ -677,4 +681,139 @@ fn a_head_reads_a_candidate_from_each_solution() {
     assert_eq!(rows, least.keys().cloned().collect::<Vec<_>>());
     assert_eq!(chosen, least.values().copied().collect::<Vec<_>>());
     assert!(rows.len() < solutions.len());
+}
+
+/// An account of memory that refuses one of its reservations, by its
+/// number from zero.
+struct Refusing {
+    held: u64,
+    left: usize,
+}
+
+impl Refusing {
+    /// An account that refuses nothing.
+    const fn never() -> Self {
+        Self {
+            held: 0,
+            left: usize::MAX,
+        }
+    }
+
+    fn count(&mut self) -> Result<(), ()> {
+        self.left = self.left.checked_sub(1).ok_or(())?;
+        Ok(())
+    }
+}
+
+impl Account for Refusing {
+    type Stop = ();
+
+    fn spend(&mut self, _: u64) -> Result<(), ()> {
+        self.count()
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), ()> {
+        self.count()?;
+        if quantity == Quantity::Memory {
+            self.held += amount;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        if quantity == Quantity::Memory {
+            self.held = self.held.checked_sub(amount).expect("it was held");
+        }
+    }
+}
+
+/// INVARIANT: what an operator leaves held is the memory of what it
+/// returns. Each step here adds its result to the level and nothing else:
+/// more candidates than the sort compares one by one, their sort, the run of
+/// them, a join, and the same join with a comparison row by row. A
+/// temporary list that was not given back would keep the level above the
+/// sum.
+#[test]
+fn an_operator_leaves_the_memory_of_its_result_held() {
+    let mut account = Refusing::never();
+    for rows in [3_u32, 5000] {
+        let mut records = Records::new(2);
+        for at in 0..rows {
+            let row = [at * 7 % rows, at % 5];
+            records.push(&row, &mut account).unwrap();
+        }
+        assert_eq!(account.held, records.memory());
+        let sorted = records.sort(&mut account).unwrap();
+        assert_eq!(account.held, sorted.memory());
+        let mut pick = |group: &[u64], _: &mut _| Ok::<_, ()>(group[0]);
+        let (run, kept) = sorted.run(&[], 0, &mut pick, &mut account).unwrap();
+        let listed = bytes_of::<u64>(kept.capacity());
+        assert_eq!(account.held, sorted.memory() + run.memory() + listed);
+        account.release(Quantity::Memory, sorted.memory() + listed);
+
+        let start = Solutions::start(2, &mut account).unwrap();
+        for first in [Slot::Variable(0), Slot::Variable(1)] {
+            let pattern = [first, Slot::Variable(1)];
+            let found = start.extend(&pattern, &[&run], &mut account).unwrap();
+            assert!(!found.is_empty());
+            let mut heads = Records::new(1);
+            let head = [Slot::Variable(1)];
+            heads.extend(&found, &head, &mut account).unwrap();
+            let kept = run.memory() + start.memory();
+            assert_eq!(account.held, kept + found.memory() + heads.memory());
+            account.release(Quantity::Memory, found.memory() + heads.memory());
+        }
+        account.release(Quantity::Memory, start.memory() + run.memory());
+        assert_eq!(account.held, 0);
+    }
+}
+
+/// INVARIANT: tiers hold the memory of their runs and no more after every
+/// push, and the merge of a push is held beside the runs it reads until the
+/// push is installed. A merge that is refused at any of its reservations
+/// leaves the tiers and their rows as they were, and the push then succeeds.
+#[test]
+fn an_interrupted_merge_changes_no_run() {
+    let mut account = Refusing::never();
+    let mut tiers = Tiers::default();
+    let mut merges = 0;
+    for at in 0..9_u32 {
+        let rows: Vec<[u32; 1]> = (0..50).map(|row| [row * 16 + at]).collect();
+        let rows: Vec<&[u32]> = rows.iter().map(|row| &row[..]).collect();
+        let run = run_of(1, &rows, u64::from(at) * 50);
+        // Every copy requests what the first requests, and can request less
+        // than the run.
+        let copy = run.clone();
+        account.hold(Quantity::Memory, copy.memory()).unwrap();
+        let before = tiers.clone();
+        let mut refused = 0;
+        loop {
+            let mut limited = Refusing {
+                held: account.held,
+                left: refused,
+            };
+            let Ok(push) = tiers.push(run.clone(), &mut limited) else {
+                assert_eq!(tiers, before);
+                refused += 1;
+                continue;
+            };
+            let beside = limited.held - account.held;
+            tiers.install(push, &mut limited);
+            assert_eq!(limited.held, tiers.memory());
+            merges += u64::from(beside > 0 && refused > 4);
+            account = Refusing {
+                held: limited.held,
+                left: usize::MAX,
+            };
+            break;
+        }
+        assert_eq!(tiers.rows(), 50 * (u64::from(at) + 1));
+    }
+    assert!(merges > 2);
+    let runs: Vec<&Run> = tiers.runs().collect();
+    let all = merged(&runs, &mut |_| true, &mut account).unwrap();
+    assert_eq!(account.held, tiers.memory() + all.memory());
+    assert_eq!(rows_of(&all).len(), 450);
+    tiers.replace(all, &mut account);
+    assert_eq!(account.held, tiers.memory());
 }

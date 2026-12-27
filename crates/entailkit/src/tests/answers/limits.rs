@@ -5,15 +5,22 @@
 //! just below, at and above what the work needs.
 
 use alloc::vec::Vec;
+use core::mem::size_of;
+
+use entailkit_datalog::{Halt, Proofs};
+use entailkit_session::{CONTROL, Ledger};
 
 use super::super::capping;
 use super::budget::{answer, attempt, open};
 use super::chase::stated;
 use super::recursion::{BACK, FAR, line, resumed};
 use super::{WIDE, asked, engine, investigate};
+use crate::engine::{Delivery, run};
+use crate::held::Held;
 use crate::{
-    Completeness, Evaluation, Evidence, Information, PreparedTheory, Quantity, Report, Request,
-    Stop, Unverified,
+    Amounts, Cancellation, Completeness, Continuation, Evaluation, Evidence, Information,
+    MaterializationContinuation, Materialized, PreparedTheory, Quantity, Report, Request, Stop,
+    Unverified,
 };
 
 /// A question with a recursive proof, one with a countermodel and one that
@@ -96,6 +103,55 @@ fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
             }
         }
     }
+}
+
+/// INVARIANT: an attempt that ends holds the memory of the facts it keeps and
+/// the control space, and nothing else. One that stops holds at least that.
+/// A list that was dropped and not given back would leave more, and one that
+/// was given back twice would leave less.
+#[test]
+fn an_attempt_leaves_the_memory_of_what_it_keeps() {
+    for (theory, request) in questions() {
+        let admitted = engine().admit(&theory, &request).unwrap();
+        let mut steps = 0;
+        loop {
+            let mut ledger = Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
+            let ran = run(
+                &theory,
+                &admitted,
+                None,
+                Proofs::Kept,
+                Delivery::Unpriced,
+                &mut ledger,
+            );
+            let held = ledger.levels().held().of(Quantity::Memory);
+            let kept = CONTROL + ran.state.memory();
+            match ran.halt {
+                None => {
+                    assert_eq!(held, kept);
+                    break;
+                }
+                Some(Halt::Stopped(Stop::BudgetExhausted(bound))) => {
+                    assert!(held >= kept);
+                    steps = bound.observed;
+                }
+                Some(halt) => panic!("{halt:?}"),
+            }
+        }
+    }
+}
+
+/// BOUNDARY: the control space covers what states the end of an attempt, and
+/// a memory ceiling below it stops the attempt before its first step.
+#[test]
+fn the_control_space_covers_the_report_of_a_stop() {
+    let stated = size_of::<Report>() + size_of::<Continuation>() + size_of::<Held>();
+    let run = size_of::<Materialized<'_>>() + size_of::<MaterializationContinuation<'_>>();
+    assert!(stated.max(run) as u64 <= CONTROL);
+    let (theory, request) = questions().swap_remove(0);
+    let request = limited(&request, Quantity::Memory, CONTROL - 1);
+    let attempt = investigate(&theory, &request).attempt.unwrap();
+    assert_eq!(attempt.spend.total(), 0);
 }
 
 /// INVARIANT: a check that reaches the ceiling of a quantity stops and

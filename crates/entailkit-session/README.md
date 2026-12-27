@@ -14,7 +14,8 @@ each other quantity. Evaluation and checking reserve their steps on it and
 hold the other quantities in it before they take them. A reservation that
 would pass a ceiling is refused and consumes nothing. A host stops an
 attempt through a cancellation flag it may share and set from anywhere. The
-ledger reads the flag before every reservation, so a cancelled attempt takes
+ledger holds the memory that states how an attempt ended from its start. It
+reads the flag before every reservation, so a cancelled attempt takes
 no step after the one in progress.
 
 The ledger keeps its steps by what they paid for. A budget is the account

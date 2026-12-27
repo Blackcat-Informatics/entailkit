@@ -43,6 +43,9 @@ pub struct ResourceEnvelope {
     /// The greatest size of the evidence an operation may build, as
     /// [`Quantity::ProofBytes`] counts it.
     pub proof_bytes: u64,
+    /// The most memory an operation may hold at one time, in bytes, as
+    /// [`Quantity::Memory`] counts it.
+    pub memory: u64,
 }
 
 impl ResourceEnvelope {
@@ -56,6 +59,7 @@ impl ResourceEnvelope {
         facts: u64::MAX,
         term_bytes: u64::MAX,
         proof_bytes: u64::MAX,
+        memory: u64::MAX,
     };
 
     /// The ceilings on the quantities that an account holds besides steps.
@@ -66,6 +70,7 @@ impl ResourceEnvelope {
             .with(Quantity::Facts, self.facts)
             .with(Quantity::TermBytes, self.term_bytes)
             .with(Quantity::ProofBytes, self.proof_bytes)
+            .with(Quantity::Memory, self.memory)
     }
 
     /// The ceilings with their names, in a fixed order.
@@ -222,6 +227,7 @@ mod tests {
                 facts: 1000,
                 term_bytes: 1000,
                 proof_bytes: 1000,
+                memory: 1000,
             },
             scopes: ScopeGrant::Named(BTreeSet::from(["survey".into()])),
         }
@@ -237,6 +243,7 @@ mod tests {
                 facts: 1000,
                 term_bytes: 1000,
                 proof_bytes: 1000,
+                memory: 1000,
             },
             epistemic: EpistemicEnvelope {
                 scopes: BTreeSet::from(["survey".into()]),

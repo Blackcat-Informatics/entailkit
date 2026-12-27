@@ -15,10 +15,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
-use entailkit_core::{Digest, Quantity};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow};
 use entailkit_evidence::{Meter, Mismatch, Stop, Unsupported, proof_size};
 use entailkit_ir::{Claim, Force, Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
-use entailkit_relations::{Batch, Key, Slot, Weight, key, lines};
+use entailkit_relations::{Batch, Key, Relation, Slot, Weight, key, lines};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::Halt;
@@ -43,6 +43,14 @@ type Frame = (usize, Vec<Node>, usize);
 /// An asserted claim read as a row: its position in the theory, the weight
 /// of its scope, and the key and the terms of the row.
 pub(crate) type Stating = (u32, Weight, Key, Box<[TermId]>);
+
+/// The bytes that a list of claims requests.
+pub(crate) fn listed(read: &Vec<Stating>) -> u64 {
+    let rows = read.iter();
+    rows.fold(bytes_of::<Stating>(read.capacity()), |sum, (.., row)| {
+        sum + bytes_of::<(Digest, TermId)>(row.len())
+    })
+}
 
 /// A literal of a rule body, read for evaluation.
 #[derive(Clone)]
@@ -294,7 +302,8 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// Reads the asserted claims about one relation whose scope has a
-    /// weight, in the order of their identities.
+    /// weight, in the order of their identities. The list is held as memory
+    /// at [`listed`].
     pub(crate) fn stating(
         &mut self,
         program: &Program<'_>,
@@ -308,6 +317,9 @@ impl<'a> Reader<'a, '_> {
             if weight != 0 {
                 let row = self.ground(&claim.content)?;
                 self.meter.reserve(row.len() as u64)?;
+                grow(&mut read, 1, self.meter)?;
+                let boxed = bytes_of::<(Digest, TermId)>(row.len());
+                self.meter.hold(Quantity::Memory, boxed)?;
                 read.push((position, weight, self.key(&row)?, row));
             }
         }
@@ -315,17 +327,26 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// The asserted claims about one relation as a batch: each row with
-    /// the weights of the scopes that state it.
+    /// the weights of the scopes that state it. The batch is held as memory
+    /// at [`Batch::memory`].
     pub(crate) fn weigh(
         &mut self,
         program: &Program<'_>,
         node: usize,
         weight: &dyn Fn(ScopeId) -> Weight,
     ) -> Result<Batch, Halt> {
+        let read = self.stating(program, node, weight)?;
+        let arity = read.first().map_or(0, |(_, _, key, _)| key.len());
+        let most = Relation::<Weight>::most(read.len(), arity);
+        self.meter.hold(Quantity::Memory, most)?;
+        let listed = listed(&read);
         let mut batch = Batch::new();
-        for (_, weight, key, row) in self.stating(program, node, weight)? {
+        for (_, weight, key, row) in read {
             batch.add(key, row, weight);
         }
+        let spare = most.saturating_sub(batch.memory());
+        self.meter
+            .release(Quantity::Memory, listed.saturating_add(spare));
         Ok(batch)
     }
 
@@ -553,7 +574,7 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// Gives each named term an id in the order of the digests. Terms of
-    /// one digest share an id.
+    /// one digest share an id. The dictionary is held as memory.
     ///
     /// The numbering spends the lines of the table of ids and a step for
     /// each name, a step for the digest of each term, and for each term a
@@ -567,12 +588,15 @@ impl<'a> Reader<'a, '_> {
         }
         self.meter
             .reserve(lines(4 * size as u64).saturating_add(named.len() as u64))?;
+        let mut scratch = Scratch::default();
+        self.meter.hold(Quantity::Memory, bytes_of::<u32>(size))?;
         let mut ranks = vec![u32::MAX; size];
         let mut terms = Vec::new();
         for &term in named {
             let seen = ranks.get_mut(place(term)?).ok_or(fault)?;
             if mem::replace(seen, 0) == u32::MAX {
                 self.meter.reserve(1)?;
+                scratch.grow(&mut terms, 1, self.meter)?;
                 terms.push((self.theory.terms().digest(term)?, term.index(), term));
             }
         }
@@ -581,6 +605,8 @@ impl<'a> Reader<'a, '_> {
         self.meter
             .reserve(count.saturating_mul(passes.saturating_add(1)))?;
         terms.sort_unstable_by_key(|&(digest, index, _)| (digest, index));
+        self.meter
+            .hold(Quantity::Memory, bytes_of::<TermId>(terms.len()))?;
         let mut constants: Vec<TermId> = Vec::with_capacity(terms.len());
         let mut before = None;
         for (digest, _, term) in terms {
@@ -592,6 +618,7 @@ impl<'a> Reader<'a, '_> {
             let rank = rank.filter(|&rank| rank != u32::MAX).ok_or(fault)?;
             *ranks.get_mut(place(term)?).ok_or(fault)? = rank;
         }
+        scratch.end(self.meter);
         Ok(Dictionary {
             constants,
             ranks,

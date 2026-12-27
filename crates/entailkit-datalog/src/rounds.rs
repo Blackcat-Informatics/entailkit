@@ -20,13 +20,13 @@
 //! bounded by its steps whatever the rules hold.
 
 use alloc::collections::BTreeSet;
-use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
-use entailkit_evidence::Mismatch;
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow};
+use entailkit_evidence::{Mismatch, Stop};
 use entailkit_ir::ScopeId;
-use entailkit_relations::{Run, Slot, Solutions, Weight};
+use entailkit_relations::{Batch, Relation, Run, Slot, Solutions, Weight};
 use entailkit_terms::TermId;
 
 use crate::Halt;
@@ -115,6 +115,7 @@ pub(crate) fn seed(
 ) -> Result<(), Halt> {
     let fault = Halt::Failed(Mismatch::Foreign);
     let weight = |scope: ScopeId| Weight::from(selected.contains(&scope));
+    let mut scratch = Scratch::default();
     let mut batches = Vec::new();
     let mut rows = 0_u64;
     for &node in &stratum.nodes {
@@ -122,29 +123,62 @@ pub(crate) fn seed(
         if extent.is_some_and(|extent| !extent.seeded) {
             let batch = reader.weigh(program, node, &weight)?;
             rows = rows.saturating_add(batch.len() as u64);
+            scratch.grow(&mut batches, 1, reader.meter)?;
             batches.push((node, batch));
         }
     }
     reader.meter.reserve(rows.saturating_add(1))?;
     let account = &mut *reader.meter;
     let mut first = state.facts.len() as u64;
-    let mut taken = Vec::with_capacity(batches.len());
+    let (mut taken, mut added) = (Vec::new(), 0_usize);
+    scratch.grow(&mut taken, batches.len(), account)?;
     for (node, batch) in &batches {
         let extent = state.extents.get(*node).ok_or(fault)?;
+        scratch.hold(batch.changing(), account)?;
+        stating(&extent.base, batch, account)?;
         let change = extent.base.change(batch).map_err(|_underflow| fault)?;
         let (run, entries) = commit::stated(state, *node, batch, &change.appeared, first, account)?;
         first = first.saturating_add(entries.len() as u64);
+        added = added.saturating_add(entries.len());
         taken.push((extent.rows.push(run, account)?, entries));
     }
+    grow(&mut state.facts, added, account)?;
     for ((node, batch), (push, entries)) in batches.iter().zip(taken) {
         let extent = state.extents.get_mut(*node).ok_or(fault)?;
-        extent.base.apply(batch).map_err(|_underflow| fault)?;
+        state_rows(&mut extent.base, batch, account).ok_or(fault)?;
         extent.seeded = true;
-        extent.rows.install(push);
-        state.facts.extend(entries.into_iter().map(Some));
+        extent.rows.install(push, account);
+        account.release(Quantity::Memory, batch.memory());
+        state.record(entries, account);
     }
+    scratch.end(account);
     state.commit = SETTLED;
     Ok(())
+}
+
+/// Holds the memory that the stated rows of a relation can take beyond what
+/// they have once a batch is applied.
+pub(crate) fn stating<A: Account + ?Sized>(
+    base: &Relation<u64>,
+    batch: &Batch,
+    account: &mut A,
+) -> Result<(), A::Stop> {
+    let more = base.moved(batch).saturating_sub(base.memory());
+    account.hold(Quantity::Memory, more)
+}
+
+/// Applies a batch to the stated rows of a relation, and gives back what
+/// [`stating`] held beyond their memory. Returns `None` for a batch that
+/// withdraws what no row holds.
+pub(crate) fn state_rows<A: Account + ?Sized>(
+    base: &mut Relation<u64>,
+    batch: &Batch,
+    account: &mut A,
+) -> Option<()> {
+    let most = base.moved(batch).max(base.memory());
+    base.apply(batch).ok()?;
+    account.release(Quantity::Memory, most.saturating_sub(base.memory()));
+    Some(())
 }
 
 /// Takes the next commit of a stratum. The stratum ends when the commit
@@ -166,6 +200,7 @@ pub(crate) fn advance(
 ) -> Result<(), Halt> {
     let fault = Halt::Failed(Mismatch::Length);
     let commit = state.commit.checked_add(1).ok_or(fault)?;
+    let mut scratch = Scratch::default();
     let mut parts = Vec::new();
     for (plan, lowered) in stratum.plans.iter().zip(lowered) {
         reader.meter.reserve(1)?;
@@ -178,6 +213,7 @@ pub(crate) fn advance(
             }
             let solutions = derive(state, reader, plan, lowered, delta)?;
             let head = &lowered.head;
+            scratch.grow(&mut parts, 1, reader.meter)?;
             parts.push(Part {
                 plan,
                 head,
@@ -188,24 +224,32 @@ pub(crate) fn advance(
     let theory = reader.theory;
     let account = &mut *reader.meter;
     let mut first = state.facts.len() as u64;
-    let mut added = Vec::with_capacity(stratum.nodes.len());
+    let (mut added, mut taken) = (Vec::new(), Vec::new());
+    scratch.grow(&mut added, stratum.nodes.len(), account)?;
+    scratch.grow(&mut taken, stratum.nodes.len(), account)?;
     for &node in &stratum.nodes {
         let (run, entries) = commit::concluded(theory, state, node, &parts, first, account)?;
         first = first.saturating_add(entries.len() as u64);
         added.push((node, run, entries));
     }
+    let read = parts.iter();
+    let read = read.fold(0, |sum, part| sum + part.solutions.memory());
+    account.release(Quantity::Memory, read);
+    drop(parts);
     let grows = stratum.recursive && added.iter().any(|(_, run, _)| !run.is_empty());
-    let mut taken = Vec::with_capacity(added.len());
+    let new = added.iter().map(|(_, _, entries)| entries.len()).sum();
     for (node, run, entries) in added {
         let extent = state.extents.get(node).ok_or(fault)?;
         let change = commit::take(&extent.rows, run, grows, account)?;
         taken.push((node, change, entries));
     }
+    grow(&mut state.facts, new, account)?;
     for (node, change, entries) in taken {
         let extent = state.extents.get_mut(node).ok_or(fault)?;
-        change.install(&mut extent.rows);
-        state.facts.extend(entries.into_iter().map(Some));
+        change.install(&mut extent.rows, account);
+        state.record(entries, account);
     }
+    scratch.end(account);
     if grows {
         state.commit = commit;
     } else {
@@ -223,8 +267,8 @@ fn idle(state: &Materialization, plan: &Plan, place: usize) -> bool {
     extent.is_none_or(|extent| extent.rows.newest().is_empty())
 }
 
-/// The runs the body literal at `place` reads in one application of its
-/// rule.
+/// Lists the runs the body literal at `place` reads in one application of
+/// its rule.
 ///
 /// A literal of another stratum reads every run. In the application that
 /// takes the literal at `delta` as the one that reads the newest facts,
@@ -237,14 +281,16 @@ fn window<'a>(
     subgoal: &Subgoal,
     place: usize,
     delta: Option<usize>,
-) -> Vec<&'a Run> {
+    runs: &mut Vec<&'a Run>,
+) {
+    runs.clear();
     let Some(extent) = state.extents.get(subgoal.source) else {
-        return Vec::new();
+        return;
     };
     match delta.map(|delta| place.cmp(&delta)) {
-        Some(Ordering::Equal) if subgoal.inside => vec![extent.rows.newest()],
-        Some(Ordering::Greater) if subgoal.inside => extent.rows.settled().iter().collect(),
-        _ => extent.rows.runs().collect(),
+        Some(Ordering::Equal) if subgoal.inside => runs.push(extent.rows.newest()),
+        Some(Ordering::Greater) if subgoal.inside => runs.extend(extent.rows.settled()),
+        _ => runs.extend(extent.rows.runs()),
     }
 }
 
@@ -258,14 +304,40 @@ fn derive(
     delta: Option<usize>,
 ) -> Result<Solutions, Halt> {
     reader.meter.reserve(plan.width as u64)?;
-    let mut solutions = Solutions::start(plan.width);
+    let sources = plan
+        .body
+        .iter()
+        .filter_map(|subgoal| state.extents.get(subgoal.source));
+    let most = sources.map(|extent| extent.rows.settled().len()).max();
+    let most = most.unwrap_or(0).saturating_add(1);
+    let mut scratch = Scratch::default();
+    scratch.hold(bytes_of::<&Run>(most), reader.meter)?;
+    let mut runs = Vec::with_capacity(most);
+    let mut solutions = Solutions::start(plan.width, reader.meter)?;
     for (place, (subgoal, pattern)) in plan.body.iter().zip(&lowered.body).enumerate() {
         if solutions.is_empty() {
             break;
         }
         reader.meter.reserve(1)?;
-        let runs = window(state, subgoal, place, delta);
-        solutions = solutions.extend(pattern, &runs, reader.meter)?;
+        window(state, subgoal, place, delta, &mut runs);
+        solutions = extended(&solutions, pattern, &runs, reader.meter)?;
     }
+    scratch.end(reader.meter);
     Ok(solutions)
+}
+
+/// Extends some solutions by the rows that a pattern reads, and gives back
+/// the memory of the solutions it extends.
+pub(crate) fn extended<A>(
+    solutions: &Solutions,
+    pattern: &[Slot<u32>],
+    runs: &[&Run],
+    account: &mut A,
+) -> Result<Solutions, Stop>
+where
+    A: Account<Stop = Stop> + ?Sized,
+{
+    let next = solutions.extend(pattern, runs, account)?;
+    account.release(Quantity::Memory, solutions.memory());
+    Ok(next)
 }

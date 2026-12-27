@@ -46,6 +46,7 @@ mod triggers;
 
 use alloc::vec::Vec;
 
+use entailkit_core::{Quantity, bytes_of};
 use entailkit_datalog::{Halt, Instance, Passes};
 use entailkit_evidence::{Charge, Chase, Meter, Mismatch, TerminationCertificate, Uncertain};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
@@ -88,6 +89,13 @@ impl State {
     #[must_use]
     pub fn facts(&self) -> u64 {
         self.passes.facts()
+    }
+
+    /// The bytes the state requests besides itself. A chase holds this
+    /// memory for as long as it holds the state.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        self.passes.memory().saturating_add(self.fired.memory())
     }
 }
 
@@ -134,7 +142,9 @@ pub fn chase(
     }
     meter.attribute(Charge::Reading);
     if !state.begun {
+        let part = state.memory();
         *state = State::default();
+        meter.release(Quantity::Memory, part);
     }
     let mut instance = Instance::open(theory, premises, &mut state.passes, meter)?;
     let laws = triggers::laws(theory, &instance, meter)?;
@@ -150,6 +160,8 @@ pub fn chase(
             law.active(&mut instance, &mut active, meter)?;
         }
         if active.is_empty() {
+            let listed = bytes_of::<triggers::Trigger<'_>>(active.capacity());
+            meter.release(Quantity::Memory, listed);
             state.closed = true;
             meter.applied();
         } else {
@@ -159,5 +171,7 @@ pub fn chase(
     meter.attribute(Charge::Evidence);
     let question = question.map(|question| theory.terms().digest(question.goal));
     let question = question.transpose()?;
-    evidence::build(question, &instance, &state.fired, certificate, meter)
+    let chase = evidence::build(question, &instance, &state.fired, certificate, meter)?;
+    instance.end(meter);
+    Ok(chase)
 }

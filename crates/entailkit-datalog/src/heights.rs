@@ -20,7 +20,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Account, Digest, Quantity};
+use entailkit_core::{Account, Digest, Quantity, bytes_of, grow};
 use entailkit_evidence::{Derivation, Explanation, Mismatch, Step, Stop, Table, proof_size};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Run, lines};
@@ -72,6 +72,9 @@ pub(crate) fn explain(
         });
     }
     reader.meter.release(Quantity::Facts, layers.facts.facts());
+    let ends = bytes_of::<u64>(layers.ends.capacity());
+    let kept = layers.facts.memory().saturating_add(ends);
+    reader.meter.release(Quantity::Memory, kept);
     Ok(explanations)
 }
 
@@ -126,9 +129,14 @@ fn layered(
     let copied = lines(4 * dictionary.ranks.len() as u64).saturating_add(names);
     reader.meter.reserve(copied)?;
     let mut facts = Materialization::default();
-    facts.begin(&program.nodes, selected, dictionary.clone());
+    let copy = bytes_of::<TermId>(dictionary.constants.len());
+    let copy = copy + bytes_of::<u32>(dictionary.ranks.len());
+    reader.meter.hold(Quantity::Memory, copy)?;
+    facts.begin(&program.nodes, selected, dictionary.clone(), reader.meter)?;
     seed(program, stratum, &mut facts, reader, selected)?;
-    let mut ends = vec![facts.facts.len() as u64];
+    let mut ends = Vec::new();
+    grow(&mut ends, 1, reader.meter)?;
+    ends.push(facts.facts.len() as u64);
     let mut found: Vec<Option<usize>> = vec![None; sides.len()];
     loop {
         for (fact, &side) in found.iter_mut().zip(sides) {
@@ -144,6 +152,7 @@ fn layered(
             return Err(Halt::Failed(Mismatch::Conclusion));
         }
         advance(stratum, &lowered, &mut facts, reader)?;
+        grow(&mut ends, 1, reader.meter)?;
         ends.push(facts.facts.len() as u64);
     }
 }
