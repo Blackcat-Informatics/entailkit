@@ -323,6 +323,7 @@ fn main() -> Result<(), String> {
             source_units: 1 << 22,
             expanded_occurrences: 1 << 22,
             steps,
+            ..ResourceEnvelope::UNBOUNDED
         },
     };
     let input = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
