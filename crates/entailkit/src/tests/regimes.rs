@@ -13,11 +13,14 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use alloc::{format, vec};
 
+use entailkit_entailment::Program;
+use entailkit_evidence::source_identity;
+
 use crate::entailment::{Direction, GraphFault, Literal, Profile, Rule, Term, Triple, Withheld};
 use crate::{
     Cancellation, Cause, Charge, Chase, ChaseFault, ChaseStep, Completeness, ContractError,
     Criterion, Engine, Evaluation, Grounds, HostGrant, Information, Input, Kind, Materialized,
-    Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step, Stop, Unverified, Value,
+    Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step, Stop, Uncertain, Unverified, Value,
 };
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -793,6 +796,40 @@ fn a_profile_that_creates_no_node_keeps_its_steps_and_identities() {
     }
 }
 
+/// INVARIANT: a report names the procedure that ran, and a chased run
+/// charges its output one step for each step of the chase, one for each
+/// created node and each term it was created for, and four for each triple
+/// of the closure, a withheld one included.
+#[test]
+fn a_run_names_its_procedure_and_a_chase_charges_its_output() {
+    let rounds = "bottom-up derivation to a fixpoint by stratum";
+    let passes = "restricted chase of the whole theory under a termination certificate, by pass";
+    let graph = Graph::new(["p rdfs:range C", "a p \"x\""]);
+    for (profile, strategy) in [
+        (Profile::Simple, rounds),
+        (Profile::RdfsSix, rounds),
+        (Profile::Rdf, passes),
+        (Profile::Rdfs, passes),
+    ] {
+        let done = complete(profile, &graph.triples());
+        let run = done.report.run.expect("a run");
+        assert_eq!(run.strategy, strategy);
+        let certificate = done.certificate.as_ref().expect("with evidence");
+        let Grounds::Chase(chase) = &certificate.grounds else {
+            assert_eq!(strategy, rounds);
+            continue;
+        };
+        assert_eq!(strategy, passes);
+        let frontiers = chase.witnesses.iter().map(|node| node.frontier.len());
+        let nodes = chase.witnesses.len() + frontiers.sum::<usize>();
+        assert!(nodes > chase.witnesses.len());
+        let triples = done.triples.as_ref().expect("the triples").len() as u64;
+        let rows = triples + withheld(&done).total();
+        let output = (chase.steps.len() + nodes) as u64 + 4 * rows;
+        assert_eq!(run.spend.of(Charge::Output), output);
+    }
+}
+
 /// The refusal of a certificate after a change.
 fn refusal(profile: Profile, change: impl FnOnce(&mut crate::Closure)) -> Mismatch {
     let graph = Graph::new(["C rdfs:subClassOf D", "D rdfs:subClassOf E", "a rdf:type C"]);
@@ -1076,9 +1113,10 @@ fn a_rule_with_no_premise_creates_its_node_once() {
 
 /// COUNTEREXAMPLE: a label of an output that is fed back names a node of the
 /// graph, so the node that would have that label takes another one. The
-/// label can stand in a triple term alone. A label that did not depend on
-/// the graph would make the two nodes one, and the node of the graph would
-/// have the type.
+/// label can stand as a subject, as an object or in a triple term alone. A
+/// label that did not depend on the graph would make the two nodes one, and
+/// the node of the graph would have the type. A label of the graph that only
+/// starts like a derived one changes none.
 #[test]
 fn a_label_that_the_graph_holds_is_not_given_to_a_new_node() {
     let label = |done: &Materialized<'_>| -> String {
@@ -1102,10 +1140,16 @@ fn a_label_that_the_graph_holds_is_not_given_to_a_new_node() {
         object: Term::Triple(&within),
         ..about("b")
     };
+    let object = Triple {
+        subject: Term::Iri("a"),
+        ..within
+    };
     let (plainly, again) = (about(&first), about(&numbered));
-    let cases: [(&[Triple<'_>], &str); 5] = [
+    let cases: [(&[Triple<'_>], &str); 7] = [
         (&[about("b")], &first),
+        (&[about("ek0")], &first),
         (&[about(&first)], &numbered),
+        (&[object], &numbered),
         (&[quoting(&plainly)], &numbered),
         (&[quoting(&nested)], &numbered),
         (&[about(&first), quoting(&again)], &format!("{first}-2")),
@@ -1227,6 +1271,40 @@ fn a_chase_without_a_firing_or_a_triple_of_its_node_is_refused() {
     assert!(named);
 }
 
+/// COUNTEREXAMPLE: the checker refuses a chase whose certificate is that of
+/// another graph under the same rules, or names a selection without the
+/// axioms or the graph. The rules and the rows are right in each, so a check
+/// of the chase without its certificate would accept them.
+#[test]
+fn a_chase_under_the_certificate_of_another_source_is_refused() {
+    let graph = Graph::new(["a p b"]);
+    for profile in [Profile::Rdf, Profile::Rdfs] {
+        let other = complete(profile, &[]).certificate.expect("with evidence");
+        let Grounds::Chase(other) = other.grounds else {
+            panic!("{profile:?} creates a node");
+        };
+        let snapshot = forged(profile, &graph.triples(), |_, chase| {
+            assert_eq!(chase.certificate.program, other.certificate.program);
+            chase.certificate = other.certificate.clone();
+        });
+        let selection = |left_out: usize| {
+            forged(profile, &graph.triples(), |theory, chase| {
+                let mut scopes = Program::premises(theory);
+                assert_eq!(scopes.len(), 2);
+                scopes.remove(left_out);
+                let source = source_identity(theory, scopes);
+                chase.certificate.source = source.expect("scopes of the theory");
+            })
+        };
+        for refused in [snapshot, selection(0), selection(1)] {
+            assert!(matches!(
+                refused,
+                Mismatch::Termination(Uncertain::Source { .. })
+            ));
+        }
+    }
+}
+
 /// INVARIANT: weak acyclicity certifies the rules of both regimes that
 /// create nodes, so no graph is refused for them.
 #[test]
@@ -1311,9 +1389,10 @@ fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
 }
 
 /// COUNTEREXAMPLE: `rdfD1` has a premise that is a literal, that it is the
-/// object of a triple of the graph and that its datatype is recognized. A
-/// rule that typed the literal of an unknown datatype would conclude what
-/// the regime does not entail.
+/// object of a triple of the graph and that its datatype is recognized. Each
+/// recognized datatype gives the node its own type. A rule that typed the
+/// literal of an unknown datatype would conclude what the regime does not
+/// entail.
 #[test]
 fn no_node_is_created_without_a_literal_of_a_recognized_datatype() {
     let object = |object| Triple {
@@ -1329,7 +1408,21 @@ fn no_node_is_created_without_a_literal_of_a_recognized_datatype() {
     let run = |term| complete(Profile::Rdf, &[object(term)]);
     let of = |term| creating(&run(term));
     let both = [(Rule::RdfD1, 1), (Rule::RdfD1a, 3)];
-    assert_eq!(of(Term::Literal(plain("x"))), both);
+    let (language, directed) = (full("rdf:langString"), full("rdf:dirLangString"));
+    let directional = Literal {
+        direction: Some(Direction::LeftToRight),
+        ..tagged(&directed, "en")
+    };
+    for (literal, class) in [
+        (plain("x"), XSD_STRING),
+        (tagged(&language, "en"), "rdf:langString"),
+        (directional, "rdf:dirLangString"),
+    ] {
+        let done = run(Term::Literal(literal));
+        assert_eq!(creating(&done), both, "{class}");
+        // The other member is the node of the rule with no premise.
+        assert_eq!(members(&done, class).len(), 2, "{class}");
+    }
     for term in [
         Term::Iri("x"),
         Term::Blank("x"),
