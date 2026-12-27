@@ -8,7 +8,7 @@ use alloc::collections::BTreeMap;
 
 use entailkit_core::Digest;
 use entailkit_evidence::{Closure, Mismatch};
-use entailkit_ir::{ScopeId, Sign};
+use entailkit_ir::{PreparedTheory, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::{Reader, Refusal, count, derivation, interpretation};
@@ -16,7 +16,11 @@ use crate::{Reader, Refusal, count, derivation, interpretation};
 /// A checked statement that a closure holds exactly the rows of one
 /// relation that follow from one theory under the selected scopes.
 ///
-/// Only a successful [`check_closure`](crate::check_closure) creates one.
+/// Only a successful [`check_closure`](crate::check_closure) or
+/// [`check_chase`](crate::check_chase) creates one. The rows of a chase can
+/// hold witnesses. A row of constants is then held exactly when it follows,
+/// and every row has an image in each model under one map of the witnesses
+/// that keeps every constant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closed {
     snapshot: Digest,
@@ -25,6 +29,20 @@ pub struct Closed {
 }
 
 impl Closed {
+    /// The statement about a relation of a theory whose check succeeded.
+    pub(crate) fn new(
+        theory: &PreparedTheory,
+        relation: SymbolId,
+        premises: &[ScopeId],
+    ) -> Result<Self, Refusal> {
+        theory.terms().symbol_digest(relation)?;
+        Ok(Self {
+            snapshot: theory.snapshot(),
+            scopes: premises.into(),
+            relation,
+        })
+    }
+
     /// The snapshot identity of the theory.
     #[must_use]
     pub const fn snapshot(&self) -> Digest {
@@ -80,9 +98,5 @@ pub(crate) fn check(
             }
         }
     }
-    Ok(Closed {
-        snapshot: closure.snapshot,
-        scopes: premises.into(),
-        relation,
-    })
+    Closed::new(reader.theory, relation, premises)
 }

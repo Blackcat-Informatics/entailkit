@@ -82,7 +82,7 @@ impl Chased {
         };
         let chase = chase(
             theory,
-            &inputs.question,
+            Some(&inputs.question),
             premises,
             certificate,
             &mut self.state,

@@ -13,12 +13,14 @@ use entailkit_core::{Diagnostic, HandleError, Kind, SourcePath, SourceRef};
 use entailkit_datalog::{Halt, Materialization, saturate};
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
 use entailkit_ir::{
-    Force, Literal as Signed, PreparedTheory, ScopeId, ScopeRef, TermRef, TheoryDraft, TypeRef,
+    Force, Literal as Signed, Premise, PreparedTheory, ScopeId, ScopeRef, TermRef, TheoryDraft,
+    TypeRef,
 };
 use entailkit_rdf::{Direction, Term, Triple};
 use entailkit_terms::SymbolId;
 
-use crate::rules::{Profile, Slot, is_member};
+use crate::output::is_reserved;
+use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member};
 
 /// The relation that holds of the subject, the predicate and the object of
 /// a triple. No name of a constant is equal to it.
@@ -96,6 +98,9 @@ pub struct Program<'a> {
     /// them first and the axioms after them.
     pub(crate) stated: u64,
     members: Vec<&'a str>,
+    /// The labels of the graph that a new blank node could have, those
+    /// inside a triple term included.
+    pub(crate) labels: BTreeSet<&'a str>,
 }
 
 impl<'a> Program<'a> {
@@ -153,6 +158,7 @@ impl<'a> Program<'a> {
             members: members
                 .filter(|_| profile.member_axioms().next().is_some())
                 .collect(),
+            labels: reader.labels,
         })
     }
 
@@ -168,6 +174,13 @@ impl<'a> Program<'a> {
     #[must_use]
     pub fn members(&self) -> &[&'a str] {
         &self.members
+    }
+
+    /// Whether the theory has a rule that creates a node, so that only a
+    /// chase closes it.
+    #[must_use]
+    pub fn creates_nodes(theory: &PreparedTheory) -> bool {
+        theory.existential_rule().is_some()
     }
 
     /// The relation of the triples in a prepared form of the theory.
@@ -188,7 +201,8 @@ impl<'a> Program<'a> {
         scopes.filter_map(|name| theory.scope(name)).collect()
     }
 
-    /// Proposes the closure of the graph under the profile.
+    /// Proposes the closure of the graph under a profile that creates no
+    /// node.
     ///
     /// `theory` is the theory prepared from [`Program::draft`]. The closure
     /// is a proposal, and a caller reads results only from one that a
@@ -252,6 +266,9 @@ struct Reader<'a, 'm> {
     constants: BTreeMap<Box<str>, TermRef>,
     rows: BTreeSet<[TermRef; 3]>,
     members: BTreeSet<&'a str>,
+    labels: BTreeSet<&'a str>,
+    /// The relations beside that of the triples that the rules use.
+    marks: BTreeMap<Relation, TermRef>,
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
@@ -276,6 +293,8 @@ impl<'a, 'm> Reader<'a, 'm> {
             constants: BTreeMap::new(),
             rows: BTreeSet::new(),
             members: BTreeSet::new(),
+            labels: BTreeSet::new(),
+            marks: BTreeMap::new(),
         })
     }
 
@@ -318,12 +337,17 @@ impl<'a, 'm> Reader<'a, 'm> {
         Ok(text)
     }
 
-    /// Records an identifier that is an `rdf:_n`.
+    /// Records an identifier that is an `rdf:_n` and a label that a new
+    /// blank node could have.
     fn note(&mut self, term: Term<'a>) {
-        if let Term::Iri(name) = term
-            && is_member(name)
-        {
-            self.members.insert(name);
+        match term {
+            Term::Iri(name) if is_member(name) => {
+                self.members.insert(name);
+            }
+            Term::Blank(label) if is_reserved(label) => {
+                self.labels.insert(label);
+            }
+            _ => {}
         }
     }
 
@@ -370,25 +394,41 @@ impl<'a, 'm> Reader<'a, 'm> {
             }
         }
         for clause in profile.clauses() {
-            let mut variables = Vec::new();
-            let mut references = Vec::new();
-            for number in 0..clause.width() {
-                self.meter.reserve(1)?;
-                let mut name = String::new();
-                // Writing to a string does not fail.
-                let _ = write!(name, "v{number}");
-                let variable = self.draft.variable(&name, self.ty)?;
-                variables.push(variable);
-                references.push(self.draft.reference(variable)?);
-            }
-            let mut literals = Vec::with_capacity(clause.body.len());
-            for pattern in clause.body {
-                literals.push(self.literal(pattern, &references)?);
-            }
-            let head = self.literal(&clause.head, &references)?;
-            self.draft.rule(&variables, &literals, head)?;
+            self.law(clause)?;
         }
         Ok(())
+    }
+
+    /// States one clause.
+    fn law(&mut self, clause: &Clause) -> Result<(), Fault> {
+        let mut variables = Vec::new();
+        let mut references = Vec::new();
+        for number in 0..clause.width() {
+            self.meter.reserve(1)?;
+            let mut name = String::new();
+            // Writing to a string does not fail.
+            let _ = write!(name, "v{number}");
+            let variable = self.draft.variable(&name, self.ty)?;
+            variables.push(variable);
+            references.push(self.draft.reference(variable)?);
+        }
+        let mut literals = Vec::with_capacity(clause.body.len());
+        for pattern in clause.body {
+            literals.push(self.literal(pattern, &references)?);
+        }
+        let head = self.literal(&clause.head, &references)?;
+        let Some(mark) = &clause.node else {
+            return Ok(self.draft.rule(&variables, &literals, head)?);
+        };
+        // The row that names what the node is for comes first: a check of
+        // the head then looks up one row in place of a pass over the triples.
+        let mark = self.mark(mark, &references)?;
+        let premises: Vec<Premise> = literals.into_iter().map(Premise::Literal).collect();
+        let universals = variables.len().saturating_sub(1);
+        let (universals, nodes) = variables.split_at(universals);
+        Ok(self
+            .draft
+            .clause(universals, nodes, &premises, &[&[mark, head]])?)
     }
 
     fn axiom(&mut self, [subject, predicate, object]: [&'a str; 3]) -> Result<(), Fault> {
@@ -398,6 +438,35 @@ impl<'a, 'm> Reader<'a, 'm> {
 
     /// The literal of a pattern of a clause.
     fn literal(&mut self, pattern: &[Slot; 3], variables: &[TermRef]) -> Result<Signed, Fault> {
+        let row = self.row(pattern, variables)?;
+        Ok(Signed::positive(self.draft.apply(self.relation, &row)?))
+    }
+
+    /// The literal of a row beside the triples.
+    fn mark(&mut self, mark: &Mark, variables: &[TermRef]) -> Result<Signed, Fault> {
+        let row = self.row(mark.slots, variables)?;
+        let relation = self.marking(mark.relation, row.len())?;
+        Ok(Signed::positive(self.draft.apply(relation, &row)?))
+    }
+
+    /// A relation beside that of the triples. It is stated at its first use.
+    fn marking(&mut self, relation: Relation, width: usize) -> Result<TermRef, Fault> {
+        if let Some(&known) = self.marks.get(&relation) {
+            return Ok(known);
+        }
+        let mut ty = self.draft.prop()?;
+        for _ in 0..width {
+            self.meter.reserve(1)?;
+            ty = self.draft.arrow(self.ty, ty)?;
+        }
+        let symbol = self.draft.symbol(relation.name(), ty)?;
+        let stated = self.draft.constant(symbol)?;
+        self.marks.insert(relation, stated);
+        Ok(stated)
+    }
+
+    /// The terms of a pattern.
+    fn row(&mut self, pattern: &[Slot], variables: &[TermRef]) -> Result<Vec<TermRef>, Fault> {
         let mut row = Vec::with_capacity(pattern.len());
         for slot in pattern {
             row.push(match *slot {
@@ -410,7 +479,7 @@ impl<'a, 'm> Reader<'a, 'm> {
                 }
             });
         }
-        Ok(Signed::positive(self.draft.apply(self.relation, &row)?))
+        Ok(row)
     }
 }
 

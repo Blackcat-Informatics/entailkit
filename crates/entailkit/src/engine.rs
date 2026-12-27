@@ -87,7 +87,7 @@ const BY_HEIGHT: &str =
     "bottom-up derivation to a fixpoint by stratum, then by height up to the question";
 
 /// The procedure that chases a theory with an existential rule.
-const BY_CHASE: &str =
+pub(crate) const BY_CHASE: &str =
     "restricted chase of the whole theory under a termination certificate, by pass";
 
 /// The name and version of this engine.

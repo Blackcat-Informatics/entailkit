@@ -3,10 +3,44 @@
 
 //! The triples of an output, which own the labels of their blank nodes.
 
+use alloc::collections::BTreeSet;
+use alloc::format;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use entailkit_core::Digest;
 use entailkit_rdf::{Term, Triple};
+
+/// What the label of a new blank node starts with. The rest is the identity
+/// of the node, and a number when the graph holds that label.
+const PREFIX: &str = "ek";
+
+/// Whether a label of the graph could be that of a new blank node.
+pub(crate) fn is_reserved(label: &str) -> bool {
+    label.starts_with(PREFIX)
+}
+
+/// The label of a new blank node. It is a function of the identity of the
+/// node, which is the digest of its rule, its variable and the terms it was
+/// created for, and of the labels of the graph.
+///
+/// Two identities have labels that differ in the part of fixed length, with
+/// a number or without. The search ends, because the graph holds a finite
+/// number of labels.
+pub(crate) fn label(identity: &Digest, taken: &BTreeSet<&str>) -> Arc<str> {
+    let base = format!("{PREFIX}{identity}");
+    if !taken.contains(base.as_str()) {
+        return base.into();
+    }
+    let mut number = 1_u64;
+    loop {
+        let label = format!("{base}-{number}");
+        if !taken.contains(label.as_str()) {
+            return label.into();
+        }
+        number = number.saturating_add(1);
+    }
+}
 
 /// A term of an output triple.
 #[derive(Debug, Clone, PartialEq, Eq)]

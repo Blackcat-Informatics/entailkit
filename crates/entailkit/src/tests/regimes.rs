@@ -15,9 +15,9 @@ use alloc::{format, vec};
 
 use crate::entailment::{Direction, GraphFault, Literal, Profile, Rule, Term, Triple, Withheld};
 use crate::{
-    Cancellation, Cause, Charge, Completeness, ContractError, Engine, Evaluation, HostGrant,
-    Information, Input, Kind, Materialized, Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step,
-    Stop, Unverified,
+    Cancellation, Cause, Charge, Chase, ChaseFault, ChaseStep, Completeness, ContractError,
+    Criterion, Engine, Evaluation, Grounds, HostGrant, Information, Input, Kind, Materialized,
+    Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step, Stop, Unverified, Value,
 };
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -129,6 +129,19 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
     assert_eq!(triples.len() as u64, held);
     let certificate = done.certificate.as_ref().expect("with evidence");
     assert!(Engine::new(GRANT).verify_closure(certificate).is_ok());
+    let blanks = |terms: &mut dyn Iterator<Item = Triple<'_>>| -> BTreeSet<String> {
+        let terms = terms.flat_map(|triple| [triple.subject, triple.object]);
+        let label = |term| match term {
+            Term::Blank(label) => Some(label.to_string()),
+            _ => None,
+        };
+        terms.filter_map(label).collect()
+    };
+    let stated = blanks(&mut graph.iter().copied());
+    let held = blanks(&mut triples.iter());
+    let created: u64 = tally.fired.iter().map(|fired| fired.created).sum();
+    assert_eq!(held.difference(&stated).count() as u64, created);
+    assert!(stated.is_subset(&held));
     done
 }
 
@@ -157,8 +170,20 @@ const fn quoting<'a>(inner: &'a Triple<'a>) -> Triple<'a> {
     }
 }
 
-/// The lines whose subject is no term of the RDF or RDFS vocabulary.
+/// Whether a line of an output is about a blank node that a rule created.
+fn created(line: &str) -> bool {
+    line.contains("_:ek")
+}
+
+/// The lines about no created node.
+fn known(lines: BTreeSet<String>) -> BTreeSet<String> {
+    lines.into_iter().filter(|line| !created(line)).collect()
+}
+
+/// The lines about no created node whose subject is no term of the RDF or
+/// RDFS vocabulary.
 fn own(lines: BTreeSet<String>) -> BTreeSet<String> {
+    let lines = known(lines);
     let outside = |line: &String| !line.starts_with("rdf") && !line.starts_with("http");
     lines.into_iter().filter(outside).collect()
 }
@@ -176,6 +201,13 @@ fn fired(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
     let tally = done.report.tally.as_ref().expect("counts");
     let fired = tally.fired.iter().filter(|fired| fired.concluded > 0);
     fired.map(|fired| (fired.rule, fired.concluded)).collect()
+}
+
+/// The rules that created a node, with the number of nodes.
+fn creating(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
+    let tally = done.report.tally.as_ref().expect("counts");
+    let fired = tally.fired.iter().filter(|fired| fired.created > 0);
+    fired.map(|fired| (fired.rule, fired.created)).collect()
 }
 
 /// Each rule of RDFS with premises that let it fire and what it concludes.
@@ -426,10 +458,10 @@ fn only_the_members_the_graph_names_have_axioms() {
     let graph = Graph::new(stated);
     let done = complete(Profile::Rdf, &graph.triples());
     assert_eq!(done.report.members, [format!("{RDF}_7")]);
-    assert_eq!(done.report.unrun, [Rule::RdfD1, Rule::RdfD1a]);
+    assert_eq!(done.report.unrun, [Rule::RdfD1]);
     let tally = done.report.tally.as_ref().expect("counts");
     assert_eq!((tally.graph, tally.axioms), (4, 10));
-    assert_eq!(fired(&done), [(Rule::RdfD2, 1)]);
+    assert_eq!(fired(&done), [(Rule::RdfD1a, 3), (Rule::RdfD2, 1)]);
 
     let mut expected = lines(stated);
     expected.extend(lines([
@@ -445,7 +477,7 @@ fn only_the_members_the_graph_names_have_axioms() {
         "rdf:value rdf:type rdf:Property",
         "rdf:nil rdf:type rdf:List",
     ]));
-    assert_eq!(closure(Profile::Rdf, &stated), expected);
+    assert_eq!(known(closure(Profile::Rdf, &stated)), expected);
 
     let inner = Triple {
         subject: Term::Iri("a"),
@@ -638,7 +670,7 @@ fn rdfs_gives_the_terms_of_a_graph_their_whole_closure() {
     ]);
     assert_eq!(held, expected);
     let unrun: Vec<&str> = Profile::Rdfs.unrun().iter().map(|rule| rule.id()).collect();
-    assert_eq!(unrun, ["rdfD1", "rdfD1a", "rdfs14", "rdfs14a"]);
+    assert_eq!(unrun, ["rdfD1", "rdfs14"]);
 }
 
 /// INVARIANT: the output and the report follow the content of a graph and
@@ -652,16 +684,24 @@ fn the_order_of_a_graph_changes_nothing() {
         "a p _:b",
         "rdf:_1 p a",
     ];
-    let (graph, back) = (Graph::new(stated), Graph::new(stated.into_iter().rev()));
-    let first = complete(Profile::Rdfs, &graph.triples());
-    let second = complete(Profile::Rdfs, &back.triples());
-    assert_eq!(first.triples, second.triples);
-    let (first, second) = (first.report, second.report);
-    assert_eq!(first.tally, second.tally);
-    assert_eq!(first.closure, second.closure);
-    assert_eq!(first.members, second.members);
-    let snapshot = |run: Option<crate::Run>| run.and_then(|run| run.snapshot);
-    assert_eq!(snapshot(first.run), snapshot(second.run));
+    let graph = Graph::new(stated);
+    let mut triples = graph.triples();
+    let first = complete(Profile::Rdfs, &triples);
+    let snapshot = |done: &Materialized<'_>| done.report.run.and_then(|run| run.snapshot);
+    let same = |triples: &[Triple<'_>]| {
+        let other = complete(Profile::Rdfs, triples);
+        assert_eq!(first.triples, other.triples);
+        assert_eq!(first.report.tally, other.report.tally);
+        assert_eq!(first.report.closure, other.report.closure);
+        assert_eq!(first.report.members, other.report.members);
+        assert_eq!(snapshot(&first), snapshot(&other));
+    };
+    for _ in 1..stated.len() {
+        triples.rotate_left(1);
+        same(&triples);
+    }
+    triples.reverse();
+    same(&triples);
 }
 
 /// INVARIANT: the identity of a rule contract tells the profiles apart and
@@ -676,11 +716,11 @@ fn the_identity_of_a_rule_contract_is_stable() {
         ),
         (
             Profile::Rdf,
-            "84647e052ae8e903d867e5bbdcf1b9ecf7b5a72ddc906d7568dc0a1c96f164b3",
+            "a7f7715b0499ecb1531a124ea1c5afc7920a589a70fad28566eb9ecd64aaf3ba",
         ),
         (
             Profile::Rdfs,
-            "ccb2ba52ab8941f9da56e4b5a9e4bcaaf80242f3780e25420bb9f6c99fe18d99",
+            "25dde76b00b09aab96fbb871001be14e280297f3c37c798564548ce7bf778265",
         ),
         (
             Profile::RdfsSix,
@@ -755,20 +795,23 @@ fn refusal(profile: Profile, change: impl FnOnce(&mut crate::Closure)) -> Mismat
     let graph = Graph::new(["C rdfs:subClassOf D", "D rdfs:subClassOf E", "a rdf:type C"]);
     let done = complete(profile, &graph.triples());
     let mut certificate = done.certificate.expect("a complete run has evidence");
-    change(&mut certificate.closure);
+    let Grounds::Closure(closure) = &mut certificate.grounds else {
+        panic!("the profile creates no node");
+    };
+    change(closure);
     match Engine::new(GRANT).verify_closure(&certificate) {
         Err(Unverified::Mismatch(mismatch)) => mismatch,
         other => panic!("the certificate is corrupted: {other:?}"),
     }
 }
 
-/// COUNTEREXAMPLE: under each profile the checker refuses a closure with a
+/// COUNTEREXAMPLE: under each profile that creates no node the checker refuses a closure with a
 /// row removed, with a row added and with no table at all. The added row is
 /// one that the premises and the rules still admit, so a check of the
 /// tables alone would accept it.
 #[test]
 fn a_closure_with_a_missing_or_an_extra_row_is_refused() {
-    for profile in Profile::ALL {
+    for profile in [Profile::Simple, Profile::RdfsSix] {
         let rows = refusal(profile, |closure| {
             closure.interpretation.tables[0].rows = [].into();
         });
@@ -885,13 +928,16 @@ fn a_corrupted_derivation_is_refused() {
 /// more than its ceiling and names what remains. The whole work completes.
 #[test]
 fn a_ceiling_ends_a_run_with_a_labelled_stop() {
+    for profile in [Profile::RdfsSix, Profile::Rdf] {
+        stopped(profile);
+    }
+}
+
+/// Stops a run of a profile in each kind of work, and on cancellation.
+fn stopped(profile: Profile) {
     let graph = Graph::new(["C rdfs:subClassOf D", "a rdf:type C"]);
     let graph = graph.triples();
-    let whole = complete(Profile::RdfsSix, &graph)
-        .report
-        .run
-        .expect("a run")
-        .spend;
+    let whole = complete(profile, &graph).report.run.expect("a run").spend;
     let charges = [
         Charge::Reading,
         Charge::Search,
@@ -903,7 +949,7 @@ fn a_ceiling_ends_a_run_with_a_labelled_stop() {
     for charge in charges {
         assert!(whole.of(charge) > 0);
         through += whole.of(charge);
-        let done = capped(Profile::RdfsSix, &graph, through - 1);
+        let done = capped(profile, &graph, through - 1);
         let report = done.report;
         assert!(done.triples.is_none() && done.certificate.is_none());
         assert!(report.tally.is_none() && report.closure.is_none());
@@ -916,12 +962,12 @@ fn a_ceiling_ends_a_run_with_a_labelled_stop() {
         assert!(spend.total() < through && spend.total() >= through - whole.of(charge));
     }
     assert_eq!(through, whole.total());
-    assert!(capped(Profile::RdfsSix, &graph, through).triples.is_some());
+    assert!(capped(profile, &graph, through).triples.is_some());
 
     let cancellation = Cancellation::new();
     cancellation.cancel();
     let regime = Regime {
-        profile: Profile::Simple,
+        profile,
         resource: WIDE,
     };
     let done = Engine::new(GRANT).materialize(&graph, &regime, &cancellation);
@@ -985,4 +1031,208 @@ fn an_input_that_is_not_admitted_is_refused_with_its_path() {
     let faults = refused(done);
     assert_eq!(faults.len(), 1);
     assert_eq!(faults[0].0, Kind::LimitExceeded);
+}
+
+/// The labels of the created nodes that a complete run gives a class.
+fn members(done: &Materialized<'_>, class: &str) -> Vec<String> {
+    let class = format!(" rdf:type {class}");
+    let held = written(done).into_iter();
+    let label = |line: String| {
+        let label = line.strip_suffix(&class)?.strip_prefix("_:")?;
+        created(&line).then(|| label.to_string())
+    };
+    held.filter_map(label).collect()
+}
+
+/// BOUNDARY: a rule with no premise creates its node once, over the empty
+/// graph and over one that has a member of each class. A chase that took the
+/// member of the graph for the node would leave the node out. The profiles
+/// that do not run the rules create none.
+#[test]
+fn a_rule_with_no_premise_creates_its_node_once() {
+    let datatypes = ["rdf:langString", "rdf:dirLangString", XSD_STRING];
+    let typed = datatypes.map(|class| format!("_:b rdf:type {class}"));
+    let mut typed: Vec<&str> = typed.iter().map(String::as_str).collect();
+    typed.push("_:b rdf:type rdfs:Proposition");
+    for lines in [vec![], typed] {
+        let graph = Graph::new(lines);
+        let of = |profile| complete(profile, &graph.triples());
+        let done = of(Profile::Rdf);
+        assert_eq!(creating(&done), [(Rule::RdfD1a, 3)]);
+        for class in datatypes {
+            assert_eq!(members(&done, class).len(), 1, "{class}");
+        }
+        let done = of(Profile::Rdfs);
+        assert_eq!(creating(&done), [(Rule::RdfD1a, 3), (Rule::Rdfs14a, 1)]);
+        assert_eq!(members(&done, "rdfs:Proposition").len(), 1);
+        for profile in [Profile::Simple, Profile::RdfsSix] {
+            assert_eq!(creating(&of(profile)), []);
+        }
+    }
+}
+
+/// COUNTEREXAMPLE: a label of an output that is fed back names a node of the
+/// graph, so the node that would have that label takes another one. The
+/// label can stand in a triple term alone. A label that did not depend on
+/// the graph would make the two nodes one, and the node of the graph would
+/// have the type.
+#[test]
+fn a_label_that_the_graph_holds_is_not_given_to_a_new_node() {
+    let label = |done: &Materialized<'_>| -> String {
+        let [label] = &members(done, XSD_STRING)[..] else {
+            panic!("one node is created for the datatype");
+        };
+        label.clone()
+    };
+    let first = label(&complete(Profile::Rdf, &[]));
+    let numbered = format!("{first}-1");
+    let about = |label| Triple {
+        subject: Term::Blank(label),
+        predicate: "p",
+        object: Term::Iri("a"),
+    };
+    let within = Triple {
+        object: Term::Blank(&first),
+        ..about("b")
+    };
+    let nested = Triple {
+        object: Term::Triple(&within),
+        ..about("b")
+    };
+    let (plainly, again) = (about(&first), about(&numbered));
+    let cases: [(&[Triple<'_>], &str); 5] = [
+        (&[about("b")], &first),
+        (&[about(&first)], &numbered),
+        (&[quoting(&plainly)], &numbered),
+        (&[quoting(&nested)], &numbered),
+        (&[about(&first), quoting(&again)], &format!("{first}-2")),
+    ];
+    for (graph, expected) in cases {
+        let done = complete(Profile::Rdf, graph);
+        assert_eq!(label(&done), expected);
+    }
+}
+
+/// The certificate of a run whose profile creates nodes, after a change of
+/// its chase, as the checker answers it.
+fn forged(
+    profile: Profile,
+    graph: &[Triple<'_>],
+    change: impl FnOnce(&crate::PreparedTheory, &mut Chase),
+) -> Mismatch {
+    let done = complete(profile, graph);
+    let mut certificate = done.certificate.expect("a complete run has evidence");
+    let Grounds::Chase(chase) = &mut certificate.grounds else {
+        panic!("the profile creates a node");
+    };
+    change(&certificate.theory, chase);
+    match Engine::new(GRANT).verify_closure(&certificate) {
+        Err(Unverified::Mismatch(mismatch)) => mismatch,
+        other => panic!("the certificate is corrupted: {other:?}"),
+    }
+}
+
+/// Leaves out some steps of a chase, every step that rests on one of them
+/// and the rows that a predicate names, and numbers the rest again.
+fn drop_steps(
+    chase: &mut Chase,
+    first: &dyn Fn(&ChaseStep) -> bool,
+    row: &dyn Fn(&[Value]) -> bool,
+) {
+    let mut places: Vec<Option<u32>> = Vec::new();
+    let mut kept: Vec<ChaseStep> = Vec::new();
+    for step in &chase.steps {
+        let mut step = step.clone();
+        let gone = first(&step);
+        let move_to = |place: &mut u32| {
+            let held = places[*place as usize];
+            *place = held.unwrap_or_default();
+            held.is_some()
+        };
+        let rests = match &mut step {
+            ChaseStep::Claim(_) => true,
+            ChaseStep::Rule { premises, .. } | ChaseStep::Trigger { premises, .. } => {
+                premises.iter_mut().all(move_to)
+            }
+            ChaseStep::Head { trigger, .. } => [trigger].into_iter().all(move_to),
+        };
+        let place = u32::try_from(kept.len()).expect("a small chase");
+        places.push((rests && !gone).then_some(place));
+        if rests && !gone {
+            kept.push(step);
+        }
+    }
+    chase.steps = kept.into();
+    for table in &mut chase.tables {
+        let rows = table.rows.iter().filter(|held| !row(&held.values));
+        table.rows = rows.cloned().collect();
+    }
+}
+
+/// Leaves the last witness of a chase out with its firing and its rows.
+fn drop_witness(chase: &mut Chase) {
+    let last = u32::try_from(chase.witnesses.len() - 1).expect("a small chase");
+    let fires = |step: &ChaseStep| match step {
+        ChaseStep::Trigger { witnesses, .. } => **witnesses == [last],
+        _ => false,
+    };
+    drop_steps(chase, &fires, &|row| row.contains(&Value::Witness(last)));
+    chase.witnesses = chase.witnesses[..chase.witnesses.len() - 1].into();
+}
+
+/// COUNTEREXAMPLE: the checker refuses a chase that leaves out the firing of
+/// a rule with no premise, or the type of its node. What is left is
+/// consistent and each step follows, so a check of the steps alone would
+/// accept both. A chase that names a question is evidence about it and not
+/// of a materialization.
+#[test]
+fn a_chase_without_a_firing_or_a_triple_of_its_node_is_refused() {
+    for profile in [Profile::Rdf, Profile::Rdfs] {
+        let removed = forged(profile, &[], |_, chase| drop_witness(chase));
+        assert!(matches!(
+            removed,
+            Mismatch::Chase(ChaseFault::Active { .. })
+        ));
+    }
+    let untyped = forged(Profile::Rdf, &[], |_, chase| {
+        let typed = |step: &ChaseStep| {
+            matches!(
+                step,
+                ChaseStep::Head {
+                    trigger: _,
+                    atom: 1
+                }
+            )
+        };
+        let node = |row: &[Value]| matches!(row, [Value::Witness(_), _, _]);
+        drop_steps(chase, &typed, &node);
+    });
+    assert!(matches!(
+        untyped,
+        Mismatch::Chase(ChaseFault::Active { .. } | ChaseFault::Unlisted { .. })
+    ));
+    let asked = forged(Profile::Rdf, &[], |theory, chase| {
+        chase.question = Some(theory.snapshot());
+    });
+    let named = matches!(
+        asked,
+        Mismatch::Chase(ChaseFault::Question {
+            expected: None,
+            found: Some(_)
+        })
+    );
+    assert!(named);
+}
+
+/// INVARIANT: weak acyclicity certifies the rules of both regimes that
+/// create nodes, so no graph is refused for them.
+#[test]
+fn the_regimes_that_create_nodes_are_certified() {
+    for profile in [Profile::Rdf, Profile::Rdfs] {
+        let certificate = complete(profile, &[]).certificate.expect("with evidence");
+        let Grounds::Chase(chase) = certificate.grounds else {
+            panic!("{profile:?} creates a node");
+        };
+        assert_eq!(chase.certificate.criterion(), Criterion::WeakAcyclicity);
+    }
 }

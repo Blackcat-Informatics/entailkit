@@ -12,6 +12,9 @@
 //! one derivation for all of them. It returns [`Closed`] when the rows are
 //! exactly what follows.
 //!
+//! [`check_chase`] reads a [`Chase`] that is about no question and returns
+//! [`Closed`] when its rows are a model that sound firings reach.
+//!
 //! [`check_termination`] reads a
 //! [`TerminationCertificate`](entailkit_evidence::TerminationCertificate)
 //! and returns [`Terminating`] when a chase of the rules of the theory ends.
@@ -53,7 +56,8 @@ use core::fmt;
 
 use entailkit_core::Digest;
 use entailkit_evidence::{
-    Body, Charge, ChaseFault, Closure, Evidence, Meter, Mismatch, Stop, Uncertain, Unsupported,
+    Body, Charge, Chase, ChaseFault, Closure, Evidence, Meter, Mismatch, Stop, Uncertain,
+    Unsupported,
 };
 use entailkit_ir::{Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
@@ -198,6 +202,35 @@ pub fn check_closure(
 ) -> Result<Closed, Refusal> {
     let mut reader = Reader::open(theory, premises, closure.snapshot, meter)?;
     closure::check(&mut reader, relation, premises, closure)
+}
+
+/// Checks a chase that is asked nothing, for the rows of a relation.
+///
+/// The obligations are those of [`check`] for the evidence of a chase, less
+/// those about a question: the termination certificate holds and names the
+/// theory and the selected scopes, every row is the conclusion of one step,
+/// each firing creates the witnesses of its own rule, variables and
+/// frontier, and the rows are closed under every rule. A row that is missing,
+/// a row that no step concludes and a trigger that did not fire are refused.
+/// Every other relation of the theory is closed with it, and one with no
+/// table has no row. Every reservation is attributed to
+/// [`Charge::Checking`].
+///
+/// # Errors
+///
+/// Returns [`Refusal::Mismatch`] with the first obligation the chase fails,
+/// [`ChaseFault::Question`] for one that names a question included, and
+/// [`Refusal::Stopped`] when the meter refuses a reservation.
+pub fn check_chase(
+    theory: &PreparedTheory,
+    relation: SymbolId,
+    premises: &[ScopeId],
+    chase: &Chase,
+    meter: &mut dyn Meter,
+) -> Result<Closed, Refusal> {
+    let mut reader = Reader::read(theory, premises, meter)?;
+    chase::closed(&mut reader, None, chase)?;
+    Closed::new(theory, relation, premises)
 }
 
 /// The refusal of a theory for its existential rule at a position.

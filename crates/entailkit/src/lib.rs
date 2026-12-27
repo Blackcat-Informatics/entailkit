@@ -85,7 +85,9 @@ pub use engine::Engine;
 pub use investigation::{
     Branch, Denial, Investigation, Measure, Outcome, Receipt, Refused, Statement,
 };
-pub use materialize::{Certificate, MaterializationReport, Materialized, Regime, Run, Unfinished};
+pub use materialize::{
+    Certificate, Grounds, MaterializationReport, Materialized, Regime, Run, Unfinished,
+};
 pub use rejection::{Cause, Rejection};
 pub use report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,

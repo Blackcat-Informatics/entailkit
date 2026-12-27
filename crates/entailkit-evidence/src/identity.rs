@@ -29,9 +29,6 @@ const INTERPRETATION: u64 = 3;
 const EXPLANATION: u64 = 4;
 /// The field that opens the key of a closure.
 const CLOSURE: u64 = 5;
-/// The field that opens the key of a chase. The keys of its parts open with
-/// the fields after it.
-const CHASE: u64 = 6;
 
 /// The rows of each signed relation, by the digests of their content.
 type Tables = BTreeMap<(Sign, Digest), BTreeSet<Box<[Digest]>>>;
@@ -87,6 +84,7 @@ impl Evidence {
         }
         let mut key = KeyWriter::new(Domain::Evidence, VERSION);
         match &self.body {
+            Body::Chase(chase) => return chase.identity(theory),
             Body::Derivation(derivation) => {
                 let last = concluded(theory, derivation)?;
                 key.uint(DERIVATION).digest(&expected).digest(&last);
@@ -105,10 +103,6 @@ impl Evidence {
                     write(&tabulated(theory, level, first)?, &mut key);
                     first += level.len();
                 }
-            }
-            Body::Chase(chase) => {
-                key.uint(CHASE).digest(&expected);
-                chase.write(theory, &mut key)?;
             }
         }
         Ok(key.finish().digest())
