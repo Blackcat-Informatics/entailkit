@@ -59,6 +59,17 @@ The caller-defined interface of `guard` is the typed host relation, and `datalog
 
 For `demand`, the search covered the Rust files of PurRDF's main outside `crates/datalog/src` for its module path and for `prepare_demanded` and `evaluate_demanded`. It found them only in the tests and a benchmark of `crates/datalog`. PurRDF's top crate re-exports the whole of `crates/datalog`, so a caller outside that repository is possible.
 
+Callers in PurRDF also read items of the crate that the table does not name. Each has a receiver here or a stated end:
+
+- **Evaluation options.** `EvalOptions` gives way to the `ResourceEnvelope` of `contract`. The two constants that bound generated terms give way to the bound that `shacl` states for its rules and `datalog` enforces.
+- **Report of work.** `BudgetReport` gives way to the report that an operation returns with its result, which states the work charged against each limit. `session` holds the account.
+- **Refusal text.** `render_budget_refusal` and `render_capacity_refusal` are not taken, because the text that a consumer shows is its own. A stop is the typed `Stop` of `evidence`: an exhausted budget names its bound, and a cancellation is a case of its own. PurRDF's validation and SHACL presentation write their text from it.
+- **Resumed work.** `SessionContext` and `ResumeProgress` give way to `session`, which binds a continuation to its program and its input.
+- **A program without guards.** `NoGuards` has no receiver. A theory that declares no host relation takes none, so the engine, explanation and RIF code that pass it today pass nothing after their job moves to `entailment`.
+- **Readers of the contract hash.** The SHACL rule evaluator and the regime report read the identity of `contract` from the report of the operation they call. `shacl` returns it for SHACL rules and `entailment` for a regime.
+- **Proof context.** `ProofContext`, the proof index and its work counters give way to `evidence`, which indexes the occurrences of a proof, and to the account of `session`, which counts the work of building and checking one.
+- **The facade.** PurRDF's top crate exports the whole of `crates/datalog`, and its command reads the evaluation error through that export. This workspace gives no export under those names. A user of them calls the packages of this workspace, and PurRDF's command reads the typed error that its adapter returns. The export ends with the crate.
+
 PurRDF deletes a module only when its job runs in EntailKit for each caller of that module and passes [the removal test](../migration/coordinated-cutover.md#removal-test): for each operation through its installed caller, the output of the adapter gives the same answers, independently checked proofs, and the conformance result of each case with the counts. Equal totals alone do not pass. PurRDF removes each module with its last caller.
 
 ## PurRDF's adapter
