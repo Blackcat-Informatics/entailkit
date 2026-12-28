@@ -494,7 +494,9 @@ fn finish<'a>(begun: &mut Begun<'a>, meter: &mut dyn Meter) -> Result<Done<'a>, 
             Grounds::Chase(Box::new(chased.close(theory, None, &premises, meter)?))
         }
     };
-    accept(theory, &grounds, meter).map_err(halt)?;
+    let closed = accept(theory, &grounds, meter).map_err(halt)?;
+    meter.release(Quantity::Memory, closed.memory());
+    drop(closed);
     let results = match &grounds {
         Grounds::Closure(closure) => begun.program.results(theory, closure, meter)?,
         Grounds::Chase(chase) => begun.program.chased(theory, chase, meter)?,

@@ -54,7 +54,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::{Digest, Scratch, bytes_of, gather_bytes};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, gather_bytes};
 use entailkit_evidence::{
     Body, Charge, Chase, ChaseFault, Closure, Evidence, Meter, Mismatch, Stop, Uncertain,
     Unsupported,
@@ -133,6 +133,7 @@ impl From<TermError> for Refusal {
 /// Checks one piece of evidence against the admitted inputs.
 ///
 /// Every reservation of the check is attributed to [`Charge::Checking`].
+/// The judgment is held as memory at [`Judgment::memory`].
 ///
 /// # Errors
 ///
@@ -170,7 +171,8 @@ pub fn check(
         Body::Chase(chase) => (chase::check(&mut reader, question, chase)?, None),
     };
     reader.end();
-    Ok(Judgment::new(inputs, finding, height))
+    let scopes = copied(inputs.premises, meter)?;
+    Ok(Judgment::new(inputs, scopes, finding, height))
 }
 
 /// Checks that a closure holds exactly the rows of a relation that follow
@@ -183,7 +185,9 @@ pub fn check(
 /// not follow, and no row is listed twice. The first part takes the steps
 /// of the check of an interpretation and the second those of the check of a
 /// derivation, with one step more for each conclusion, for each row and for
-/// each of their terms. Every reservation is attributed to [`Charge::Checking`].
+/// each of their terms. Every reservation is attributed to
+/// [`Charge::Checking`]. The statement is held as memory at
+/// [`Closed::memory`].
 ///
 /// # Errors
 ///
@@ -202,9 +206,9 @@ pub fn check_closure(
     meter: &mut dyn Meter,
 ) -> Result<Closed, Refusal> {
     let mut reader = Reader::open(theory, premises, closure.snapshot, meter)?;
-    let closed = closure::check(&mut reader, relation, premises, closure)?;
+    closure::check(&mut reader, relation, closure)?;
     reader.end();
-    Ok(closed)
+    Closed::new(theory, relation, copied(premises, meter)?)
 }
 
 /// Checks a chase that is asked nothing, for the rows of a relation.
@@ -217,7 +221,8 @@ pub fn check_closure(
 /// a row that no step concludes and a trigger that did not fire are refused.
 /// Every other relation of the theory is closed with it, and one with no
 /// table has no row. Every reservation is attributed to
-/// [`Charge::Checking`].
+/// [`Charge::Checking`]. The statement is held as memory at
+/// [`Closed::memory`].
 ///
 /// # Errors
 ///
@@ -234,7 +239,14 @@ pub fn check_chase(
     let mut reader = Reader::read(theory, premises, meter)?;
     chase::closed(&mut reader, None, chase)?;
     reader.end();
-    Closed::new(theory, relation, premises)
+    Closed::new(theory, relation, copied(premises, meter)?)
+}
+
+/// Copies the selected scopes for what a check states, once the copy is
+/// held.
+fn copied(premises: &[ScopeId], meter: &mut dyn Meter) -> Result<Box<[ScopeId]>, Stop> {
+    meter.hold(Quantity::Memory, bytes_of::<ScopeId>(premises.len()))?;
+    Ok(premises.into())
 }
 
 /// The refusal of a theory for its existential rule at a position.

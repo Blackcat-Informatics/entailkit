@@ -9,11 +9,14 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use entailkit_core::bytes_of;
+use entailkit_evidence::Meter;
 use entailkit_ir::ScopeId;
+use entailkit_kernel::{Refusal, check};
 use entailkit_session::CONTROL;
 
 use super::chase::Text;
 use super::{asked, prepared_by};
+use crate::engine::inputs;
 use crate::{
     Balance, Cancellation, Denial, Engine, EpistemicEnvelope, Evaluation, HostGrant, Investigation,
     PreparedTheory, Quantity, Refused, Request, ResourceEnvelope, ScopeGrant, Stop, Unverified,
@@ -261,4 +264,67 @@ fn a_scope_name_longer_than_the_grant_is_refused_on_memory() {
         assert_eq!(denied(&outside.unwrap_err()), refused);
         assert_eq!(balance(&investigation).memory, CONTROL);
     }
+}
+
+/// A meter that refuses one request for memory by its number, and keeps the
+/// level and the last request.
+#[derive(Default)]
+struct Refusing {
+    refused: Option<usize>,
+    requests: usize,
+    last: u64,
+    held: u64,
+}
+
+impl Meter for Refusing {
+    fn reserve(&mut self, _: u64) -> Result<(), Stop> {
+        Ok(())
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        if quantity == Quantity::Memory {
+            self.requests += 1;
+            self.last = amount;
+            if self.refused == Some(self.requests) {
+                return Err(Stop::Cancelled);
+            }
+            self.held += amount;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        if quantity == Quantity::Memory {
+            self.held -= amount;
+        }
+    }
+}
+
+/// INVARIANT: the last memory that a check asks for is its copy of the
+/// selected scopes. It is what the judgment keeps held, and a check that is
+/// refused it stops and holds nothing. The tables of the check take more
+/// than the copy and are given back before it, so no ceiling on memory alone
+/// shows a copy that was made without a hold.
+#[test]
+fn a_judgment_holds_its_copy_of_the_selected_scopes() {
+    let wide = Wide::numbered(1500);
+    let never = Cancellation::new();
+    let whole = (wide.engine).investigate(&wide.theory, &wide.request, &never);
+    let proof = whole.closure.unwrap();
+    let asked = wide
+        .engine
+        .admit(&wide.theory, &wide.request)
+        .unwrap()
+        .asked;
+    let mut meter = Refusing::default();
+    let judgment = check(&inputs(&wide.theory, &asked), &proof, &mut meter).unwrap();
+    assert_eq!(judgment.memory(), wide.listed());
+    assert_eq!((meter.last, meter.held), (wide.listed(), wide.listed()));
+    let mut meter = Refusing {
+        refused: Some(meter.requests),
+        ..Refusing::default()
+    };
+    let refused = check(&inputs(&wide.theory, &asked), &proof, &mut meter);
+    assert_eq!(refused, Err(Refusal::Stopped(Stop::Cancelled)));
+    assert_eq!((meter.last, meter.held), (wide.listed(), 0));
 }

@@ -6,7 +6,7 @@
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 
-use entailkit_core::{Digest, map_bytes};
+use entailkit_core::{Digest, bytes_of, map_bytes};
 use entailkit_evidence::{Closure, Mismatch};
 use entailkit_ir::{PreparedTheory, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
@@ -33,12 +33,12 @@ impl Closed {
     pub(crate) fn new(
         theory: &PreparedTheory,
         relation: SymbolId,
-        premises: &[ScopeId],
+        scopes: Box<[ScopeId]>,
     ) -> Result<Self, Refusal> {
         theory.terms().symbol_digest(relation)?;
         Ok(Self {
             snapshot: theory.snapshot(),
-            scopes: premises.into(),
+            scopes,
             relation,
         })
     }
@@ -55,6 +55,12 @@ impl Closed {
         &self.scopes
     }
 
+    /// The bytes the statement requests besides itself.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        bytes_of::<ScopeId>(self.scopes.len())
+    }
+
     /// The relation whose support the closure holds.
     #[must_use]
     pub const fn relation(&self) -> SymbolId {
@@ -68,9 +74,8 @@ impl Closed {
 pub(crate) fn check(
     reader: &mut Reader<'_>,
     relation: SymbolId,
-    premises: &[ScopeId],
     closure: &Closure,
-) -> Result<Closed, Refusal> {
+) -> Result<(), Refusal> {
     let tables = interpretation::satisfied(reader, &closure.interpretation)?;
     if !tables.contains_key(&(Sign::Positive, relation)) {
         return Err(Mismatch::Uncovered.into());
@@ -101,5 +106,5 @@ pub(crate) fn check(
             }
         }
     }
-    Closed::new(reader.theory, relation, premises)
+    Ok(())
 }

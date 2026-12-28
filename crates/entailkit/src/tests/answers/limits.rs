@@ -109,9 +109,10 @@ fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
     }
 }
 
-/// The memory of the evidence that an attempt returns.
+/// The memory of the evidence and the judgments that an attempt returns.
 fn delivered(settled: &Settled) -> u64 {
-    let pieces = settled.checked.iter().map(|held| held.evidence.memory());
+    let pieces = settled.checked.iter();
+    let pieces = pieces.map(|held| held.evidence.memory() + held.judgment.memory());
     bytes_of::<Checked>(settled.checked.capacity()) + pieces.sum::<u64>()
 }
 
