@@ -225,8 +225,17 @@ from this directory with the registered toolchain and Python 3.13.5.
 The harness checks the registration and all five source digests before
 evaluation. No network access is needed during scoring.
 
+Allow about a minute for the release build and comparison on the
+registered host, excluding downloads and build queue time. The four
+inputs take about 3.5 MiB. The comparison needs another 40 KiB for
+temporary output in addition to the build cache. Set `TMPDIR` to a
+writable directory on the repository data volume or the overflow volume.
+
 ```sh
+set -eu
 cargo build --release --locked
-python3 -B study.py "$INPUT_DIR" > target/reproduction.txt
-cmp results.txt target/reproduction.txt
+output=$(mktemp "${TMPDIR:?Set the scratch directory}/deception.XXXXXX")
+trap 'rm -f "$output"' EXIT
+python3 -B study.py "$INPUT_DIR" > "$output"
+cmp results.txt "$output"
 ```
