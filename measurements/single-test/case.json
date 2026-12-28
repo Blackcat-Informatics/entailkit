@@ -1,0 +1,2310 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "single-test",
+  "version": 1,
+  "operation": "Choose one cheapest permitted way to distinguish all mechanisms that survive an inspection report. Require every tied minimum or a proof of impossibility. Does an alphabet bound save work against a cost scan?",
+  "truth_contract": {
+    "support": "Allow both signs in a file. At each admitted inspection assignment use its file and reading together, erase the hidden reading from the observable output and take the union for each rival. Every image must be nonempty and disjoint from every other image.",
+    "clear": "Require support without opposition in the file. Apply the same single observation criterion to the surviving mechanisms. Both policies also ask the three fixed color questions."
+  },
+  "policies": {
+    "support": [
+      "support"
+    ],
+    "clear": [
+      "clear"
+    ]
+  },
+  "evidence_grade": "Replay the coverage record on all ten-bit assignments, including absent positions. Verify each feasible test by every rival image. Exclude each cheaper or tied alternative by its full prediction, two overlapping witnesses or a strict alphabet bound. Require the whole permitted menu for impossibility. A stopped proof may give a checked upper bound with an open lower bound or unresolved ties. Score it separately. Neither a test nor an intervention grants execution authority.",
+  "oracle": "Build the replay inputs with the inspection enumerator and the reading coverage oracle. Independently form sets over complete assignments in Python. Enumerate all permitted tests and minimize over disjoint images. Reject a damaged receipt or any answer inconsistent with those sets.",
+  "transfers": [],
+  "permissions": "Read the registered local history and replay inputs. Use one worker, the process clock and memory telemetry, and hardware counters. No external solver, network, intervention, external lookup, model service or live action.",
+  "splits": {
+    "tuning": [
+      "inspection"
+    ],
+    "evaluation": []
+  },
+  "costs": "Reserve one delivery step per batch. Charge one setup per family and menu. Charge a search step per menu slot, candidate, prediction visit, prediction computation, binary partition cell and ordering comparison. Log one per evidence byte. Check one per replay byte, ten-bit slot, row in the rival inventory, receipt byte, prediction row and inspected overlap endpoint. Deliver one per menu and accepted receipt. Charge abandoned work. A single grant covers one policy. The physical counters also include allocations, fixed framing, in-memory preparation and output. The separate prices of failure, copy and swap are one, both file audits cost two and the modeled challenge costs three. Looking up identity costs zero and is forbidden.",
+  "stop_rules": "Stop before any unfunded operation. Keep accepted receipts with separate bounds, mark interrupted work, and count every missing response in the denominator. Reject on an overrun, lost evidence, missing tied optimum, invalid exclusion or unauthorized transfer. An unknown prediction cannot justify a definitive exclusion.",
+  "proposals": {
+    "prediction": "With sharing enabled, pruning by the alphabet bound takes at most ninety percent of the net instructions of a full cost scan at equal complete coverage under support."
+  },
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "overlap": "Permit two conflicting witnesses instead of a full outcome table for a failed test.",
+    "bound": "First remove every test whose alphabet contains fewer symbols than there are rivals. Use overlap witnesses for remaining failures.",
+    "split": "Order proposals by split in half on all binary cuts of the possible observations. Use overlap witnesses for failed proposals. This is an ordering comparison only.",
+    "sharing": "Reuse computed predictions between menus of a family and between ordering and evaluation. Never reuse the checker result."
+  },
+  "encodings": {
+    "replay": "Validate the replay record for each conditioned family, including the union. Preserve mechanism, file and reading for each surviving assignment.",
+    "colors": "Two readings of each of three rivals. Swap red and blue for the first two. Fix green for the third. An audit is stable, a duplicate audit ties and removing both leaves no separator."
+  },
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "One finite semantics. No competing logics or intermediate exchanges."
+    },
+    {
+      "arm": "independent",
+      "reason": "One finite semantics. No competing logics or intermediate exchanges."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "One finite semantics. No competing logics or intermediate exchanges."
+    }
+  ],
+  "answers": [
+    "failure",
+    "copy",
+    "swap",
+    "audit",
+    "duplicate",
+    "challenge",
+    "impossible"
+  ],
+  "open": [],
+  "host": "Linux 7.3.8-1-cachyos x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, CPU 7 performance governor. Each invocation has a 512 MiB address space limit and a 15 second wall limit.",
+  "versions": {
+    "base": "f8ce5fc127f12e1c50ee421197b8aba5c8b3e1a8",
+    "accounting": "inspection-single-test-v1",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release, locked, warnings denied",
+    "python": "3.13.5",
+    "perf": "7.4-1",
+    "binary": "6966c695c03f1f479aa351fd5fbf3cf79c3ae95c69c68083aae7ec6f802d0324"
+  },
+  "grid": [
+    {
+      "ceiling": 69,
+      "outside_ceiling": 0.003662109375
+    },
+    {
+      "ceiling": 138,
+      "outside_ceiling": 0.00732421875
+    },
+    {
+      "ceiling": 276,
+      "outside_ceiling": 0.0146484375
+    },
+    {
+      "ceiling": 552,
+      "outside_ceiling": 0.029296875
+    },
+    {
+      "ceiling": 1104,
+      "outside_ceiling": 0.05859375
+    },
+    {
+      "ceiling": 2208,
+      "outside_ceiling": 0.1171875
+    },
+    {
+      "ceiling": 4416,
+      "outside_ceiling": 0.234375
+    },
+    {
+      "ceiling": 8832,
+      "outside_ceiling": 0.46875
+    },
+    {
+      "ceiling": 17664,
+      "outside_ceiling": 0.9375
+    },
+    {
+      "ceiling": 35328,
+      "outside_ceiling": 1.875
+    },
+    {
+      "ceiling": 70656,
+      "outside_ceiling": 3.75
+    },
+    {
+      "ceiling": 141312,
+      "outside_ceiling": 7.5
+    },
+    {
+      "ceiling": 282624,
+      "outside_ceiling": 15
+    }
+  ],
+  "operating_point": 282624,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "rule": "Report certified minima, impossibility and checked incumbents under every grant out of 99 questions per policy. Report all methods against the scan and all sharing ratios for net instructions at the cap, with elapsed time, resident peak, search, logging, proof and check costs. Read the registered prediction on the support policy with sharing at full coverage. Retain the scan as reference irrespective of the ratio. No interval or general gain claim on a single tuning source."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "tolerated_regressions": 0,
+  "run_order": "Shuffle policies, methods, sharing modes, increasing grants and repeats with Python Random seed 9617. Run each small grant once with 64 identical batches and the cap three times with eight identical batches. Before each invocation take its load with no batches. Compare the medians of net instructions and elapsed time per batch at the cap. Report the maximum resident peak. Reject an incomplete series, a damaged receipt or any counter failure.",
+  "outside_methods": [],
+  "notes": "One synthetic source with dependent families and hand checks. The first grant pays for the first overlapping pair and the stable test, then doubles to a hard cap. Run the single arm with scan, overlap, bound or split, each with and without sharing. Registration treats the split rule as a finite adaptation of sequential diagnosis. No solver or search for a sequence of tests. A replay supplied by the host starts the investigation. Host file input, source generation and the independent post-run audit are outside the logical grant. Every arm pays for the CPU verification of the replay and for checking its own proposed answers. No update, population, general performance or causal claim beyond the defined inspection model.",
+  "references": [
+    {
+      "url": "https://arxiv.org/abs/1711.05508",
+      "sha256": "ea5c53f31887284748985b027cac9dff9dae8755cfdee226aa89f57df2c80008",
+      "scope": "Split in half for ordering only. Read the discussion of the SPL heuristic on pages 63 and 64."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "support-16-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 16, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit"
+      ]
+    },
+    {
+      "id": "support-16-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 16, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-16-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 16, condition 0, menu 2",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-0-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-0-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-1-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-1-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-2-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-2-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-3-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-3-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-4-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-4-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-5-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-5-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-6-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-6-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-7-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-7-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-8-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-8-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-9-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-9-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-9-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-9-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-9-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-9-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-9-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-9-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-9-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-9-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-10-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-10-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-11-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-11-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-12-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-12-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-13-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-13-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-13-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-13-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-13-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-13-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-13-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-13-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-13-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-13-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-14-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-14-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "support-15-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-15-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-15-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-15-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "support-15-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-15-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-15-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-15-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "support-15-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, menu 0",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "support-15-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "challenge"
+      ]
+    },
+    {
+      "id": "clear-16-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 16, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "audit"
+      ]
+    },
+    {
+      "id": "clear-16-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 16, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "audit",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "clear-16-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 16, condition 0, menu 2",
+      "kind": "decision",
+      "answer": "impossible"
+    },
+    {
+      "id": "clear-0-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-0-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-1-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-1-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-2-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-2-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-3-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-3-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-4-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-4-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-5-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-5-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-6-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-6-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-7-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-7-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-8-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-9-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-10-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-11-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-12-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-13-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-14-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, menu 0",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    },
+    {
+      "id": "clear-15-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, menu 1",
+      "kind": "optimum",
+      "answer": [
+        "copy",
+        "swap"
+      ]
+    }
+  ],
+  "source_files": [
+    {
+      "path": "Cargo.toml",
+      "sha256": "7fea1dcf49c19b1e47365ef31a78a046e29875ea31c33584f329b949f335048c"
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "95a346986492b5c414950ba1ee4e62b6a0d6eeafbb3d748f645eca1e487ee7cb"
+    },
+    {
+      "path": "evidence.py",
+      "sha256": "534a63834e5c53c54a900a4966ed2d395fc046741aa8826547aff024fce6233e"
+    },
+    {
+      "path": "study.py",
+      "sha256": "8e86dbbf1423647f90f21233f250451e246a78af528918dc5c92d7115d570064"
+    },
+    {
+      "path": "../../tools/score.py",
+      "sha256": "2ed132cba3c80630f9352132354ab0a5b7e8c6c2051f3dcb30fa01e7dfda6c3e"
+    },
+    {
+      "path": "../deception/histories.json",
+      "sha256": "95d9395fca4251bdbdce77200e0fd25c23301dcf67d62cf138b2fbcf3baf8865"
+    },
+    {
+      "path": "../reading-coverage/oracle.py",
+      "sha256": "c2c365aa3b8591785516244cb72295ca71362ac3f8e9511e93d655737d5ff16b"
+    },
+    {
+      "path": "src/check.rs",
+      "sha256": "3b65be0ad728447f13d518aced70ce279e672fbd47a27c05056289c9a5d1c720"
+    },
+    {
+      "path": "src/inventory.rs",
+      "sha256": "0c4642c95f364dd435f1400f053c96b9957637dc0320e5bc9e07050d52ed58ce"
+    },
+    {
+      "path": "src/main.rs",
+      "sha256": "e2ee9b8b52d5b31412c0f17afa7656f69f4c0963624fed725d3d2c7c2fd0705a"
+    },
+    {
+      "path": "src/search.rs",
+      "sha256": "7046bf7d59321e56dc284007c38a378d0c95c37941320d97d02384d2d21f58e5"
+    },
+    {
+      "path": "src/tests.rs",
+      "sha256": "c1ecfb5dc0de412a000b9edbbf525ce71e726854b328b787b5172266aaf83e85"
+    }
+  ]
+}
