@@ -5,7 +5,7 @@
 import hashlib
 import itertools
 import json
-from collections import Counter, defaultdict
+from collections import defaultdict
 from fractions import Fraction
 from pathlib import Path
 
@@ -35,6 +35,11 @@ def audit(rows, end, edits, expected):
     for i, row in enumerate(rows):
         edit = row["edit"]
         require(edit == edits[i] and good == i, row)
+        require(
+            all(int(row[k]) >= 0 for k in (*keys, "bytes", "producer", "checker")), row
+        )
+        reserve = row["answer"] != "unverified" and i + 1 < len(edits)
+        require(int(row["reserved"]) == int(reserve), row)
         spent += sum(int(row[k]) for k in keys)
         require(spent == int(row["spent"]), row)
         if row["answer"] == "unverified":
@@ -173,22 +178,48 @@ def main():
             and row["selections"] == "64"
             and row["sets"] == "1024"
             and row["parity"] == "exact"
-            and int(row["spent"]) < case["operating_point"],
+            and 0 < int(row["spent"]) < case["operating_point"],
             row,
         )
-    tests = Counter()
-    for tag, row in data:
-        require(tag == "control" and int(row["spent"]) < case["operating_point"], row)
-        tests[row["test"]] += 1
-        if row["test"] == "boundary":
+    controls = [
+        ("swap", 1),
+        ("omit-interior", 4),
+        ("omit-terminal", len(edits) - 1),
+        ("replay", 2),
+        ("scope", 1),
+        ("prior", 1),
+        ("rule-version", 1),
+        ("permission", 1),
+        ("snapshot", 1),
+        ("dependency", 8),
+        ("support", 1),
+        ("rank", 1),
+        ("omit-row", 1),
+        ("cycle", 5),
+        ("counterproof", 2),
+        ("sibling", 2),
+        ("predicate", 1),
+        ("copy-link", 9),
+        ("duplicate", 1),
+        ("trailing", 1),
+        ("boundary", 1),
+    ]
+    for (name, generation), (tag, row) in zip(controls, data, strict=True):
+        require(
+            tag == "control"
+            and (row["test"], int(row["at"])) == (name, generation)
+            and 0 < int(row["spent"]) < case["operating_point"],
+            row,
+        )
+        if name == "boundary":
             require(
                 row["result"] == "unverified-then-verified"
-                and int(row["stopped"]) + 1 == int(row["retry"]),
+                and 0 <= int(row["stopped"]) == int(row["retry"]) - 1
+                and int(row["retry"]) + int(row["stopped"]) <= int(row["spent"]),
                 row,
             )
         else:
             require(row["result"] == "rejected", row)
-    require(len(tests) == 21 and tests.total() == 21 and tests["boundary"] == 1, tests)
     report(case, runs)
 
 

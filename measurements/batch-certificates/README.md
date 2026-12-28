@@ -141,11 +141,17 @@ Run from this directory. The binary reads the pinned fixture by relative
 path. Compare the new output with the recorded bytes before using the
 report. The report verifies order, budget balances, coverage, controls,
 registered answers and equality of the three receipts at each operating
-state.
+state. Allow about a minute for a release build and comparison on the
+registered host, excluding build queue time. The saved stream takes
+under 400 KiB. The comparison needs the same space for temporary output
+in addition to the build cache.
 
 ```sh
+set -eu
 cargo build --release --locked
-target/release/batch-certificates > target/reproduction.txt
-cmp results.txt target/reproduction.txt
+output=$(mktemp)
+trap 'rm -f "$output"' EXIT
+target/release/batch-certificates > "$output"
+cmp results.txt "$output"
 python3 -B report.py
 ```
