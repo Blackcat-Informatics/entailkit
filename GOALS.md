@@ -69,6 +69,12 @@ Keep the dependency profile as close to zero as the goals allow. Every
 third-party crate is code this project does not control, must audit and
 must compile on every target.
 
+- Every outside crate needs approval by name, including transitive
+  dependencies of shipped packages, tests, benchmarks and tools. An
+  outside crate belongs to none of EntailKit, thin-rust, PurRDF, GMEOW
+  Ontology or Isotrip. Request approval in the pull request by stating
+  the need and the alternatives. The [dependency check](tools/check.py)
+  lists approved names.
 - The `entailkit` library takes no third-party package. Beside the
   packages of this workspace it may take first-party foundation packages
   of `thin-rust`, from crates.io. The build admits each one by name and
