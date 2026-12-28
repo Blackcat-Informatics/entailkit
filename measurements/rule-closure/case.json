@@ -1,0 +1,216 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "rule-closure",
+  "version": 1,
+  "operation": "Decide support and opposition for reach(0) in graph. Measure exact closure separately.",
+  "truth_contract": {
+    "signed": "Two independent signs. Consequence is membership in every model of the selected facts and both positive Horn implications. No default negation."
+  },
+  "policies": {
+    "explicit": [
+      "signed"
+    ]
+  },
+  "evidence_grade": "A checked derivation for membership or a checked countermodel for non-membership.",
+  "oracle": "Every nonzero node is reachable from zero. No edge ends at zero. Only zero is negative. Check tiny programs by full model enumeration.",
+  "transfers": [],
+  "permissions": "Generated claims in graph only. No transport, clock or external evidence.",
+  "splits": {
+    "tuning": [],
+    "evaluation": [
+      "chain-8",
+      "chain-32",
+      "chain-128",
+      "fan-8",
+      "fan-32",
+      "fan-128"
+    ]
+  },
+  "costs": "One step account per cold investigation from admission through delivery. Preparation has a separate host grant. Report certificate storage in native bytes.",
+  "stop_rules": "Retain checked witnesses only. Count each open side as unfinished. Refuse false answers and overruns.",
+  "proposals": {},
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {},
+  "encodings": {},
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "independent",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "Only one logic is eligible."
+    }
+  ],
+  "answers": [
+    "holds",
+    "fails"
+  ],
+  "judgments": [
+    {
+      "id": "chain-8-support",
+      "source": "chain-8",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "support for reach(0)",
+      "answer": "fails"
+    },
+    {
+      "id": "chain-8-opposition",
+      "source": "chain-8",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "opposition for reach(0)",
+      "answer": "holds"
+    },
+    {
+      "id": "chain-32-support",
+      "source": "chain-32",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "support for reach(0)",
+      "answer": "fails"
+    },
+    {
+      "id": "chain-32-opposition",
+      "source": "chain-32",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "opposition for reach(0)",
+      "answer": "holds"
+    },
+    {
+      "id": "chain-128-support",
+      "source": "chain-128",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "support for reach(0)",
+      "answer": "fails"
+    },
+    {
+      "id": "chain-128-opposition",
+      "source": "chain-128",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "opposition for reach(0)",
+      "answer": "holds"
+    },
+    {
+      "id": "fan-8-support",
+      "source": "fan-8",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "support for reach(0)",
+      "answer": "fails"
+    },
+    {
+      "id": "fan-8-opposition",
+      "source": "fan-8",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "opposition for reach(0)",
+      "answer": "holds"
+    },
+    {
+      "id": "fan-32-support",
+      "source": "fan-32",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "support for reach(0)",
+      "answer": "fails"
+    },
+    {
+      "id": "fan-32-opposition",
+      "source": "fan-32",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "opposition for reach(0)",
+      "answer": "holds"
+    },
+    {
+      "id": "fan-128-support",
+      "source": "fan-128",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "support for reach(0)",
+      "answer": "fails"
+    },
+    {
+      "id": "fan-128-opposition",
+      "source": "fan-128",
+      "contract": "signed",
+      "kind": "decision",
+      "question": "opposition for reach(0)",
+      "answer": "holds"
+    }
+  ],
+  "open": [],
+  "host": "Linux 7.3.8 x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, one worker",
+  "versions": {
+    "entailkit": "454d34c9476afc5f1a6ea746bd1a939d2ec60c63",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release"
+  },
+  "grid": [
+    {
+      "ceiling": 256
+    },
+    {
+      "ceiling": 512
+    },
+    {
+      "ceiling": 1024
+    },
+    {
+      "ceiling": 2048
+    },
+    {
+      "ceiling": 4096
+    },
+    {
+      "ceiling": 8192
+    },
+    {
+      "ceiling": 16384
+    },
+    {
+      "ceiling": 32768
+    },
+    {
+      "ceiling": 65536
+    },
+    {
+      "ceiling": 131072
+    },
+    {
+      "ceiling": 262144
+    },
+    {
+      "ceiling": 524288
+    },
+    {
+      "ceiling": 1048576
+    }
+  ],
+  "operating_point": 1048576,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "engineering": "Require fewer checking steps than the final recursive advance on each input. Keep the simple certificate on failure."
+  },
+  "minimum_sources": 2,
+  "replications": 1,
+  "run_order": "Chain then fan, sizes ascending, budgets ascending. Keep every stop. No exclusions or retries.",
+  "tolerated_regressions": 0,
+  "outside_methods": [],
+  "notes": "Single deterministic engineering test. The grid spans small grants to a fixed hard cap. Graphs share rules. No statistical comparisons, timing scores or independent source claims. The generic arm margins are unused."
+}
