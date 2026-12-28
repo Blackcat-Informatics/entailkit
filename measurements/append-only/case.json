@@ -1,0 +1,475 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "append-only",
+  "version": 1,
+  "operation": "Decide both signs of reach(last) after each update. Compare two source indexes for the same four insertion batches. Test deletion, revocation and a fresh admission without the seed.",
+  "truth_contract": {
+    "reach": "Finite least model of reach(y) from reach(x) and edge(x,y). Negative reach is independent and explicit. Only the active, authorized sources contribute. A refused deletion changes no premises."
+  },
+  "policies": {
+    "native": [
+      "reach"
+    ]
+  },
+  "evidence_grade": "Completed signed Investigation with checked evidence. Require both obligations, a kernel-checked positive closure, and agreement with a fresh independent traversal at every state.",
+  "oracle": "Rebuild from the shape, batch number, authorization and accepted edits independently of both indexes. Traverse from the active positive seed. Check every selected edge and positive reach row and the independent negative claim.",
+  "transfers": [],
+  "permissions": "Admit the graph, positive seed and mutable opposition by source and scope. Revocation excludes the seed from the new host input and permission set. One thread, local allocator counters and monotonic clock. No external reads.",
+  "splits": {
+    "tuning": [],
+    "evaluation": [
+      "path-8",
+      "cycle-8",
+      "path-32",
+      "cycle-32",
+      "path-128",
+      "cycle-128"
+    ]
+  },
+  "costs": "Two Investigation grants of 8388608 steps each per complete stream. Charge the transition and checks. Same separate allowance per phase for exact positive closures and their kernel checks. Host preparation separately bounded. Count allocations, requested bytes, live bytes, peak working bytes and elapsed time for the whole operation. Separate destructive footprint replay at the last insertion.",
+  "stop_rules": "Any overrun, incomplete answer, incorrect refusal, accepted stale continuation or evidence, leak after revocation, or disagreement with rebuild fails the study. No discarded run. Keep mutable storage unless all six paired reductions reach 30 percent with all checks.",
+  "proposals": {},
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "mutable": "One source map keyed by sparse event identifier for all three sources.",
+    "declared": "Use an append-only ordered vector for graph and seed with enforced increasing identifiers. Retain the mutable map for opposition. The policy is admitted before insertions."
+  },
+  "encodings": {},
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "independent",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "Only one logic is eligible."
+    }
+  ],
+  "answers": [
+    "neither",
+    "supported",
+    "both",
+    "opposed"
+  ],
+  "judgments": [
+    {
+      "id": "path-8-left",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after left",
+      "answer": "neither"
+    },
+    {
+      "id": "path-8-seed",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "neither"
+    },
+    {
+      "id": "path-8-right",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after right",
+      "answer": "supported"
+    },
+    {
+      "id": "path-8-opposition",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after opposition",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-mutable-delete",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after mutable-delete",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-8-declared-refusal",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after declared-refusal",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-revoke",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after revoke",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-8-retract",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-left",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after left",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-seed",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-right",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after right",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-8-opposition",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after opposition",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-mutable-delete",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after mutable-delete",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-8-declared-refusal",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after declared-refusal",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-revoke",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after revoke",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-8-retract",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-left",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after left",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-seed",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-right",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after right",
+      "answer": "supported"
+    },
+    {
+      "id": "path-32-opposition",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after opposition",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-mutable-delete",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after mutable-delete",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-32-declared-refusal",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after declared-refusal",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-revoke",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after revoke",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-32-retract",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-left",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after left",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-seed",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-right",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after right",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-32-opposition",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after opposition",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-mutable-delete",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after mutable-delete",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-32-declared-refusal",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after declared-refusal",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-revoke",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after revoke",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-32-retract",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-128-left",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after left",
+      "answer": "neither"
+    },
+    {
+      "id": "path-128-seed",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "neither"
+    },
+    {
+      "id": "path-128-right",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after right",
+      "answer": "supported"
+    },
+    {
+      "id": "path-128-opposition",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after opposition",
+      "answer": "both"
+    },
+    {
+      "id": "path-128-mutable-delete",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after mutable-delete",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-128-declared-refusal",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after declared-refusal",
+      "answer": "both"
+    },
+    {
+      "id": "path-128-revoke",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after revoke",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-128-retract",
+      "source": "path-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-128-left",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after left",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-128-seed",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-128-right",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after right",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-128-opposition",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after opposition",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-128-mutable-delete",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after mutable-delete",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-128-declared-refusal",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after declared-refusal",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-128-revoke",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after revoke",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-128-retract",
+      "source": "cycle-128",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    }
+  ],
+  "open": [],
+  "host": "Linux 7.3.8 x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, one worker",
+  "versions": {
+    "entailkit": "b8693bc87f2bb11db3ca1e4953b75276115a2355",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release",
+    "probe": "thin-rust-alloc-probe 0.1.1"
+  },
+  "grid": [
+    {
+      "ceiling": 16777216
+    }
+  ],
+  "operating_point": 16777216,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "engineering": "At the end of the identical insertion prefix, compare live bytes of the source index plus the actual native continuation, including inline storage and owned heap. Require declared times 10 at most mutable times 7 on every graph. No false decisions, leaks, or accepted forbidden edits."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "run_order": "Graphs in evaluation order. One isolated footprint replay through the fourth insertion for each policy in mutable then declared order. Then three complete paired streams in mutable-first, declared-first, mutable-first order on that graph. No exclusions or retries.",
+  "tolerated_regressions": 0,
+  "outside_methods": [],
+  "notes": "Deterministic engineering within one logic, no statistical comparison. The larger grant is divided equally between original and restricted admissions. Timing is descriptive. Mutable deletion and declared refusal are distinct interventions. Only the insertion prefix tests the resident bound.",
+  "generator": "Paths and cycles on 8, 32 and 128 nodes. Directed edges i to i+1, plus last to zero for cycles. Activate the first floor(edge count / 2) edges, then the sole positive seed at zero, then all remaining edges, then explicit opposition at last. One scope per event. Sparse keys 17+3i in stream order. Each admitted event binds relation, origin, evidence scope and policy. Attempt deletion of the seed. Revoke its scope and re-prepare without it. Remove the mutable opposition."
+}

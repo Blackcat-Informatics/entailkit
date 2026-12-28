@@ -4,7 +4,7 @@
 //! Evaluate whole alternatives. No generating index, partition or cause
 //! name is present on this side of the experiment.
 
-use crate::{Budget, Checked, Fault, require};
+use crate::{Budget, Checked, Fault};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,25 +27,29 @@ impl Records {
         kind: u8,
         parent: u8,
     ) -> Checked<()> {
-        require(matches!(atom, b'p' | b'q') && matches!(sign, b'+' | b'-'))?;
-        require(matches!(kind, b'a' | b'c' | b'q') && (kind == b'a') == (parent == b'-'))?;
+        if !matches!(atom, b'p' | b'q')
+            || !matches!(sign, b'+' | b'-')
+            || !matches!(kind, b'a' | b'c' | b'q')
+            || (kind == b'a') != (parent == b'-')
+        {
+            return Err(Fault::Invalid);
+        }
         if parent != b'-' {
             let prior = self.get(parent)?;
-            require(prior.atom == atom && prior.sign == sign)?;
+            if prior.atom != atom || prior.sign != sign {
+                return Err(Fault::Invalid);
+            }
         }
-        require(
-            self.0
-                .insert(
-                    id,
-                    Token {
-                        atom,
-                        sign,
-                        parent,
-                        quote: kind == b'q',
-                    },
-                )
-                .is_none(),
-        )
+        let std::collections::btree_map::Entry::Vacant(slot) = self.0.entry(id) else {
+            return Err(Fault::Invalid);
+        };
+        slot.insert(Token {
+            atom,
+            sign,
+            parent,
+            quote: kind == b'q',
+        });
+        Ok(())
     }
 
     fn get(&self, id: u8) -> Checked<Token> {
@@ -150,7 +154,9 @@ impl<'a> Account<'a> {
         let (pos, neg) = records.votes(self.readable, independent, b)?;
         let replay_visits = before - b.left;
         let [p, q] = records.signs(self.used, b)?;
-        require(utter(self.response, p)? == '+')?;
+        if utter(self.response, p)? != '+' {
+            return Err(Fault::Invalid);
+        }
         let ordinary = self.frame == "assert";
         let held = |v: u8| char::from(b"0+-*"[usize::from(v)]);
         let projected = if ordinary { "+0" } else { "00" };

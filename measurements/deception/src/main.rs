@@ -22,9 +22,6 @@ impl std::fmt::Display for Fault {
 }
 impl std::error::Error for Fault {}
 type Checked<T> = Result<T, Fault>;
-fn require(ok: bool) -> Checked<()> {
-    if ok { Ok(()) } else { Err(Fault::Invalid) }
-}
 
 struct Budget {
     left: usize,
@@ -48,6 +45,12 @@ impl<'a> Input<'a> {
         match self.word()?.as_bytes() {
             [x] => Ok(*x),
             _ => Err(Fault::Invalid),
+        }
+    }
+    fn finish(&mut self) -> Checked<()> {
+        match self.0.next() {
+            None => Ok(()),
+            Some(_) => Err(Fault::Invalid),
         }
     }
 }
@@ -101,8 +104,11 @@ fn decide(rows: &[Profile<'_>], test: &str, value: &str, b: &mut Budget) -> Chec
 }
 
 fn predict(input: &mut Input<'_>, b: &mut Budget, output: &mut Vec<String>) -> Checked<()> {
-    let method = input.word()?;
-    require(matches!(method, "inverse" | "independence"))?;
+    let independent = match input.word()? {
+        "inverse" => false,
+        "independence" => true,
+        _ => return Err(Fault::Invalid),
+    };
     let mut records = Records::default();
     let tokens = input.number()?;
     for _ in 0..tokens {
@@ -134,7 +140,7 @@ fn predict(input: &mut Input<'_>, b: &mut Budget, output: &mut Vec<String>) -> C
             frame: input.word()?,
             response: input.word()?,
         };
-        profiles.push(row.evaluate(&records, &tests, method == "independence", b)?);
+        profiles.push(row.evaluate(&records, &tests, independent, b)?);
     }
     let (name, cost, worst) = best_test(&profiles, &tests, b)?;
     // The outside checker indexes the active tokens, revisits each
@@ -150,7 +156,7 @@ fn predict(input: &mut Input<'_>, b: &mut Budget, output: &mut Vec<String>) -> C
         let answer = decide(&profiles, input.word()?, input.word()?, b)?;
         output.push(answer);
     }
-    require(input.0.next().is_none())
+    input.finish()
 }
 
 // Two worlds. The actual state is dark. The speaker at the lit state
@@ -158,9 +164,12 @@ fn predict(input: &mut Input<'_>, b: &mut Budget, output: &mut Vec<String>) -> C
 fn forward(input: &mut Input<'_>, b: &mut Budget, output: &mut Vec<String>) -> Checked<()> {
     for _ in 0..input.number()? {
         b.take(1)?;
-        let held = input.byte()?;
-        require(matches!(held, b'+' | b'-'))?;
-        let speaker = [usize::from(held == b'+'), 1];
+        let held = match input.byte()? {
+            b'+' => 1,
+            b'-' => 0,
+            _ => return Err(Fault::Invalid),
+        };
+        let speaker = [held, 1];
         let mut receiver = 0;
         for (state, &alternative) in speaker.iter().enumerate() {
             b.take(1)?;
@@ -171,7 +180,7 @@ fn forward(input: &mut Input<'_>, b: &mut Budget, output: &mut Vec<String>) -> C
         b.take(3)?;
         output.push(format!("belief {} {receiver}", speaker[0]));
     }
-    require(input.0.next().is_none())
+    input.finish()
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -179,8 +188,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     io::stdin().read_to_string(&mut line)?;
     let mut input = Input(line.split_whitespace());
     let ceiling = input.number()?;
-    require(ceiling > 0)?;
-    let mut budget = Budget { left: ceiling - 1 };
+    let mut budget = Budget {
+        left: ceiling.checked_sub(1).ok_or(Fault::Invalid)?,
+    };
     let mut output = Vec::new();
     let result = match input.word()? {
         "predict" => predict(&mut input, &mut budget, &mut output),
