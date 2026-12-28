@@ -95,6 +95,31 @@ done
 target/release/peaks-of-a-materialization rdfs 2048 65536
 ```
 
+To reproduce the [boundary runs](boundaries.txt)
+SHA-256 `754a9fed2a0132a9cbb82dd9a5f2ef6ebab2700089de871ca5a13fb1c6d144c0`,
+read the six cold peaks from the full results. Each equals the warm
+peak for the same graph. The smaller grant stops the cold run before
+it can prepare a warm start.
+
+```sh
+set -eu
+while read -r name size input cap fields
+do
+    case "$name" in
+        Rdf) profile=rdf ;;
+        Rdfs) profile=rdfs ;;
+        *) exit 1 ;;
+    esac
+    test "$cap" = cap=67108864 || continue
+    peak=${fields#* cold=}
+    peak=${peak%% *}
+    for grant in "$((peak - 1))" "$peak" "$((peak + 1))"
+    do
+        target/release/peaks-of-a-materialization "$profile" "${size#n=}" "$grant"
+    done
+done < results.txt
+```
+
 ## Native results
 
 The engine is EntailKit 0.1.2 at `ddf47640c9fe94f7684dc970164d9d559fd52d5f`.
