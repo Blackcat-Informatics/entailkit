@@ -19,6 +19,7 @@ fn grant(steps: u64) -> ResourceEnvelope {
         source_units: CAP,
         expanded_occurrences: CAP,
         steps,
+        ..ResourceEnvelope::UNBOUNDED
     }
 }
 

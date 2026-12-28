@@ -25,5 +25,6 @@ dependencies = [
 name = "join-plans"
 version = "0.0.0"
 dependencies = [
+ "entailkit-core",
  "entailkit-relations",
 ]
