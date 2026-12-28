@@ -18,7 +18,7 @@ A delta names its old generation, prior journal head and intended transition. Re
 
 ## Checkpoints
 
-Separate a durable logical checkpoint from an in-flight search continuation. The first preserves base identity, ordered committed deltas and journal head. Reopen the authorized base, replay deltas with ordinary validation, and compare generation, head and checked result commitments. Keep the original GMEOW encoding readable. A search continuation also binds ordered frontier, tables, trails, proof prefix, remaining allowances, format, algorithm and spill references. Reject incompatible versions.
+Separate a durable logical checkpoint from an in-flight search continuation. The first preserves base identity, ordered committed deltas and journal head. Reopen the authorized base, replay deltas with ordinary validation, and compare generation, head and checked result commitments. An authorized scoped theory replays from compact inputs, and a delta invalidates exactly the dependencies that it changes. Keep the original GMEOW encoding readable. A search continuation also binds ordered frontier, tables, trails, proof prefix, remaining allowances, format, algorithm and spill references. Reject incompatible versions.
 
 Test every identity axis, corrupt bodies, a replayed non-applied delta, rebuild failure, a previous generation and an interruption between staging and commit. Compare a fresh run with resumed execution at each published barrier. Replaying an accepted change cannot apply it twice.
 

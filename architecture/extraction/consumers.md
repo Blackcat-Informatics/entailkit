@@ -17,6 +17,8 @@ The document of the part names each intended difference of semantics, and the co
 | Isotrip conversion and exchange | Consume correspondence and RDFS reasoning through [Isotrip's adapter](isotrip.md) | Independent recovery, declared loss and missing witness rejection |
 | Downstream bundle readers | Adopt coordinated revisions and artifact identities | Verify candidate and rollback images against installed readers |
 
+GMEOW's evidence also covers these checks. After a cold production build, verify binary receipt identity and retrieval through installed bundle reads, and compare peak memory and the largest literal. Run full-bundle admission, WebAssembly validation and the installed machine consumer against the same snapshot. Keep the product's schema output and its grading of results over prepared SELECT results, and verify that prepared execution boundary.
+
 Census official consumers using Cargo declarations, import paths, published entry points and installed artifacts. Include indirect users of PurRDF's facade. The existing [GMEOW pipeline](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/docs/GATE-AND-PIPELINE.md) owns its build sequence. No plans here transfer the producer, GTS specification, general storage operations, authentication, wallet infrastructure, unrelated geographic processing or hosting.
 
 Validate a dependency transition by the [cutover procedure](../migration/coordinated-cutover.md). Work in the evaluation group can require coordinated changes in several consuming products. Integration entries specify behavior to preserve without relocating unrelated source.
