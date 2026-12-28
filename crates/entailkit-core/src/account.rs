@@ -52,6 +52,16 @@ impl Quantity {
     }
 }
 
+/// The most bytes that one address space of this host holds. A list cannot
+/// request more, whatever the ceiling is.
+pub const ADDRESSABLE: u64 = addressable(usize::BITS);
+
+/// The greatest length of an allocation, in bytes, for an address of some
+/// bits.
+const fn addressable(bits: u32) -> u64 {
+    u64::MAX >> (u64::BITS + 1 - bits)
+}
+
 /// One amount of each [`Quantity`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Amounts([u64; Quantity::ALL.len()]);
@@ -64,6 +74,19 @@ impl Amounts {
     #[must_use]
     pub const fn of(&self, quantity: Quantity) -> u64 {
         self.0[quantity as usize]
+    }
+
+    /// The most that can be held of a quantity under these ceilings. Memory
+    /// is bounded by [`ADDRESSABLE`] as well, so a size that this host cannot
+    /// represent is refused before a list of it is made.
+    #[must_use]
+    pub const fn limit(&self, quantity: Quantity) -> u64 {
+        let ceiling = self.of(quantity);
+        if matches!(quantity, Quantity::Memory) && ceiling > ADDRESSABLE {
+            ADDRESSABLE
+        } else {
+            ceiling
+        }
     }
 
     /// These amounts with another one for a quantity.
@@ -108,7 +131,7 @@ impl Levels {
     /// Returns the ceiling with the level asked for when the level would pass
     /// it. The level then stays as it was.
     pub fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Bound> {
-        let (limit, held) = (self.ceilings.of(quantity), self.held.of(quantity));
+        let (limit, held) = (self.ceilings.limit(quantity), self.held.of(quantity));
         let sum = held.checked_add(amount).filter(|&sum| sum <= limit);
         let Some(level) = sum else {
             return Err(Bound {
@@ -166,7 +189,9 @@ pub trait Account {
     /// # Errors
     ///
     /// Returns the stop that ends the operation. A refused amount is not
-    /// held.
+    /// held. An implementation refuses memory beyond [`ADDRESSABLE`], also
+    /// without a ceiling, because an operation takes a size that was granted
+    /// as one that a list can have.
     fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Self::Stop>;
 
     /// Gives back an amount that is held.
@@ -175,7 +200,7 @@ pub trait Account {
 
 #[cfg(test)]
 mod tests {
-    use super::{Amounts, Levels, Quantity};
+    use super::{ADDRESSABLE, Amounts, Levels, Quantity, addressable};
     use crate::diagnostic::Bound;
 
     /// BOUNDARY: an amount that reaches the ceiling is held and one more is
@@ -199,5 +224,22 @@ mod tests {
         assert_eq!(levels.held().of(Quantity::Facts), 2);
         assert_eq!(levels.peak().of(Quantity::Facts), 5);
         assert_eq!(levels.peak().of(Quantity::Joins), 0);
+    }
+
+    /// BOUNDARY: without a ceiling the memory still ends at the address space,
+    /// and other quantities do not. An address of 32 bits, as WebAssembly has
+    /// it, ends at one byte below two gibibytes.
+    #[test]
+    fn memory_without_a_ceiling_ends_at_the_address_space() {
+        assert_eq!(addressable(32), (1 << 31) - 1);
+        assert_eq!(addressable(64), (1 << 63) - 1);
+        let mut levels = Levels::new(Amounts::UNBOUNDED);
+        assert_eq!(levels.hold(Quantity::Memory, ADDRESSABLE), Ok(()));
+        let bound = levels.hold(Quantity::Memory, 1).unwrap_err();
+        assert_eq!(
+            (bound.limit, bound.observed),
+            (ADDRESSABLE, ADDRESSABLE + 1)
+        );
+        assert_eq!(levels.hold(Quantity::Joins, u64::MAX), Ok(()));
     }
 }

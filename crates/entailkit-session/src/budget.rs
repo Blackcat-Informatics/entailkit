@@ -78,7 +78,7 @@ impl Pool {
     /// Adds to a shared quantity unless the sum passes the ceiling. Returns
     /// the sum.
     fn take(&self, cell: &AtomicU64, quantity: Quantity, amount: u64) -> Result<u64, Stop> {
-        let limit = self.quantities.of(quantity);
+        let limit = self.quantities.limit(quantity);
         let within = |held: u64| held.checked_add(amount).filter(|&sum| sum <= limit);
         exchange(cell, within).map_err(|held| {
             Stop::BudgetExhausted(Bound {
@@ -424,7 +424,7 @@ mod tests {
 
     use super::{Balance, Budget, Lease, Retained, exhausted};
     use crate::{CONTROL, Cancellation, Carried};
-    use entailkit_core::{Amounts, Quantity};
+    use entailkit_core::{ADDRESSABLE, Amounts, Quantity};
     use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
 
     fn lease(budget: &Budget, steps: u64) -> Result<Lease, Stop> {
@@ -678,10 +678,10 @@ mod tests {
         assert!(budget.retain(u64::MAX).is_err());
         assert_eq!(state(&budget), (CONTROL, 0));
         let one = budget.retain(1).unwrap();
-        assert!(budget.retain(u64::MAX - CONTROL).is_err());
+        assert!(budget.retain(ADDRESSABLE - CONTROL).is_err());
         assert_eq!(state(&budget), (CONTROL + 1, 1));
         drop(one);
-        let half = i64::MAX.unsigned_abs() - CONTROL;
+        let half = ADDRESSABLE - CONTROL;
         let most = budget.retain(half).unwrap();
         let copies = [most.clone(), most.clone()];
         assert_eq!(copies.each_ref().map(Retained::bytes), [half, 0]);

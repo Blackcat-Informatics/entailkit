@@ -216,6 +216,12 @@ const fn table(variables: usize, literals: usize) -> u64 {
     values.saturating_add(bytes_of::<(Vec<u64>, Reader)>(literals))
 }
 
+/// A list with room for some entries, whose memory is held. The account
+/// refuses more than an address space holds, so the number is one of a list.
+fn room<T>(entries: u64) -> Vec<T> {
+    Vec::with_capacity(usize::try_from(entries).unwrap_or(usize::MAX))
+}
+
 /// One step of a join: the solutions it extends, what each position of
 /// the pattern does and the runs it reads.
 struct Step<'a> {
@@ -271,24 +277,25 @@ impl Step<'_> {
         account: &mut A,
     ) -> Result<Found, A::Stop> {
         let len = self.held.len as u64;
-        let slots = len * self.runs.len() as u64;
+        let slots = len.saturating_mul(self.runs.len() as u64);
         let bound = self
             .roles
             .iter()
             .filter(|role| matches!(role, Role::Bound(_)));
-        account.spend(bound.count() as u64 * lines(4 * len) + lines(BOUNDS * slots))?;
+        account
+            .spend(bound.count() as u64 * lines(4 * len) + lines(BOUNDS.saturating_mul(slots)))?;
         let sifted = self
             .roles
             .iter()
             .skip(self.prefix)
             .any(|role| !matches!(role, Role::Free(_)));
         let width = self.roles.len() + 1;
-        let probed = bytes_of::<(Reader, u32)>(self.runs.len() * width);
+        let probed = bytes_of::<(Reader, u32)>(width).saturating_mul(self.runs.len() as u64);
         let sought = seeking(self.roles.len()).saturating_mul(self.runs.len() as u64);
         scratch.hold(probed.saturating_add(sought), account)?;
         scratch.hold(BOUNDS.saturating_mul(slots), account)?;
         let mut found = Found {
-            bounds: Vec::with_capacity(usize::try_from(slots).unwrap_or(0)),
+            bounds: room(slots),
             picked: sifted.then(Vec::new),
             total: 0,
             reads: 0,
@@ -428,23 +435,26 @@ impl Step<'_> {
         let written =
             (carried + fresh) * lines(4 * found.total) + (literals + 1) * lines(8 * found.total);
         account.spend(lines(BOUNDS * found.bounds.len() as u64) + found.reads + read + written)?;
-        let total = usize::try_from(found.total).unwrap_or(0);
         let listed = table(held.values.len(), held.facts.len() + 1);
         let entries = 4 * (carried + fresh) + 8 * (literals + 1);
         let columns = entries.saturating_mul(found.total);
         account.hold(Quantity::Memory, listed.saturating_add(columns))?;
-        let room = |column: &Option<Vec<u32>>| column.as_ref().map(|_| Vec::with_capacity(total));
-        let mut values: Vec<Option<Vec<u32>>> = held.values.iter().map(room).collect();
+        let opened = |column: &Option<Vec<u32>>| column.as_ref().map(|_| room(found.total));
+        let mut values: Vec<Option<Vec<u32>>> = held.values.iter().map(opened).collect();
         for (_, variable) in self.frees() {
             if let Some(column) = values.get_mut(variable) {
-                *column = Some(Vec::with_capacity(total));
+                *column = Some(room(found.total));
             }
         }
         let mut facts: Vec<Vec<u64>> = Vec::with_capacity(held.facts.len() + 1);
-        facts.resize_with(held.facts.len() + 1, || Vec::with_capacity(total));
+        facts.resize_with(held.facts.len() + 1, || room(found.total));
         for (at, spans) in found.bounds.chunks_exact(self.runs.len()).enumerate() {
-            let count = spans.iter().fold(0, |sum, (low, high)| sum + (high - low));
-            let count = usize::try_from(count).unwrap_or(0);
+            // The rows of one solution are some of all the rows, whose lists
+            // have their room.
+            let rows = spans.iter().map(|(low, high)| high - low);
+            let count = rows.fold(0, |sum, rows| {
+                sum + usize::try_from(rows).unwrap_or(usize::MAX)
+            });
             for (out, column) in values.iter_mut().zip(&held.values) {
                 let value = column.as_ref().and_then(|column| column.get(at));
                 if let Some((out, &value)) = out.as_mut().zip(value) {

@@ -28,10 +28,12 @@ mod framing;
 mod memory;
 mod source;
 
-pub use account::{Account, Amounts, Levels, Quantity};
+pub use account::{ADDRESSABLE, Account, Amounts, Levels, Quantity};
 pub use arena::{Arena, Generation, Handle, HandleError};
 pub use diagnostic::{Bound, Diagnostic, Kind, Segment, SourcePath};
 pub use digest::{Digest, Sha256};
 pub use framing::{Domain, KeySink, KeyWriter, StructuralKey, key_bytes};
-pub use memory::{Scratch, bytes_of, entered, gather_bytes, grow, listed, lists_bytes, map_bytes};
+pub use memory::{
+    Scratch, bytes_of, entered, gather_bytes, grow, listed, lists_bytes, map_bytes, total,
+};
 pub use source::SourceRef;

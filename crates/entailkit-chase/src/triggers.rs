@@ -9,7 +9,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_core::{
-    Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes,
+    Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes, total,
 };
 use entailkit_datalog::{Halt, Instance, Pattern};
 use entailkit_evidence::{Meter, Mismatch, Unsupported, Value, Witness, witness_identity};
@@ -302,8 +302,10 @@ impl Fired {
         meter: &mut dyn Meter,
     ) -> Result<Room, Halt> {
         let laws = active.iter().map(|trigger| trigger.law);
-        let new = laws.clone().map(|law| law.width - law.universals).sum();
-        let given = laws.clone().map(|law| law.head.len()).sum();
+        // One law counts once for each of its triggers.
+        let fault = Halt::Failed(Mismatch::Length);
+        let new = total(laws.clone().map(|law| law.width - law.universals)).ok_or(fault)?;
+        let given = total(laws.clone().map(|law| law.head.len())).ok_or(fault)?;
         let widest = laws
             .clone()
             .map(|law| law.frontier.len())

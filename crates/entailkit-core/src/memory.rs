@@ -22,6 +22,15 @@ pub const fn bytes_of<T>(entries: usize) -> u64 {
     (entries as u64).saturating_mul(size_of::<T>() as u64)
 }
 
+/// The sum of some lengths, or `None` when a count of the width of `W` does
+/// not hold it. A list that several entries share counts once for each, so
+/// the sum can pass the number of entries that fit in memory.
+#[must_use]
+pub fn total<W: TryFrom<u64>>(lengths: impl IntoIterator<Item = usize>) -> Option<W> {
+    let lengths = lengths.into_iter().map(|length| length as u64);
+    W::try_from(lengths.fold(0, u64::saturating_add)).ok()
+}
+
 /// The most bytes that an ordered map or set of some entries requests for
 /// its nodes. `T` is a key with its value.
 ///
@@ -222,7 +231,9 @@ impl Scratch {
 mod tests {
     use alloc::vec::Vec;
 
-    use super::{Scratch, bytes_of, entered, gather_bytes, grow, lists_bytes, map_bytes, regrown};
+    use super::{
+        Scratch, bytes_of, entered, gather_bytes, grow, lists_bytes, map_bytes, regrown, total,
+    };
     use crate::account::{Account, Amounts, Levels, Quantity};
     use crate::diagnostic::Bound;
 
@@ -247,6 +258,18 @@ mod tests {
     fn capped(memory: u64) -> Held {
         let ceilings = Amounts::UNBOUNDED.with(Quantity::Memory, memory);
         Held(Levels::new(ceilings))
+    }
+
+    /// BOUNDARY: a sum that passes the width of a count is none and not the
+    /// small number that is left when it wraps. A width of 32 bits is that of
+    /// a length under WebAssembly.
+    #[test]
+    fn a_sum_of_lengths_beyond_the_width_of_a_count_is_none() {
+        let head = 1 << 16;
+        let shared = |times: usize| core::iter::repeat_n(head, times);
+        assert_eq!(total::<u32>(shared(65_535)), Some(65_535 << 16));
+        assert_eq!(total::<u32>(shared(65_536)), None);
+        assert_eq!(total::<u64>(shared(65_536)), Some(1 << 32));
     }
 
     /// BOUNDARY: a list that grows holds its old and its new space together,
