@@ -491,7 +491,7 @@ impl<'a> Investigation<'a> {
             evidence,
         };
         let records = Records::of(&receipt.selection);
-        self.records.join(lease.hand_over(records.kept));
+        lease.hand_over_to(&mut self.records, records.kept);
         self.receipts.push(receipt.clone());
         Ok(Outcome {
             report,

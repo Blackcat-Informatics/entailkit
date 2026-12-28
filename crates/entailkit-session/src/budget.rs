@@ -13,6 +13,7 @@ use crate::{CONTROL, Cancellation, Carried, Ledger};
 
 mod retained;
 
+use retained::Bytes;
 pub use retained::Retained;
 
 /// The steps that stating a stop takes. A budget holds this much back for
@@ -51,11 +52,11 @@ struct Pool {
     joins: AtomicU64,
     /// The memory held now: the control space of the budget, what each
     /// lease holds and what each [`Retained`] states.
-    memory: AtomicU64,
+    memory: Bytes,
     /// The most that `memory` was.
     peak: AtomicU64,
     /// The part of `memory` that a [`Retained`] states.
-    retained: AtomicU64,
+    retained: Bytes,
 }
 
 impl Pool {
@@ -70,7 +71,7 @@ impl Pool {
     const fn shared(&self, quantity: Quantity) -> Option<&AtomicU64> {
         match quantity {
             Quantity::Joins => Some(&self.joins),
-            Quantity::Memory => Some(&self.memory),
+            Quantity::Memory => Some(&self.memory.visible),
             _ => None,
         }
     }
@@ -91,8 +92,7 @@ impl Pool {
 
     /// Takes away from the memory held.
     fn give_back(&self, bytes: u64) {
-        let given = exchange(&self.memory, |held| held.checked_sub(bytes));
-        debug_assert!(given.is_ok(), "the budget holds what is given back");
+        self.memory.remove(bytes);
     }
 }
 
@@ -110,7 +110,8 @@ pub struct Budget(Arc<Pool>);
 /// The state of a [`Budget`].
 ///
 /// `spent.total()`, `reserved` and `remaining` add up to `ceiling` when no
-/// other thread settles a lease during the reading.
+/// other thread settles a lease during the reading. Memory totals beyond
+/// `u64::MAX` are reported as `u64::MAX` until enough copies are dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Balance {
     /// The ceiling of the budget.
@@ -157,11 +158,11 @@ impl Budget {
             refused: AtomicU64::new(0),
             quantities,
             joins: AtomicU64::new(0),
-            memory: AtomicU64::new(0),
+            memory: Bytes::default(),
             peak: AtomicU64::new(CONTROL),
-            retained: AtomicU64::new(0),
+            retained: Bytes::default(),
         };
-        pool.take(&pool.memory, Quantity::Memory, CONTROL)?;
+        pool.take(&pool.memory.visible, Quantity::Memory, CONTROL)?;
         let mut spend = Spend::default();
         spend.add(Charge::Admission, admission);
         pool.record(&spend);
@@ -198,7 +199,7 @@ impl Budget {
             self.refuse();
             return Err(exhausted(steps, STOP));
         }
-        let memory = pool.take(&pool.memory, Quantity::Memory, CONTROL);
+        let memory = pool.take(&pool.memory.visible, Quantity::Memory, CONTROL);
         let memory = memory.inspect_err(|_| self.refuse())?;
         let within = |committed: u64| {
             let sum = committed.checked_add(steps);
@@ -230,7 +231,7 @@ impl Budget {
     /// ceiling. The budget is then as it was.
     pub fn retain(&self, bytes: u64) -> Result<Retained, Stop> {
         let pool = &self.0;
-        let sum = pool.take(&pool.memory, Quantity::Memory, bytes)?;
+        let sum = pool.take(&pool.memory.visible, Quantity::Memory, bytes)?;
         pool.peak.fetch_max(sum, Ordering::AcqRel);
         Ok(Retained::holding(pool, bytes))
     }
@@ -261,9 +262,9 @@ impl Budget {
             remaining: pool.ceiling.saturating_sub(taken),
             refused: pool.refused.load(Ordering::Acquire),
             joins: pool.joins.load(Ordering::Acquire),
-            memory: pool.memory.load(Ordering::Acquire),
+            memory: pool.memory.total(),
             peak_memory: pool.peak.load(Ordering::Acquire),
-            retained: pool.retained.load(Ordering::Acquire),
+            retained: pool.retained.total(),
         }
     }
 }
@@ -361,6 +362,17 @@ impl Lease {
         self.apart += given;
         Retained::holding(&self.pool, given)
     }
+
+    /// Adds a handover to the memory of a value on this budget. As with
+    /// [`Lease::hand_over`], at most the bytes the lease holds are given.
+    /// A value on another budget receives nothing.
+    pub fn hand_over_to(&mut self, retained: &mut Retained, bytes: u64) {
+        if retained.of(&self.pool) {
+            let given = bytes.min(self.own());
+            self.apart += given;
+            retained.extend(given);
+        }
+    }
 }
 
 impl Meter for Lease {
@@ -380,7 +392,11 @@ impl Meter for Lease {
         let sum = self.pool.take(cell, quantity, amount)?;
         let held = self.ledger.hold(quantity, amount);
         if held.is_err() {
-            cell.fetch_sub(amount, Ordering::AcqRel);
+            if quantity == Quantity::Memory {
+                self.pool.give_back(amount);
+            } else {
+                cell.fetch_sub(amount, Ordering::AcqRel);
+            }
         } else if quantity == Quantity::Memory {
             self.pool.peak.fetch_max(sum, Ordering::AcqRel);
         }
@@ -665,8 +681,8 @@ mod tests {
     }
 
     /// BOUNDARY: a hold outside the leases that no budget can count is
-    /// refused, and the budget stays as it was. What is stated later is given
-    /// back exactly, and a clone that cannot be counted states nothing. No
+    /// refused, and the budget stays as it was. Dropping earlier copies still
+    /// leaves the newest one charged even when the sum exceeded a word. No
     /// request here frees the control space: a lease then holds what the
     /// ceiling leaves and not one byte more, and it hands over at most what
     /// it holds. A statement that wrapped, or that gave back more than it
@@ -684,8 +700,17 @@ mod tests {
         let half = ADDRESSABLE - CONTROL;
         let most = budget.retain(half).unwrap();
         let copies = [most.clone(), most.clone()];
-        assert_eq!(copies.each_ref().map(Retained::bytes), [half, 0]);
-        drop((copies, most));
+        assert_eq!(copies.each_ref().map(Retained::bytes), [half, half]);
+        let retained = half.saturating_mul(3);
+        assert_eq!(state(&budget), (retained.saturating_add(CONTROL), retained));
+        let [first, last] = copies;
+        drop((most, first));
+        assert_eq!(state(&budget), (ADDRESSABLE, half));
+        assert_eq!(
+            lease(&budget, 1).unwrap_err().quantity(),
+            Some(Quantity::Memory)
+        );
+        drop(last);
         assert_eq!(state(&budget), (CONTROL, 0));
 
         let quantities = Amounts::UNBOUNDED.with(Quantity::Memory, 2 * CONTROL + 10);

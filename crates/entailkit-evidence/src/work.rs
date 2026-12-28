@@ -179,7 +179,8 @@ pub trait Meter {
     /// # Errors
     ///
     /// Returns the [`Stop`] that ends the operation. A refused amount is not
-    /// held.
+    /// held. As for [`Account::hold`], every implementation must refuse
+    /// memory beyond [`entailkit_core::ADDRESSABLE`] even without a ceiling.
     fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop>;
 
     /// Gives back an amount that the operation holds and no longer needs.

@@ -9,7 +9,9 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
+use entailkit_core::Quantity;
 use entailkit_datalog::Halt;
+use entailkit_evidence::Meter;
 
 use super::super::super::{fault, faults};
 use super::super::budget::{answer, attempt, open, rejected, scopes};
@@ -123,6 +125,90 @@ fn a_resumed_chase_ends_as_an_uninterrupted_one_from_every_ceiling() {
         let last = rows.map(|row| row.pass).max().unwrap();
         let parts: BTreeSet<u64> = left.into_iter().collect();
         assert!(parts.len() > last as usize + 1);
+    }
+}
+
+/// A meter that logs each step that the chase applies to its state, as the
+/// facts held after it, and stops after a number of steps.
+struct Commits {
+    left: u64,
+    taken: u64,
+    facts: u64,
+    log: Vec<u64>,
+}
+
+impl Commits {
+    fn over(state: &State, left: u64) -> Self {
+        Self {
+            left,
+            taken: 0,
+            facts: state.facts(),
+            log: Vec::new(),
+        }
+    }
+}
+
+impl Meter for Commits {
+    fn reserve(&mut self, steps: u64) -> Result<(), Stop> {
+        self.left = self.left.checked_sub(steps).ok_or(Stop::Cancelled)?;
+        self.taken += steps;
+        Ok(())
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        if quantity == Quantity::Facts {
+            self.facts += amount;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        if quantity == Quantity::Facts {
+            self.facts -= amount;
+        }
+    }
+
+    fn applied(&mut self) {
+        self.log.push(self.facts);
+    }
+}
+
+/// INVARIANT: no round of a chase is committed twice across a stop. The steps
+/// applied before the stop and those applied after it are together those of
+/// the chase that was not interrupted, in its order: the entry of the
+/// claims, each round of the rules, the firing that opens each pass and the
+/// end. The log counts them where they are applied and reads no steps of the
+/// search. A continuation that entered its last pass again would fire its
+/// triggers a second time and end with the same rows and a longer log.
+#[test]
+fn a_resumed_chase_commits_each_round_once() {
+    for (expected, (theory, _)) in [2, 1].into_iter().zip(chases()) {
+        let premises = [theory.scope("survey").unwrap()];
+        let certificate = certify(&theory, &premises, &mut ledger()).unwrap();
+        let run = |state: &mut State, left: u64| {
+            let mut meter = Commits::over(state, left);
+            let ran = chase(&theory, None, &premises, &certificate, state, &mut meter);
+            (ran, meter)
+        };
+        let (whole, all) = run(&mut State::default(), u64::MAX);
+        let whole = whole.unwrap();
+        let rows = whole.tables.iter().flat_map(|table| &table.rows);
+        let last = rows.map(|row| row.pass).max().unwrap();
+        // Each pass has a firing or the claims, and a round that closes it.
+        assert_eq!(last, expected);
+        assert!(all.log.len() > 2 * last as usize);
+        let mut kept = BTreeSet::new();
+        for left in 0..all.taken {
+            let mut state = State::default();
+            let (stopped, before) = run(&mut state, left);
+            assert_eq!(stopped, Err(Halt::Stopped(Stop::Cancelled)));
+            let (done, after) = run(&mut state, u64::MAX);
+            assert_eq!(done.as_ref(), Ok(&whole));
+            let both = [before.log.as_slice(), &after.log].concat();
+            assert_eq!(both, all.log, "a stop after {left} steps");
+            kept.insert(before.log.len());
+        }
+        assert_eq!(kept.len(), all.log.len() + 1);
     }
 }
 
