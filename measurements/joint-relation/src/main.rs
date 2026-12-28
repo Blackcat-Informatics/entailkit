@@ -4,6 +4,8 @@
 //! Qualify a finite witness set by checking both membership and coverage.
 //! The checker receives its policy independently of the certificate.
 
+mod pilot;
+
 use std::io::{self, Read, Write};
 
 const STANDING: u8 = 1;
@@ -25,6 +27,7 @@ enum Fault {
     Unsupported(Witness),
     Missing(Witness),
     BadExclusion,
+    Stopped,
 }
 
 impl std::fmt::Display for Fault {
@@ -85,8 +88,33 @@ fn index(m: u8, s: u8, h: u8, r: u8) -> usize {
 
 struct Covered([bool; ROWS]);
 
-fn verify(data: &[u8], clear: bool) -> Result<Covered, Fault> {
-    if !data.starts_with(b"JR01") || data.get(4) != Some(&u8::from(clear)) {
+// Each pilot question restricts the finite domain. Neither the policy
+// nor a restriction comes from the witness producer.
+#[derive(Clone, Copy)]
+struct Question {
+    clear: bool,
+    shape: u8,
+    required: u8,
+}
+
+impl Question {
+    fn admitted(self, m: u8, s: u8, h: u8, r: u8) -> Option<Witness> {
+        let row = forward(m, s, h, r, self.clear)?;
+        let need = if self.shape & 2 == 0 {
+            0
+        } else {
+            [SIGNATURE, STANDING, REQUEST, MANUAL][usize::from(m)]
+        };
+        let restricted = (self.shape & 1 == 0 && s == 1)
+            || (self.shape & 4 == 0 && h >= 8)
+            || h & need != need
+            || h & self.required != self.required;
+        (!restricted).then_some(row)
+    }
+}
+
+fn verify(data: &[u8], question: Question) -> Result<Covered, Fault> {
+    if !data.starts_with(b"JR01") || data.get(4) != Some(&u8::from(question.clear)) {
         return Err(Fault::Header);
     }
     let body = &data[HEADER..];
@@ -96,7 +124,7 @@ fn verify(data: &[u8], clear: bool) -> Result<Covered, Fault> {
     let mut found = [false; ROWS];
     for &row in body.as_chunks::<WIDTH>().0 {
         let [m, s, h, r, _, _] = row;
-        if forward(m, s, h, r, clear) != Some(row) {
+        if question.admitted(m, s, h, r) != Some(row) {
             return Err(Fault::Unsupported(row));
         }
         let seen = &mut found[index(m, s, h, r)];
@@ -112,7 +140,7 @@ fn verify(data: &[u8], clear: bool) -> Result<Covered, Fault> {
             for h in 0..32 {
                 for r in 0..2 {
                     if !found[index(m, s, h, r)]
-                        && let Some(row) = forward(m, s, h, r, clear)
+                        && let Some(row) = question.admitted(m, s, h, r)
                     {
                         return Err(Fault::Missing(row));
                     }
@@ -155,31 +183,7 @@ fn classify(set: u32) -> (u32, u32) {
     (minimal, cheapest)
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let [policy] = args.as_slice() else {
-        return Err(Fault::Header.into());
-    };
-    let clear = match policy.as_str() {
-        "support" => false,
-        "clear" => true,
-        _ => return Err(Fault::Header.into()),
-    };
-    let mut data = Vec::new();
-    let maximum = HEADER + WIDTH * ROWS;
-    io::stdin()
-        .lock()
-        .take((maximum + 1) as u64)
-        .read_to_end(&mut data)?;
-    let checked = verify(&data, clear)?;
-    if !excludes_extensions(STANDING | MANUAL) || excludes_extensions(REQUEST) {
-        return Err(Fault::BadExclusion.into());
-    }
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the finite checker owns its result pipe"
-    )]
-    let mut out = io::stdout().lock();
+fn answers(checked: &Covered, mut out: impl Write) -> io::Result<()> {
     for m in 0..4 {
         for s in 0..3 {
             for every in [false, true] {
@@ -190,6 +194,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    Ok(())
+}
+
+fn check_exclusions() -> Result<(), Fault> {
+    if !excludes_extensions(STANDING | MANUAL) || excludes_extensions(REQUEST) {
+        return Err(Fault::BadExclusion);
+    }
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [policy, rest @ ..] = args.as_slice() else {
+        return Err(Fault::Header.into());
+    };
+    let clear = match policy.as_str() {
+        "support" => false,
+        "clear" => true,
+        _ => return Err(Fault::Header.into()),
+    };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the finite checker owns its result pipe"
+    )]
+    let mut out = io::stdout().lock();
+    if !rest.is_empty() {
+        return pilot::run(clear, rest, &mut out);
+    }
+    check_exclusions()?;
+    let mut data = Vec::new();
+    let maximum = HEADER + WIDTH * ROWS;
+    io::stdin()
+        .lock()
+        .take((maximum + 1) as u64)
+        .read_to_end(&mut data)?;
+    let checked = verify(
+        &data,
+        Question {
+            clear,
+            shape: 5,
+            required: 0,
+        },
+    )?;
+    answers(&checked, &mut out)?;
     out.flush()?;
     Ok(())
 }

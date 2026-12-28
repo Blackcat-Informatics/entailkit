@@ -39,16 +39,31 @@ def import_inspection(path):
     return sources, pairs
 
 
-def inverse(domain, policy):
+def inverse(domain, policy, shape=None):
     sources, pairs = domain
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute("CREATE TABLE sources(s PRIMARY KEY,direct,linked,adverse)")
         db.execute("CREATE TABLE mechanisms(m PRIMARY KEY,s)")
         db.executemany("INSERT INTO sources VALUES(?,?,?,?)", sources)
         db.executemany("INSERT INTO mechanisms VALUES(?,?)", pairs)
-        return list(
-            db.execute(Path("inverse.sql").read_text(), {"clear": policy == "clear"})
+        base = Path("inverse.sql").read_text()
+        if shape is None:
+            return list(db.execute(base, {"clear": policy == "clear"}))
+        query = (
+            """
+        WITH requirements(q) AS (VALUES(0),(1),(2),(4))
+        SELECT q,m,s,h,r,signs,price FROM ("""
+            + base.strip().removesuffix(";")
+            + """)
+        CROSS JOIN requirements
+        WHERE (q = 0 OR (:shape & 8) <> 0) AND (h & q) = q
+          AND (s <> 1 OR (:shape & 1) <> 0)
+          AND (h < 8 OR (:shape & 4) <> 0)
+          AND ((:shape & 2) = 0 OR (h & CASE m WHEN 0 THEN 4 WHEN 1 THEN 1 WHEN 2 THEN 2 ELSE 8 END) <> 0)
+        ORDER BY q,m,s,h,r
+        """
         )
+        return list(db.execute(query, {"clear": policy == "clear", "shape": shape}))
 
 
 def packet(rows, policy):

@@ -3,9 +3,9 @@
 
 # A complete family of inspection witnesses
 
-This worked case qualifies the evidence boundary for
+The worked case qualifies the evidence boundary for
 [explanations and preimages](../../architecture/research/experiments.md#four-operations-on-the-same-cases).
-It makes no performance claim and uses no evaluation family. A separate
+The separate pilot uses the same source for tuning only. A separate
 SQLite inverse query proposes complete tuples. A portable Rust checker
 validates each tuple by forward evaluation and checks the entire finite
 domain for omissions. An outside solver can submit witnesses only in
@@ -133,4 +133,97 @@ The solver verdict alone proves no membership or absence.
 
 ```sh
 python3 -B certify.py "$QUALIFICATION_PYTHON" "$HISTORIES"
+```
+
+## Single-source pilot
+
+The [case record](case.json) fixes the workload, oracle, admission rules
+and prediction before measurement. This pilot tests the inspection case
+alone. Its variants share the same facts and rules. They cannot supply
+independent evaluation sources for a confidence interval. Keep the
+separate filter as the reference for later studies. No result here changes a
+shipping dependency or makes a claim about other logics.
+
+Cross four switches in the order below. Their sum identifies a shape.
+Run every shape under support and clear.
+
+| Bit | Absent | Present |
+| ---: | --- | --- |
+| 1 | Exclude the disputed file | Admit all three files before applying the policy |
+| 2 | No further requirement | Report needs a countersignature, selection needs standing permission, repetition needs a request and oversight needs manual permission |
+| 4 | Choose among masks 0 through 7 | Choose among masks 0 through 31 |
+| 8 | Ask the unconditional pair | Add three pairs requiring standing permission, a request and a countersignature respectively |
+
+A pair asks for the explanations under both quantifiers and then the
+complete source preimage under the same condition. The latter is the
+three-bit set of files with any witness. Even an empty answer requires
+coverage. A condition requires the specified bit and allows other bits.
+An unsigned request can acquire its countersignature. An unavailable
+authorization cannot be added. Neither search nor proof import changes
+the contract of a request.
+
+The filter tests the vocabulary once and joins each allowed mechanism
+to its unique file. Labels conjoin each minimal permission support with
+the requirements, close the request obligation, absorb supersets and
+filter extensions. The decision diagram branches on the five assumptions
+in bit order. It identifies equal branches and interns each remaining
+node by level and children. Each node stores its models as a bit set.
+All three cache the permitted masks by the union of the required bits.
+That key suffices within the same investigation because the policy,
+vocabulary and permitted files stay fixed. With sharing off, discard
+all search state before every request. With sharing on, retain it across
+questions, including the diagram nodes. The comparison tests the cost
+of all reuse together. Both settings generate and verify fresh evidence.
+
+### Accounting and limits
+
+Each request supplies a length-prefixed proof and answer in order.
+Each length is a two-byte unsigned little-endian integer. The outer
+invocation supplies shape and policy separately. The inner proof has
+the worked format above. An import accepts exactly one full investigation
+at 16,384 steps. Malformed input invalidates the entire stream.
+
+The ledger counts preparation, search, logging, checking, delivery
+and remaining grant in that order. The record defines each unit.
+These are logical charges. A node lookup includes a linear scan and a
+classification can compare several masks. Use the retired instructions
+to measure those differences. `raw` counts proposed rows, `checked`
+counts verified rows and `verified` counts those delivered with a
+complete answer. The certificate size includes headers and rows built
+before a stop. The digest covers only completed frames, with witnesses
+in sorted order. Count each requested operation once even when its
+evidence also serves a different operation.
+
+Each native invocation times 64 fresh investigations and checks that
+all outputs agree before returning one copy. The zero-investigation
+load reads the command and prepares no index. The net work per
+investigation is the difference in user instructions divided by 64.
+Use the median over three repeats at the cap. Elapsed nanoseconds
+include setup inside the pilot, every proof and the final write.
+Wall time includes the process and performance counter wrapper.
+Peak resident bytes use the Linux process high-water mark. They
+include the executable and runtime. This is no direct heap measurement.
+Clock boost and concurrent work can affect elapsed time.
+
+The independent SQL query and clingo each enumerate each distinct
+condition once. Submit each proposed set twice to the same Rust checker,
+once per operation. In the release rows, `models` counts the original
+proposals before that expansion. The measured time covers loading the
+history, proposal, translation, checking and writing one complete result.
+The upper bound on resident bytes sums the parent high-water mark and
+the largest of its sequential children. The outside ledger measures
+only import and checking. Keep these cold, single-run measurements
+separate from the native batches and from each other.
+
+### Reproduction
+
+Run the internal checks above and the following commands from this
+directory on the registered host. Use a fresh output path for each
+run. Use the isolated interpreter only for release certification.
+
+```sh
+python3 -B pilot.py "$HISTORIES"
+python3 -B ../../tools/score.py check case.json
+python3 -B measure.py local "$HISTORIES" local.jsonl
+python3 -B measure.py release "$HISTORIES" outside.jsonl "$QUALIFICATION_PYTHON"
 ```
