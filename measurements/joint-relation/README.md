@@ -14,7 +14,7 @@ domain for omissions. An outside solver can submit witnesses only in
 ## Domain of the check
 
 Use the inspection family of the registered synthetic histories. Supply
-the original `histories.json` to the host. Its required SHA-256 is
+the original `../deception/histories.json` to the host. Its required SHA-256 is
 `95d9395fca4251bdbdce77200e0fd25c23301dcf67d62cf138b2fbcf3baf8865`.
 Keep world cargo, clerk, buyer, fact time 10, message time 14 and the
 message-only path fixed. The later review cannot affect a source.
@@ -122,8 +122,10 @@ wheel digests identify the local certification inputs.
 | [cffi 2.1.1](https://pypi.org/project/cffi/2.1.1/) | MIT-0 | `a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2` |
 | [pycparser 3.12](https://pypi.org/project/pycparser/3.12/) | BSD-3-Clause | `a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e` |
 
-Set `QUALIFICATION_PYTHON` to the isolated interpreter. Only the
-certification command invokes it. Permit one worker and 15 seconds per
+Set `QUALIFICATION_PYTHON` to the isolated interpreter. Keep the shell
+check for a missing or empty path in both release commands. The frozen
+measurement driver selects the native run for an empty path.
+Permit one worker and 15 seconds per
 solver process. Use the default preprocessing with `--outf=2 --models=0
 --parallel-mode=1 --seed=0` and `-c clear=0` or `-c clear=1` on standard
 input. First require the two singleton models of a choice of exactly
@@ -132,7 +134,7 @@ relational inverse and independent verification of every proposed set.
 The solver verdict alone proves no membership or absence.
 
 ```sh
-python3 -B certify.py "$QUALIFICATION_PYTHON" "$HISTORIES"
+python3 -B certify.py "${QUALIFICATION_PYTHON:?Set the isolated interpreter}" "$HISTORIES"
 ```
 
 ## Single-source pilot
@@ -218,14 +220,20 @@ separate from the native batches and from each other.
 ### Reproduction
 
 Run the internal checks above and the following commands from this
-directory on the registered host. Use a fresh output path for each
-run. Use the isolated interpreter only for release certification.
+directory on the registered host. Use the isolated interpreter only
+for release certification. Allow about two minutes and 1 MiB for the
+logs and temporary counters, excluding the build and interpreter.
+Export `TMPDIR` as a fresh directory on the repository data volume or
+the overflow volume. The driver removes temporary counters. Keep the
+two output logs there, including any partial record of a stop.
 
 ```sh
+set -eu
+: "${TMPDIR:?Set the output directory}"
 python3 -B pilot.py "$HISTORIES"
 python3 -B ../../tools/score.py check case.json
-python3 -B measure.py local "$HISTORIES" local.jsonl
-python3 -B measure.py release "$HISTORIES" outside.jsonl "$QUALIFICATION_PYTHON"
+python3 -B measure.py local "$HISTORIES" "$TMPDIR/local.jsonl"
+python3 -B measure.py release "$HISTORIES" "$TMPDIR/outside.jsonl" "${QUALIFICATION_PYTHON:?Set the isolated interpreter}"
 ```
 
 ### Results on the inspection source
@@ -240,8 +248,11 @@ more instructions than that method in all four groups.
 The [compressed log](results.jsonl.xz) has SHA-256
 `767e8bfebc583d402b4b79aa38453293c8128e7a279943964db346e09135a07c`.
 It contains 1,344 native records followed by 64 release controls.
-Run `python3 -B report.py "$HISTORIES"` to check their order, grants,
-proof digests, coverage, costs and prediction against the case record.
+Run `python3 -B report.py "$HISTORIES"` to verify the archive digest,
+record order, grants, proof digests, coverage and prediction. The report
+checks lower bounds for search and checking charges, including scans
+that finish before a stop. It checks exact scan and classification
+charges at the operating point.
 This command needs no external solver.
 
 Each native technique requests 160 results across 16 shapes and two

@@ -44,6 +44,13 @@ def audit(row, key, reference):
     require(
         ledger[2] >= row["raw"] >= row["checked"] >= row["verified"] == n, "row counts"
     )
+    # A stop can follow the next coverage scan or its classification,
+    # before delivery. Both still consume the grant.
+    scans = count + int(row["checked"] > n)
+    checks = 768 * scans + row["checked"] + 768 * ((count + 1) // 2) + 12 * (count // 2)
+    require(ledger[3] >= checks, "missing checking charge")
+    if not outside:
+        require(ledger[1] >= 4 * scans, "missing mechanism search charge")
     require(
         row["certificate_bytes"] == 5 * ledger[2] + row["raw"], "certificate length"
     )
@@ -115,20 +122,25 @@ def contrast(top):
 
 
 def report(history):
+    archive = Path("results.jsonl.xz").read_bytes()
+    require(
+        hashlib.sha256(archive).hexdigest()
+        == "767e8bfebc583d402b4b79aa38453293c8128e7a279943964db346e09135a07c",
+        "wrong published log",
+    )
     case = json.loads(Path("case.json").read_text())
     truth = fixtures(case, history)
     plan = order(case, False) + order(case, True)
     top = defaultdict(list)
     grid = defaultdict(list)
-    with lzma.open("results.jsonl.xz", "rt") as source:
-        for line, key in zip(source, plan, strict=True):
-            row = json.loads(line)
-            p, s, m, mode, limit, _ = key
-            audit(row, key, truth[p, s])
-            if limit == TOP:
-                top[p, s, m, mode].append(row)
-            if row["repeat"] == 0:
-                grid[limit, m, mode].append(row)
+    for line, key in zip(lzma.decompress(archive).splitlines(), plan, strict=True):
+        row = json.loads(line)
+        p, s, m, mode, limit, _ = key
+        audit(row, key, truth[p, s])
+        if limit == TOP:
+            top[p, s, m, mode].append(row)
+        if row["repeat"] == 0:
+            grid[limit, m, mode].append(row)
     print("Verified records", len(plan))
     for key, group in sorted(grid.items()):
         settled = sum(r["requests"] for r in group)
