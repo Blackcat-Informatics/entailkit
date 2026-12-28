@@ -44,10 +44,12 @@ attests or uploads anything.
 - **Source** – The run starts from the tag `v<version>`, and the tagged
   commit is on `main`.
 - **CI** – The latest [Rust workflow](../.github/workflows/rust.yml) run
-  for the push of that commit to `main` succeeded. A pull request run does
-  not count, because a pull request can change the workflow that checks
-  it. GitHub runs CI only for the last commit of a push, so tag that
-  commit.
+  for the push of that commit to `main` succeeded. Both `Portable checks
+  and release tests` and `Build with the minimum supported Rust version`
+  must have run and passed. A change to documents alone skips both jobs
+  and cannot qualify for release. A pull request can change its own
+  workflow, so only the push to `main` counts. Tag the last commit of
+  a push that ran both builds.
 - **Files** – The build jobs produce exactly the expected files, each
   once. `tools/release.py` names them. A missing or unexpected file stops
   the run.
