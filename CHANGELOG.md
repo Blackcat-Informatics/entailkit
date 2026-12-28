@@ -35,6 +35,11 @@
   before it admitted its graph. It borrows the triples of its graph, so a
   stop reads none of them. `Run::carried` states the steps of the runs
   before.
+- `Materialized::partial` and `Report::partial` expose the supported
+  rows of a stopped materialization or chase. `PartialFacts` borrows
+  the continuation. It distinguishes a lower bound from withheld rows.
+  A stop while checking that a graph matches the continuation withholds
+  all rows. A partial result establishes no absence.
 - `ResourceEnvelope` has five new fields: `joins`, `facts`, `term_bytes`,
   `proof_bytes` and `memory`. A host that writes the structure out must name
   them. `ResourceEnvelope::UNBOUNDED`

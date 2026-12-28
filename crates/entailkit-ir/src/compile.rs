@@ -879,23 +879,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 let spine = earlier.saturating_add(arguments.len()) as u64;
                 self.reserve(spine.saturating_add(1))?;
                 let mark = self.memory.held();
-                self.work(bytes_of::<TermId>(arguments.len()))?;
-                let mut lowered = Vec::with_capacity(arguments.len());
-                for (position, argument) in (0_u32..).zip(arguments) {
-                    lowered.push(self.part(*argument, Step::Argument(position))?);
-                }
-                let parts = TermStore::term_size(spine.saturating_add(1));
-                let added = earlier.saturating_add(arguments.len());
-                let room = self.room(parts, Addition::Term(added))?;
-                let applied = self.store.apply(head, &lowered);
-                self.settle(&room);
+                let applied = self.application(head, arguments, earlier);
                 self.memory.rewind(mark, &mut *self.account);
-                applied.map_err(|error| match error {
-                    TermError::IllSorted { position, .. } => {
-                        Fault::Here(Step::Argument(position), TheoryError::IllSorted)
-                    }
-                    other => whole(other),
-                })
+                applied
             }
             TermDecl::Lambda { variable, body } => {
                 let variable = self.variable(*variable, Step::Variable)?;
@@ -910,6 +896,32 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 lowered
             }
         }
+    }
+
+    /// The argument list dies on every exit, including a fault in one
+    /// argument. The caller gives its memory back before the next term.
+    fn application(
+        &mut self,
+        head: TermId,
+        arguments: &[TermRef],
+        earlier: usize,
+    ) -> Result<TermId, Fault> {
+        self.work(bytes_of::<TermId>(arguments.len()))?;
+        let mut lowered = Vec::with_capacity(arguments.len());
+        for (position, argument) in (0_u32..).zip(arguments) {
+            lowered.push(self.part(*argument, Step::Argument(position))?);
+        }
+        let added = earlier.saturating_add(arguments.len());
+        let parts = TermStore::term_size((added as u64).saturating_add(1));
+        let room = self.room(parts, Addition::Term(added))?;
+        let applied = self.store.apply(head, &lowered);
+        self.settle(&room);
+        applied.map_err(|error| match error {
+            TermError::IllSorted { position, .. } => {
+                Fault::Here(Step::Argument(position), TheoryError::IllSorted)
+            }
+            other => Fault::Here(Step::Whole, other.into()),
+        })
     }
 
     /// The content of an earlier draft term used as a part.

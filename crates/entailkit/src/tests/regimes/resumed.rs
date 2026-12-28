@@ -371,12 +371,15 @@ fn rejected_setup_leaves_only_the_diagnostics() {
 
     let super::super::Ordered { mut order, a, .. } = super::super::ordered();
     let mut invalid = order.less(order.lt, a);
+    // Each application fails on its first argument. The grant fits the
+    // path and one argument list, but cannot hold all the lists together.
     for _ in 0..128 {
-        invalid = order.less(a, invalid);
+        invalid = order.draft.apply(order.lt, &[invalid; 256]).unwrap();
     }
     order.assert(invalid);
     let contract = Selection::signed_rules().resolve().unwrap();
-    let mut ledger = fresh();
+    let grant = Amounts::UNBOUNDED.with(Quantity::Memory, 128 * 1024);
+    let mut ledger = Ledger::new(WIDE.steps, grant, &Cancellation::new());
     let meter: &mut dyn Meter = &mut ledger;
     let Err(Unprepared::Faults(faults)) = compile(&order.draft, &contract, &WIDE, meter) else {
         panic!("the ill-sorted argument is refused");
