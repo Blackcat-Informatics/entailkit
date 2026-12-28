@@ -59,7 +59,7 @@ fn below(work: u64) -> impl Iterator<Item = u64> {
 /// The chase that a continuation holds.
 fn chased(held: &mut Continuation) -> &mut Chased {
     match &mut held.state {
-        Held::Chase(chased) => chased,
+        Held::Chase { chased, .. } => chased.as_mut().expect("an open chase"),
         Held::Facts(_) => panic!("expected a chase"),
     }
 }

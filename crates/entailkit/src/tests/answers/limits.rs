@@ -14,7 +14,7 @@ use entailkit_kernel::{Refusal, check};
 use entailkit_session::{CONTROL, Carried, Ledger};
 
 use super::super::capping;
-use super::budget::{answer, attempt, open};
+use super::budget::{answer, attempt, open, scopes};
 use super::chase::stated;
 use super::recursion::{BACK, FACTS, FAR, LINE, line, place, resumed};
 use super::{Relation, WIDE, asked, chosen, engine, generated, investigate};
@@ -194,6 +194,59 @@ fn the_control_space_covers_the_report_of_a_stop() {
     let request = limited(&request, Quantity::Memory, CONTROL - 1);
     let attempt = investigate(&theory, &request).attempt.unwrap();
     assert_eq!(attempt.spend.total(), 0);
+}
+
+/// BOUNDARY: a chase holds its memory before it is opened, and an attempt
+/// that stops before leaves nothing. With the control space alone, or
+/// cancelled before it starts, an attempt states a peak of the control space
+/// and a continuation of no memory. The attempt that resumes it ends as one
+/// that was never interrupted, with the same peak, and only over the scopes
+/// of the first. An engine that opened the chase beside the refused request
+/// would leave a continuation whose memory no account held.
+#[test]
+fn a_chase_that_was_not_held_leaves_nothing() {
+    let (theory, request) = questions().swap_remove(2);
+    let whole = investigate(&theory, &request);
+    let cancelled = Cancellation::new();
+    cancelled.cancel();
+    let engine = engine();
+    let narrow = limited(&request, Quantity::Memory, CONTROL);
+    let refused = investigate(&theory, &narrow);
+    let Evaluation::Stopped(stop) = refused.evaluation else {
+        panic!("the chase needs more than the control space");
+    };
+    assert!(reached(stop, Quantity::Memory, CONTROL) > CONTROL);
+    let mut before = engine.investigate(&theory, &request, &cancelled);
+    assert_eq!(before.evaluation, Evaluation::Stopped(Stop::Cancelled));
+    let again = before.continuation.take().unwrap();
+    let again = engine.resume(&theory, &request, again, &cancelled);
+    for stopped in [refused, again] {
+        let peak = stopped.attempt.unwrap().peak;
+        assert_eq!(peak, Amounts::default().with(Quantity::Memory, CONTROL));
+        let held = stopped.continuation.unwrap();
+        assert_eq!((held.memory(), held.work().steps), (0, 0));
+        let other = asked(request.question, &["survey", "audit"], WIDE.steps);
+        let other = resumed(&theory, &other, held.clone());
+        assert_eq!(other.attempt, None);
+        assert_eq!(other.continuation.as_ref(), Some(&held));
+        let done = resumed(&theory, &request, held);
+        assert_eq!(answer(&done), answer(&whole));
+        assert_eq!(done.attempt.unwrap().peak, whole.attempt.unwrap().peak);
+    }
+
+    let investigation = open(&engine, &theory, &request);
+    let selection = scopes(&["survey"]);
+    let branch = investigation.begin(&selection, 1 << 16, &cancelled);
+    assert!(branch.is_err());
+    let narrow = limited(&request, Quantity::Memory, 2 * CONTROL);
+    let mut investigation = open(&engine, &theory, &narrow);
+    let stopped = attempt(&mut investigation, None, &["survey"], 1 << 16);
+    assert!(matches!(stopped.report.evaluation, Evaluation::Stopped(_)));
+    let held = stopped.report.continuation.unwrap();
+    let retained = investigation.statement().balance.retained;
+    assert_eq!(held.memory(), 0);
+    drop(held);
+    assert_eq!(investigation.statement().balance.retained, retained);
 }
 
 /// A meter that cancels one request and every later one.

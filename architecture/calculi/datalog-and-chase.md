@@ -73,7 +73,7 @@ A resumed chase repeats no whole step. It ends with the rows, the passes, the wi
 
 The continuation holds the accepted certificate and the state of the chase. The kernel checks that certificate again in each resumed attempt, before any pass and as part of the [reading](../contracts/envelopes.md#implemented-step-account) that every attempt pays. A certificate that fails ends the attempt as a failure that names the first obligation at fault. The attempt that completes the chase builds the evidence and has the kernel check all of it.
 
-A continuation is bound to the prepared theory, the question and the scopes its chase began with. A request that names another is refused, and the continuation comes back unchanged. A chase over other scopes starts from nothing. When a claim leaves, a trigger that it satisfied can become active and a witness can lose its trigger, and no operation here maintains either.
+A continuation is bound to the prepared theory, the question and the scopes its chase began with. A request that names another is refused, and the continuation comes back unchanged. The continuation keeps a digest of the scopes and no copy of them. An attempt that stops before the chase can be held leaves a continuation that holds this digest and no memory, and the next attempt opens the chase under its own ceilings. A chase over other scopes starts from nothing. When a claim leaves, a trigger that it satisfied can become active and a witness can lose its trigger, and no operation here maintains either.
 
 ## Entailment regimes
 

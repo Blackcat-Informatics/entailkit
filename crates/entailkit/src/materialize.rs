@@ -24,7 +24,7 @@ use entailkit_kernel::{Closed, Refusal, check_chase, check_closure};
 use entailkit_session::{Cancellation, Carried, Ledger};
 
 use crate::engine::{BY_CHASE, ENGINE, Engine, Faults, STRATEGY, budgets, halt, invalid};
-use crate::held::{Held, opened};
+use crate::held::{Held, Open, opened};
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Input, Unverified};
 use crate::request::RequestError;
@@ -472,10 +472,8 @@ impl Engine {
         })?;
         read.snapshot = Some(theory.snapshot());
         program.admitted(meter);
-        let premises = Program::premises(&theory);
-        let opening = Held::opening(&theory, &premises).saturating_add(bytes_of::<Begun<'_>>(1));
-        meter.hold(Quantity::Memory, opening)?;
-        let held = Held::new(&theory, &premises);
+        meter.hold(Quantity::Memory, bytes_of::<Begun<'_>>(1))?;
+        let held = Held::new(&theory, &Program::premises(&theory));
         Ok(Box::new(Begun {
             program,
             theory,
@@ -488,9 +486,9 @@ impl Engine {
 /// reads the output from it.
 fn finish<'a>(begun: &mut Begun<'a>, meter: &mut dyn Meter) -> Result<Done<'a>, End> {
     let theory = &begun.theory;
-    let grounds = match &mut begun.held {
-        Held::Facts(facts) => Grounds::Closure(Program::derive(theory, facts, meter)?),
-        Held::Chase(chased) => {
+    let grounds = match begun.held.open(meter)? {
+        Open::Facts(facts) => Grounds::Closure(Program::derive(theory, facts, meter)?),
+        Open::Chase(chased) => {
             let premises = Program::premises(theory);
             meter.hold(Quantity::Memory, bytes_of::<Chase>(1))?;
             Grounds::Chase(Box::new(chased.close(theory, None, &premises, meter)?))

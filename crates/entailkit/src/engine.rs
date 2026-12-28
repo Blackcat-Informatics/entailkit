@@ -23,7 +23,7 @@ use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, TheoryError, Unpr
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
 use entailkit_session::{CONTROL, Cancellation, Carried, Ledger};
 
-use crate::held::{Held, opened};
+use crate::held::{Held, Open, opened};
 use crate::rejection::{Cause, Rejection};
 use crate::report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
@@ -537,22 +537,18 @@ pub(crate) fn run(
     let inputs = inputs(theory, admitted);
     let question = theory.terms().digest(admitted.question.goal).ok();
     let (goal, premises) = (&admitted.question, &admitted.premises);
-    let opening = match &held {
-        Some(_) => 0,
-        None => Held::opening(theory, premises),
-    };
-    let opened = opened(meter).and_then(|()| meter.hold(Quantity::Memory, opening));
-    let opened = opened.map_err(Halt::Stopped);
     let mut state = held.unwrap_or_else(|| Held::new(theory, premises));
     let mut settled = Settled::default();
     // No derivation of least height is defined over the rows of a chase, so a
     // request for one reaches the evaluator, which refuses the theory.
     let mut refused = Materialization::default();
-    let found = opened.and_then(|()| match (&mut state, question) {
+    let opened = opened(meter).and_then(|()| state.open(meter));
+    let opened = opened.map_err(Halt::Stopped);
+    let found = opened.and_then(|open| match (open, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
-        (Held::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
-        (Held::Chase(_), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
-        (Held::Facts(facts), _) => evaluate(theory, goal, premises, facts, proofs, meter),
+        (Open::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
+        (Open::Chase(_), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
+        (Open::Facts(facts), _) => evaluate(theory, goal, premises, facts, proofs, meter),
     });
     let found =
         found.and_then(|proposals| accept(&inputs, proposals, delivery, meter, &mut settled));
@@ -601,7 +597,7 @@ pub(crate) fn conclude(
         spend,
         peak,
         strategy: match (&ran.state, ran.proofs) {
-            (Held::Chase(_), Proofs::Kept) => BY_CHASE,
+            (Held::Chase { .. }, Proofs::Kept) => BY_CHASE,
             (Held::Facts(_), Proofs::Kept) => STRATEGY,
             (_, Proofs::LeastHeight) => BY_HEIGHT,
         },

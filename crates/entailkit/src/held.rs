@@ -8,7 +8,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
-use entailkit_core::{Amounts, Quantity, bytes_of};
+use entailkit_core::{Amounts, Digest, Quantity, Sha256, bytes_of};
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_evidence::{
     Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported, proof_size,
@@ -26,27 +26,55 @@ pub(crate) enum Held {
     /// existential rule.
     Facts(Materialization),
     /// The chase of a theory with an existential rule.
-    Chase(Box<Chased>),
+    Chase {
+        /// The [`selection`] of the first attempt. Every later one has it.
+        selection: Digest,
+        /// The chase, once an attempt held its memory. An attempt that stops
+        /// before leaves nothing.
+        chased: Option<Box<Chased>>,
+    },
+}
+
+/// What an evaluation reads and changes.
+pub(crate) enum Open<'a> {
+    Facts(&'a mut Materialization),
+    Chase(&'a mut Chased),
+}
+
+/// What tells one selection of scopes from another of the same prepared
+/// theory. It takes a fixed space, whatever the number of scopes.
+fn selection(premises: &[ScopeId]) -> Digest {
+    let mut sum = Sha256::new();
+    for premise in premises {
+        sum.update(&premise.index().to_le_bytes());
+    }
+    sum.finish()
 }
 
 impl Held {
-    /// What the first attempt or the first run starts from.
+    /// What the first attempt or the first run starts from. It requests no
+    /// memory.
     pub(crate) fn new(theory: &PreparedTheory, premises: &[ScopeId]) -> Self {
-        if theory.existential_rule().is_none() {
-            return Self::Facts(Materialization::default());
+        match theory.existential_rule() {
+            None => Self::Facts(Materialization::default()),
+            Some(_) => Self::Chase {
+                selection: selection(premises),
+                chased: None,
+            },
         }
-        Self::Chase(Box::new(Chased {
-            selection: premises.into(),
-            certificate: None,
-            state: State::default(),
-        }))
     }
 
-    /// The memory that [`Held::new`] requests.
-    pub(crate) fn opening(theory: &PreparedTheory, premises: &[ScopeId]) -> u64 {
-        match theory.existential_rule() {
-            None => 0,
-            Some(_) => bytes_of::<Chased>(1) + bytes_of::<ScopeId>(premises.len()),
+    /// What an evaluation continues from. The memory of a chase that is not
+    /// open is held before it is opened, and a refusal leaves it as it was.
+    pub(crate) fn open(&mut self, meter: &mut dyn Meter) -> Result<Open<'_>, Stop> {
+        match self {
+            Self::Facts(facts) => Ok(Open::Facts(facts)),
+            Self::Chase { chased, .. } => {
+                if chased.is_none() {
+                    meter.hold(Quantity::Memory, bytes_of::<Chased>(1))?;
+                }
+                Ok(Open::Chase(chased.get_or_insert_default()))
+            }
         }
     }
 
@@ -54,16 +82,16 @@ impl Held {
     pub(crate) fn facts(&self) -> u64 {
         match self {
             Self::Facts(facts) => facts.facts(),
-            Self::Chase(chased) => chased.state.facts(),
+            Self::Chase { chased, .. } => chased.as_ref().map_or(0, |chased| chased.state.facts()),
         }
     }
 
     /// The memory of what is held, as [`Quantity::Memory`] counts it: the
-    /// facts, and for a chase its scopes and its certificate.
+    /// facts, and for a chase its certificate.
     pub(crate) fn memory(&self) -> u64 {
         match self {
             Self::Facts(facts) => facts.memory(),
-            Self::Chase(chased) => chased.memory(),
+            Self::Chase { chased, .. } => chased.as_ref().map_or(0, |chased| chased.memory()),
         }
     }
 
@@ -79,7 +107,9 @@ impl Held {
     pub(crate) fn continues(&self, premises: &[ScopeId]) -> bool {
         match self {
             Self::Facts(_) => true,
-            Self::Chase(chased) => *chased.selection == *premises,
+            Self::Chase {
+                selection: held, ..
+            } => *held == selection(premises),
         }
     }
 }
@@ -91,9 +121,8 @@ pub(crate) fn opened(meter: &mut dyn Meter) -> Result<(), Stop> {
 }
 
 /// A chase over one selection of scopes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Chased {
-    selection: Box<[ScopeId]>,
     /// The certificate the checker accepted. It is present exactly when the
     /// state has begun.
     pub(crate) certificate: Option<TerminationCertificate>,
@@ -104,7 +133,6 @@ impl Chased {
     fn memory(&self) -> u64 {
         let certificate = self.certificate.as_ref();
         bytes_of::<Self>(1)
-            + bytes_of::<ScopeId>(self.selection.len())
             + certificate.map_or(0, TerminationCertificate::memory)
             + self.state.memory()
     }
