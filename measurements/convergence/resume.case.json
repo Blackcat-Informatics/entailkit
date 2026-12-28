@@ -1,0 +1,767 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "convergence",
+  "version": 3,
+  "operation": "Supplement the initial convergence study with repeated charged resumptions during evaluation of the seven signed edits. Decide both signs and the experimental view only after completion.",
+  "truth_contract": {
+    "reach": "Finite least model. A positive reach row follows each outgoing edge. Negative reach is explicit and independent. Selecting no seed withdraws all positive support.",
+    "visible": "Experimental upper stratum. Positive visible at the target requires positive reach and the absence of a block in the closed input. Opposition is explicit negative reach."
+  },
+  "policies": {
+    "native": [
+      "reach"
+    ],
+    "experimental": [
+      "visible"
+    ]
+  },
+  "evidence_grade": "Native answers need checked evidence. Each exact closure needs kernel acceptance and agreement with a fresh traversal. Recheck the upper view on the settled closure and the closed block table.",
+  "oracle": "Fresh traversal from the asserted seed after every edit, independent of the delta loop and native evaluator. Opposition comes only from its own claim. Apply the complete lower block table to the target.",
+  "transfers": [],
+  "permissions": "Only the active graph, seed and opposition scopes. The separate experimental view can also read its block. Local process memory counters. No external calls.",
+  "splits": {
+    "tuning": [],
+    "evaluation": [
+      "path-3",
+      "cycle-3",
+      "path-8",
+      "cycle-8",
+      "path-32",
+      "cycle-32"
+    ]
+  },
+  "costs": "One 4194304-step Investigation budget per graph and schedule including rechecking surviving evidence. One separate equal ledger per graph pays for positive saturation and kernel verification shared across both schedules. Report every lease and terminal balance, replay, idle, carried steps, stop, evidence and recheck cost. No clock or native memory count.",
+  "stop_rules": "On each edit, use the same starting lease for the first three attempts then double on each further attempt until completion. Cap each lease at available balance and fail if unsettled after 16 attempts. Keep stopped reports undetermined. Reject any stopped claim of absence, unsupported side, mismatch when rechecking surviving evidence, unchecked evidence, overrun or incorrect final decision. No exports from stops.",
+  "proposals": {},
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "short": "Initial leases for both shapes are 90, 220 and 1000 steps on 3, 8 and 32 nodes respectively.",
+    "boundary": "Start one step below version 1's complete oppose receipt spend. Full spend includes the final output step. Grants in graph order are 171, 181, 386, 396, 1418, 1428. This targets a stop after one checked proof.",
+    "reference": "The uninterrupted and minimal schedules are the frozen version 1 records. Exclude them from the supplemental run."
+  },
+  "encodings": {},
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "independent",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "Only one logic is eligible."
+    }
+  ],
+  "answers": [
+    "neither",
+    "supported",
+    "both",
+    "opposed"
+  ],
+  "judgments": [
+    {
+      "id": "path-3-reach-initial",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "path-3-reach-seed",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "path-3-reach-oppose",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "path-3-reach-block",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after block",
+      "answer": "both"
+    },
+    {
+      "id": "path-3-reach-unblock",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "path-3-reach-withdraw",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-3-reach-retract",
+      "source": "path-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-3-visible-initial",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "path-3-visible-seed",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "path-3-visible-oppose",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "path-3-visible-block",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after block",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-3-visible-unblock",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "path-3-visible-withdraw",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-3-visible-retract",
+      "source": "path-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-3-reach-initial",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-3-reach-seed",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-3-reach-oppose",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-3-reach-block",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after block",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-3-reach-unblock",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-3-reach-withdraw",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-3-reach-retract",
+      "source": "cycle-3",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-3-visible-initial",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-3-visible-seed",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-3-visible-oppose",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-3-visible-block",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after block",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-3-visible-unblock",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-3-visible-withdraw",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-3-visible-retract",
+      "source": "cycle-3",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-8-reach-initial",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "path-8-reach-seed",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "path-8-reach-oppose",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-reach-block",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after block",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-reach-unblock",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-reach-withdraw",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-8-reach-retract",
+      "source": "path-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-8-visible-initial",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "path-8-visible-seed",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "path-8-visible-oppose",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-visible-block",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after block",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-8-visible-unblock",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "path-8-visible-withdraw",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-8-visible-retract",
+      "source": "path-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-reach-initial",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-reach-seed",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-8-reach-oppose",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-reach-block",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after block",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-reach-unblock",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-reach-withdraw",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-8-reach-retract",
+      "source": "cycle-8",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-visible-initial",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-8-visible-seed",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-8-visible-oppose",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-visible-block",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after block",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-8-visible-unblock",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-8-visible-withdraw",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-8-visible-retract",
+      "source": "cycle-8",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-reach-initial",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-reach-seed",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "path-32-reach-oppose",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-reach-block",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after block",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-reach-unblock",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-reach-withdraw",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-32-reach-retract",
+      "source": "path-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-visible-initial",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "path-32-visible-seed",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "path-32-visible-oppose",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-visible-block",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after block",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-32-visible-unblock",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "path-32-visible-withdraw",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "path-32-visible-retract",
+      "source": "path-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-reach-initial",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-reach-seed",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-32-reach-oppose",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-reach-block",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after block",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-reach-unblock",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-reach-withdraw",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-32-reach-retract",
+      "source": "cycle-32",
+      "contract": "reach",
+      "kind": "decision",
+      "question": "reach at last after retract",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-visible-initial",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after initial",
+      "answer": "neither"
+    },
+    {
+      "id": "cycle-32-visible-seed",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after seed",
+      "answer": "supported"
+    },
+    {
+      "id": "cycle-32-visible-oppose",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after oppose",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-visible-block",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after block",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-32-visible-unblock",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after unblock",
+      "answer": "both"
+    },
+    {
+      "id": "cycle-32-visible-withdraw",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after withdraw",
+      "answer": "opposed"
+    },
+    {
+      "id": "cycle-32-visible-retract",
+      "source": "cycle-32",
+      "contract": "visible",
+      "kind": "decision",
+      "question": "visible at last after retract",
+      "answer": "neither"
+    }
+  ],
+  "open": [],
+  "host": "Linux 7.3.8 x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, one worker",
+  "versions": {
+    "entailkit": "e084d8cee21d907aabc9051085c8a34f907dabf3",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release"
+  },
+  "grid": [
+    {
+      "ceiling": 4194304
+    }
+  ],
+  "operating_point": 4194304,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "engineering": "Zero false or unchecked answers, stopped absences or overruns. Require repeated mid-work stops with carried work on every graph and checked partial evidence on every graph. Report work and replay relative to the frozen uninterrupted schedule. No speed or equivalence claim."
+  },
+  "minimum_sources": 2,
+  "replications": 1,
+  "run_order": "Graph order as listed. Evaluate exact closures, short schedule then boundary schedule, in trace order. Within each edit resume directly from each stop until completed. No retries, omitted attempts or exports from this supplement.",
+  "tolerated_regressions": 0,
+  "outside_methods": [],
+  "notes": "Additional engineering controls only. Initial lease sizes use version 1 spends. Keep its records unchanged. One logic. No statistical or elapsed comparison. The engine is unchanged at e084d8c. Read the separately validated view only on completed lower tables.",
+  "generator": "Nodes 0 to n-1. One successor per nonfinal node, plus last to zero on cycles. Insert sole positive reach(0), insert explicit negative reach(last), add and remove a target block, remove the seed, then the negative claim."
+}
