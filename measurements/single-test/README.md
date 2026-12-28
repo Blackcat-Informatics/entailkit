@@ -134,3 +134,92 @@ python3 -B study.py measure ../reading-coverage fresh.jsonl
 xz -k fresh.jsonl
 python3 -B study.py report ../reading-coverage fresh.jsonl.xz
 ```
+
+## Results on the inspection source
+
+The [registered case](case.json)
+SHA-256 `925d8f6404efae8b708c8504b4792aadd9e06caa999a08cae08c6154af1a0b6e`
+predicts that under support with shared predictions, the alphabet bound
+takes at most 90% of the net instructions of the cost scan at equal
+complete coverage. **The measured ratio is 70.4%.** Under clear the
+ratio is 98.7%. **Caching predictions costs 0.8% to 5.5% more
+instructions in all eight comparisons.** Keep the cost scan as the
+reference. The comparison uses one synthetic source and does not warrant a change to the engine.
+
+All 240 [retained batches](results.jsonl.xz)
+SHA-256 `e729c521c16e6889c867e3b7098f16550c972305733fab5bd937b6fb7c1a7198`
+pass the independent check. Of these, 174 stop before full delivery.
+Twenty stopped batches give a feasible recommendation. Four leave
+the price open and 16 establish the price with ties still open. Each
+counts only as a conditional witness. To check the batches and print all 13 grants, run the following
+command in this directory. It needs no timing counters.
+
+```sh
+python3 -B study.py report ../reading-coverage results.jsonl.xz
+```
+
+At full coverage, each method certifies 81 minima and 18 impossibility
+results under support. In 17 questions only the modeled challenge works.
+Under clear each method certifies 98 minima and one impossibility.
+The three color questions give the same answers under both policies.
+The first permits only the audit as a separator, the second ties both
+audits and the third admits no separator.
+
+At 69 steps, the overlap and bound methods certify the first minimum.
+The cost scan and split ordering settle nothing. With 138 steps the
+split ordering gives a feasible audit but leaves the cheaper swap open.
+At 70,656 steps under support the shared bound settles 96 questions,
+the shared overlap scan 89, the shared cost scan 76 and the shared split
+ordering 67. Under clear the shared overlap and bound methods already
+settle all 99 at that grant. Every method settles all questions at
+141,312 steps.
+
+### Cost at 282,624 steps
+
+The first full grant is the smallest tested ceiling at which all 99
+answers are certified. The remaining columns use the registered cap.
+Instructions and elapsed microseconds are medians over three runs of
+eight batches, divided by eight. Instructions subtract the paired load.
+Peak is the maximum resident size of the three runs. Proof bytes count
+the six-byte receipts per batch, excluding framing and summaries.
+The check includes the supplied replay. Elapsed times vary with host load.
+
+| Policy | Method | Predictions | First full grant | Instructions | µs | Peak bytes | Proof bytes | Check steps |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| support | scan | separate | 141,312 | 2,242,200 | 315.1 | 2,715,648 | 2,442 | 71,571 |
+| support | scan | shared | 141,312 | 2,365,495 | 288.0 | 2,719,744 | 2,442 | 71,571 |
+| support | overlap | separate | 141,312 | 1,887,688 | 141.3 | 2,715,648 | 2,442 | 62,479 |
+| support | overlap | shared | 141,312 | 1,988,858 | 165.3 | 2,723,840 | 2,442 | 62,479 |
+| support | bound | separate | 141,312 | 1,618,202 | 207.2 | 2,715,648 | 2,442 | 62,083 |
+| support | bound | shared | 141,312 | 1,664,697 | 101.9 | 2,723,840 | 2,442 | 62,083 |
+| support | split | separate | 141,312 | 2,950,556 | 334.6 | 2,715,648 | 2,442 | 62,479 |
+| support | split | shared | 141,312 | 2,975,186 | 352.2 | 2,719,744 | 2,442 | 62,479 |
+| clear | scan | separate | 141,312 | 1,599,317 | 126.9 | 2,707,456 | 1,764 | 61,504 |
+| clear | scan | shared | 141,312 | 1,653,744 | 191.2 | 2,711,552 | 1,764 | 61,504 |
+| clear | overlap | separate | 141,312 | 1,574,649 | 206.2 | 2,707,456 | 1,764 | 59,856 |
+| clear | overlap | shared | 70,656 | 1,630,190 | 166.0 | 2,711,552 | 1,764 | 59,856 |
+| clear | bound | separate | 141,312 | 1,577,248 | 116.7 | 2,707,456 | 1,764 | 59,856 |
+| clear | bound | shared | 70,656 | 1,632,791 | 186.7 | 2,711,552 | 1,764 | 59,856 |
+| clear | split | separate | 141,312 | 2,416,674 | 189.5 | 2,707,456 | 1,764 | 59,856 |
+| clear | split | shared | 141,312 | 2,458,600 | 143.9 | 2,707,456 | 1,764 | 59,856 |
+
+The ratios compare net instructions at the cap. The first compares
+prediction sharing with recomputation for the same method. The others
+use the cost scan with the corresponding prediction policy as denominator.
+
+| Policy | Method | Shared over separate | Separate over scan | Shared over scan |
+| --- | --- | ---: | ---: | ---: |
+| support | scan | 1.055 | 1.000 | 1.000 |
+| support | overlap | 1.054 | 0.842 | 0.841 |
+| support | bound | 1.029 | 0.722 | 0.704 |
+| support | split | 1.008 | 1.316 | 1.258 |
+| clear | scan | 1.034 | 1.000 | 1.000 |
+| clear | overlap | 1.035 | 0.985 | 0.986 |
+| clear | bound | 1.035 | 0.986 | 0.987 |
+| clear | split | 1.017 | 1.511 | 1.487 |
+
+Sharing saves logical steps even where it costs more instructions.
+Under support the bound
+uses 7,060 search steps with sharing and 8,537 without it. The shared
+cost scan uses 20,395. Split ordering uses the most instructions
+in each policy and prediction mode.
