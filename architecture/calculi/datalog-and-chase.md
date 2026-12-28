@@ -89,7 +89,7 @@ The identity uses the partial domain. It binds the snapshot and program, the que
 
 ## Entailment regimes
 
-`Engine::materialize` returns the closure of an RDF 1.2 graph under simple entailment, RDF or RDFS. The `entailment` package states the graph, the axioms and the rules as one theory over a ternary relation of subject, predicate and object, because the rules of RDFS quantify over predicates. Each term is one constant named by its content, a blank node, a literal and a triple term included. A theory with no existential rule is saturated by the evaluator that answers every other question. A theory with one is closed by [the restricted chase](#the-restricted-chase), and by nothing else, once the kernel has accepted its termination certificate.
+`Engine::materialize` returns the closure of an RDF 1.2 graph under simple entailment, RDF, RDFS or D. The `entailment` package states the graph, the axioms and the rules as one theory over a ternary relation of subject, predicate and object, because the rules of RDFS quantify over predicates. Each term is one constant named by its content, a blank node, a literal and a triple term included. A theory with no existential rule is saturated by the evaluator that answers every other question. A theory with one is closed by [the restricted chase](#the-restricted-chase), and by nothing else, once the kernel has accepted its termination certificate.
 
 | Profile | Rules that run | Axioms | Rules of the regime that do not run |
 |---|---|---|---|
@@ -97,8 +97,9 @@ The identity uses the partial domain. It binds the snapshot and program, the que
 | RDF | `rdfD1`, `rdfD1a`, `rdfD2` | RDF | None |
 | RDFS | `rdfD1`, `rdfD1a`, `rdfD2`, `rdfs1` to `rdfs14a` | RDF and RDFS | None |
 | RDFS, six rules | `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9`, `rdfs11` | None | Every other rule of RDFS |
+| D | `dt-type1`, `dt-type2`, `dt-eq`, `dt-diff`, `dt-not-type` | None | None |
 
-The rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
+The RDF and RDFS rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
 
 **New blank nodes.** Four rules create a node. Relations beside that of the triples name what each node is for, and no output holds a row of them:
 
@@ -123,12 +124,29 @@ A closure has this boundary. The fragment that the report names states each boun
 - **Container membership.** The regimes have axioms for every `rdf:_n`. The closure holds those of each `rdf:_n` the graph names, as a predicate or inside a triple term included. It leaves out the axioms of every other `rdf:_n` and everything that follows only from them. A triple left out can name no `rdf:_n`: with `rdf:type rdfs:range K`, the triple `rdfs:ContainerMembershipProperty rdf:type K` is in the closure only if the graph names some `rdf:_n`.
 - **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
 - **Triple terms.** A triple term is one constant. No rule reads the terms inside it, while the regimes apply `rdfD2` and `rdfs4` to them too. The closure of `r p <<( s q o )>>` does not type `q` as a property or `s`, `q` and `o` as resources.
-- **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
+- **Consistency.** Only D reads literal values. A closure gives no consistency verdict. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
 - **Stopped runs.** A run that stops gives a [partial result](#partial-results) with a continuation, and `Engine::resume_materialization` [continues it](#a-stopped-materialization).
 
 [RDF 1.2 literal equality](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/#dfn-literal-term-equality) ignores ASCII case in language tags alone. The lexical form, datatype and base direction must match exactly. The literals `"x"@en` and `"x"@EN` name one constant, including inside a triple term. Their triples join in rules, and a triple stated in both spellings counts once. The output borrows the lexicographically least tag spelling present for each term so that input order cannot change it.
 
-The datatype regime, OWL RL, OWL Direct and RIF are not provided.
+OWL RL, OWL Direct and RIF are not provided.
+
+### Datatype materialization
+
+D runs the finite fragment of [OWL 2 Profiles, Table 8](https://www.w3.org/TR/2012/REC-owl2-profiles-20121211/#dt-type1). The [datatype map](https://www.w3.org/TR/2012/REC-owl2-profiles-20121211/#Entities_3) has 32 entries. Even on the empty graph, `dt-type1` types each as `rdfs:Datatype`. It excludes `owl:real` and `owl:rational`. The rule identity covers the two specification editions, the vocabulary, the value restrictions and the form of the rules.
+
+The reader keeps each RDF term and tests its value separately. Only literal objects directly present in the graph enter the map. It counts terms with language tags or direction and terms of unknown datatypes outside the map. It counts unsupported lexical mappings separately. A known malformed spelling in the admitted fragment gives an input diagnostic at the carrying triple. No value, equality or difference follows from a refusal.
+
+The [value theory](../../crates/entailkit-theories/src/lib.rs) records a restriction for each datatype. XML literals receive a declaration alone. `rdfs:Literal` contains every admitted value and has no lexical mapping here. Plain literals cover untagged strings. The XML name tests cover ASCII. Date and time values use four unsigned year digits. The other types range over admitted literal objects. The report gives the map and counts of terms and distinct values.
+
+The two relations below are stated at admission and no rule derives them. The kernel checks the closure against these premises, including rows whose subject is a literal. The materialized RDF output withholds those rows.
+
+- `value-member(l,d)` supplies `dt-type2` with each datatype containing the value of `l`. Decimal `1.0` belongs to the integer value space. Integer `1`, float `1` and double `1` have three different values under [OWL 2 value identity](https://www.w3.org/TR/2012/REC-owl2-syntax-20121211/#Datatype_Maps). Each floating type distinguishes its two zeros. Time values retain their offsets.
+- `value-representative(l,r)` supplies `dt-eq` with one edge to the first term of the same value in datatype and lexical order, including the edge from the representative to itself. Sharing a representative expresses the entire equivalence class. A balanced merge groups `n` values in at most `n log₂ n` comparisons. No table of pairs is needed.
+
+A difference under `dt-diff` is stored only for equated terms with distinct values. The clash under `dt-not-type` requires a type triple for a literal outside the asserted type. Neither guard can hold in D. A literal cannot be an RDF subject, and D produces only equalities of identical values and types supported by membership. A functional property or inferred range can supply other premises under OWL RL. D alone neither interprets unions of data ranges nor decides their capacity.
+
+### Checking the closure
 
 The certificate of a materialization with no existential rule is a table of every row and one derivation that concludes every row. The checker reads the admitted theory and the certificate and calls no search. It accepts when the table holds every asserted row and is closed under every rule, which refuses a missing row, when a step concludes each row, which refuses an extra one, and when it lists each row once. Closure under a rule is checked by nested passes over the table: each row that matches the first premise of a rule with two premises costs a pass over every row. The schema premise comes first, so this cost grows with the number of schema triples times the number of rows. The derivation is checked in one pass, and a step that several rows rest on is stated once. The certificate of a materialization with an existential rule is [the evidence of a chase](../contracts/proof-and-evidence.md#chase) about no question.
 

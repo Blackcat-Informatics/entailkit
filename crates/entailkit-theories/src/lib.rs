@@ -147,6 +147,13 @@ pub enum Unread {
     Restricted,
 }
 
+impl thin_rust_error::StructuredError for Unread {
+    thin_rust_error::error_visit! {
+        IllTyped => "datatype-ill-typed" {},
+        Restricted => "datatype-restricted" {},
+    }
+}
+
 /// A value, independent of the spelling or the term that supplied it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Value<'a>(Data<'a>);

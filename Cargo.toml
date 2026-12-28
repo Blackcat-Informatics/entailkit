@@ -43,6 +43,7 @@ entailkit-rdf = { path = "crates/entailkit-rdf", version = "0.1.2" }
 entailkit-relations = { path = "crates/entailkit-relations", version = "0.1.2" }
 entailkit-session = { path = "crates/entailkit-session", version = "0.1.2" }
 entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.2" }
+entailkit-theories = { path = "crates/entailkit-theories", version = "0.1.2" }
 
 # First-party foundation packages of thin-rust, from crates.io. Every library is
 # `no_std`, so each is stated without default features and no library enables a

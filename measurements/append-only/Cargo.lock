@@ -79,6 +79,7 @@ dependencies = [
  "entailkit-ir",
  "entailkit-rdf",
  "entailkit-terms",
+ "entailkit-theories",
  "thin-rust-error",
 ]
 
@@ -144,6 +145,13 @@ name = "entailkit-terms"
 version = "0.1.2"
 dependencies = [
  "entailkit-core",
+ "thin-rust-error",
+]
+
+[[package]]
+name = "entailkit-theories"
+version = "0.1.2"
+dependencies = [
  "thin-rust-error",
 ]
 

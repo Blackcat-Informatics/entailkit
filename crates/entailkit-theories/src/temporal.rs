@@ -169,8 +169,17 @@ impl<'a> Duration<'a> {
         let (whole, fraction) = if time.is_empty() {
             (0, "")
         } else {
-            let (whole, part) = fraction(time.strip_suffix('S').ok_or(IllTyped)?)?;
-            (magnitude(whole)?, part)
+            // XSD duSecondFrag admits a decimal with digits on either
+            // side of the point. A dateTime still requires both sides.
+            let numeral = time.strip_suffix('S').ok_or(IllTyped)?;
+            match numeral.split_once('.') {
+                Some(("", part)) if digits(part) => (0, part.trim_end_matches('0')),
+                Some((whole, "")) => (magnitude(whole)?, ""),
+                _ => {
+                    let (whole, part) = fraction(numeral)?;
+                    (magnitude(whole)?, part)
+                }
+            }
         };
         let seconds = combine(minutes, 60, whole)?;
         let zero = months == 0 && seconds == 0 && fraction.is_empty();

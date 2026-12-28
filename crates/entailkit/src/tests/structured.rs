@@ -812,6 +812,15 @@ fn graph_readers_name_the_fault_and_preserve_its_causes() {
             &GraphError::Draft(HandleError::Full),
             "graph-draft cause=cause:(handle-full)",
         ),
+        (&entailkit_theories::Unread::IllTyped, "datatype-ill-typed"),
+        (
+            &entailkit_theories::Unread::Restricted,
+            "datatype-restricted",
+        ),
+        (
+            &GraphFault::IllTyped(crate::entailment::Datatype::Integer),
+            "graph-fault-ill-typed datatype=identifier:http://www.w3.org/2001/XMLSchema#integer",
+        ),
         (
             &GraphFault::Full(HandleError::Full),
             "graph-fault-full cause=cause:(handle-full)",

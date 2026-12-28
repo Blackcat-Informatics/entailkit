@@ -20,7 +20,8 @@ storage order respects [OWL 2 value identity](https://www.w3.org/TR/2012/REC-owl
 Different floating zeros and different time zone offsets remain distinct.
 The order has no meaning for facets or comparisons in queries.
 
-The crate uses `no_std` with `alloc` and has no package dependency.
+The crate uses `no_std` with `alloc` and reports the reason for a failed
+read through `StructuredError` from `thin-rust-error`.
 The crate computes value decisions alone. It neither materializes a graph
 nor decides consistency.
 

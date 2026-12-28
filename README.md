@@ -64,21 +64,23 @@ or with two bindings is rejected with the position of its triple. A theory
 read from a graph and the same theory stated natively have one snapshot
 identity and answer alike. No parser and no query language exist.
 
-`Engine::materialize` returns every triple that follows from an RDF 1.2
-graph under simple entailment, RDF or RDFS, or under exactly the six rules
+`Engine::materialize` returns the RDF projection of the checked closure
+of an RDF 1.2 graph under simple entailment, RDF, RDFS, D or the six rules
 `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11`. The checker
 accepts a closure before it is returned, and the report states the count of
 each rule and the
 [boundary](architecture/calculi/datalog-and-chase.md#entailment-regimes)
 of the closure. A stopped run exposes its [partial facts](architecture/calculi/datalog-and-chase.md#partial-results), and
 `Engine::resume_materialization` continues it. The four rules of RDF and RDFS that conclude about a new
-blank node run through the restricted chase. The datatype, OWL and RIF
-regimes are not provided.
+blank node run through the restricted chase. D checks the values of
+literal objects against a [finite datatype map](architecture/calculi/datalog-and-chase.md#datatype-materialization).
+It preserves the original terms and records one representative for each
+value. The OWL and RIF regimes are not provided.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
 `terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`,
-`datalog`, `chase`, `rdf` and `entailment` packages that the library is built
+`datalog`, `chase`, `rdf`, `theories` and `entailment` packages that the library is built
 from.
 
 Read the documentation and the whole architecture book at
@@ -176,8 +178,8 @@ EntailKit takes no crate of the other three projects. Each calls it across
 ### Limits
 
 Fourth-order logic under standard semantics has no complete effective
-proof procedure. EntailKit supports standard and Henkin semantics
-separately and publishes its search limits. A failed search does not
+proof procedure. Standard and Henkin semantics are separate planned
+interpretations. A failed search does not
 decide a negation. The [design limits](architecture/architecture.md#design-limits)
 list the others.
 
@@ -246,7 +248,7 @@ The `entailkit` crate is the library. It is published together with the
 `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
 `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
 `entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
-`entailkit-chase`, `entailkit-rdf` and `entailkit-entailment` crates it
+`entailkit-chase`, `entailkit-rdf`, `entailkit-theories` and `entailkit-entailment` crates it
 depends on, at one version.
 Beside this workspace they take only first-party foundation packages of
 `thin-rust`, from crates.io.

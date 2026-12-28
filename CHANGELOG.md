@@ -5,6 +5,11 @@
 
 ## 0.1.2
 
+- `Profile::D` adds datatype materialization for literal objects of a
+  graph. It keeps each RDF term and groups spellings by OWL 2 value
+  identity. The report gives the finite restrictions of the 32 datatypes
+  and counts the terms and their values. A malformed lexical form in
+  the fragment gives a diagnostic at the object.
 - Every public error of the libraries reports a stable code for its
   variant and its fields as typed values through `StructuredError` of
   `thin-rust-error`, a first-party foundation package of `thin-rust`

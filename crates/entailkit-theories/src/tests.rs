@@ -12,7 +12,7 @@ fn read(datatype: D, text: &str) -> Value<'_> {
 #[test]
 fn identity_is_neither_numeric_promotion_nor_facet_equality() {
     let values = [
-        read(D::Decimal, "1.0"),
+        read(D::Decimal, "1"),
         read(D::Float, "1"),
         read(D::Double, "1"),
         read(D::Integer, "+01"),
@@ -35,6 +35,11 @@ fn identity_is_neither_numeric_promotion_nor_facet_equality() {
             assert_eq!(value.member(datatype), Some(index == other));
         }
     }
+    assert_ne!(values[0], values[1]);
+    assert_ne!(values[0], values[2]);
+    assert_ne!(values[1], values[2]);
+    assert_eq!(read(D::Integer, "1"), read(D::Decimal, "1.0"));
+    assert_eq!(values[2], values[12]);
     assert_eq!(read(D::Float, "+INF"), read(D::Float, "1e100"));
     assert_ne!(read(D::Double, "-INF"), read(D::Double, "INF"));
     assert_eq!(Value::read(D::Double, "nan"), Err(Unread::IllTyped));
@@ -84,6 +89,7 @@ fn time_retains_offsets_and_months() {
         "1900-02-29T00:00:00Z",
         "2000-02-29T00:00:00+14:01",
         "2000-02-29T24:00:00.0001",
+        "2000-02-29T12:00:00.",
     ] {
         assert_eq!(Value::read(D::DateTime, lexical), Err(Unread::IllTyped));
     }
@@ -91,6 +97,9 @@ fn time_retains_offsets_and_months() {
     assert_eq!(duration("P1Y2DT0.1S"), duration("P12MT48H0.100S"));
     assert_ne!(duration("P1M"), duration("P30D"));
     assert_eq!(duration("-PT0S"), duration("P0M"));
+    assert_eq!(duration("PT.5S"), duration("PT0.50S"));
+    assert_eq!(duration("PT1.S"), duration("PT1S"));
+    assert_eq!(Value::duration("PT.S"), Err(Unread::IllTyped));
     assert_eq!(Value::duration("P1DT"), Err(Unread::IllTyped));
     assert_eq!(
         representatives(&[local, duration("P1M"), offset, duration("P30D"), instant]),

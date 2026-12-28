@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! `EntailKit` is a logic engine for fourth-order entailment that subsumes
-//! Datalog and Prolog.
+//! `EntailKit` is a logic engine. Its goal is fourth-order entailment
+//! that subsumes Datalog and Prolog. Standard and Henkin semantics are
+//! separate planned interpretations.
 //!
 //! An [`Engine`] is bound to the [`HostGrant`] its host sets.
 //! [`Engine::prepare`] checks a [`TheoryDraft`] under a [`Selection`] and
@@ -54,8 +55,8 @@
 //! the same evidence under the same identities. An attempt that stops
 //! decides nothing in either order, and the work it reports can differ.
 //!
-//! [`Engine::materialize`] returns every triple that follows from an RDF
-//! 1.2 graph under a [`Regime`], with a [`MaterializationReport`] that
+//! [`Engine::materialize`] returns the RDF projection of the checked closure
+//! under a [`Regime`], with a [`MaterializationReport`] that
 //! states the rules that ran, the count of each and what the output leaves
 //! out. [`Engine::verify_closure`] checks its [`Certificate`] again, and
 //! [`Engine::resume_materialization`] continues a run that stopped. The
@@ -116,8 +117,8 @@ pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// reads and returns.
 pub mod entailment {
     pub use entailkit_entailment::{
-        Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION, Tally, Term, Triple,
-        Triples, Withheld,
+        Boundary, Datatype, Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION,
+        Tally, Term, Triple, Triples, Withheld,
     };
 }
 pub use entailkit_evidence::{
