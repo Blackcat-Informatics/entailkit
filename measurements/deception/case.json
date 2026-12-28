@@ -1,0 +1,427 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "deception",
+  "version": 1,
+  "operation": "For each synthetic message return every compatible attributed account and rank them. Ask what one permitted disclosure separates. Measure recovery of the generator separately. Predict two reported labels on public games as a distinct task. Never infer anyone's intent.",
+  "truth_contract": {
+    "compatible": "Use one complete finite tuple at a time. Its index is world, standpoint, fact time and observation path. Keep positive and negative records independent within the index. Each pair of signs is neither, supported, opposed or both. An unexamined tuple is undetermined. A decision is the complete unranked set of causes consistent with the message and exactly the disclosed test result. The answer list ties all survivors on admissibility. Ranking never removes a tuple."
+  },
+  "policies": {
+    "indexed": [
+      "compatible"
+    ]
+  },
+  "evidence_grade": "For each survivor and exclusion provide the named tuple, source tokens, copy or quotation path, readable and disclosable sets, held and projected signs, implication, conflict and remaining assumptions. Verify all authorized outcomes and both polarities against the independent partition table. No test may inspect a motive, a held position or a future record.",
+  "oracle": "The hand-specified partitions in histories.json and the registered answers are withheld from the predictor. The inverse predictor derives each outcome from the file, access, frame or permission, without reading a partition or generator key. Check independently against the full inventory. Require the true generator among survivors as a separate check. Neither a message label nor a causal assignment is a logical proof.",
+  "transfers": [],
+  "permissions": "Only synthetic records at or before the specified cutoff and the named public games. A permitted audit supplies one outcome, never the hidden tuple. A quote reports a statement without independently asserting its content. No private correspondence, external solver, detector training, model calls or network during evaluation. Host files are prepared before the run.",
+  "splits": {
+    "tuning": [
+      "inspection"
+    ],
+    "evaluation": [
+      "beacon",
+      "water",
+      "relay"
+    ]
+  },
+  "source_files": [
+    {
+      "path": "measurements/deception/histories.json",
+      "sha256": "95d9395fca4251bdbdce77200e0fd25c23301dcf67d62cf138b2fbcf3baf8865",
+      "producer": "Finite tables in this package. Enumerate tuples in file order."
+    },
+    {
+      "url": "https://github.com/DenisPeskoff/2020_acl_diplomacy/blob/c28c0870a639f6f388c87d4f8eaf685e64bfb1a6/data/train.jsonl",
+      "sha256": "833d8ef26561bbd1921e9f5e730b2ebea0a59cec24f7082bfdcacb8b6cf30792",
+      "producer": "Public Diplomacy corpus. Use unmodified JSON Lines."
+    },
+    {
+      "url": "https://github.com/DenisPeskoff/2020_acl_diplomacy/blob/c28c0870a639f6f388c87d4f8eaf685e64bfb1a6/data/validation.jsonl",
+      "sha256": "6b2ca19991c7596693ea61b34b1be2d6ada3fcf6710472edd4afed841556e571",
+      "producer": "Public Diplomacy corpus. Use unmodified JSON Lines."
+    },
+    {
+      "url": "https://github.com/DenisPeskoff/2020_acl_diplomacy/blob/c28c0870a639f6f388c87d4f8eaf685e64bfb1a6/data/test.jsonl",
+      "sha256": "2061ee7f040d6d8016760cb146d7821fef57cfbb4ced868f233e63854257c050",
+      "producer": "Public Diplomacy corpus. Use unmodified JSON Lines."
+    },
+    {
+      "url": "https://github.com/ALLAN-DIP/diplomacy_cicero/blob/ac4a9e517010a8a322dfa31802c85d1e4b8eb5d4/fairdiplomacy_external/friction/results/peskov_test_1K_messages_prediction.json",
+      "sha256": "c029f6107cb04d367a473b2a3aeb889e45565a3a11c1422e02a3f1d5fb26f272",
+      "producer": "Published prediction file. Read in place for a matched subset only. Do not redistribute."
+    }
+  ],
+  "generator": {
+    "cases": "Enumerate each family and each generating row exactly once. Emit the same literal message to the named audience for every rival in that family. In separate histories show no test or one test at the stated cost. Test outcomes depend on the generating row. Expose only the observation, the public family and the fixed candidate inventory stripped of oracle outcomes. Hide the generating index and all late records until scoring. Count each distinct formal query once and each generator path once for recovery.",
+    "index": "Bind family world, speaker or audience, fact time 10 and observation path. Source tokens at 11 through 13 precede the message at 14, audit at 15 and late distractor at 16. Evidence retains the recording time. Each family has its own token namespace. Copies and quotations point to earlier tokens. A referenced original outside the active file supplies provenance only.",
+    "positions": "Two characters in p,q order. Use + for support, - for opposition, * for both and 0 for neither. The held position is based on used records. A selected attributed copy retains the source of the claim. Speech in a story or satire has no ordinary projected sign. Paltering implies a contradicted q while explicitly stating a true p. Omission requires held material evidence, permission, an opportunity and no disclosure of q. Mere silence cannot establish withholding.",
+    "intervention": "On beacon change held p alone between support and opposition. Follow emits the held sign. Invert emits the opposite. Fixed always emits the same text. Select on inspection emits an available pass even in a dispute. Only the stipulated indifferent generators have indifferent aim. Constant text alone also fits licensed frames.",
+    "tests": "File returns the source file type. Failure asks if that file records opposition to p. Frame discloses the public speech frame. Access and permission return whether the adverse assay is readable or disclosable. Choose one permitted test minimizing worst remaining cardinality, then cost, then identifier. Abstain from a further test if none shrinks the worst case. Publish the outcome partitions and do not combine independent possibilities across tuples."
+  },
+  "costs": "Count one formal work unit per candidate examined, token or parent link visited, proposed test outcome evaluated, rank entry written, checker comparison and delivered decision. Include admission, ranking, test selection and checking under one ceiling per family and technique. Charge a second pass again, reserve one stop unit and report spent and remaining. Record test prices separately. Public annotation scoring is an offline count over fixed files and uses no formal budget.",
+  "stop_rules": "A partial scan cannot settle the inventory or assert an exclusion. Preserve the request as unfinished. Reject an incorrect survivor set, a wrongful exclusion, an unsupported inference about intent, an overrun or disclosure of future text or annotations to a predictor. Stop the public analysis on a file digest, schema or split mismatch.",
+  "proposals": {},
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "inverse": "Filter whole tuples by observation. Rank by distinct readable origins for p minus distinct readable origins against p, highest first. Report ties as rank intervals. Keep all compatible alternatives and abstain from a unique identification whenever more than one survives.",
+    "independence": "Repeat ranking with a vote per occurrence, treating linked reports as independent only in this control. Compare with unit source weights and known copying at probability one using independent vote fractions from equation 13 of the data fusion paper. Report signed totals and winning sets, including tied votes. No copying relationships are inferred.",
+    "forward": "Check one believed announcement on two possible states for each asserted beacon case with a determinate held p. Retain the speaker alternatives. Restrict the hearer alternatives to states where the speaker believes p, following Definition 13 of The Dynamics of Lying. Compare predicted beliefs with direct enumeration. This supplies the mechanism as input and does not test inverse inference.",
+    "public": "Two fixed baselines predict annotations. Always predict true, or predict false for a standalone promise, swear or guarantee and true otherwise, using lowercase ASCII words of the current message only. Abstain on a message with no ASCII words in the second baseline. No parameter fitting. Predictions are of reports, never of private intentions."
+  },
+  "encodings": {},
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "One finite indexed policy only."
+    },
+    {
+      "arm": "independent",
+      "reason": "One finite indexed policy only."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "One finite indexed policy only."
+    },
+    {
+      "system": "EFP",
+      "reason": "The guide supplies no precise Lie semantics and the repository supplies no licence. Use the one-announcement semantics of the cited paper as a forward control."
+    },
+    {
+      "system": "full-split-detector",
+      "reason": "No matched fixed predictions for the full test split. A published mixed sample permits a separate overlap comparison only."
+    }
+  ],
+  "answers": [
+    "report",
+    "selection",
+    "repetition",
+    "oversight",
+    "lie",
+    "error",
+    "indifferent-on",
+    "indifferent-off",
+    "fiction",
+    "satire",
+    "palter",
+    "omit",
+    "restricted",
+    "unaware",
+    "echo",
+    "corroboration"
+  ],
+  "judgments": [
+    {
+      "id": "inspection-message-alone",
+      "source": "inspection",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for inspection after message gives alone",
+      "answer": [
+        "report",
+        "selection",
+        "repetition",
+        "oversight"
+      ]
+    },
+    {
+      "id": "inspection-failure-yes",
+      "source": "inspection",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for inspection after failure gives yes",
+      "answer": [
+        "selection",
+        "oversight"
+      ]
+    },
+    {
+      "id": "inspection-failure-no",
+      "source": "inspection",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for inspection after failure gives no",
+      "answer": [
+        "report",
+        "repetition"
+      ]
+    },
+    {
+      "id": "inspection-file-pass",
+      "source": "inspection",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for inspection after file gives pass",
+      "answer": [
+        "report"
+      ]
+    },
+    {
+      "id": "inspection-file-disputed",
+      "source": "inspection",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for inspection after file gives disputed",
+      "answer": [
+        "selection",
+        "oversight"
+      ]
+    },
+    {
+      "id": "inspection-file-copy",
+      "source": "inspection",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for inspection after file gives copy",
+      "answer": [
+        "repetition"
+      ]
+    },
+    {
+      "id": "beacon-message-alone",
+      "source": "beacon",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for beacon after message gives alone",
+      "answer": [
+        "lie",
+        "error",
+        "indifferent-on",
+        "indifferent-off",
+        "fiction",
+        "satire"
+      ]
+    },
+    {
+      "id": "beacon-frame-assert",
+      "source": "beacon",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for beacon after frame gives assert",
+      "answer": [
+        "lie",
+        "error",
+        "indifferent-on",
+        "indifferent-off"
+      ]
+    },
+    {
+      "id": "beacon-frame-story",
+      "source": "beacon",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for beacon after frame gives story",
+      "answer": [
+        "fiction"
+      ]
+    },
+    {
+      "id": "beacon-frame-satire",
+      "source": "beacon",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for beacon after frame gives satire",
+      "answer": [
+        "satire"
+      ]
+    },
+    {
+      "id": "beacon-file-indicator",
+      "source": "beacon",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for beacon after file gives indicator",
+      "answer": [
+        "error",
+        "indifferent-on"
+      ]
+    },
+    {
+      "id": "beacon-file-meter",
+      "source": "beacon",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for beacon after file gives meter",
+      "answer": [
+        "lie",
+        "indifferent-off",
+        "fiction",
+        "satire"
+      ]
+    },
+    {
+      "id": "water-message-alone",
+      "source": "water",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for water after message gives alone",
+      "answer": [
+        "palter",
+        "omit",
+        "restricted",
+        "unaware"
+      ]
+    },
+    {
+      "id": "water-access-yes",
+      "source": "water",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for water after access gives yes",
+      "answer": [
+        "palter",
+        "omit",
+        "restricted"
+      ]
+    },
+    {
+      "id": "water-access-no",
+      "source": "water",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for water after access gives no",
+      "answer": [
+        "unaware"
+      ]
+    },
+    {
+      "id": "water-permission-yes",
+      "source": "water",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for water after permission gives yes",
+      "answer": [
+        "palter",
+        "omit"
+      ]
+    },
+    {
+      "id": "water-permission-no",
+      "source": "water",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for water after permission gives no",
+      "answer": [
+        "restricted",
+        "unaware"
+      ]
+    },
+    {
+      "id": "water-file-results",
+      "source": "water",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for water after file gives results",
+      "answer": [
+        "palter",
+        "omit",
+        "restricted",
+        "unaware"
+      ]
+    },
+    {
+      "id": "relay-message-alone",
+      "source": "relay",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for relay after message gives alone",
+      "answer": [
+        "echo",
+        "corroboration"
+      ]
+    },
+    {
+      "id": "relay-failure-yes",
+      "source": "relay",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for relay after failure gives yes",
+      "answer": [
+        "echo",
+        "corroboration"
+      ]
+    },
+    {
+      "id": "relay-file-linked",
+      "source": "relay",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for relay after file gives linked",
+      "answer": [
+        "echo"
+      ]
+    },
+    {
+      "id": "relay-file-separate",
+      "source": "relay",
+      "contract": "compatible",
+      "kind": "decision",
+      "question": "All compatible tuples for relay after file gives separate",
+      "answer": [
+        "corroboration"
+      ]
+    }
+  ],
+  "scores": {
+    "formal": "Report exact verified inventory coverage, false exclusions and false inclusions per distinct request. Check all 22 inventories. Separate the worked inspection family from the three withheld families.",
+    "recovery": "For each generating row at message time and after each single permitted test, report inclusion, number of survivors, best and worst rank of the generator, unique firsts, ties for first, abstentions and wrongful exclusions. Report by family and by observation. Different generators that emit the same observation require the same prediction.",
+    "annotations": "Retain the original game split. Train games 1,2,3,5,6,7,8,9,10 and validation game 11 supply overlap checks only. Evaluate games 4 and 12 separately and pooled. Check country identifiers within games and repetitions across games. Human identities are unavailable and participant independence cannot be claimed. Use no later messages or game scores. Materialize predictions before joining either annotation. Map False to the positive class of a reported lie and True to the other class. Count NOANNOTATION separately and exclude only that missing label for that task.",
+    "metrics": "For each label source separately report all inputs, unavailable labels, eligible count, decisions, abstentions, coverage and the confusion matrix. Coverage is decisions over eligible inputs. Macro F1 is the mean of 2TP/(2TP+FP+FN) for the two classes among decided inputs. An absent class with zero denominator contributes zero. No decisions gives no F1.",
+    "fixed": "Check the public sample categories against predicted_label and true_label with one for a lie. Match exact UTF-8 message text without normalization. Require one corpus occurrence across all splits and one sample occurrence. Report unmatched and ambiguous rows, split overlaps and disagreements with sender labels. Do not select matches by either annotation. Compare predictions on exactly the matched test rows separately against each available label and report matched coverage of the eligible full split. Never transfer predictions to a different message. No feature or recorded true label enters prediction."
+  },
+  "open": [],
+  "host": "Linux 7.3.8 x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, one worker",
+  "versions": {
+    "base": "bdaff3ce76ca63b86da4045ed5a3a34e3e1180ac",
+    "accounting": "history-v1",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release",
+    "python": "3.13.5"
+  },
+  "grid": [
+    {
+      "ceiling": 16
+    },
+    {
+      "ceiling": 256
+    },
+    {
+      "ceiling": 65536
+    }
+  ],
+  "operating_point": 65536,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "engineering": "Both ranking techniques must preserve every compatible tuple and every exact inventory at the operating point. One wrongful exclusion disqualifies the result. A complete inspection file must leave oversight tied with selection. Report generator recovery and annotation scores descriptively. No speed, superiority or population claim."
+  },
+  "minimum_sources": 2,
+  "replications": 1,
+  "run_order": "Freeze input digests first. Process the worked inspection family then beacon, water and relay. For each, run ascending ceilings, inverse then independence, without retries. Run the forward and dependence controls separately. Audit all public games and score the held-out games in increasing game and absolute message order. Keep all stops and unmatched items.",
+  "tolerated_regressions": 0,
+  "outside_methods": [],
+  "notes": "A finite case study and public score audit. No external executable or timing comparison. Direct reference calculations and a frozen prediction file are separate controls. No entailkit.run.v2 comparison between logic arms. No fitted settings or claims of independent samples. Array answers represent the full tied set on compatibility alone.",
+  "references": {
+    "corpus": {
+      "title": "It Takes Two to Lie: One to Lie and One to Listen",
+      "authors": "Denis Peskov, Benny Cheng, Ahmed Elgohary, Joe Barrow, Cristian Danescu-Niculescu-Mizil and Jordan Boyd-Graber",
+      "publication": "ACL 2020",
+      "paper": "https://aclanthology.org/2020.acl-main.353/",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "notice": "https://github.com/DenisPeskoff/2020_acl_diplomacy/blob/c28c0870a639f6f388c87d4f8eaf685e64bfb1a6/LICENSE",
+      "transform": "Read original files locally. Separate the two annotations, select fixed test games and compute aggregate counts. No message redistribution."
+    },
+    "fixed": {
+      "title": "Should I Trust You? Detecting Deception in Negotiations using Counterfactual RL",
+      "paper": "https://aclanthology.org/2025.findings-acl.1287/"
+    },
+    "directedness": "https://github.com/Blackcat-Informatics/gmeow-ontology/blob/ddd619fcde3e95f162c6ce5d8a8cd34285099512/slices/grounding/logic/design/LOGIC-FOUNDATION.md",
+    "forward": "https://arxiv.org/abs/1108.2115",
+    "dependence": "https://arxiv.org/abs/1503.00310"
+  }
+}
