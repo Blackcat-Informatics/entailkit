@@ -8,6 +8,67 @@ from pathlib import Path
 import subprocess
 import tomllib
 
+from release import dependencies
+
+# Registry packages from our own projects. A name prefix cannot establish ownership.
+FIRST_PARTY = {"thin-rust-error", "thin-rust-sha2", "thin-rust-alloc-probe"}
+APPROVED_OUTSIDE: set[str] = set()
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
+
+
+def approved(path: Path, name: str) -> None:
+    if name not in FIRST_PARTY and name not in APPROVED_OUTSIDE:
+        raise SystemExit(f"{path} needs approval by name for crate {name}")
+
+
+def crates(paths: list[Path]) -> None:
+    """Check declarations even before resolution, and transitive packages in every lock."""
+    files = {path: tomllib.loads(path.read_text(encoding="utf-8")) for path in paths}
+    manifests = {path.resolve() for path in files if path.name == "Cargo.toml"}
+    members = {
+        (path.parent / member / "Cargo.toml").resolve()
+        for path, data in files.items()
+        for member in data.get("workspace", {}).get("members", [])
+    }
+    for path, data in files.items():
+        if path.name == "Cargo.lock":
+            for package in data["package"]:
+                if "source" in package:
+                    name = package["name"]
+                    if package["source"] != CRATES_IO:
+                        raise SystemExit(f"{path} must take {name} from crates.io")
+                    approved(path, name)
+            continue
+
+        if data.get("patch") or data.get("replace"):
+            raise SystemExit(f"{path} must not override dependency sources")
+        root = "workspace" in data or path.resolve() not in members
+        if root and path.with_name("Cargo.lock") not in files:
+            raise SystemExit(f"{path} needs a Cargo.lock to check transitive dependencies")
+        for table in (data, data.get("workspace", {})):
+            for key, source in dependencies(table):
+                spec = source if isinstance(source, dict) else {}
+                name = spec.get("package", key)
+                if spec.get("workspace") is True:
+                    continue  # The workspace table names the actual package.
+                if "git" in spec or "registry" in spec:
+                    raise SystemExit(f"{path} must take {name} from the default registry")
+                if "path" in spec:
+                    target = path.parent / spec["path"] / "Cargo.toml"
+                    if target.resolve() not in manifests:
+                        raise SystemExit(f"{path} needs a repository manifest for {name}")
+                else:
+                    approved(path, name)
+
+
+def repository_crates() -> None:
+    """Include standalone studies and tools without building them or entering other checkouts."""
+    names = subprocess.check_output([
+        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+        ":(glob)**/Cargo.toml", ":(glob)**/Cargo.lock",
+    ])
+    crates([Path(name) for name in names.decode().split("\0") if name])
+
 
 def documents() -> None:
     """Check changed prose against the exact staged files."""
@@ -46,3 +107,4 @@ if __name__ == "__main__":
         documents()
     else:
         workspace()
+        repository_crates()
