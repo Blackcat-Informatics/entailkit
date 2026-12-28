@@ -58,6 +58,10 @@ total steps, peak facts, closure proof bytes, peak accounted bytes,
 peak resident KiB and elapsed nanoseconds. A dash means no checked output. Proof bytes use
 `Closure::bytes` and exclude the prepared theory.
 
+Reading reserves both index moves and both reads of each spelling at
+every merge level. A single scan chooses the least term of each value.
+The two families have the same reading charge at each size.
+
 The clock covers one `Engine::materialize` call, including checking.
 Input generation and inspecting the result fall outside the interval.
 The process peak reads Linux `VmHWM` just after that call. It includes
@@ -68,13 +72,13 @@ host and gives no speed ranking.
 ## Results
 
 The engine and the measurement use commit
-`743221d012af7b5f7106444497a45fadddf072aa` with the lockfile in this
+`91acd793003930e25650f5bdba2c6ad341f7c9a6` with the lockfile in this
 directory, including `thin-rust-sha2` 0.1.0. The host runs Linux
 7.3.8-1-cachyos on an AMD Ryzen AI Max+ 395 with 98,487,696 KiB of
 memory. The release compiler is rustc 1.103.0-nightly
 (47a8f579a 2026-12-20) for `x86_64-unknown-linux-gnu`.
 The [observations](results.tsv)
-have SHA-256 `d35639cb92cfde574783840ef50a358f62f118e1c5801410a7f6d8a4c256990a`.
+have SHA-256 `4d4a6b47183303543b1d58c340966c7239a47a798b34a5aeb354b18a0d880875`.
 
 Both families complete at 1,000 and 10,000 literals. Peak facts equal
 the number of rows in each checked closure. Every probe one byte below
@@ -84,12 +88,12 @@ steps. Proof and peak count bytes. RSS is the process peak in KiB.
 
 | Family | Literals | Peak facts | Search | Check | Total | Proof | Peak | RSS | ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| distinct | 1,000 | 7032 | 92807 | 149798 | 440391 | 329336 | 12262871 | 12856 | 60.5 |
-| shared | 1,000 | 7032 | 92807 | 149798 | 440391 | 329336 | 12262871 | 12824 | 65.5 |
-| distinct | 10,000 | 70032 | 922664 | 1490798 | 4406427 | 3281336 | 129969503 | 96024 | 711.9 |
-| shared | 10,000 | 70032 | 922664 | 1490798 | 4406427 | 3281336 | 129969503 | 95212 | 779.1 |
-| distinct | 100,000 | 700032 | 9735631 | 14900798 | 44895550 | - | 1013538035 | 867668 | 8566.2 |
-| shared | 100,000 | 700032 | 9739471 | 14900798 | 44901310 | - | 1013660915 | 869364 | 7760.0 |
+| distinct | 1,000 | 7032 | 92807 | 149798 | 506391 | 329336 | 12262871 | 13076 | 41.1 |
+| shared | 1,000 | 7032 | 92807 | 149798 | 506391 | 329336 | 12262871 | 13160 | 37.8 |
+| distinct | 10,000 | 70032 | 922664 | 1490798 | 5306427 | 3281336 | 129969503 | 95552 | 614.4 |
+| shared | 10,000 | 70032 | 922664 | 1490798 | 5306427 | 3281336 | 129969503 | 95356 | 704.9 |
+| distinct | 100,000 | 700032 | 9735631 | 14900798 | 55695550 | - | 1013538035 | 867120 | 9012.3 |
+| shared | 100,000 | 700032 | 9739471 | 14900798 | 55701310 | - | 1013660915 | 866576 | 7613.2 |
 
 Both 100,000 literal runs reach 700,032 facts and stop in output.
 The distinct family requests 1,220,024,527 bytes and the shared family
