@@ -8,6 +8,8 @@ use super::*;
 use crate::entailment::Datatype;
 use alloc::boxed::Box;
 
+mod examples;
+
 const TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RANGE: &str = "http://www.w3.org/2000/01/rdf-schema#range";
 const FUNCTIONAL: &str = "http://www.w3.org/2002/07/owl#FunctionalProperty";
@@ -67,6 +69,9 @@ fn range_checks_the_inferred_type_of_a_literal() {
     ];
     let good = [iri("p", RANGE, Datatype::String.iri()), bad[1]];
     assert!(run(Profile::OwlRl, &good).triples.is_some());
+    for assertion in bad {
+        assert!(run(Profile::OwlRl, &[assertion]).triples.is_some());
+    }
     let done = run(Profile::OwlRl, &bad);
     assert!(done.triples.is_none());
     let clash = done.report.clash.unwrap();
@@ -115,17 +120,18 @@ fn a_functional_property_cannot_identify_distinct_values() {
         stated(Datatype::Float, "1"),
         stated(Datatype::Decimal, "1"),
     ];
+    for i in 0..graph.len() {
+        let mut fewer = graph.to_vec();
+        fewer.remove(i);
+        let near = run(Profile::OwlRl, &fewer);
+        assert!(near.triples.is_some());
+        assert!(!fired(&near).iter().any(|&(r, _)| r == Rule::DtDiff));
+    }
     let done = run(Profile::OwlRl, &graph);
     assert_eq!(done.report.clash.unwrap().rule, Rule::EqDiff1);
-    assert!(
-        done.report
-            .tally
-            .as_ref()
-            .unwrap()
-            .fired
-            .iter()
-            .any(|f| f.rule == Rule::DtDiff && f.concluded > 0)
-    );
+    for rule in [Rule::PrpFp, Rule::DtDiff, Rule::EqDiff1] {
+        assert!(fired(&done).iter().any(|&(r, _)| r == rule));
+    }
     let mut certificate = done.certificate.unwrap();
     let clash = certificate.clash.take();
     assert!(matches!(
@@ -187,24 +193,61 @@ fn an_empty_violation_table_is_required_evidence() {
 
 #[test]
 fn the_domain_projection_retains_explicit_triples_and_inferred_ranges() {
+    let language = full("rdf:langString");
+    let label = |lexical, tag| Triple {
+        subject: Term::Iri("team"),
+        predicate: "label",
+        object: Term::Literal(Literal {
+            lexical,
+            ..tagged(&language, tag)
+        }),
+    };
     let graph = [
         iri("parent", RANGE, "Organization"),
         iri("team", "parent", "firm"),
         iri("team", SAME, "team"),
+        iri("label", RANGE, &language),
+        label("测试中文", "zh"),
+        label("Test English", "en"),
     ];
     let full = run(Profile::OwlRl, &graph);
     let domain = run(Profile::OwlRlDomain, &graph);
     let tally = domain.report.tally.unwrap();
     assert_eq!(tally.domain, 1);
-    assert!(tally.builtins > 0);
+    assert_eq!(domain.report.datatypes.unwrap().outside, 2);
+    let reflexive = iri("firm", SAME, "firm");
+    let axiom = iri(
+        Datatype::Double.iri(),
+        TYPE,
+        "http://www.w3.org/2000/01/rdf-schema#Datatype",
+    );
+    for consequence in [reflexive, axiom] {
+        assert!(
+            full.triples
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|t| t == consequence)
+        );
+        assert!(
+            !domain
+                .triples
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|t| t == consequence)
+        );
+    }
     assert_eq!(tally.omitted, tally.builtins);
     let triples = domain.triples.unwrap();
-    assert_eq!(triples.len(), 4);
+    assert_eq!(triples.len(), graph.len() + 1);
     assert_eq!(
         full.triples.unwrap().len(),
         triples.len() + usize::try_from(tally.omitted).unwrap()
     );
-    assert!(triples.iter().any(|t| t == graph[2]));
+    for assertion in graph {
+        assert!(triples.iter().any(|t| t == assertion));
+    }
     assert!(
         triples
             .iter()
