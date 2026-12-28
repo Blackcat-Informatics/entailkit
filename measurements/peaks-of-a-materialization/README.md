@@ -80,7 +80,10 @@ Run from this directory on Linux. Each invocation runs one case.
 The two ratios for each start use rows first and the chase state second.
 The work fields give the steps of reading, search, evidence, checking
 and output, followed by the proof bytes. The warm counts exclude steps
-carried from the interrupted run.
+carried from the interrupted run. The field `cold_ns` measures the first
+materialization call through return in nanoseconds. It excludes building
+the input, the warm run and the probes. The resident peak covers the
+whole process.
 
 ```sh
 set -eu
