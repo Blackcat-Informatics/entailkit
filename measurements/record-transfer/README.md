@@ -201,3 +201,114 @@ python3 -B study.py measure fresh.jsonl
 xz -k fresh.jsonl
 python3 -B study.py report fresh.jsonl.xz
 ```
+
+## Results on ordinary records
+
+**The inspection bound misses the target on pairs.** It saves 8.5%
+of the shared scan's instructions there, short of the required 10%.
+It saves 30.5% on pressure and 50.5% on population. The other three
+comparisons meet the threshold in all three domains.
+
+Each ratio divides the candidate's median net instructions by the
+specified reference at equal complete coverage. Each domain must
+reach 0.90 or less. The measurements describe two synthetic domains
+and the population statements of one item. They support no population
+interval or change of default.
+
+| Comparison | Pair | Pressure | Population |
+| --- | ---: | ---: | ---: |
+| Family, eight requests with shared diagrams over separate diagrams | 0.785 | 0.770 | 0.786 |
+| Exclusions, CIL over none | 0.895 | 0.816 | 0.846 |
+| Certainty, shared replay over separate replay | 0.389 | 0.319 | 0.235 |
+| Certainty, shared standpoint over separate standpoint | 0.335 | 0.292 | 0.236 |
+| Certainty, shared diagram over separate diagram | 0.214 | 0.196 | 0.178 |
+| Inspection, shared bound over shared scan | **0.915** | 0.695 | 0.495 |
+
+Sharing a family diagram saves work against rebuilding it. Restricting
+that reuse to two requests costs even less in all three domains. The
+lowest separate cost comes from filtering on pairs and labels on the
+other two domains. Each beats even the cheaper diagrams. The
+[inspection source](../joint-relation/README.md#results-on-the-inspection-source)
+misses the diagram threshold. The effect depends on the source.
+
+Using CIL avoids 36 of 48 full applications on pairs, 200 of 256 on
+pressure and 864 of 1,152 on population. Dropping the invariant probe
+saves another 1.4%, 0.8% and 2.3% respectively. Full replay still
+enforces the invariant. Dropping either other probe costs more in
+each domain. For certainty, shared replay costs the fewest instructions
+in each domain. For inspection, split ordering costs more than its
+corresponding scan with either prediction policy throughout.
+
+### Coverage and recovery
+
+At the cap each method settles each requested judgment. The family
+count includes one explanation and one complete inverse per condition.
+Each exclusion judgment covers every candidate. A refutation gives the
+first counterexample. A unique survivor needs no test.
+
+| Domain | Family | Exclusions | Universal | Refuted | Minima | Impossible | Unique survivor |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pair | 16 | 8 | 34 | 30 | 2 | 0 | 6 |
+| Pressure | 32 | 16 | 68 | 60 | 12 | 4 | 0 |
+| Population | 48 | 24 | 72 | 120 | 18 | 6 | 0 |
+
+The unconditioned inverses contain all six held pairs, all 24 pressure
+records and all seven population statements. **None is uniquely
+recoverable from its view.** Each population view admits 24 rank and
+year combinations. Inspecting either field alone leaves multiple
+sources. Once a hypothetical audit fixes the rank, inspecting the year
+identifies the remaining source. No minimum in this sample has a tie.
+
+### Paired costs
+
+The [retained series](results.jsonl.xz) has SHA-256
+`99e43e0f210c94953dcad71f757b9890f74b16102cefa4605e8c2c435fbe1c04`.
+All 999 paired records pass the independent audit. Of these, 221 stop
+early. No interrupted result gives a feasible field with an unresolved
+minimum. Run the following command to check every receipt and print
+the delivery counts for every grant, the charges at the cap, all
+sharing comparisons and the costs of removing each exclusion.
+
+```sh
+python3 -B study.py report results.jsonl.xz
+```
+
+Each cell gives **net instructions / microseconds / peak KiB** at
+the registered cap. The first two numbers are medians per batch over
+three runs. Only instructions subtract the paired load. The third is
+the largest resident peak of the three processes. Other builds ran on
+the host. The short elapsed times vary with scheduling.
+
+| Operation | Method | Reuse | Pair | Pressure | Population |
+| --- | --- | --- | ---: | ---: | ---: |
+| Family | Filter | Separate | 20,296 / 3.0 / 2664 | 80,353 / 5.9 / 2652 | 267,742 / 21.3 / 2656 |
+| Family | Filter | Shared | 19,286 / 2.5 / 2664 | 74,969 / 7.0 / 2652 | 248,350 / 27.3 / 2656 |
+| Family | Filter | Two requests | 19,348 / 3.7 / 2664 | 75,113 / 7.8 / 2652 | 248,577 / 20.4 / 2656 |
+| Family | Labels | Separate | 20,978 / 3.2 / 2664 | 74,174 / 7.3 / 2652 | 237,294 / 24.8 / 2668 |
+| Family | Labels | Shared | 19,617 / 3.4 / 2660 | 71,886 / 7.6 / 2652 | 233,122 / 17.3 / 2668 |
+| Family | Labels | Two requests | 19,678 / 2.5 / 2664 | 72,035 / 7.0 / 2652 | 233,342 / 19.2 / 2656 |
+| Family | Diagram | Separate | 47,947 / 4.9 / 2664 | 155,070 / 9.1 / 2652 | 416,279 / 46.1 / 2656 |
+| Family | Diagram | Shared | 37,636 / 2.9 / 2668 | 119,462 / 14.6 / 2656 | 327,142 / 16.3 / 2656 |
+| Family | Diagram | Two requests | 33,169 / 3.1 / 2664 | 112,477 / 8.2 / 2652 | 322,812 / 27.2 / 2656 |
+| Exclusions | None | Separate | 12,490 / 9.6 / 2656 | 53,984 / 8.9 / 2664 | 210,771 / 27.5 / 2652 |
+| Exclusions | L | Separate | 11,526 / 7.6 / 2668 | 46,343 / 11.6 / 2664 | 186,458 / 21.4 / 2652 |
+| Exclusions | I | Separate | 12,870 / 5.3 / 2656 | 53,223 / 11.2 / 2664 | 218,853 / 24.6 / 2652 |
+| Exclusions | IL | Separate | 11,845 / 5.6 / 2656 | 46,901 / 7.8 / 2664 | 194,426 / 16.6 / 2652 |
+| Exclusions | C | Separate | 11,511 / 5.2 / 2648 | 48,146 / 8.7 / 2664 | 187,453 / 16.3 / 2652 |
+| Exclusions | CL | Separate | 11,019 / 6.5 / 2656 | 43,673 / 8.5 / 2664 | 174,260 / 24.1 / 2652 |
+| Exclusions | CI | Separate | 11,699 / 6.4 / 2656 | 47,906 / 12.7 / 2664 | 191,515 / 20.2 / 2664 |
+| Exclusions | CIL | Separate | 11,176 / 6.2 / 2656 | 44,042 / 10.9 / 2664 | 178,292 / 18.4 / 2652 |
+| Certainty | Replay | Separate | 168,828 / 26.2 / 2652 | 467,999 / 48.2 / 2656 | 1,154,284 / 76.8 / 2676 |
+| Certainty | Replay | Shared | 65,684 / 8.9 / 2652 | 149,493 / 20.5 / 2656 | 271,599 / 32.6 / 2672 |
+| Certainty | Standpoint | Separate | 212,773 / 22.6 / 2656 | 545,180 / 39.2 / 2664 | 1,154,108 / 93.2 / 2672 |
+| Certainty | Standpoint | Shared | 71,223 / 18.2 / 2652 | 159,140 / 27.4 / 2656 | 272,123 / 42.4 / 2664 |
+| Certainty | Diagram | Separate | 503,211 / 46.0 / 2664 | 1,268,941 / 118.3 / 2684 | 2,416,645 / 212.6 / 2684 |
+| Certainty | Diagram | Shared | 107,552 / 22.9 / 2664 | 249,199 / 31.4 / 2676 | 429,354 / 38.4 / 2680 |
+| Inspection | Scan | Separate | 11,759 / 11.5 / 2660 | 99,690 / 24.8 / 2656 | 292,492 / 50.3 / 2656 |
+| Inspection | Scan | Shared | 11,654 / 10.5 / 2648 | 97,180 / 17.5 / 2656 | 284,121 / 45.3 / 2656 |
+| Inspection | Overlap | Separate | 11,596 / 12.5 / 2648 | 94,726 / 17.0 / 2656 | 176,630 / 34.5 / 2652 |
+| Inspection | Overlap | Shared | 11,616 / 14.0 / 2644 | 93,525 / 23.2 / 2656 | 175,387 / 27.1 / 2648 |
+| Inspection | Bound | Separate | 10,608 / 9.6 / 2656 | 67,732 / 25.2 / 2656 | 140,554 / 20.9 / 2656 |
+| Inspection | Bound | Shared | 10,665 / 14.5 / 2648 | 67,585 / 22.5 / 2656 | 140,760 / 30.8 / 2656 |
+| Inspection | Split | Separate | 12,972 / 11.5 / 2648 | 119,947 / 20.5 / 2656 | 331,986 / 47.0 / 2652 |
+| Inspection | Split | Shared | 12,822 / 3.3 / 2648 | 114,298 / 26.7 / 2656 | 317,831 / 35.4 / 2652 |
