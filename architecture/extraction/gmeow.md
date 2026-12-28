@@ -13,7 +13,7 @@
 | `math` and `math-lift` | Evaluation, callable adapters, proofs, exact arithmetic composition, constraint domains and mathematical interpretation | Published mathematical theories, examples and profiles |
 | Pipeline, validation, competency tests, CLI, WASM, MCP | Shared evaluator entry points, typed diagnostics, trace and evidence APIs | Packaging, I/O choreography, generated products, user experience and policy |
 
-The structural readers and writers of GMN, R, ONNX and proof artifacts are Isotrip work, including those that `lang-bridge` and `math-lift` hold. EntailKit takes their evaluation and the check that a lifted or round-tripped structure keeps its meaning, under the [split of exchange and evaluation](isotrip.md#structural-exchange-and-evaluation).
+GMEOW’s [`lang-bridge`](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/crates/lang-bridge/src/lib.rs) handles GMN and [`math-lift`](https://github.com/Blackcat-Informatics/gmeow-ontology/blob/main/crates/math-lift/src/lib.rs) reads R, ONNX and proof artifacts. The [planned split](isotrip.md#structural-exchange-and-evaluation) assigns structural exchange to Isotrip and evaluation and semantic preservation checks to EntailKit.
 
 Retain GMEOW's graph roles for instance, class, relation, context and configuration. Keep declarations, example graphs, mappings and admission metadata outside selected object closure unless expressly admitted. Check the registered directions, terms and artifact roles of grounding seams before interpreting a cross-slice declaration.
 

@@ -68,6 +68,7 @@ use entailkit_core::{bytes_of, gather_bytes};
 use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
+use thin_rust_error::StructuredError;
 
 pub use instance::{Ground, Instance, Passes, Pattern};
 pub use state::{Fact, FactRecord, Materialization, Origin};
@@ -83,6 +84,14 @@ pub enum Halt {
     /// The evaluation is at fault, or its state belongs to another
     /// question or another theory.
     Failed(Mismatch),
+}
+
+impl StructuredError for Halt {
+    thin_rust_error::error_visit! {
+        Stopped(stop) => "halt-stopped" { "cause" => Cause(stop) },
+        Unsupported(part) => "halt-unsupported" { "part" => Record(part) },
+        Failed(mismatch) => "halt-failed" { "cause" => Cause(mismatch) },
+    }
 }
 
 impl From<Stop> for Halt {

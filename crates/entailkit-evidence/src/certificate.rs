@@ -11,6 +11,7 @@ use core::fmt;
 use entailkit_core::{Digest, Domain, KeyWriter};
 use entailkit_ir::{PreparedTheory, Rule, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
+use thin_rust_error::StructuredError;
 
 use crate::identity::{VERSION, at, content, set};
 use crate::mismatch::Mismatch;
@@ -553,6 +554,50 @@ pub enum Uncertain {
         /// The entry of the block.
         entry: u32,
     },
+}
+
+impl StructuredError for Uncertain {
+    thin_rust_error::error_visit! {
+        Law { expected, found } => "uncertain-law" {
+            "expected" => Unsigned(u128::from(*expected)),
+            "found" => Unsigned(u128::from(*found)),
+        },
+        Program { expected, found } => "uncertain-program" {
+            "expected" => Bytes(expected.as_bytes()),
+            "found" => Bytes(found.as_bytes()),
+        },
+        Schedule => "uncertain-schedule" {},
+        Source { expected, found } => "uncertain-source" {
+            "expected" => Bytes(expected.as_bytes()),
+            "found" => Bytes(found.as_bytes()),
+        },
+        Position { entry } => "uncertain-position" { "entry" => Unsigned(u128::from(*entry)) },
+        Unranked { rule } => "uncertain-unranked" { "rule" => Unsigned(u128::from(*rule)) },
+        Order { rule } => "uncertain-order" { "rule" => Unsigned(u128::from(*rule)) },
+        Flow { written, read } => "uncertain-flow" {
+            "written" => Unsigned(u128::from(*written)),
+            "read" => Unsigned(u128::from(*read)),
+        },
+        Unreached { rule, variable } => "uncertain-unreached" {
+            "rule" => Unsigned(u128::from(*rule)),
+            "variable" => Unsigned(u128::from(*variable)),
+        },
+        Reach { entry } => "uncertain-reach" { "entry" => Unsigned(u128::from(*entry)) },
+        Escape { entry, rule } => "uncertain-escape" {
+            "entry" => Unsigned(u128::from(*entry)),
+            "rule" => Unsigned(u128::from(*rule)),
+        },
+        Precedence { entry, rule } => "uncertain-precedence" {
+            "entry" => Unsigned(u128::from(*entry)),
+            "rule" => Unsigned(u128::from(*rule)),
+        },
+        Block { entry } => "uncertain-block" { "entry" => Unsigned(u128::from(*entry)) },
+        Replay { entry, step } => "uncertain-replay" {
+            "entry" => Unsigned(u128::from(*entry)),
+            "step" => Unsigned(u128::from(*step)),
+        },
+        Open { entry } => "uncertain-open" { "entry" => Unsigned(u128::from(*entry)) },
+    }
 }
 
 impl fmt::Display for Uncertain {

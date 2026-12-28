@@ -11,6 +11,7 @@ use core::fmt;
 
 use entailkit_core::{Digest, bytes_of};
 use entailkit_terms::TermId;
+use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::relation::{Key, Relation};
 
@@ -134,6 +135,16 @@ impl fmt::Display for Underflow {
 }
 
 impl core::error::Error for Underflow {}
+
+impl StructuredError for Underflow {
+    thin_rust_error::error_visit! {
+        @record self { row, held, weight } => "underflow" {
+            "row" => List(self.row.iter().map(|term| ErrorValue::Record(term))),
+            "held" => Unsigned(u128::from(self.held)),
+            "weight" => Signed(i128::from(self.weight)),
+        }
+    }
+}
 
 /// The support of a row that is held some times once a batch gives it a
 /// weight.

@@ -14,5 +14,8 @@ readme = "README.md"
 keywords = ["logic", "reasoning", "entailment"]
 categories = ["algorithms", "no-std"]
 
+[dependencies]
+thin-rust-error = { workspace = true }
+
 [lints]
 workspace = true

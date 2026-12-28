@@ -32,8 +32,10 @@ The limits are part of the contract:
 - A certificate argues from the rules alone. It names the snapshot and the
   selected scopes of its chase, and the checker refuses it for others.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [chase](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/calculi/datalog-and-chase.md)
 in the architecture book for the design.

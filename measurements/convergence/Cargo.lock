@@ -26,6 +26,7 @@ dependencies = [
  "entailkit-kernel",
  "entailkit-session",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -45,11 +46,15 @@ name = "entailkit-contract"
 version = "0.1.2"
 dependencies = [
  "entailkit-core",
+ "thin-rust-error",
 ]
 
 [[package]]
 name = "entailkit-core"
 version = "0.1.2"
+dependencies = [
+ "thin-rust-error",
+]
 
 [[package]]
 name = "entailkit-datalog"
@@ -60,6 +65,7 @@ dependencies = [
  "entailkit-ir",
  "entailkit-relations",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -72,6 +78,7 @@ dependencies = [
  "entailkit-ir",
  "entailkit-rdf",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -81,6 +88,7 @@ dependencies = [
  "entailkit-core",
  "entailkit-ir",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -90,6 +98,7 @@ dependencies = [
  "entailkit-contract",
  "entailkit-core",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -100,6 +109,7 @@ dependencies = [
  "entailkit-evidence",
  "entailkit-ir",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -108,6 +118,7 @@ version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-ir",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -116,6 +127,7 @@ version = "0.1.2"
 dependencies = [
  "entailkit-core",
  "entailkit-terms",
+ "thin-rust-error",
 ]
 
 [[package]]
@@ -131,4 +143,11 @@ name = "entailkit-terms"
 version = "0.1.2"
 dependencies = [
  "entailkit-core",
+ "thin-rust-error",
 ]
+
+[[package]]
+name = "thin-rust-error"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e"

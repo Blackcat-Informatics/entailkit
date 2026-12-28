@@ -1,22 +1,22 @@
 # Isotrip integration
 
-[Rust components](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/README.md) · [Operation contract](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/capabilities/README.md) · [Current correspondence consumer](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/isotrip-convert/src/plan.rs)
+[Rust components](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/README.md) · [Operation contract](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/capabilities/README.md#field-mappings) · [Current correspondence consumer](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/isotrip-convert/src/fields.rs)
 
 ## Isotrip's adapter
 
-The adapter lives in Isotrip and reaches EntailKit across [the border](../representation/rdf12.md#the-border). It does the following:
+The planned adapter lives in Isotrip and reaches EntailKit across [the border](../representation/rdf12.md#the-border). It does the following:
 
 - Adapt logical units, losses and source assets for interchange between Isotrip and EntailKit types, over the RDF views and correspondence libraries.
-- Use Isotrip's format readers, writers, wire envelopes, logical units, profiles, conversion and loss reporting. Host capabilities supply files and streams.
-- Keep file codecs in Isotrip's format crates and hold no copy of them.
-- Give `isotrip-convert` the `entailkit-correspondence` and `entailkit-entailment` libraries.
+- Use Isotrip’s format bindings, wire envelopes, logical units, profiles, conversion and loss reporting. Host capabilities supply files and streams.
+- Leave the choice of file codecs to Isotrip. Keep them outside EntailKit.
+- Provide correspondence to `isotrip-convert` and RDFS inference through `isotrip-rdfs`. Keep inference a capability that the caller supplies.
 - Reopen a unit with an independently verified complement. This accepts the adapter.
 
-The current field mapper uses PurRDF Datalog options and RDFS materialization. Port it to the EntailKit API. Retain exact-property precedence, the selected default graph, malformed declaration failures and rejection of missing or ambiguous inferred matches. Test two inferred matches with an exact match present, then remove the exact match. Preserve the caller's limits and cancellation.
+[`isotrip-rdfs`](https://github.com/Blackcat-Informatics/isotrip/blob/main/crates/isotrip-rdfs/src/lib.rs) uses PurRDF Datalog options and RDFS materialization. Port that provider to EntailKit. Preserve the [field mapping contract](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/capabilities/README.md#field-mappings), including the default graph, imports, omitted axiomatic inclusions, limits and cancellation. Resolve explicit bindings first, then exact predicates. Run inference only for unresolved fields. Reject malformed declarations and missing or ambiguous matches. Test two inferred matches with an exact match present, then remove the exact match.
 
 ## Structural exchange and evaluation
 
-Structural exchange and codecs belong to Isotrip. Evaluation and proof belong to EntailKit. Isotrip's [interchange architecture](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/architecture/README.md) governs the format boundary. The rows below state the integration behavior that EntailKit requires at that boundary.
+Isotrip’s [interchange architecture](https://github.com/Blackcat-Informatics/isotrip/blob/main/docs/architecture/README.md#isotrip-owns-the-model-the-derive-and-the-account-of-loss) governs its typed model, format bindings and account of loss. The following integration is planned. Isotrip supplies the structural round trip through those bindings. EntailKit evaluates the resulting typed values and checks their meaning.
 
 | Input | Isotrip | EntailKit |
 |---|---|---|

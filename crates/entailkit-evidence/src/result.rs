@@ -6,6 +6,7 @@
 use core::fmt;
 
 use entailkit_ir::OccurrenceId;
+use thin_rust_error::StructuredError;
 
 use crate::mismatch::Mismatch;
 use crate::work::Stop;
@@ -61,6 +62,21 @@ impl fmt::Display for Unsupported {
                 "termination is not certified: no implemented criterion covers the witnesses of rule {rule}"
             ),
         }
+    }
+}
+
+impl StructuredError for Unsupported {
+    thin_rust_error::error_visit! {
+        Operand { atom, position } => "unsupported-operand" {
+            "atom" => Record(atom),
+            "position" => Unsigned(u128::from(*position)),
+        },
+        Variable { rule, variable } => "unsupported-variable" {
+            "rule" => Unsigned(u128::from(*rule)),
+            "variable" => Unsigned(u128::from(*variable)),
+        },
+        Existential { rule } => "unsupported-existential" { "rule" => Unsigned(u128::from(*rule)) },
+        Uncertified { rule } => "unsupported-uncertified" { "rule" => Unsigned(u128::from(*rule)) },
     }
 }
 

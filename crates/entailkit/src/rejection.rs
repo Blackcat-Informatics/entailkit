@@ -10,6 +10,7 @@ use entailkit_contract::ContractError;
 use entailkit_core::{Account, Diagnostic, Quantity, bytes_of};
 use entailkit_entailment::GraphFault;
 use entailkit_ir::TheoryError;
+use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::request::RequestError;
 
@@ -39,6 +40,15 @@ impl fmt::Display for Cause {
 }
 
 impl core::error::Error for Cause {}
+
+impl StructuredError for Cause {
+    thin_rust_error::error_visit! {
+        Theory(error) => "cause-theory" { "cause" => Cause(error) },
+        Contract(error) => "cause-contract" { "cause" => Cause(error) },
+        Request(error) => "cause-request" { "cause" => Cause(error) },
+        Graph(error) => "cause-graph" { "cause" => Cause(error) },
+    }
+}
 
 /// The faults that stopped an operation.
 ///
@@ -98,3 +108,11 @@ impl fmt::Display for Rejection {
 }
 
 impl core::error::Error for Rejection {}
+
+impl StructuredError for Rejection {
+    thin_rust_error::error_visit! {
+        @tuple self (diagnostics) => "rejection" {
+            "diagnostics" => List(diagnostics.iter().map(|fault| ErrorValue::Cause(fault))),
+        }
+    }
+}

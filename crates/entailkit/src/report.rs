@@ -12,6 +12,7 @@ use entailkit_evidence::{
 };
 use entailkit_kernel::{Judgment, Refusal};
 use entailkit_session::Carried;
+use thin_rust_error::StructuredError;
 
 use crate::held::Held;
 use crate::investigation::Origin;
@@ -117,6 +118,16 @@ impl Clone for Continuation {
             joins: self.joins,
             state: self.state.clone(),
             origin,
+        }
+    }
+}
+
+impl StructuredError for Continuation {
+    thin_rust_error::error_visit! {
+        @record self { preparation, snapshot, program, question, work, joins, state, origin } => "continuation" {
+            "snapshot" => Bytes(self.snapshot.as_bytes()),
+            "question" => Bytes(self.question.as_bytes()),
+            "steps" => Unsigned(u128::from(self.work.steps)),
         }
     }
 }
@@ -321,6 +332,14 @@ impl fmt::Display for Unverified {
 }
 
 impl core::error::Error for Unverified {}
+
+impl StructuredError for Unverified {
+    thin_rust_error::error_visit! {
+        Input(rejection) => "unverified-input" { "cause" => Cause(rejection) },
+        Mismatch(mismatch) => "unverified-mismatch" { "cause" => Cause(mismatch) },
+        Stopped(stop) => "unverified-stopped" { "cause" => Cause(stop) },
+    }
+}
 
 impl From<Refusal> for Unverified {
     fn from(refusal: Refusal) -> Self {

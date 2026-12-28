@@ -28,6 +28,7 @@
 | Evidence | Identified source material, observation or checked derivation bearing on a claim |
 | Existential rule | A rule whose head has a variable that stands for some individual that exists. The body does not use it |
 | Explanation | A derivation of least height with the evidence from which the kernel establishes that none is lower |
+| Foundation package | A first-party package of `thin-rust` that a library may take from crates.io. `deny.toml` admits each one by name |
 | Frontier | The universal variables of an existential rule that its head uses, or the values a trigger gives them |
 | Gap | A permitted change needed to reach a stated relation between two endpoints, measured under an explicit cost model |
 | Glut | A valuation with both positive and negative support for the same proposition at one index |
@@ -59,6 +60,7 @@
 | Snapshot | An immutable selected generation of evidence and dependencies |
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
+| Structured error | A failure as a host reads it: a stable code for its variant and its fields as typed values, with a nested error as a cause. Its message is for people and carries no contract |
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
 | Termination certificate | An argument in the form of one criterion, from which the kernel establishes that a chase of the rules of a theory ends under one schedule. It names the program, the snapshot and the selected scopes it is for |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |

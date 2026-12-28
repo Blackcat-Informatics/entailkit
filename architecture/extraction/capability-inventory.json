@@ -1,0 +1,363 @@
+{
+  "schema": "entailkit.extraction.v2",
+  "sourceRevisions": {
+    "purrdf": "438a0bf07b62b082e4623c0e851272e95d39afa8",
+    "gmeow-ontology": "ddd619fcde3e95f162c6ce5d8a8cd34285099512",
+    "isotrip": "79a7dffcd3e100f328057aa15587f5b85f3fd714",
+    "entailkit": "d8f1074d34b1cededf1c3deaab64d42bd830b5e4"
+  },
+  "routes": {
+    "Partial results": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "evaluation",
+      "component": "session",
+      "document": "contracts/results-and-alternatives.md",
+      "acceptance": "Extend retained partial evaluation through closure and joins. Resume a prefix against the original generation and reject drift."
+    },
+    "Termination evidence": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "evaluation",
+      "component": "chase",
+      "document": "calculi/datalog-and-chase.md",
+      "acceptance": "Replay each termination criterion on the exact source, schedule and combined program. Include sparse critical instances and a changing writer."
+    },
+    "Description logic queries": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "evaluation",
+      "component": "sparql",
+      "document": "extraction/purrdf.md",
+      "acceptance": "Compare historical DL requests with OWL Direct queries across ABox, TBox, RBox, existentials and named graphs."
+    },
+    "Imported rules": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "evaluation",
+      "component": "sparql",
+      "document": "extraction/purrdf.md",
+      "acceptance": "Compare infer and goal operations on imported, stratified rule sets. Audit the September to December draft changes."
+    },
+    "OWL RL memory": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "evaluation",
+      "component": "entailment",
+      "document": "qualification/benchmarks.md",
+      "acceptance": "Bound OWL-RL intermediates, report built-in vocabulary separately and return a governed outcome before allocation failure."
+    },
+    "ShEx proof paths": {
+      "sources": [
+        "entailkit"
+      ],
+      "disposition": "evaluation",
+      "component": "shex",
+      "document": "extraction/purrdf.md",
+      "acceptance": "Share compact imported schema plans, evaluate nested continuations and retain invocation-local proof paths."
+    },
+    "Numeric promotion": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "math",
+      "document": "domains/mathematics.md",
+      "acceptance": "PurRDF keeps its numeric tower, and `math` takes no PurRDF primitive. Check exact promotion, refusal and host error parity."
+    },
+    "Borrowed views": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "relations",
+      "document": "execution/physical-engine.md",
+      "acceptance": "Preserve borrowed views and governed work across general SPARQL and EntailKit operators. Compare results with a full scan."
+    },
+    "Scale limits": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "session",
+      "document": "qualification/benchmarks.md",
+      "acceptance": "Include the named scale or comparison fixture in bounded qualification with consumption and growth evidence."
+    },
+    "Host diagnostics": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "entailkit",
+      "document": "interfaces/rust.md",
+      "acceptance": "Preserve typed diagnostics, capability boundaries and host ownership."
+    },
+    "Graph selection": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "sparql",
+      "document": "qualification/internal-testing.md",
+      "acceptance": "Check general query compatibility on the shared selected-graph cases and affected stable consumers."
+    },
+    "RDF interchange": {
+      "sources": [
+        "isotrip",
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "rdf",
+      "document": "representation/rdf12.md",
+      "acceptance": "The adapter of a consumer reads the published carrier, and `rdf` takes no crate of it. Verify exact scope, identity, provenance and failure behavior through interchange."
+    },
+    "Shape arguments": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "integration",
+      "component": "shacl",
+      "document": "extraction/purrdf.md",
+      "acceptance": "Verify shape argument limits and numeric constraints without moving schema publication."
+    },
+    "PurRDF services": {
+      "sources": [
+        "purrdf"
+      ],
+      "disposition": "retained",
+      "component": null,
+      "document": "extraction/consumers.md",
+      "acceptance": "Retain this work with its source repository. Reassess only if a concrete evaluator or integration obligation emerges."
+    },
+    "Canonical constraints": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "shacl",
+      "document": "extraction/gmeow.md",
+      "acceptance": "Compile canonical constraints to findings, account for residue, and execute node-kind and lowered-statement counterexamples."
+    },
+    "Lifted models": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "math",
+      "document": "domains/mathematics.md",
+      "acceptance": "Check declared argument modes, dimensions, the model roles of lifted structures and residuals. Reject unevaluable validation inputs."
+    },
+    "Evidence selection": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "planner",
+      "document": "representation/neurosymbolic-input.md",
+      "acceptance": "Track provider identity, recursive dependencies, topology-derived candidates, reranking and selected evidence through cache replay."
+    },
+    "Correspondence laws": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "correspondence",
+      "document": "domains/correspondence.md",
+      "acceptance": "Check each law domain, composite premises, witness and projection loss on an installed consumer. Preserve source scope and declared comparisons."
+    },
+    "Source coverage": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "ir",
+      "document": "extraction/gmeow.md",
+      "acceptance": "Account for the complete selected source, including blocked units. Attribute imported and fanned-out scopes and prove a nonvacuous slice judgment."
+    },
+    "Consumer fixtures": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "gmeow",
+      "document": "qualification/internal-testing.md",
+      "acceptance": "Exercise the actual consumer on a bounded fixture with data selection, exact findings and nonzero executed cases."
+    },
+    "Installed commands": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "entailkit",
+      "document": "migration/api-migration.md",
+      "acceptance": "Run the installed product without a checkout, preserve selected targets, and distinguish malformed input, undecided evaluation and operational failure."
+    },
+    "Execution ownership": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "entailkit",
+      "document": "migration/coordinated-cutover.md",
+      "acceptance": "Remove duplicate generic mechanisms and verify the new owners in each production caller."
+    },
+    "Language round trips": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "language",
+      "document": "domains/language.md",
+      "acceptance": "Check that admitted GMN and controlled language fragments keep their meaning across a round trip, including direction, ambiguity, prior editions and declared compression losses. Isotrip holds the structural round trip."
+    },
+    "Probability": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "probability",
+      "document": "calculi/modal-and-probabilistic.md",
+      "acceptance": "Check joint mass and conditional independence, including incomplete declarations. Bind complete claims to the certified fragment and budget."
+    },
+    "Trace replay": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "action",
+      "document": "domains/actions-and-enactment.md",
+      "acceptance": "Check recorded reads, typed time and digest comparisons, trace order, missed declarations and finality."
+    },
+    "Correction evidence": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "truth",
+      "document": "contracts/epistemic-truth.md",
+      "acceptance": "Check live scope, explicit evidence for role loss and properly attributed corrections. Silence in another graph is insufficient."
+    },
+    "Counting restrictions": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "entailment",
+      "document": "extraction/gmeow.md",
+      "acceptance": "Check joint class and counting obligations against all related roles and individuals. Attribute every withheld graph read and datatype obstruction."
+    },
+    "BFO models": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "theories",
+      "document": "calculi/classical-and-higher-order.md",
+      "acceptance": "Check the selected BFO theory sentence by sentence, then distinguish a model, entailment, opposition, contingency and scoped validation."
+    },
+    "Legal reasoning": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "action",
+      "document": "domains/legal-reasoning.md",
+      "acceptance": "Execute the bilingual secured-creditor case and independent RUML inputs, retaining occurrence paths, evaluation mode, interpretation and recovery evidence."
+    },
+    "RDFS rule selection": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "evaluation",
+      "component": "entailment",
+      "document": "extraction/purrdf.md",
+      "acceptance": "Check native RDF identity and six-rule competency parity without a local closure loop."
+    },
+    "Product diagnostics": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "core",
+      "document": "interfaces/rust.md",
+      "acceptance": "Preserve structured error causes and failure classes at product boundaries."
+    },
+    "Persisted identity": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "rdf",
+      "document": "representation/rdf12.md",
+      "acceptance": "Reopen a carrier and check literal, reifier, graph and persisted identity fidelity."
+    },
+    "Bundle consumption": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "session",
+      "document": "qualification/benchmarks.md",
+      "acceptance": "Qualify memory, read volume and bundle evidence on the named production workload."
+    },
+    "Mathematical domains": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "math",
+      "document": "domains/mathematics.md",
+      "acceptance": "Keep authoring in GMEOW. Check declared carriers, domains, dimensions and incompatible frames before evaluation."
+    },
+    "Rollback readers": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "gmeow",
+      "document": "migration/coordinated-cutover.md",
+      "acceptance": "Check candidate and rollback readers, coordinated revisions and installed product qualification."
+    },
+    "Workflow receipts": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "action",
+      "document": "domains/actions-and-enactment.md",
+      "acceptance": "Evaluate authored workflow data and its receipts. Keep pipeline orchestration and publication in GMEOW."
+    },
+    "Mapping commitments": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "correspondence",
+      "document": "domains/correspondence.md",
+      "acceptance": "Use the authored theory and registered mapping. Check scoped preservation and expose every unresolved commitment."
+    },
+    "Tool protocols": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "integration",
+      "component": "entailkit",
+      "document": "interfaces/agent-tools.md",
+      "acceptance": "Exercise tool discovery, structured failures and evidence retrieval in the consuming protocol."
+    },
+    "GMEOW services": {
+      "sources": [
+        "gmeow-ontology"
+      ],
+      "disposition": "retained",
+      "component": null,
+      "document": "extraction/consumers.md",
+      "acceptance": "Retain this work with its source repository. Reassess only if a concrete evaluator or integration obligation emerges."
+    }
+  }
+}

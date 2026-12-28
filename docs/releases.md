@@ -8,7 +8,7 @@ manual dispatch. It ships one version to four destinations.
 
 | Destination | Source | Contents |
 | --- | --- | --- |
-| crates.io | The library packages under `crates/` | The `entailkit` library and each package it depends on |
+| crates.io | The library packages under `crates/` | The `entailkit` library and each workspace library it depends on |
 | npm | `bindings/js` | A module that exports `version` |
 | PyPI | `bindings/python` | A module that exports `__version__` |
 | GitHub release | `crates/entailkit-cli` | The `entailkit` command for each target, with every package, the bill of materials and `SHA256SUMS` |
@@ -21,6 +21,9 @@ The crates are the workspace packages that inherit the registry.
 `python3 -B tools/release.py --libraries` lists them. The `entailkit`
 library depends on the others, so one release publishes them together at
 one version.
+They may take first-party foundation packages of `thin-rust` from
+crates.io, so a rehearsal and a release need each version that the
+workspace table states to be on the registry.
 
 ## Command targets
 
@@ -113,9 +116,18 @@ entry of its dependency table, `bindings/js/package.json`,
 module and `CITATION.cff`. Make it the first second-level heading of
 `CHANGELOG.md`, as in `## 0.1.1`. `make policy` runs
 `python3 -B tools/release.py`, which fails when they differ, when a crate
-does not inherit the version, or when the library depends on a package
-the registry would not receive. Dispatch the rehearsal on the merged
-commit.
+does not inherit the version or when a library names an internal
+dependency that the registry would not receive.
+
+Declare an internal dependency by its path and the release version. Give
+each `thin-rust-` foundation package only a crates.io version and
+`default-features = false`. Workspace members inherit both kinds of
+dependency. The release check rejects source overrides through `patch`
+or `replace` and features that enable a foundation package's features.
+It requires the allow list in
+`deny.toml` to contain exactly the workspace members and the foundation
+packages of the workspace table. An empty list would turn off the
+restriction in `cargo deny`. Dispatch the rehearsal on the merged commit.
 
 ```sh
 gh workflow run release.yml --ref main -f publish=false
