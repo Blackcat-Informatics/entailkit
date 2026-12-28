@@ -1,7 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# Literal comparison under D
+# Literal comparison under D and OWL RL
+
+## D
 
 Run one graph per Linux process. Every triple has subject `urn:s`,
 predicate `urn:p` and a different 28-byte spelling of an `xsd:double`.
@@ -100,3 +102,59 @@ The distinct family requests 1,220,024,527 bytes and the shared family
 requests 1,220,147,407 bytes against 1,073,741,824 available. The peak
 column counts the highest amount actually held. Neither run delivers
 a certificate or checked triples. This size remains unqualified.
+
+## OWL RL
+
+Use the same spellings, ledger ceilings, columns and timing method for
+`OwlRl`. The distinct and shared families have the same input as D.
+For the clash, give only the first two distinct objects the predicate
+`urn:functional` and add one declaration of that property as
+`owl:FunctionalProperty`. Require `eq-diff1`, a matched difference,
+a certificate and no RDF output. Each invocation has a separate
+6 GiB process address space limit, including the input graph.
+
+```sh
+set -eu
+RUSTFLAGS="-Dwarnings" cargo build --release --locked
+program=target/release/literal-comparison
+for n in 1000 10000 100000
+do
+    for shape in owl-distinct owl-clash owl-shared
+    do
+        prlimit --as=6442450944 -- "$program" "$shape" "$n"
+    done
+done
+```
+
+The [OWL RL observations](owl.tsv) have SHA-256
+`246d541ab563fabf3ac8ffb055567ac479f25ec0653051e713d4cda3b90d1f14`.
+The engine and measurement use commit
+`f41906ff6773c62d164aef065092f70152ac3cfe` on the same host
+and compiler as the D study. The table gives the stored rows of a
+checked result and the highest number of facts held during any run.
+
+| Family | Literals | Outcome | Rows | Peak facts | Total steps | Peak accounted bytes |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Distinct | 1,000 | Closure | 47,100 | 47,100 | 4,763,310 | 93,994,972 |
+| One clash | 1,000 | Checked refusal | 47,111 | 47,111 | 4,820,433 | 93,745,675 |
+| Shared | 1,000 | Join limit | — | 1,006,100 | 35,373,226 | 360,427,556 |
+| Distinct | 10,000 | Closure | 510,100 | 510,100 | 49,806,537 | 917,051,460 |
+| One clash | 10,000 | Checked refusal | 510,111 | 510,111 | 50,320,202 | 914,967,177 |
+| Shared | 10,000 | Join limit | — | 90,096 | 10,275,240 | 590,766,829 |
+| Distinct | 100,000 | Reading memory limit | — | 0 | 25,132,151 | 1,015,085,802 |
+| One clash | 100,000 | Reading memory limit | — | 0 | 25,132,158 | 1,015,087,138 |
+| Shared | 100,000 | Reading memory limit | — | 0 | 25,302,339 | 993,453,365 |
+
+Ten times as many distinct values take 10.8 times as many rows and
+10.5 times as many steps without a clash, and 10.8 times as many rows
+and 10.4 times as many steps with one clash. The extra rows include four more bit positions per term
+for distinguishing values. The single clash adds eleven rows at both
+sizes. These ratios cover only the two sizes with checked results.
+
+Grouping different spellings by value avoids comparing all pairs during
+reading. The subsequent equality rules can still produce a square
+table of `owl:sameAs` facts within a class. Both smaller shared cases
+stop during search at the join ceiling of 67,108,864. The run with
+10,000 spellings exhausts that grant earlier in the derivation.
+No shared case delivers a checked result. At 100,000 literals the
+three families exhaust the memory grant before search.

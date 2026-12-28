@@ -65,7 +65,7 @@ read from a graph and the same theory stated natively have one snapshot
 identity and answer alike. No parser and no query language exist.
 
 `Engine::materialize` returns the RDF projection of the checked closure
-of an RDF 1.2 graph under simple entailment, RDF, RDFS, D or the six rules
+of an RDF 1.2 graph under simple entailment, RDF, RDFS, D, OWL RL or the six rules
 `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11`. The checker
 accepts a closure before it is returned, and the report states the count of
 each rule and the
@@ -75,7 +75,10 @@ of the closure. A stopped run exposes its [partial facts](architecture/calculi/d
 blank node run through the restricted chase. D checks the values of
 literal objects against a [finite datatype map](architecture/calculi/datalog-and-chase.md#datatype-materialization).
 It preserves the original terms and records one representative for each
-value. The OWL and RIF regimes are not provided.
+value. [OWL RL](architecture/calculi/datalog-and-chase.md#owl-rl-materialization)
+can report a checked clash in place of a graph. A caller can omit
+built-in consequences from the output. OWL Direct and RIF remain
+outside these profiles.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,

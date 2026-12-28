@@ -1,9 +1,9 @@
 # Research by logic family
 
 The [catalogue](../contracts/logic-catalog.json) includes operations,
-fragments, semantics and proof disciplines. Its 57 profiles do not
-represent 57 independent engines. A profile is eligible only for a
-question with admitted semantics and a checkable result. Each row below
+fragments, semantics and proof disciplines. Several profiles share an
+engine. A profile is eligible only for a question with admitted
+semantics and a checkable result. Each row below
 adds a way the combined system could fail. Preserve the individual
 verification obligations and distinguishing cases in the catalogue.
 
@@ -12,6 +12,7 @@ verification obligations and distinguishing cases in the catalogue.
 | Deduction | `classical.propositional`, `classical.first-order`, `classical.finite-interpretation`, `inference.deduction` | Reuse a checked lemma across goals under shared assumptions. Reject a witness escaping its scope or a single satisfying model offered as entailment. |
 | Higher order | `higher-order.program`, `higher-order.pattern`, `fourth-order.standard`, `fourth-order.henkin` | Route a typed subgoal to a cheaper fragment. Reject variable capture and any transfer missing a domain or axiom check. |
 | Recursive rules | `datalog.positive`, `datalog.stratified`, `chase.restricted` | Maintain common consequences as facts change. Reject stale absence and a generated witness reused across unrelated branches. |
+| Entailment | `entailment.d`, `entailment.owl-rl` | Keep RDF terms distinct while reasoning about value identity. Reject a clash with no checked difference or nonmembership when its proof needs one. |
 | Goal-directed rules | `resolution.slg`, `prolog.ordered`, `constraints.reversible` | Share completed tables with deduction. Reject an escaping binding, reordered effect or cut used to exclude a logical answer. |
 | Readings | `valuation.super`, `valuation.sub`, `valuation.plural.local`, `valuation.plural.global` | Share correlated choices while preserving local and aggregate judgments. Reject independent choices for the same occurrence or universal claims from one page. |
 | Gaps and gluts | `kleene.strong`, `kleene.weak`, `paraconsistent.fde`, `paraconsistent.lp` | Reuse indexed signs. Reject a gap in a gap-free valuation, explosion or the wrong propagation of an undefined operand. |

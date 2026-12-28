@@ -436,7 +436,7 @@
         "chase",
         "theories"
       ],
-      "goal": "RDF, RDFS, D, OWL and RIF regimes",
+      "goal": "Simple, RDF, RDFS, D and OWL RL regimes with OWL Direct and RIF planned",
       "exclude": "No universal claim from profile coverage",
       "accept": "Check a mixed role and qualified cardinality case"
     },

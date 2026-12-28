@@ -171,3 +171,57 @@ delivery. With a grant of 65,536 bytes,
 the largest RDFS graph is unqualified. The cold run stops during
 reading when it requests 67,296 bytes. It returns a continuation and no
 triples. Its process reaches 4,416 KiB resident.
+
+## OWL RL on an enterprise graph
+
+A graph has eight organizations in a binary tree, 64 departments
+and four triples per employee. The fixed 148 triples give five domain
+or range assertions, eight organization types, seven parent links,
+64 department types and 64 links from departments to organizations.
+Each employee has a type, a department, an identifier and a label.
+Both literal objects are distinct strings. The [generator](src/graph.rs)
+uses the same SplitMix selection from seed 42 for department parents
+and then for employees' departments. It restarts for each size.
+
+Grant the engine 1 GiB of accounted memory. Limit the process address
+space to 6 GiB including the caller's typed input. Keep the other
+ceilings open. Use the same comparison, probes and interruption as
+for RDF and RDFS. The retained store here is the Datalog materialization
+at the evidence boundary. The row store gives strings their own ids
+and counts each lexical form once in the separate text measure. Its
+only datatype is already an IRI of the schema. On a cold memory stop,
+record the phase, request, ceiling, peak held, peak facts, work and
+process high water mark. There is no final store, warm start or ratio.
+
+```sh
+set -eu
+RUSTFLAGS="-Dwarnings" cargo build --release --locked
+program=target/release/peaks-of-a-materialization
+for n in 1024 1019572 10000000
+do
+    prlimit --as=6442450944 -- "$program" owl-rl "$n" 1073741824
+done
+```
+
+The [enterprise measurements](owl.txt) have SHA-256
+`ac689f43ff12cd51a7354ea9a8d9fb93e315b8de632ae5753155f292b89e90e8`.
+The engine and measurement use commit
+`f41906ff6773c62d164aef065092f70152ac3cfe` on the same host
+and compiler as the RDF study.
+
+| Input triples | Employees | Cold outcome | Peak held (bytes) | Request at stop (bytes) | Process peak (KiB) |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1,024 | 219 | Checked | 42,454,375 | — | 41,720 |
+| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 960,792 |
+| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,528,980 |
+
+Both large cases return incomplete with a continuation, zero search
+facts and no triples or certificate. They remain unqualified for
+the peak comparison. Both processes exit normally. The process
+peak includes input storage outside the engine's grant.
+
+The control closes to 1,421 RDF triples. The cold and warm results
+agree and the resumed search takes zero steps. Each peak first occurs
+in output at 42,454,375 bytes. That is 3,576.01 times the 11,872
+row bytes and 4.79 times the 8,858,388 bytes of retained state. All
+four comparisons exceed the factor of 1.5.
