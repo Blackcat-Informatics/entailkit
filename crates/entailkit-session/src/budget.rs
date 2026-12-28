@@ -372,6 +372,11 @@ impl Meter for Lease {
         let Some(cell) = self.pool.shared(quantity) else {
             return self.ledger.hold(quantity, amount);
         };
+        // As on a ledger, a cancelled attempt takes nothing, not even for
+        // the moment in which a sibling could need it.
+        if self.ledger.cancellation.is_cancelled() {
+            return Err(Stop::Cancelled);
+        }
         let sum = self.pool.take(cell, quantity, amount)?;
         let held = self.ledger.hold(quantity, amount);
         if held.is_err() {
@@ -575,6 +580,32 @@ mod tests {
         let stop = other.hold(Quantity::Joins, 1).unwrap_err();
         assert_eq!(stop.quantity(), Some(Quantity::Joins));
         assert_eq!(budget.balance().joins, 10);
+    }
+
+    /// INVARIANT: a cancelled lease says that it was cancelled, also when what
+    /// it asks for is exhausted, and takes nothing. A lease that asked the
+    /// budget first would name the ceiling, which a larger grant would not
+    /// help.
+    #[test]
+    fn a_cancelled_lease_reports_its_cancellation_before_an_exhausted_ceiling() {
+        let quantities = Amounts::UNBOUNDED
+            .with(Quantity::Joins, 10)
+            .with(Quantity::Memory, 3 * CONTROL);
+        let budget = Budget::open(100, quantities, 0).unwrap();
+        let mut sibling = lease(&budget, 9).unwrap();
+        sibling.hold(Quantity::Joins, 10).unwrap();
+        let flag = Cancellation::new();
+        let mut late = budget.grant(9, Carried::default(), &flag).unwrap();
+        for quantity in [Quantity::Joins, Quantity::Memory] {
+            let stop = late.hold(quantity, 1).unwrap_err();
+            assert_eq!(stop.quantity(), Some(quantity));
+        }
+        flag.cancel();
+        let before = budget.balance();
+        for quantity in [Quantity::Joins, Quantity::Memory] {
+            assert_eq!(late.hold(quantity, 1), Err(Stop::Cancelled));
+        }
+        assert_eq!(budget.balance(), before);
     }
 
     /// INVARIANT: leases and what outlives them share one ceiling on memory,
