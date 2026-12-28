@@ -151,9 +151,17 @@ a limit of the pages read and proves no absence.
     `c029f6107cb04d367a473b2a3aeb889e45565a3a11c1422e02a3f1d5fb26f272`.
     No detector was run. A published score for this corpus is context
     for a result and no opponent of it.
-13. **Unnamed opponents.** The experiments and catalogue tests name no
-    separate constraint solver, no separate tools for the combined task,
-    no solver for the live guidance arm and no argumentation solver. Each
+13. **Unnamed opponents.** For the finite inspection problem in
+    [reverse search](experiments.md#four-operations-on-the-same-cases),
+    use clingo 5.8.3 as the independent constraint solver. Write its
+    choice rules and integrity constraints directly from the finite
+    problem. Each model proposes one source. Check every source and
+    exclusion independently, including complete coverage when no model
+    exists. The solver supplies no certificate for unsatisfiability.
+    This comparison applies only to the finite inspection problem.
+    Other experiments that require a separate constraint solver still
+    lack one. The catalogue also names no separate tools for the combined
+    task, no solver for the live guidance arm and no argumentation solver. Each
     is a missing comparison until a system is named and its terms,
     release and evidence are recorded here.
 

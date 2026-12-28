@@ -1,0 +1,221 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "inspection-pilot",
+  "version": 1,
+  "operation": "Return exact explanation sets and source preimages of the message under a restricted inventory. Test whether sharing pays through verified delivery.",
+  "truth_contract": {
+    "support": "A positive report suffices. Preserve both independent signs in a dispute. Apply integrity and the specified reading to each complete assignment.",
+    "clear": "A positive report requires no adverse record in that file. Preserve both signs and use the same integrity and readings."
+  },
+  "policies": {
+    "support": [
+      "support"
+    ],
+    "clear": [
+      "clear"
+    ]
+  },
+  "evidence_grade": "Each nonempty answer needs every supporting tuple. Every answer needs examination of all 768 positions, including exclusions. Require all subset minima, all ties and all source alternatives. Each delivered prefix needs its own verification.",
+  "oracle": "Use the independent construction in pilot.py. For each policy concatenate frames in shape, question and operation order. Sort each set of six-byte witnesses lexicographically. Prefix the proof and each answer separately with its two-byte little-endian length. Compare complete bytes as well as the registered SHA-256.",
+  "oracle_digests": {
+    "support": "34c2642f76bbfe0530dde0d48cab3c89674a4b3e991ef1dad9f7fa8b8f087f9b",
+    "clear": "172a48cec24ae4a1ec4e57a983ebd84785283279b82680320f6ecc5f1dc07dc7"
+  },
+  "transfers": [],
+  "permissions": "One local CPU, one worker, public synthetic inspection input and host measurement tools only. No network. Outside comparisons use the release harness only.",
+  "splits": {
+    "tuning": [
+      "inspection"
+    ],
+    "evaluation": []
+  },
+  "generator": "Use shape codes 0 through 15. Bits in order from least significant admit disputed files, require mechanism-specific assumptions, allow all five atoms, and request all four conditions. Otherwise omit disputed files, omit additional coupling, allow only the first three atoms, or ask only the unconditional question, respectively. Coupling requires masks 4, 1, 2 and 8 for mechanisms in order. Each condition requires one mask in the sequence 0, 1, 2, 4. Ask for explanations then source preimages under each condition.",
+  "costs": "One native investigation pays 65 units for setup and closure, one per request and one for final status. Search charges each mechanism, support combination, surviving distinct support tested for absorption, root lookup, diagram branch and hypothesis examined in the flat filter. Charge a log unit per header and row, 768 coverage positions and one membership unit per row, 768 mask classifications or 12 file checks, and 24 lines or one file set on delivery. Report all six ledger fields, proposed, accepted and delivered witnesses, bytes, elapsed time, user instructions and cycles and peak resident memory. Outside systems run under elapsed limits. Their checking ledger excludes proposal work.",
+  "stop_rules": "Preserve the delivered prefix, account for every funded operation and stop before an unfunded one. No retry or elimination by timeout. Reject a disagreement, partial import, truncated evidence, repeated witness, missed tie, lost charge, missing counter, wrong execution order or breached cap. Preserve partial logs and stop the pilot on a failure.",
+  "proposals": {
+    "prediction": "At eight requests the shared diagram uses at least ten percent fewer net instructions than rebuilding diagrams. It may still lose to the best separate method."
+  },
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "filter": "Enumerate each hypothesis mask in the vocabulary, filter integrity and permission and apply the indexed compatibility join.",
+    "labels": "Join positive supports with required assumptions. Repair implied signatures, absorb supersets and filter the extensions for integrity.",
+    "diagram": "Build a reduced ordered binary decision diagram from the last variable to the first. Reuse identical branches and keep the satisfying assignments at each node.",
+    "sharing": "Retain the per-requirement masks and method state across operations in one investigation. When off, drop all of them before every request. Never reuse checks."
+  },
+  "encodings": {},
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "One finite semantics and no exchange between logics."
+    },
+    {
+      "arm": "independent",
+      "reason": "One finite semantics and no exchange between logics."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "One finite semantics and no exchange between logics."
+    }
+  ],
+  "answers": [
+    "34c2642f76bbfe0530dde0d48cab3c89674a4b3e991ef1dad9f7fa8b8f087f9b",
+    "172a48cec24ae4a1ec4e57a983ebd84785283279b82680320f6ecc5f1dc07dc7"
+  ],
+  "judgments": [
+    {
+      "id": "inspection-support",
+      "source": "inspection",
+      "contract": "support",
+      "kind": "decision",
+      "question": "Complete ordered inventory and exact projections for all shapes under support",
+      "answer": "34c2642f76bbfe0530dde0d48cab3c89674a4b3e991ef1dad9f7fa8b8f087f9b"
+    },
+    {
+      "id": "inspection-clear",
+      "source": "inspection",
+      "contract": "clear",
+      "kind": "decision",
+      "question": "Complete ordered inventory and exact projections for all shapes under clear",
+      "answer": "172a48cec24ae4a1ec4e57a983ebd84785283279b82680320f6ecc5f1dc07dc7"
+    }
+  ],
+  "open": [],
+  "host": "Linux 7.3.8-1-cachyos x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, CPU 7 performance governor, boost on. Limit each process to 512 MiB virtual address space and each measured invocation to 15 seconds.",
+  "versions": {
+    "base": "1210a93d378030c7feeaba696779c36f4364eccf",
+    "accounting": "inspection-v1",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release, locked",
+    "python": "3.13.5",
+    "perf": "7.4-1",
+    "binary": "8a1d689f7683453834d275d84c2e4680df1f2b1d0561ad4d2d109440741e2a4f"
+  },
+  "grid": [
+    {
+      "ceiling": 1024,
+      "outside_ceiling": 0.9375
+    },
+    {
+      "ceiling": 2048,
+      "outside_ceiling": 1.875
+    },
+    {
+      "ceiling": 4096,
+      "outside_ceiling": 3.75
+    },
+    {
+      "ceiling": 8192,
+      "outside_ceiling": 7.5
+    },
+    {
+      "ceiling": 16384,
+      "outside_ceiling": 15
+    }
+  ],
+  "operating_point": 16384,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "rule": "Require exact coverage at the cap. Publish coverage at each lower grant and the cost of complete coverage for each shape. For each method compare the sum of per-shape median net user instructions with and without reuse by policy and repetition count. Report every slower shape and the lowest separate cost in hindsight. The prediction requires a ratio at most 0.90 in both policies on long runs. Retain the separate filter regardless. Only one independent source is available."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "tolerated_regressions": 0,
+  "run_order": "Shuffle the policy, shape, method, reuse, ceiling and repeat product in that order with CPython random seed 9301. Run 64 identical investigations per native process. Use one process at each lower ceiling and three repeats at the cap. Every timed run has a zero-investigation load first. Require identical bytes within each process. After the internal checks and native run, reset the seed and shuffle policy, shape and outside method. Run each outside control once at the cap. No discard, retry or selection.",
+  "outside_methods": [
+    {
+      "system": "sqlite",
+      "pin": "SQLite 3.49.1 in CPython 3.13.5",
+      "options": "One in-memory connection, default optimizer and indexes.",
+      "preprocessing": "Import the pinned inspection records and mechanism pairs. Apply the inverse query with the four pilot restrictions.",
+      "losses": "Finite files and complete facts only. No inference about unseen records.",
+      "setup_test": "Require 105 and 49 witnesses and all 24 classifications per policy on the original inspection."
+    },
+    {
+      "system": "clingo",
+      "pin": "clingo 5.8.3 with CPython 3.13, wheel digests in README.md",
+      "options": "--outf=2 --models=0 --parallel-mode=1 --seed=0 -c clear=0 or clear=1, standard input",
+      "preprocessing": "Default grounding and preprocessing. Append pilot.lp and enabled facts. Each model gives an obligation and one witness.",
+      "losses": "Finite closed source inventory only. No general proof of absence. Verification uses full enumeration.",
+      "setup_test": "Require both singleton models and admission on the worked case against the independent SQL inverse."
+    }
+  ],
+  "notes": "This is a tuning pilot, with one source and no evaluation split. The grid brackets the first successful explanation and doubles to the analytic cap. Outside controls only check full coverage at the cap. No lower outside deadlines, score comparison, interval, independent replication claim or promotion. Cold native processes start with empty state. Repeated questions are the warm workload. No mutable facts, forks or restart study. The policies differ in admissibility. The ratio of within-policy costs cannot establish a gain across truth contracts.",
+  "source_files": [
+    {
+      "path": "histories.json",
+      "sha256": "95d9395fca4251bdbdce77200e0fd25c23301dcf67d62cf138b2fbcf3baf8865",
+      "producer": "Registered synthetic history in measurements/deception."
+    },
+    {
+      "path": "inverse.sql",
+      "sha256": "4fb3d50cf1a081852d75e82c1e352a845d2d8c5a56342db962a984d93c495163",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "certification/inspection.lp",
+      "sha256": "8d221a631d1506b00834c5f684a54a498b36b895c002bdec670b49f09c5fbc1f",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "certification/pilot.lp",
+      "sha256": "df3bfef833c2b106e485f46df8b90e875ff6c479da60401794317ce0e2e34115",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "79da8dc1a0b265abbc5f519df50734ac82b95c8ecc940a21ae5f99911a501c0b",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "Cargo.toml",
+      "sha256": "bab0b63f3d6eda975c7e4df17c30ca1bba8ccfae6f8de74abf3f857bb723a1ac",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "src/main.rs",
+      "sha256": "9f45cbe8a3ffbb728f7f87f25fcd3282c3878b7e2ebfd518f9ed3558f1fe057c",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "src/pilot.rs",
+      "sha256": "79185935a814a155777baa718807cbde00e56023ef73ed3cd2b73182dd5362f9",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "src/pilot/search.rs",
+      "sha256": "22b23487589a7b8334ff36c5288486fbc011f120748d4ca389b0fd9b2bb8cdd2",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "qualify.py",
+      "sha256": "5c723ba9f1f75393b14ff68a9dbf42901218509af51e31c3c22210356fbfda2c",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "certify.py",
+      "sha256": "1a651d0acf78b841db4b9f7b7df90a7b98d2ba2026b945fbcb7fa5b4fedbd170",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "pilot.py",
+      "sha256": "1c3c083271250080ae5e9b61f91f90f0c4a5f7f9eec07c4882dfe9c077cf4db3",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "outside.py",
+      "sha256": "0b3fafcaa946e610695f0c6eece4816eb7992368b08ac456d4942319c95e6357",
+      "producer": "Use the source of this package unchanged."
+    },
+    {
+      "path": "measure.py",
+      "sha256": "29668138779c214779ed400c5850114a06114848776124513dd5b1d15b1dcda8",
+      "producer": "Use the source of this package unchanged."
+    }
+  ]
+}

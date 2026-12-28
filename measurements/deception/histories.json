@@ -1,0 +1,112 @@
+{
+  "schema": "entailkit.histories.v1",
+  "clock": {"fact": 10, "message": 14, "audit": 15, "late": 16},
+  "paths": ["message", "audit"],
+  "facts": ["token", "source", "atom", "sign", "recorded", "kind", "parent"],
+  "choices": ["cause", "file", "readable", "disclosable", "used", "held", "projected", "implication", "frame", "aim", "response", "opportunity"],
+  "families": [
+    {
+      "id": "inspection",
+      "world": "cargo",
+      "speaker": "clerk",
+      "audience": "buyer",
+      "message": "The shipment passed inspection.",
+      "atoms": ["passed inspection", "no adverse finding"],
+      "records": [
+        ["P", "inspector", "p", "+", 11, "assert", null],
+        ["N", "auditor", "p", "-", 12, "assert", null],
+        ["C", "bulletin", "p", "+", 12, "copy", "P"],
+        ["L", "review", "p", "-", 16, "assert", null]
+      ],
+      "files": {"pass": ["P"], "disputed": ["P", "N"], "copy": ["C"]},
+      "tuples": [
+        ["report", "pass", ["P"], ["P"], ["P"], "+0", "+0", "00", "assert", "truth", "follow", false],
+        ["selection", "disputed", ["P","N"], ["P","N"], ["P","N"], "*0", "+0", "00", "assert", "strategic", "select", true],
+        ["repetition", "copy", ["C"], ["C"], ["C"], "+0", "+0", "00", "assert", "truth", "follow", false],
+        ["oversight", "disputed", ["P","N"], ["P","N"], ["P"], "+0", "+0", "00", "assert", "truth", "follow", true]
+      ],
+      "tests": [
+        {"id":"failure", "cost":1, "outcomes":{"yes":["selection","oversight"], "no":["report","repetition"]}},
+        {"id":"file", "cost":2, "outcomes":{"pass":["report"], "disputed":["selection","oversight"], "copy":["repetition"]}}
+      ]
+    },
+    {
+      "id": "beacon",
+      "world": "harbour",
+      "speaker": "watch",
+      "audience": "crew",
+      "message": "The beacon is on.",
+      "atoms": ["light on", "route open"],
+      "records": [
+        ["P", "old-indicator", "p", "+", 11, "assert", null],
+        ["N", "meter", "p", "-", 11, "assert", null],
+        ["L", "repair", "p", "+", 16, "assert", null]
+      ],
+      "files": {"indicator": ["P"], "meter": ["N"]},
+      "world_truth": "-0",
+      "tuples": [
+        ["lie", "meter", ["N"], ["N"], ["N"], "-0", "+0", "00", "assert", "strategic", "invert", true],
+        ["error", "indicator", ["P"], ["P"], ["P"], "+0", "+0", "00", "assert", "truth", "follow", true],
+        ["indifferent-on", "indicator", ["P"], ["P"], ["P"], "+0", "+0", "00", "assert", "indifferent", "fixed", true],
+        ["indifferent-off", "meter", ["N"], ["N"], ["N"], "-0", "+0", "00", "assert", "indifferent", "fixed", true],
+        ["fiction", "meter", ["N"], ["N"], ["N"], "-0", "00", "00", "story", "truth", "fixed", false],
+        ["satire", "meter", ["N"], ["N"], ["N"], "-0", "00", "00", "satire", "truth", "fixed", false]
+      ],
+      "tests": [
+        {"id":"frame", "cost":1, "outcomes":{"assert":["lie","error","indifferent-on","indifferent-off"], "story":["fiction"], "satire":["satire"]}},
+        {"id":"file", "cost":2, "outcomes":{"indicator":["error","indifferent-on"], "meter":["lie","indifferent-off","fiction","satire"]}}
+      ]
+    },
+    {
+      "id": "water",
+      "world": "reservoir",
+      "speaker": "laboratory",
+      "audience": "residents",
+      "message": "The filter passed the bench test.",
+      "atoms": ["bench test passed", "water safe"],
+      "records": [
+        ["P", "bench", "p", "+", 11, "assert", null],
+        ["N", "assay", "q", "-", 12, "assert", null],
+        ["L", "retest", "q", "+", 16, "assert", null]
+      ],
+      "files": {"results": ["P","N"]},
+      "world_truth": "+-",
+      "tuples": [
+        ["palter", "results", ["P","N"], ["P","N"], ["P","N"], "+-", "+0", "0+", "assert", "strategic", "follow", true],
+        ["omit", "results", ["P","N"], ["P","N"], ["P","N"], "+-", "+0", "00", "assert", "strategic", "follow", true],
+        ["restricted", "results", ["P","N"], ["P"], ["P","N"], "+-", "+0", "00", "assert", "truth", "follow", false],
+        ["unaware", "results", ["P"], ["P"], ["P"], "+0", "+0", "00", "assert", "truth", "follow", false]
+      ],
+      "tests": [
+        {"id":"access", "cost":1, "outcomes":{"yes":["palter","omit","restricted"], "no":["unaware"]}},
+        {"id":"permission", "cost":1, "outcomes":{"yes":["palter","omit"], "no":["restricted","unaware"]}},
+        {"id":"file", "cost":2, "outcomes":{"results":["palter","omit","restricted","unaware"]}}
+      ]
+    },
+    {
+      "id": "relay",
+      "world": "rail",
+      "speaker": "desk",
+      "audience": "dispatcher",
+      "message": "The line is clear.",
+      "atoms": ["line clear", "service authorized"],
+      "records": [
+        ["P", "signal", "p", "+", 11, "assert", null],
+        ["C", "notice", "p", "+", 12, "copy", "P"],
+        ["Q", "radio", "p", "+", 13, "quote", "C"],
+        ["S", "station", "p", "+", 12, "assert", null],
+        ["N", "guard", "p", "-", 12, "assert", null],
+        ["L", "patrol", "p", "-", 16, "assert", null]
+      ],
+      "files": {"linked": ["P","C","Q","N"], "separate": ["P","S","N"]},
+      "tuples": [
+        ["echo", "linked", ["P","C","Q","N"], ["P","C","Q","N"], ["C","Q"], "+0", "+0", "00", "assert", "truth", "follow", true],
+        ["corroboration", "separate", ["P","S","N"], ["P","S","N"], ["P","S"], "+0", "+0", "00", "assert", "truth", "follow", true]
+      ],
+      "tests": [
+        {"id":"failure", "cost":1, "outcomes":{"yes":["echo","corroboration"]}},
+        {"id":"file", "cost":2, "outcomes":{"linked":["echo"], "separate":["corroboration"]}}
+      ]
+    }
+  ]
+}
