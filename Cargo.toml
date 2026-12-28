@@ -49,6 +49,8 @@ entailkit-theories = { path = "crates/entailkit-theories", version = "0.1.2" }
 # `no_std`, so each is stated without default features and no library enables a
 # feature of it.
 thin-rust-error = { version = "0.1.2", default-features = false }
+# This release of thin-rust-sha2 needs no other package.
+thin-rust-sha2 = { version = "=0.1.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

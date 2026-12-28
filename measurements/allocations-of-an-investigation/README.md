@@ -99,9 +99,9 @@ calls together used 73,577 peak working bytes in the allocation window.
 Allow for the build and the rest of the process separately.
 
 The program takes no argument, reads no file and writes none. Cargo
-fetches `thin-rust-alloc-probe` and `thin-rust-error` from crates.io. It
-writes the build to the `target` directory of the package unless the
-host sets another.
+fetches `thin-rust-alloc-probe`, `thin-rust-error` and `thin-rust-sha2`
+from crates.io. It writes the build to the `target` directory of the
+package unless the host sets another.
 
 ## Allocations during RDFS materialization
 

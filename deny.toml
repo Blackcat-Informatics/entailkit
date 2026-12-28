@@ -22,6 +22,7 @@ allow = [
     "entailkit-terms",
     "entailkit-theories",
     "thin-rust-error",
+    "thin-rust-sha2",
 ]
 
 [sources]
