@@ -141,6 +141,7 @@ name = "provenance-columns"
 version = "0.0.0"
 dependencies = [
  "entailkit",
+ "entailkit-core",
  "entailkit-evidence",
  "entailkit-kernel",
  "entailkit-relations",

@@ -143,7 +143,61 @@ pub struct Closure {
     pub derivation: Derivation,
 }
 
+/// The bytes of evidence that holds some entries and some digests.
+#[must_use]
+pub const fn proof_size(entries: u64, digests: u64) -> u64 {
+    let entries = entries.saturating_mul(8);
+    entries.saturating_add(digests.saturating_mul(32))
+}
+
+/// The entries of a derivation: one for each step and one for each value and
+/// each premise that a step names.
+fn stepped(derivation: &Derivation) -> usize {
+    let named = |step: &Step| match step {
+        Step::Claim(_) => 1,
+        Step::Rule {
+            substitution,
+            premises,
+            ..
+        } => 1 + substitution.len() + premises.len(),
+    };
+    derivation.steps.iter().map(named).sum()
+}
+
+/// The entries of some tables: one for each table, each row and each term.
+fn tabled(tables: &[Table]) -> usize {
+    let held = |table: &Table| {
+        let rows = table.rows.iter().map(|row| 1 + row.len());
+        1 + rows.sum::<usize>()
+    };
+    tables.iter().map(held).sum()
+}
+
+impl Closure {
+    /// The size of the closure, as
+    /// [`Quantity::ProofBytes`](entailkit_core::Quantity::ProofBytes) counts
+    /// it. It is the same on every target.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        let entries = tabled(&self.interpretation.tables) + stepped(&self.derivation);
+        proof_size(entries as u64, 1)
+    }
+}
+
 impl Evidence {
+    /// The size of the evidence, as
+    /// [`Quantity::ProofBytes`](entailkit_core::Quantity::ProofBytes) counts
+    /// it. It is the same on every target.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        let digests = match &self.body {
+            Body::Derivation(_) | Body::Interpretation(_) => 0,
+            Body::Explanation(explanation) => explanation.identities.len() as u64,
+            Body::Chase(chase) => chase.digests(),
+        };
+        proof_size(self.entries(), digests.saturating_add(1))
+    }
+
     /// The entries a reader of the evidence reads: one for each step and
     /// for each term and premise a step names, or one for each table, for
     /// each row and for each term of a row. An explanation has the entries
@@ -152,28 +206,14 @@ impl Evidence {
     /// witness, step, table and row, and one for each value they name.
     #[must_use]
     pub fn entries(&self) -> u64 {
-        let named = |step: &Step| match step {
-            Step::Claim(_) => 1,
-            Step::Rule {
-                substitution,
-                premises,
-                ..
-            } => 1 + substitution.len() + premises.len(),
-        };
-        let steps = |derivation: &Derivation| derivation.steps.iter().map(named).sum::<usize>();
-        let held = |table: &Table| {
-            let rows = table.rows.iter().map(|row| 1 + row.len());
-            1 + rows.sum::<usize>()
-        };
-        let tables = |tables: &[Table]| tables.iter().map(held).sum::<usize>();
         let entries = match &self.body {
-            Body::Derivation(derivation) => steps(derivation),
+            Body::Derivation(derivation) => stepped(derivation),
             Body::Explanation(explanation) => {
-                let levels = explanation.levels.iter().map(|level| 1 + tables(level));
-                let named = steps(&explanation.derivation) + explanation.identities.len();
+                let levels = explanation.levels.iter().map(|level| 1 + tabled(level));
+                let named = stepped(&explanation.derivation) + explanation.identities.len();
                 named + levels.sum::<usize>()
             }
-            Body::Interpretation(interpretation) => tables(&interpretation.tables),
+            Body::Interpretation(interpretation) => tabled(&interpretation.tables),
             Body::Chase(chase) => chase.entries(),
         };
         entries as u64

@@ -4,12 +4,33 @@
 //! The same batch step as the production round. Restore all occurrences
 //! of each distinct row from its run annotation before returning proofs.
 
+use std::convert::Infallible;
+
 use crate::{
     Result,
     cases::Case,
     join::{Frame, Index, Proof, Row, Stats, expand},
 };
+use entailkit_core::{Account, Quantity};
 use entailkit_relations::{Records, Slot, Solutions};
+
+/// An account without ceilings. The study counts the work of each plan
+/// itself.
+struct Unmetered;
+
+impl Account for Unmetered {
+    type Stop = Infallible;
+
+    fn spend(&mut self, _: u64) -> std::result::Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> std::result::Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
+}
 
 pub(crate) fn extend(
     case: &Case,
@@ -19,9 +40,8 @@ pub(crate) fn extend(
     stats: &mut Stats,
     out: &mut Vec<Proof>,
 ) -> Result<()> {
-    let mut spend = |_: u64| -> Result<()> { Ok(()) };
     let mut offsets = Vec::new();
-    let mut solutions = Solutions::start(case.width());
+    let mut solutions = Solutions::start(case.width(), &mut Unmetered)?;
     let mut old = (0, 0);
     let mut bound = 0_u8;
     for (slot, index) in indexes.iter().enumerate() {
@@ -30,12 +50,14 @@ pub(crate) fn extend(
         let mut records = Records::new(case.arity);
         for row in &index.rows {
             let [x, y] = row.pair;
-            records.push(&[x, p, y, 0][..case.arity], &mut spend)?;
+            records.push(&[x, p, y, 0][..case.arity], &mut Unmetered)?;
         }
-        let (run, chosen) =
-            records
-                .sort(&mut spend)?
-                .run(&[], 0, &mut |group, _| Ok(group[0]), &mut spend)?;
+        let (run, chosen) = records.sort(&mut Unmetered)?.run(
+            &[],
+            0,
+            &mut |group, _| Ok::<_, Infallible>(group[0]),
+            &mut Unmetered,
+        )?;
         bytes += chosen.len() * size_of::<u64>();
         stats.index = stats.index.max(bytes + usize::try_from(run.bytes())?);
         offsets.push(chosen);
@@ -46,7 +68,7 @@ pub(crate) fn extend(
             Slot::Variable(u32::try_from(b)?),
             Slot::Constant(0),
         ];
-        solutions = solutions.extend(&pattern[..case.arity], &[&run], &mut spend)?;
+        solutions = solutions.extend(&pattern[..case.arity], &[&run], &mut Unmetered)?;
         if solutions.is_empty() {
             return Ok(());
         }
@@ -63,13 +85,13 @@ pub(crate) fn extend(
         let mut frame = Frame::default();
         for (var, value) in frame.values[..case.width()].iter_mut().enumerate() {
             *value = probe
-                .value(u32::try_from(var)?, at, &mut spend)?
+                .value(u32::try_from(var)?, at, &mut Unmetered)?
                 .ok_or("unbound value")?;
         }
         let mut leaves: [&[Row]; 3] = [&[]; 3];
         for (slot, index) in indexes.iter().enumerate() {
             let note = probe
-                .fact(slot, at, &mut spend)?
+                .fact(slot, at, &mut Unmetered)?
                 .ok_or("missing occurrence")?;
             let start = usize::try_from(offsets[slot][usize::try_from(note)?])?;
             let rows = &index.rows[start..];

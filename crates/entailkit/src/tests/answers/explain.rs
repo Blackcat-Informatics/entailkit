@@ -480,7 +480,12 @@ fn a_cycle_without_its_base_is_not_explained_and_opposition_stands_alone() {
     for query in [top, closing] {
         let request = |selection: usize| asked(query, SELECTIONS[selection], WIDE.steps);
         let fresh = [0, 1, 2].map(|selection| explain(&theory, &request(selection), None));
-        let mut held = Some(continued(fresh[2].continuation.clone()));
+        let mut held = Some(continued(
+            fresh[2]
+                .continuation
+                .as_ref()
+                .map(|c| c.try_clone().unwrap()),
+        ));
         for selection in [0, 2, 1, 0] {
             let report = explain(&theory, &request(selection), held);
             let expected = &fresh[selection];

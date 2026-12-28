@@ -16,6 +16,7 @@ use thin_rust_error::{ErrorValue, StructuredError};
 use crate::certificate::TerminationCertificate;
 use crate::identity::{VERSION, at, content, set};
 use crate::mismatch::Mismatch;
+use crate::proof::proof_size;
 
 /// The field that opens the key of a chase about a question, and of one
 /// about none.
@@ -317,19 +318,33 @@ fn asked(question: Option<&Digest>, formatter: &mut fmt::Formatter<'_>) -> fmt::
 /// order. The identity of a constant is the digest of its term.
 ///
 /// The key is of a domain of its own, so no witness has the identity of a
-/// term.
+/// term. The digest requests no memory, however wide the frontier is.
 #[must_use]
 pub fn witness_identity(rule: &Digest, variable: u32, frontier: &[Digest]) -> Digest {
-    let mut key = KeyWriter::new(Domain::Witness, VERSION);
+    let mut key = KeyWriter::digesting(Domain::Witness, VERSION);
     key.digest(rule).uint(u64::from(variable));
     key.uint(frontier.len() as u64);
     for value in frontier {
         key.digest(value);
     }
-    key.finish().digest()
+    key.sum()
 }
 
 impl Chase {
+    /// The size of the chase, as
+    /// [`Quantity::ProofBytes`](entailkit_core::Quantity::ProofBytes) counts
+    /// it. It is the same on every target.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        proof_size(self.entries() as u64, self.digests())
+    }
+
+    /// The digests the chase holds: those of its question, its program and
+    /// its source.
+    pub(crate) fn digests(&self) -> u64 {
+        2 + u64::from(self.question.is_some())
+    }
+
     /// The number of entries a reader of the evidence reads: those of the
     /// certificate, one for each witness, step, table and row, and one for
     /// each value and position these name.

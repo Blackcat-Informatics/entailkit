@@ -25,7 +25,8 @@ The limits are part of the contract:
 - A chase that stops proposes nothing. Its `State`, which the caller keeps,
   changes only in whole steps, and a later call over the same theory and
   scopes continues from it and ends with the proposal of an uninterrupted
-  chase. A state is not maintained when the scopes change.
+  chase. A state is not maintained when the scopes change. `State::memory`
+  states the bytes it requests, which the meter of the caller holds.
 - A certification that stops keeps nothing, and a later call starts it
   again.
 - A certificate argues from the rules alone. It names the snapshot and the

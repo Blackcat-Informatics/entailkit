@@ -11,10 +11,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, bytes_of, gather_bytes, lists_bytes, map_bytes};
 use entailkit_evidence::{
     Argument, Criterion, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Uncertain,
-    source_identity,
+    source_identity, source_size,
 };
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
@@ -106,12 +106,14 @@ pub(crate) fn check(
     reader: &mut Reader<'_>,
     certificate: &TerminationCertificate,
 ) -> Result<Terminating, Refusal> {
+    let mark = reader.mark();
     stated(reader, certificate)?;
     match &certificate.argument {
         Argument::Ranks(ranks) => ranked(reader, ranks)?,
         Argument::Joint(reaches) => joint::check(reader, reaches, &[])?,
         Argument::Restricted { reaches, blocks } => joint::check(reader, reaches, blocks)?,
     }
+    reader.rewind(mark);
     Ok(Terminating {
         program: certificate.program,
         source: certificate.source,
@@ -124,7 +126,9 @@ fn ranked(reader: &mut Reader<'_>, ranks: &[Rank]) -> Result<(), Refusal> {
     let mut ranked = Ranked::read(reader, ranks)?;
     for (position, rule) in (0_u32..).zip(reader.theory.rules()) {
         reader.meter.reserve(1)?;
+        let mark = reader.mark();
         ranked.rule(reader, position, rule)?;
+        reader.rewind(mark);
     }
     ranked.flows(reader)
 }
@@ -142,10 +146,12 @@ fn stated(reader: &mut Reader<'_>, certificate: &TerminationCertificate) -> Resu
     if &*certificate.schedule != SCHEDULE {
         return Err(Uncertain::Schedule.into());
     }
-    let scopes = reader.scopes.iter().copied();
+    let selected = reader.scopes.len();
     reader
         .meter
-        .reserve(1_u64.saturating_add(scopes.len() as u64))?;
+        .reserve(1_u64.saturating_add(selected as u64))?;
+    reader.hold(source_size(selected))?;
+    let scopes = reader.scopes.iter().copied();
     let (expected, found) = (source_identity(reader.theory, scopes)?, certificate.source);
     if found != expected {
         return Err(Uncertain::Source { expected, found }.into());
@@ -173,6 +179,7 @@ pub(crate) type Places = Vec<(u32, Position)>;
 
 impl<'a> Ranked<'a> {
     fn read(reader: &mut Reader<'_>, ranks: &'a [Rank]) -> Result<Self, Refusal> {
+        reader.hold(map_bytes::<(&Position, Entry)>(ranks.len()))?;
         let mut ranked = BTreeMap::new();
         for (number, entry) in ranks.iter().enumerate() {
             let width = entry.position.constants.len() as u64;
@@ -197,6 +204,8 @@ impl<'a> Ranked<'a> {
         let universals = law.universals();
         let body = places(reader, &law.body, law)?;
         let head = places(reader, &law.head, law)?;
+        let read = map_bytes::<(u32, u32)>(body.len());
+        reader.hold(gather_bytes::<u32>(head.len()).saturating_add(read))?;
         let used: BTreeSet<u32> = head.iter().map(|(variable, _)| *variable).collect();
         let mut ranks: BTreeMap<u32, u32> = BTreeMap::new();
         for (variable, position) in &body {
@@ -234,6 +243,9 @@ impl<'a> Ranked<'a> {
     /// that every entry is of a position some rule has. A pair of positions
     /// of one slot takes a step and one for each operand.
     fn flows(&self, reader: &mut Reader<'_>) -> Result<(), Refusal> {
+        let listed = lists_bytes::<(&Position, &Entry)>(self.0.len(), self.0.len());
+        let slots = map_bytes::<(Slot, Vec<(&Position, &Entry)>)>(self.0.len());
+        reader.hold(slots.saturating_add(listed))?;
         let mut slots: BTreeMap<Slot, Vec<(&Position, &Entry)>> = BTreeMap::new();
         for (&position, entry) in &self.0 {
             reader.meter.reserve(1)?;
@@ -276,6 +288,7 @@ pub(crate) fn places(
 ) -> Result<Places, Refusal> {
     let mut places = Places::new();
     for atom in atoms {
+        // The operands stay held with the places until the caller is done.
         let operands = reader.pattern(atom, count(law.variables.len()))?;
         let constant = |operand: &Operand| match *operand {
             Operand::Constant(term) => Some(term),
@@ -284,6 +297,8 @@ pub(crate) fn places(
         for (slot, operand) in (0_u32..).zip(&operands) {
             if let Operand::Variable(variable) = *operand {
                 reader.meter.reserve(operands.len() as u64)?;
+                reader.hold(bytes_of::<Option<TermId>>(operands.len()))?;
+                reader.grow(&mut places)?;
                 let position = Position {
                     sign: atom.sign,
                     relation: atom.relation,

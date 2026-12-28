@@ -13,8 +13,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use alloc::{format, vec};
 
+use entailkit_core::Quantity;
 use entailkit_entailment::Program;
 use entailkit_evidence::source_identity;
+use entailkit_session::CONTROL;
 
 use crate::entailment::{Direction, GraphFault, Literal, Profile, Rule, Term, Triple, Withheld};
 use crate::{
@@ -22,6 +24,8 @@ use crate::{
     Criterion, Engine, Evaluation, Grounds, HostGrant, Information, Input, Kind, Materialized,
     Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step, Stop, Uncertain, Unverified, Value,
 };
+
+mod resumed;
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";
@@ -31,6 +35,7 @@ const WIDE: ResourceEnvelope = ResourceEnvelope {
     source_units: 1 << 16,
     expanded_occurrences: 1 << 16,
     steps: 1 << 20,
+    ..ResourceEnvelope::UNBOUNDED
 };
 
 /// A host that grants the wide ceilings and every scope.
@@ -110,14 +115,14 @@ fn line(triple: &Triple<'_>) -> String {
     )
 }
 
-fn capped<'a>(profile: Profile, graph: &[Triple<'a>], steps: u64) -> Materialized<'a> {
+fn capped<'g, 'a>(profile: Profile, graph: &'g [Triple<'a>], steps: u64) -> Materialized<'g, 'a> {
     let resource = ResourceEnvelope { steps, ..WIDE };
     Engine::new(GRANT).materialize(graph, &Regime { profile, resource }, &Cancellation::new())
 }
 
 /// Materializes a graph to its end and checks that the report accounts for
-/// each triple of the output.
-fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
+/// each triple of the output. A complete run keeps no borrow of the graph.
+fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a, 'a> {
     let done = capped(profile, graph, WIDE.steps);
     let report = &done.report;
     assert_eq!(report.input, Input::Valid);
@@ -145,7 +150,13 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a> {
     let created: u64 = tally.fired.iter().map(|fired| fired.created).sum();
     assert_eq!(held.difference(&stated).count() as u64, created);
     assert!(stated.is_subset(&held));
-    done
+    assert!(done.continuation.is_none());
+    Materialized {
+        continuation: None,
+        triples: done.triples,
+        certificate: done.certificate,
+        report: done.report,
+    }
 }
 
 /// The output of a materialization of some lines, as lines.
@@ -159,7 +170,7 @@ fn closure(profile: Profile, lines: &[&str]) -> BTreeSet<String> {
 }
 
 /// The output of a complete materialization, as lines.
-fn written(done: &Materialized<'_>) -> BTreeSet<String> {
+fn written(done: &Materialized<'_, '_>) -> BTreeSet<String> {
     let triples = done.triples.as_ref().expect("a complete run has triples");
     triples.iter().map(|triple| line(&triple)).collect()
 }
@@ -195,19 +206,19 @@ fn lines<'t>(lines: impl IntoIterator<Item = &'t str>) -> BTreeSet<String> {
     lines.into_iter().map(ToString::to_string).collect()
 }
 
-fn withheld(done: &Materialized<'_>) -> Withheld {
+fn withheld(done: &Materialized<'_, '_>) -> Withheld {
     done.report.tally.as_ref().expect("counts").withheld
 }
 
 /// The rules that concluded something, with their counts.
-fn fired(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
+fn fired(done: &Materialized<'_, '_>) -> Vec<(Rule, u64)> {
     let tally = done.report.tally.as_ref().expect("counts");
     let fired = tally.fired.iter().filter(|fired| fired.concluded > 0);
     fired.map(|fired| (fired.rule, fired.concluded)).collect()
 }
 
 /// The rules that created a node, with the number of nodes.
-fn creating(done: &Materialized<'_>) -> Vec<(Rule, u64)> {
+fn creating(done: &Materialized<'_, '_>) -> Vec<(Rule, u64)> {
     let tally = done.report.tally.as_ref().expect("counts");
     let fired = tally.fired.iter().filter(|fired| fired.created > 0);
     fired.map(|fired| (fired.rule, fired.created)).collect()
@@ -568,7 +579,7 @@ fn a_member_that_is_only_a_predicate_has_axioms() {
 /// complete for a fragment that names both bounds.
 #[test]
 fn the_fragment_names_what_the_closure_leaves_out() {
-    let fragment = |done: &Materialized<'_>| match done.report.completeness {
+    let fragment = |done: &Materialized<'_, '_>| match done.report.completeness {
         Completeness::Complete { fragment } => fragment,
         other => panic!("the run is complete: {other:?}"),
     };
@@ -724,7 +735,7 @@ fn the_order_of_a_graph_changes_nothing() {
     let mut triples = graph.triples();
     triples.push(quoting(&inner));
     let first = complete(Profile::Rdfs, &triples);
-    let snapshot = |done: &Materialized<'_>| done.report.run.and_then(|run| run.snapshot);
+    let snapshot = |done: &Materialized<'_, '_>| done.report.run.and_then(|run| run.snapshot);
     let same = |triples: &[Triple<'_>]| {
         let other = complete(Profile::Rdfs, triples);
         assert_eq!(first.triples, other.triples);
@@ -773,6 +784,34 @@ fn the_identity_of_a_rule_contract_is_stable() {
         found,
         known.map(|(profile, pin)| (profile, pin.to_string()))
     );
+}
+
+/// BOUNDARY: a materialization of an empty graph with the control space
+/// alone, or less, reports its stop with the identity of the rules under
+/// every profile. A ceiling below the control space takes no step, and the
+/// peak is the control space. The test reads the account and not the
+/// allocator, because a counting allocator is unsafe code: a request that no
+/// code states to the account does not show here.
+#[test]
+fn a_stop_at_the_control_space_names_the_rules() {
+    let engine = Engine::new(GRANT);
+    for profile in Profile::ALL {
+        for memory in [0, CONTROL - 1, CONTROL] {
+            let resource = ResourceEnvelope { memory, ..WIDE };
+            let regime = Regime { profile, resource };
+            let report = engine
+                .materialize(&[], &regime, &Cancellation::new())
+                .report;
+            let Evaluation::Stopped(stop) = report.evaluation else {
+                panic!("a materialization needs more than the control space");
+            };
+            assert_eq!(stop.quantity(), Some(Quantity::Memory));
+            assert_eq!(report.rules, profile.identity());
+            let run = report.run.unwrap();
+            assert_eq!(run.peak.of(Quantity::Memory), CONTROL);
+            assert!(memory == CONTROL || run.spend.total() == 0);
+        }
+    }
 }
 
 /// INVARIANT: a profile with no rule that creates a node takes the same
@@ -828,6 +867,75 @@ fn a_profile_that_creates_no_node_keeps_its_steps_and_identities() {
         assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
         let found = [run.snapshot, report.closure].map(|found| found.expect("ended").to_string());
         assert_eq!(found, identities);
+    }
+}
+
+/// The nodes that RDF creates over the graph of the test below, and the two
+/// that RDFS creates besides.
+const LABELS: [&str; 6] = [
+    "_:ek3ac47b89cf89fa2b9ce565373f6a45957ee2a37cf7882e2c2ad524e2b56c0435",
+    "_:ek3f8e5c1a1931424d15f1b5d8cc0da75389b569f431b939c44f3fa42e62618a0d",
+    "_:ek7fb2a2fa7faf248b541d68739d5b15a729fcb696273e8163124dc2c72c6e89be",
+    "_:ekc44bf8d1243f2b267772228d407f8fd31a417d3d9f3e9361aa829cf2e0df4e4d",
+    "_:ekdb985e4f4d7f4314f7971fef847870c1aee341c0f86d7d04d785015e6d207696",
+    "_:ekeadd85baef95936199068b32cf52dd8eaf75ab9233dd59c5922ec5bac0d2b740",
+];
+
+/// INVARIANT: an uninterrupted chase of a graph with literals and a triple
+/// term takes the same steps, by charge, gives the same identities and
+/// labels each node it creates alike. A ceiling that is never reached and a
+/// continuation that is never used change none of them.
+#[test]
+fn a_chased_profile_keeps_its_steps_identities_and_labels() {
+    let stated = Graph::new(["p rdfs:range C", "a p \"x\"", "_:b p a"]);
+    let inner = Triple {
+        subject: Term::Blank("b"),
+        predicate: "p",
+        object: Term::Literal(plain("y")),
+    };
+    let mut graph = stated.triples();
+    graph.push(quoting(&inner));
+    let known = [
+        (
+            Profile::Rdf,
+            [1063, 749, 346, 1053, 115],
+            [
+                "8694db42c5218d33b226b1addf7602676ae9308e108dd6871fb770b839266b9c",
+                "c4f0d0e743674515ef48b6f4102bd87711ed69f6113013a081d9760e9ccefdd0",
+            ],
+            &LABELS[..4],
+        ),
+        (
+            Profile::Rdfs,
+            [4774, 15139, 2323, 104_110, 1028],
+            [
+                "f77fb539074328a3a4caf7802035358322a5086ab0334314806044c779eb828b",
+                "55a37f1038c60152466441e523301efe346e7867e494b20f1e9e7d191c77006e",
+            ],
+            &LABELS[..],
+        ),
+    ];
+    for (profile, steps, identities, labels) in known {
+        let done = complete(profile, &graph);
+
+        let run = done.report.run.expect("a run");
+        let charges = [
+            Charge::Reading,
+            Charge::Search,
+            Charge::Evidence,
+            Charge::Checking,
+            Charge::Output,
+        ];
+        assert_eq!(charges.map(|charge| run.spend.of(charge)), steps);
+        assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
+        let found = [run.snapshot, done.report.closure];
+        let found = found.map(|found| found.expect("ended").to_string());
+        assert_eq!(found, identities);
+        let held = written(&done);
+        let words = held.iter().flat_map(|line| line.split(' '));
+        let nodes = words.filter(|word| created(word) && !word.starts_with("<<"));
+        let nodes: BTreeSet<&str> = nodes.collect();
+        assert_eq!(nodes, labels.iter().copied().collect());
     }
 }
 
@@ -1055,7 +1163,7 @@ fn stopped(profile: Profile) {
 /// path of the fault and no output.
 #[test]
 fn an_input_that_is_not_admitted_is_refused_with_its_path() {
-    let refused = |done: Materialized<'_>| -> Vec<(Kind, String, Cause)> {
+    let refused = |done: Materialized<'_, '_>| -> Vec<(Kind, String, Cause)> {
         assert!(done.triples.is_none() && done.report.run.is_none());
         assert_eq!(done.report.evaluation, Evaluation::Inapplicable);
         let Input::Invalid(rejection) = done.report.input else {
@@ -1109,7 +1217,7 @@ fn an_input_that_is_not_admitted_is_refused_with_its_path() {
 }
 
 /// The labels of the created nodes that a complete run gives a class.
-fn members(done: &Materialized<'_>, class: &str) -> Vec<String> {
+fn members(done: &Materialized<'_, '_>, class: &str) -> Vec<String> {
     let class = format!(" rdf:type {class}");
     let held = written(done).into_iter();
     let label = |line: String| {
@@ -1154,7 +1262,7 @@ fn a_rule_with_no_premise_creates_its_node_once() {
 /// starts like a derived one changes none.
 #[test]
 fn a_label_that_the_graph_holds_is_not_given_to_a_new_node() {
-    let label = |done: &Materialized<'_>| -> String {
+    let label = |done: &Materialized<'_, '_>| -> String {
         let [label] = &members(done, XSD_STRING)[..] else {
             panic!("one node is created for the datatype");
         };
@@ -1355,7 +1463,7 @@ fn the_regimes_that_create_nodes_are_certified() {
 
 /// The lines about a created node with each label replaced by a number, in
 /// the order in which `labels` lists it.
-fn numbered(done: &Materialized<'_>, labels: &[String]) -> BTreeSet<String> {
+fn numbered(done: &Materialized<'_, '_>, labels: &[String]) -> BTreeSet<String> {
     let numbered = |line: String| {
         let labels = labels.iter().enumerate();
         labels.fold(line, |line, (at, label)| {
@@ -1367,7 +1475,7 @@ fn numbered(done: &Materialized<'_>, labels: &[String]) -> BTreeSet<String> {
 
 /// The label of the created node that stands as an object of a subject and
 /// a predicate.
-fn node_at(done: &Materialized<'_>, start: &str) -> Vec<String> {
+fn node_at(done: &Materialized<'_, '_>, start: &str) -> Vec<String> {
     let label = |line: String| Some(line.strip_prefix(start)?.strip_prefix("_:")?.to_string());
     let held = written(done).into_iter().filter(|line| created(line));
     held.filter_map(label).collect()

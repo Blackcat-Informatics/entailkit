@@ -24,8 +24,9 @@ countermodel: a finite interpretation in which every premise and every rule
 holds and the atom does not. The `entailkit-kernel` checker accepts each
 before it is reported. The `entailkit-datalog` evaluator derives the
 least model of the rules that the question depends on, over relations of
-any number of operands. An attempt that reaches its step ceiling or is
-cancelled reports the stop and the work it consumed, and decides nothing.
+any number of operands. An attempt that reaches a ceiling of its
+`ResourceEnvelope` or is cancelled reports the stop and the work it
+consumed, and decides nothing.
 `Engine::verify` checks evidence that a caller presents and returns a
 judgment, or the first obligation that the evidence fails.
 
@@ -68,8 +69,8 @@ evaluates the relations that the question depends on once more, up to the
 height of the question, and a further question takes an attempt of its
 own.
 
-An `Investigation` governs several attempts on one question under one step
-ceiling. `Investigation::begin` leases steps to a first attempt,
+An `Investigation` governs several attempts on one question under one
+ceiling on steps, one on joins and one on memory. `Investigation::begin` leases steps to a first attempt,
 `Investigation::extend` leases more to an attempt that continues an
 earlier one, and `Investigation::run` runs it. Two branches from one
 continuation compete for what is left, and a branch that finds too few
@@ -77,6 +78,8 @@ steps receives a typed stop. The scopes of the opening request bound every
 attempt. Each attempt has a receipt of the steps reserved, spent by charge
 and replayed. An attempt that stops decides nothing, and its outcome holds
 the evidence that was already checked and the side that is still open.
+`Investigation::statement` gives the steps, the peak memory and the memory
+that the continuations and the records hold.
 
 A report carries the content identity of each piece of evidence it holds.
 An answer follows the content of a theory and not the order of its
@@ -100,8 +103,13 @@ triple of the graph. A term inside a triple term gets no node, and no
 literal of another datatype does. The output owns the labels of the nodes,
 and none is a label of the graph. The checker accepts the result only when no row is missing and a
 step concludes every row, and `Engine::verify_closure` checks the
-certificate again. A run that reaches its ceiling returns no triple and
-names the work that remains.
+certificate again. A stopped run names the work that remains and holds a
+continuation. `Materialized::partial` borrows its supported rows from the
+continuation. `Report::partial` does the same for a stopped chase. Each
+partial result carries its own identity and decides no absence.
+`Engine::resume_materialization` takes it with the same graph and profile
+and ends with the result of a run that was never interrupted. The steps of
+every run of a chain count toward its step ceiling.
 
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.

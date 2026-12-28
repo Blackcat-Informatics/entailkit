@@ -26,6 +26,7 @@ const RESOURCE: ResourceEnvelope = ResourceEnvelope {
     steps: CAP,
     source_units: CAP,
     expanded_occurrences: CAP,
+    ..ResourceEnvelope::UNBOUNDED
 };
 
 impl Native {

@@ -36,6 +36,11 @@ pub enum RequestError {
     /// The continuation holds a chase over other scopes than the request
     /// selects. A chase is not maintained when the scopes change.
     ChasedSelection,
+    /// The continuation is of a materialization under another profile.
+    OtherProfile,
+    /// The continuation is of a materialization of another graph. Two graphs
+    /// with the same triples in another order are two graphs here.
+    OtherGraph,
     /// A scope is named that the theory does not declare.
     UnknownScope {
         /// The name of the scope.
@@ -103,6 +108,11 @@ impl fmt::Display for RequestError {
             Self::ChasedSelection => {
                 formatter.write_str("the continuation is of a chase over other scopes")
             }
+            Self::OtherProfile => formatter
+                .write_str("the continuation is of a materialization under another profile"),
+            Self::OtherGraph => {
+                formatter.write_str("the continuation is of a materialization of another graph")
+            }
             Self::StaleSnapshot { expected, found } => write!(
                 formatter,
                 "the continuation is of snapshot {found} and the theory has snapshot {expected}"
@@ -127,6 +137,8 @@ impl StructuredError for RequestError {
         Question(error) => "request-question" { "cause" => Cause(error) },
         Continuation => "request-continuation" {},
         ChasedSelection => "request-chased-selection" {},
+        OtherProfile => "request-other-profile" {},
+        OtherGraph => "request-other-graph" {},
         UnknownScope { scope } => "request-unknown-scope" {
             "scope" => Identifier(scope),
         },
@@ -158,10 +170,20 @@ impl StructuredError for RequestError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdmittedRequest {
     pub(crate) theory: Digest,
-    pub(crate) question: Query,
     pub(crate) scope: ScopeId,
-    pub(crate) premises: Box<[ScopeId]>,
     pub(crate) contract: Contract,
+    pub(crate) asked: Asked,
+}
+
+/// What an attempt or a check reads of a request that passed admission.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) question: Query,
+    /// The scopes the request selects, in name order. The list is empty
+    /// until its memory is held.
+    pub(crate) premises: Box<[ScopeId]>,
+    /// The identity of the contract.
+    pub(crate) contract: Digest,
     pub(crate) resource: ResourceEnvelope,
 }
 
@@ -176,7 +198,7 @@ impl AdmittedRequest {
     /// The question as the theory holds it.
     #[must_use]
     pub const fn question(&self) -> &Query {
-        &self.question
+        &self.asked.question
     }
 
     /// The scope the question is asked in.
@@ -189,7 +211,7 @@ impl AdmittedRequest {
     /// name order.
     #[must_use]
     pub fn premises(&self) -> &[ScopeId] {
-        &self.premises
+        &self.asked.premises
     }
 
     /// The contract an answer must hold under.
@@ -201,6 +223,6 @@ impl AdmittedRequest {
     /// The ceilings on the work of the attempt.
     #[must_use]
     pub const fn resource(&self) -> ResourceEnvelope {
-        self.resource
+        self.asked.resource
     }
 }

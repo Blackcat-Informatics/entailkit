@@ -57,7 +57,8 @@
 //! [`Engine::materialize`] returns every triple that follows from an RDF
 //! 1.2 graph under a [`Regime`], with a [`MaterializationReport`] that
 //! states the rules that ran, the count of each and what the output leaves
-//! out. [`Engine::verify_closure`] checks its [`Certificate`] again. The
+//! out. [`Engine::verify_closure`] checks its [`Certificate`] again, and
+//! [`Engine::resume_materialization`] continues a run that stopped. The
 //! [`entailment`] module holds the regimes and the terms of a graph.
 //!
 //! [`Engine::discover`] lists the operations and semantic alternatives
@@ -77,6 +78,7 @@ mod engine;
 mod held;
 mod investigation;
 mod materialize;
+mod partial;
 mod rejection;
 mod report;
 mod request;
@@ -88,14 +90,17 @@ pub use investigation::{
     Branch, Denial, Investigation, Measure, Outcome, Receipt, Refused, Statement,
 };
 pub use materialize::{
-    Certificate, Grounds, MaterializationReport, Materialized, Regime, Run, Unfinished,
+    Certificate, Grounds, MaterializationContinuation, MaterializationReport, Materialized, Regime,
+    Run, Unfinished,
 };
+pub use partial::{PartialFacts, StratumStatus};
 pub use rejection::{Cause, Rejection};
 pub use report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
 };
 pub use request::{AdmittedRequest, Request, RequestError};
 
+pub use entailkit_chase::Firing;
 pub use entailkit_contract::{
     Assurance, Capabilities, Change, ClosureKey, Consequence, ConstraintKind, Context, Contract,
     ContractError, Descriptor, Envelopes, EpistemicEnvelope, Equality, Evolution, Facet, Grading,
@@ -103,9 +108,10 @@ pub use entailkit_contract::{
     ScopeGrant, Selection, Status, Structure, Syntax, Truth, ValueEnvelope,
 };
 pub use entailkit_core::{
-    Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Segment, SourcePath,
-    SourceRef,
+    Amounts, Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Quantity, Segment,
+    SourcePath, SourceRef,
 };
+pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// The entailment regimes and the RDF 1.2 terms that a materialization
 /// reads and returns.
 pub mod entailment {

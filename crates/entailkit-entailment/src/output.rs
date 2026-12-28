@@ -8,7 +8,8 @@ use alloc::format;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow};
+use entailkit_evidence::{Meter, Stop};
 use entailkit_rdf::{Term, Triple};
 
 /// What the label of a new blank node starts with. The rest is the identity
@@ -26,20 +27,36 @@ pub(crate) fn is_reserved(label: &str) -> bool {
 ///
 /// Two identities have labels that differ in the part of fixed length, with
 /// a number or without. The search ends, because the graph holds a finite
-/// number of labels.
-pub(crate) fn label(identity: &Digest, taken: &BTreeSet<&str>) -> Arc<str> {
+/// number of labels. The label is held as a name before it is kept.
+pub(crate) fn label(
+    identity: &Digest,
+    taken: &BTreeSet<&str>,
+    meter: &mut dyn Meter,
+) -> Result<Arc<str>, Stop> {
+    // The digest is 64 letters, and a number is at most 20 digits.
+    let most = (PREFIX.len() + 64 + 1 + 20) as u64;
+    let mut scratch = Scratch::default();
+    scratch.hold(most.saturating_mul(5), meter)?;
     let base = format!("{PREFIX}{identity}");
-    if !taken.contains(base.as_str()) {
-        return base.into();
-    }
-    let mut number = 1_u64;
-    loop {
-        let label = format!("{base}-{number}");
-        if !taken.contains(label.as_str()) {
-            return label.into();
-        }
+    let mut label = base.clone();
+    let mut number = 0_u64;
+    while taken.contains(label.as_str()) {
         number = number.saturating_add(1);
+        label = format!("{base}-{number}");
     }
+    meter.hold(Quantity::TermBytes, label.len() as u64)?;
+    meter.hold(Quantity::Memory, shared(&label))?;
+    let label = label.into();
+    scratch.end(meter);
+    Ok(label)
+}
+
+/// The bytes that a shared label requests: its text, and two counts beside
+/// it.
+pub(crate) const fn shared(label: &str) -> u64 {
+    bytes_of::<[usize; 2]>(1)
+        .saturating_add(label.len() as u64)
+        .next_multiple_of(align_of::<usize>() as u64)
 }
 
 /// A term of an output triple.
@@ -98,7 +115,15 @@ impl<'a> Triples<'a> {
         })
     }
 
-    pub(crate) fn push(&mut self, subject: Node<'a>, predicate: &'a str, object: Node<'a>) {
+    pub(crate) fn push(
+        &mut self,
+        subject: Node<'a>,
+        predicate: &'a str,
+        object: Node<'a>,
+        meter: &mut dyn Meter,
+    ) -> Result<(), Stop> {
+        grow(&mut self.0, 1, meter)?;
         self.0.push((subject, predicate, object));
+        Ok(())
     }
 }

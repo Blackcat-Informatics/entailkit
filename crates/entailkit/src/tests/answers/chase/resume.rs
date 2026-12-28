@@ -9,7 +9,9 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
+use entailkit_core::Quantity;
 use entailkit_datalog::Halt;
+use entailkit_evidence::Meter;
 
 use super::super::super::{fault, faults};
 use super::super::budget::{answer, attempt, open, rejected, scopes};
@@ -59,7 +61,7 @@ fn below(work: u64) -> impl Iterator<Item = u64> {
 /// The chase that a continuation holds.
 fn chased(held: &mut Continuation) -> &mut Chased {
     match &mut held.state {
-        Held::Chase(chased) => chased,
+        Held::Chase { chased, .. } => chased.as_mut().expect("an open chase"),
         Held::Facts(_) => panic!("expected a chase"),
     }
 }
@@ -104,7 +106,11 @@ fn a_resumed_chase_ends_as_an_uninterrupted_one_from_every_ceiling() {
             assert_eq!(stopped.closure, None);
             let spent = stopped.attempt.unwrap();
             let continuation = stopped.continuation.unwrap();
-            let again = resumed(&theory, &capped(&request, steps), continuation.clone());
+            let again = resumed(
+                &theory,
+                &capped(&request, steps),
+                continuation.try_clone().unwrap(),
+            );
             assert!(matches!(again.evaluation, Evaluation::Stopped(_)));
 
             let report = resumed(&theory, &request, continuation);
@@ -123,6 +129,154 @@ fn a_resumed_chase_ends_as_an_uninterrupted_one_from_every_ceiling() {
         let last = rows.map(|row| row.pass).max().unwrap();
         let parts: BTreeSet<u64> = left.into_iter().collect();
         assert!(parts.len() > last as usize + 1);
+    }
+}
+
+/// INVARIANT: a chase stopped before its last commit exposes exactly
+/// supported rows. A row of a firing names its witness and its premises.
+/// Every row occurs in the independently checked chase, and no absent row
+/// gives an answer.
+#[test]
+fn a_partial_chase_keeps_the_support_of_its_witnesses() {
+    use crate::{FactOrigin, StratumStatus, Value};
+
+    let (theory, queries) = stated(&RULES, &FACTS, &["e a"]);
+    let mut request = survey(queries[0]);
+    let whole = investigate(&theory, &request);
+    assert_eq!(whole.chase_status(), Some(StratumStatus::Complete));
+    let chase = closure(&whole);
+    let identities = chase.witness_identities(&theory).unwrap();
+    let value = |value: &Value| match *value {
+        Value::Constant(term) => theory.terms().digest(term).unwrap(),
+        Value::Witness(number) => identities[number as usize],
+    };
+    let count = whole.attempt.unwrap().peak.of(Quantity::Facts);
+    request.envelopes.resource.facts = count - 1;
+    let stopped = investigate(&theory, &request);
+    assert_eq!(stopped.information, Information::Undetermined);
+    let partial = stopped.partial().unwrap();
+    assert_eq!(partial.status, StratumStatus::LowerBound);
+    assert_eq!(partial.snapshot, Some(theory.snapshot()));
+    assert_eq!(partial.program, Some(theory.program()));
+    assert!((partial.record.positions() as u64) < count);
+    assert_ne!(partial.witnesses, []);
+    assert!(chase.witnesses.starts_with(partial.witnesses));
+    assert!(identities.starts_with(partial.record.witnesses));
+    let mut given = false;
+    for fact in partial.record.rows() {
+        let table = chase
+            .tables
+            .iter()
+            .find(|table| (table.sign, table.relation) == (fact.sign, fact.relation))
+            .unwrap();
+        let found = table.rows.iter().any(|row| {
+            row.values
+                .iter()
+                .map(value)
+                .eq(fact.arguments.iter().copied())
+        });
+        assert!(found);
+        let premises = match fact.origin {
+            FactOrigin::Stated => continue,
+            FactOrigin::Rule { premises, .. } => premises,
+            FactOrigin::Given(number) => {
+                given = true;
+                let (firing, atom) = partial.firing(*number).unwrap();
+                let law = &theory.rules()[firing.rule as usize];
+                assert_eq!(law.head[atom as usize].relation, fact.relation);
+                &firing.premises
+            }
+        };
+        assert!(premises.iter().all(|&number| number < fact.number));
+    }
+    assert!(given);
+    let held = stopped.continuation.unwrap();
+    let done = resumed(&theory, &survey(queries[0]), held);
+    assert_eq!(answer(&done), answer(&whole));
+    assert!(done.partial().is_none());
+}
+
+/// A meter that logs each step that the chase applies to its state, as the
+/// facts held after it, and stops after a number of steps.
+struct Commits {
+    left: u64,
+    taken: u64,
+    facts: u64,
+    log: Vec<u64>,
+}
+
+impl Commits {
+    fn over(state: &State, left: u64) -> Self {
+        Self {
+            left,
+            taken: 0,
+            facts: state.facts(),
+            log: Vec::new(),
+        }
+    }
+}
+
+impl Meter for Commits {
+    fn reserve(&mut self, steps: u64) -> Result<(), Stop> {
+        self.left = self.left.checked_sub(steps).ok_or(Stop::Cancelled)?;
+        self.taken += steps;
+        Ok(())
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        if quantity == Quantity::Facts {
+            self.facts += amount;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        if quantity == Quantity::Facts {
+            self.facts -= amount;
+        }
+    }
+
+    fn applied(&mut self) {
+        self.log.push(self.facts);
+    }
+}
+
+/// INVARIANT: no round of a chase is committed twice across a stop. The steps
+/// applied before the stop and those applied after it are together those of
+/// the chase that was not interrupted, in its order: the entry of the
+/// claims, each round of the rules, the firing that opens each pass and the
+/// end. The log counts them where they are applied and reads no steps of the
+/// search. A continuation that entered its last pass again would fire its
+/// triggers a second time and end with the same rows and a longer log.
+#[test]
+fn a_resumed_chase_commits_each_round_once() {
+    for (expected, (theory, _)) in [2, 1].into_iter().zip(chases()) {
+        let premises = [theory.scope("survey").unwrap()];
+        let certificate = certify(&theory, &premises, &mut ledger()).unwrap();
+        let run = |state: &mut State, left: u64| {
+            let mut meter = Commits::over(state, left);
+            let ran = chase(&theory, None, &premises, &certificate, state, &mut meter);
+            (ran, meter)
+        };
+        let (whole, all) = run(&mut State::default(), u64::MAX);
+        let whole = whole.unwrap();
+        let rows = whole.tables.iter().flat_map(|table| &table.rows);
+        let last = rows.map(|row| row.pass).max().unwrap();
+        // Each pass has a firing or the claims, and a round that closes it.
+        assert_eq!(last, expected);
+        assert!(all.log.len() > 2 * last as usize);
+        let mut kept = BTreeSet::new();
+        for left in 0..all.taken {
+            let mut state = State::default();
+            let (stopped, before) = run(&mut state, left);
+            assert_eq!(stopped, Err(Halt::Stopped(Stop::Cancelled)));
+            let (done, after) = run(&mut state, u64::MAX);
+            assert_eq!(done.as_ref(), Ok(&whole));
+            let both = [before.log.as_slice(), &after.log].concat();
+            assert_eq!(both, all.log, "a stop after {left} steps");
+            kept.insert(before.log.len());
+        }
+        assert_eq!(kept.len(), all.log.len() + 1);
     }
 }
 
@@ -193,7 +347,7 @@ fn a_cancelled_chase_keeps_its_passes() {
         assert_eq!(answer(&from_nothing), answer(&whole));
 
         let held = halfway(&theory, &request);
-        let report = engine().resume(&theory, &request, held.clone(), &cancellation);
+        let report = engine().resume(&theory, &request, held.try_clone().unwrap(), &cancellation);
         assert_eq!(report.evaluation, stopped);
         assert_eq!(report.information, Information::Undetermined);
         let kept = report.continuation.unwrap();
@@ -229,8 +383,8 @@ fn a_stop_in_the_certification_refuses_no_theory() {
             }
             searching += 1;
             assert_eq!(spend.search, 0);
-            let mut held = report.continuation.unwrap();
-            assert!(chased(&mut held).certificate.is_none());
+            let held = report.continuation.unwrap();
+            assert_eq!(held.memory(), 0);
             let ended = resumed(&theory, &request, held);
             assert_eq!(answer(&ended), answer(&whole));
         }
@@ -278,7 +432,7 @@ fn a_chase_does_not_continue_elsewhere() {
         )]
     };
     for (theory, request, error) in cases {
-        let report = resumed(theory, &request, held.clone());
+        let report = resumed(theory, &request, held.try_clone().unwrap());
         let Input::Invalid(rejection) = &report.input else {
             panic!("a chase continued from elsewhere: {error}");
         };
@@ -300,7 +454,7 @@ fn a_chase_does_not_continue_elsewhere() {
     let cases = [(ours, RequestError::ChasedSelection), (theirs, stale)];
     for (outcome, error) in cases {
         let held = outcome.report.continuation.unwrap();
-        let denied = home.extend(held.clone(), &both, 1 << 16, &never);
+        let denied = home.extend(held.try_clone().unwrap(), &both, 1 << 16, &never);
         let denied = denied.unwrap_err();
         assert_eq!(rejected(&denied), expected(error));
         assert_eq!(denied.continuation, Some(held));
@@ -317,7 +471,7 @@ fn a_damaged_certificate_ends_a_resumed_chase_before_any_pass() {
     let [(theory, request), (other, _)] = chases();
     let held = halfway(&theory, &request);
     let damaged = |change: &dyn Fn(&mut crate::TerminationCertificate)| {
-        let mut damaged = held.clone();
+        let mut damaged = held.try_clone().unwrap();
         change(chased(&mut damaged).certificate.as_mut().unwrap());
         let report = resumed(&theory, &request, damaged);
         assert_eq!(report.information, Information::Undetermined);

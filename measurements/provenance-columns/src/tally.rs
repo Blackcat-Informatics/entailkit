@@ -6,6 +6,8 @@
 use std::any::type_name;
 use std::fmt::Debug;
 
+use entailkit_core::{Account, Quantity};
+
 /// A result whose error ends the measurement.
 pub(crate) type Spent<T> = Result<T, String>;
 
@@ -33,13 +35,29 @@ impl Tally {
     }
 }
 
-/// A spend that adds to one count and refuses a count beyond 64 bits.
-pub(crate) fn count(total: &mut u64) -> impl FnMut(u64) -> Spent<()> {
-    move |steps| {
-        let sum = total.checked_add(steps);
-        *total = sum.ok_or("a count beyond 64 bits")?;
+/// An account that adds its steps to one count and holds nothing.
+pub(crate) struct Count<'a>(&'a mut u64);
+
+impl Account for Count<'_> {
+    type Stop = String;
+
+    fn spend(&mut self, steps: u64) -> Spent<()> {
+        let sum = self.0.checked_add(steps);
+        *self.0 = sum.ok_or("a count beyond 64 bits")?;
         Ok(())
     }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> Spent<()> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// An account of steps that adds to one count and refuses a count
+/// beyond 64 bits.
+pub(crate) fn count(total: &mut u64) -> Count<'_> {
+    Count(total)
 }
 
 /// A 64-bit position as an index of a list in memory.

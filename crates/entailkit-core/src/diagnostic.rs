@@ -72,6 +72,26 @@ impl SourcePath {
         self
     }
 
+    /// Makes room for more segments under the account that holds the path.
+    /// The old and new lists both count until the segments have moved.
+    ///
+    /// # Errors
+    ///
+    /// Returns the stop of the account on refusal.
+    pub fn grow<A: crate::Account + ?Sized>(
+        &mut self,
+        more: usize,
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        crate::grow(&mut self.0, more, account)
+    }
+
+    /// The bytes held by the list of path segments.
+    #[must_use]
+    pub const fn memory(&self) -> u64 {
+        crate::bytes_of::<Segment>(self.0.capacity())
+    }
+
     /// The steps of the path, outermost first.
     #[must_use]
     pub fn segments(&self) -> &[Segment] {

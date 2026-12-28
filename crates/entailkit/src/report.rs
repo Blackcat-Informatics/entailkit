@@ -6,11 +6,12 @@
 use core::fmt;
 
 use entailkit_contract::ResourceEnvelope;
-use entailkit_core::{Digest, Generation};
+use entailkit_core::{Amounts, Digest, Generation, Quantity};
 use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
 use entailkit_kernel::{Judgment, Refusal};
+use entailkit_session::Carried;
 use thin_rust_error::StructuredError;
 
 use crate::held::Held;
@@ -48,6 +49,9 @@ pub struct Attempt {
     /// [`Investigation`](crate::Investigation) also pays for its admission
     /// and its delivery, and no other attempt does.
     pub spend: Spend,
+    /// The most of each quantity that this attempt held at one time. The
+    /// joins include those of the attempts it continues.
+    pub peak: Amounts,
     /// The procedure that searched for evidence.
     pub strategy: &'static str,
     /// The engine that ran the attempt.
@@ -84,22 +88,51 @@ pub struct Identities {
 /// with the certificate that it ends. A continuation is a value of one
 /// process and has no stored form. Holding one proves nothing: a resumed
 /// attempt checks every piece of evidence it reports.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Continuation {
     /// The store that issued the terms the facts name.
     pub(crate) preparation: Generation,
     pub(crate) snapshot: Digest,
+    pub(crate) program: Digest,
     pub(crate) question: Digest,
     pub(crate) work: Work,
+    /// The candidate rows compared so far.
+    pub(crate) joins: u64,
     pub(crate) state: Held,
     /// The attempt of an investigation that returned it, or `None` when no
     /// investigation accounts for its work.
     pub(crate) origin: Option<Origin>,
 }
 
+impl Continuation {
+    /// Copies the continuation. An investigation holds the memory for
+    /// both copies until each is dropped or resumed. A continuation from
+    /// a direct engine call belongs to the host and has no shared budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Stop::BudgetExhausted`] before copying any facts when
+    /// the investigation cannot hold the additional memory.
+    pub fn try_clone(&self) -> Result<Self, Stop> {
+        // Charge the copy before its first allocation. The origin drops
+        // last so the charge also covers the release of every buffer.
+        let origin = self.origin.as_ref().map(Origin::try_clone).transpose()?;
+        Ok(Self {
+            preparation: self.preparation,
+            snapshot: self.snapshot,
+            program: self.program,
+            question: self.question,
+            work: self.work,
+            joins: self.joins,
+            state: self.state.clone(),
+            origin,
+        })
+    }
+}
+
 impl StructuredError for Continuation {
     thin_rust_error::error_visit! {
-        @record self { preparation, snapshot, question, work, state, origin } => "continuation" {
+        @record self { preparation, snapshot, program, question, work, joins, state, origin } => "continuation" {
             "snapshot" => Bytes(self.snapshot.as_bytes()),
             "question" => Bytes(self.question.as_bytes()),
             "steps" => Unsigned(u128::from(self.work.steps)),
@@ -108,6 +141,19 @@ impl StructuredError for Continuation {
 }
 
 impl Continuation {
+    /// What an attempt that continues from here takes over.
+    pub(crate) fn carried(&self) -> Carried {
+        Carried {
+            work: self.work,
+            held: self.state.amounts().with(Quantity::Joins, self.joins),
+        }
+    }
+
+    /// The memory of the facts held.
+    pub(crate) fn memory(&self) -> u64 {
+        self.state.memory()
+    }
+
     /// The snapshot identity of the theory the facts were derived from.
     #[must_use]
     pub const fn snapshot(&self) -> Digest {
@@ -206,7 +252,7 @@ impl Obligations {
 /// from the judgments of the checker alone. A report is a value a host
 /// reads: holding one proves nothing, and
 /// [`Engine::verify`](crate::Engine::verify) checks its evidence again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Report {
     /// Whether the request was admitted.
     pub input: Input,

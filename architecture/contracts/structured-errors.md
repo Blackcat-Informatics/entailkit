@@ -1,6 +1,6 @@
 # Structured errors
 
-A host that handles a failure reads its code and its fields, never its text. Every public error type of the libraries implements `StructuredError` of the first-party `thin-rust-error` package. A visitor receives one stable code for the variant and then each field as a typed value, with a nested error as a borrowed cause. Reading allocates nothing and renders no message. The `Display` output of each error is for people and carries no contract.
+A host that handles a failure reads its code and its fields, never its text. The libraries implement `StructuredError` of the first-party `thin-rust-error` package for their public errors. For `Unprepared<S>` the account's stop type `S` must also implement the trait. A visitor receives one stable code for the variant and then each field as a typed value, with a nested error as a borrowed cause. Reading allocates nothing and renders no message. The `Display` output of each error is for people and carries no contract.
 
 ## Rules
 
@@ -10,7 +10,7 @@ A host that handles a failure reads its code and its fields, never its text. Eve
   - A `code` is a name that the libraries choose, such as a ceiling, a facet or a kind. The values of each `code` field are fixed and listed in the tables, except two. The `id` of a `descriptor` is the stable identifier of a registered alternative, and `Engine::discover` returns each one. A code in the `path` of a `diagnostic` names a field of the input.
   - An `identifier` is a name that the caller supplied, such as a symbol, a variable or a scope. Inspection neither parses nor normalizes it.
   - A `bytes` field holds the 32 bytes of a content digest.
-  - Follow `cause` through the layers of one failure. Both `rejection` and `unread-faults` hold their errors in the list `diagnostics`. Each entry is a `diagnostic` with its own `cause`. A `record` holds a nested value such as a bound or a descriptor.
+  - Follow `cause` through the layers of one failure. The codes `rejection`, `unread-faults` and `unprepared-faults` hold their errors in the list `diagnostics`. Each entry is a `diagnostic` with its own `cause`. A `record` holds a nested value such as a bound or a descriptor.
 - A generation number names one arena within one process. A host compares two for equality and never stores one.
 - A visit reads the error in place. It leaves the error unchanged, and a host can skip a nested value, stop or fail without a second visit.
 - Only `TermError` returns a nested error from `source`, the `HandleError` of `term-handle`. A host that wants the structure reads the `cause` field and does not rely on `source`.
@@ -23,7 +23,7 @@ A host that handles a failure reads its code and its fields, never its text. Eve
 |---|---|---|
 | `generation` | The identity of one arena | `value` unsigned |
 | `handle` | A position in one arena | `index` unsigned, `generation` record `generation` |
-| `bound` | A named ceiling and the value that met it | `name` code, one of `steps`, `source_units`, `expanded_occurrences`, `order`, `limit` unsigned, `observed` unsigned |
+| `bound` | A named ceiling and the value that met it | `name` code, one of `steps`, `source_units`, `expanded_occurrences`, `order`, `joins`, `facts`, `term_bytes`, `proof_bytes`, `memory`, `limit` unsigned, `observed` unsigned |
 | `descriptor` | The record of one registered alternative | `facet` code, one of `syntax`, `models`, `consequence`, `truth`, `negation`, `equality`, `context`, `evolution`, `grading`, `change`, `structure`, `assurance`, `id` code, `admission` code and `evaluation` code, each one of `available`, `limited`, `planned` |
 | `unsupported-operand` | An argument of an atom that is an application or a function | `atom` record `handle`, `position` unsigned |
 | `unsupported-variable` | A variable that no body literal binds | `rule` unsigned, `variable` unsigned |
@@ -39,6 +39,8 @@ A continuation record identifies the snapshot and question and reports the work 
 |---|---|---|
 | `diagnostic` | `Diagnostic` | `kind` code, one of `invalid-input`, `unsupported`, `refused`, `limit-exceeded`, `path` list, outermost step first, each entry a `code` for a named field or an `unsigned` position in an ordered list, `bound` record `bound` or `absent`, `cause` cause |
 | `rejection` | `Rejection` | `diagnostics` list of causes, each a `diagnostic`, in the order the checks found them |
+| `unprepared-faults` | `Unprepared::Faults` | `diagnostics` list of causes, each a `diagnostic` with a `theory-*` cause, in admission order |
+| `unprepared-stopped` | `Unprepared::Stopped` | `cause` cause supplied by the account, such as `bound` or `stop-*` |
 | `cause-theory` | `Cause::Theory` | `cause` cause `theory-*` |
 | `cause-contract` | `Cause::Contract` | `cause` cause `contract-*` |
 | `cause-request` | `Cause::Request` | `cause` cause `request-*` |
@@ -100,6 +102,8 @@ A continuation record identifies the snapshot and question and reports the work 
 | `request-question` | `RequestError::Question` | `cause` cause `handle-*` |
 | `request-continuation` | `RequestError::Continuation` | none |
 | `request-chased-selection` | `RequestError::ChasedSelection` | none |
+| `request-other-profile` | `RequestError::OtherProfile` | none |
+| `request-other-graph` | `RequestError::OtherGraph` | none |
 | `request-unknown-scope` | `RequestError::UnknownScope` | `scope` identifier |
 | `request-scope-not-selected` | `RequestError::ScopeNotSelected` | `scope` identifier |
 | `request-contract-mismatch` | `RequestError::ContractMismatch` | `prepared` bytes, `requested` bytes |

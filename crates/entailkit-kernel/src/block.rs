@@ -18,6 +18,7 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
+use entailkit_core::{bytes_of, map_bytes};
 use entailkit_evidence::{Block, BlockStep, Placeholder, Support, Uncertain};
 use entailkit_ir::{Rule, SignedAtom};
 
@@ -36,6 +37,7 @@ pub(crate) fn replayed(
     reader: &mut Reader<'_>,
     blocks: &[Block],
 ) -> Result<BTreeSet<Key>, Refusal> {
+    reader.hold(map_bytes::<Key>(blocks.len()))?;
     let mut covered = BTreeSet::new();
     for (entry, block) in blocks.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -49,7 +51,9 @@ pub(crate) fn replayed(
         let (Some(rule), Some(creator), true) = (rule, creator, covered.insert(key)) else {
             return Err(Uncertain::Block { entry }.into());
         };
+        let mark = reader.mark();
         Replay::open(reader, entry, block, rule, creator)?.check(reader, block, rule)?;
+        reader.rewind(mark);
     }
     Ok(covered)
 }
@@ -75,6 +79,12 @@ impl Replay {
         creator: &Rule,
     ) -> Result<Self, Refusal> {
         let creators = count(creator.variables.len());
+        // The values of the creator, those of the rule, and those with the
+        // values of the existential variables.
+        let values = rule.variables.len().saturating_mul(2);
+        let values = values.saturating_add(creator.variables.len());
+        let steps = bytes_of::<Row>(block.steps.len());
+        reader.hold(steps.saturating_add(bytes_of::<Placeholder>(values)))?;
         let created: Vec<_> = (0..creators).map(Placeholder::Creator).collect();
         let witness = Placeholder::Creator(creator.universals().saturating_add(block.witness));
         let value = |variable| {
@@ -129,10 +139,13 @@ impl Replay {
         if !fits {
             return Ok(None);
         }
+        let mark = reader.mark();
         let body = rows(reader, law, &law.body, &step.substitution)?;
         if !self.held(reader, &body, &step.premises)? {
             return Ok(None);
         }
+        drop(body);
+        reader.rewind(mark);
         Ok(rows(reader, law, &law.head, &step.substitution)?.pop())
     }
 
@@ -163,10 +176,11 @@ fn rows(
     values: &[Placeholder],
 ) -> Result<Vec<Row>, Refusal> {
     let width = count(rule.variables.len());
+    reader.hold(bytes_of::<Row>(atoms.len()))?;
     let mut rows = Vec::with_capacity(atoms.len());
     for atom in atoms {
         let read = Atom::read(reader, atom, width)?;
-        let row = read.row(reader.meter, Placeholder::Constant, values)?;
+        let row = read.row(reader, Placeholder::Constant, values)?;
         rows.push((read.node, row));
     }
     Ok(rows)

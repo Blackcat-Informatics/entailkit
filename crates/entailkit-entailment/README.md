@@ -12,7 +12,9 @@ It states an RDF 1.2 graph, the axioms and the rules of a regime as one
 typed theory over a relation of three operands and reads the triples and
 their counts from a closure or a chase that the checker accepted. It
 proposes a closure through the EntailKit Datalog evaluator. A theory with a
-rule that creates a blank node is chased by the library. A profile names the
+rule that creates a blank node is chased by the library. The reading of a
+graph and the output reserve their steps and their memory on the meter of the
+caller before they copy a name or a label. A profile names the
 regime and the rules that run:
 
 - `Simple` has no rule. The closure of a graph is the graph.

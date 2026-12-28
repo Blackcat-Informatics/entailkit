@@ -10,7 +10,10 @@ this crate's items.
 
 It provides handles that carry the generation of their arena, diagnostics
 with a kind, a source path, a bound and a typed cause, content digests,
-deterministic framing for structural keys and source references. It holds no
+deterministic framing for structural keys, whose digest needs no copy of
+the key, and source references. It names
+the quantities that ceilings bound, and an `Account` is what an operation
+reserves steps on and holds quantities in before it takes them. It holds no
 solver state and uses no host service.
 
 The crate is `no_std` and compiles for `wasm32-unknown-unknown`. It

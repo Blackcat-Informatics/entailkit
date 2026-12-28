@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use entailkit::{Derivation, Explanation, PreparedTheory, ScopeId, Sign, Step, Table, TermId};
+use entailkit_core::Account;
 use entailkit_relations::{Records, Run, Solutions};
 
 use crate::evaluate::State;
@@ -186,7 +187,7 @@ impl Walk<'_> {
                 for literal in 1..=plan.body.len() {
                     let number = probe.fact(literal, at, &mut spend)?;
                     numbers.push(number.ok_or("a premise without a number")?);
-                    spend(1)?;
+                    spend.spend(1)?;
                 }
                 offer(plan, &values, &numbers)?;
             }
@@ -203,9 +204,9 @@ fn joined(state: &State<'_>, plan: &Plan, row: &[u32], steps: &mut u64) -> Spent
     let mut records = Records::new(row.len());
     records.push(row, &mut spend)?;
     let sorted = records.sort(&mut spend)?;
-    let mut pick = |group: &[u64], _: &mut _| Ok(group[0]);
+    let mut pick = |group: &[u64], _: &mut _| Spent::Ok(group[0]);
     let (head, _) = sorted.run(&[], 0, &mut pick, &mut spend)?;
-    let mut solutions = Solutions::start(plan.width);
+    let mut solutions = Solutions::start(plan.width, &mut spend)?;
     solutions = solutions.extend(&plan.pattern, &[&head], &mut spend)?;
     for (subgoal, pattern) in plan.body.iter().zip(&plan.patterns) {
         let runs: Vec<&Run> = state.extents[subgoal.source].rows.runs().collect();
@@ -256,14 +257,13 @@ fn levels(
                     .or_default()
                     .push(state.program.terms(row));
             }
-            Ok(())
+            Spent::Ok(())
         };
         let mut read = 0;
         let mut spend = count(&mut read);
         for run in state.extents[node].rows.runs() {
             run.each(&mut visit, &mut spend)?;
         }
-        drop(spend);
         *steps += read + copied;
         for (height, rows) in held {
             levels[height as usize].push(Table {

@@ -15,6 +15,7 @@ use core::fmt::Write;
 use entailkit_core::Arena;
 use entailkit_datalog::Halt;
 use entailkit_entailment::{GraphFault, Unread};
+use entailkit_ir::Unprepared;
 use entailkit_kernel::Refusal;
 use entailkit_rdf::GraphError;
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
@@ -299,6 +300,8 @@ const REQUESTS: &[(&dyn StructuredError, &str)] = &[
     ),
     (&RequestError::Continuation, "request-continuation"),
     (&RequestError::ChasedSelection, "request-chased-selection"),
+    (&RequestError::OtherProfile, "request-other-profile"),
+    (&RequestError::OtherGraph, "request-other-graph"),
     (&RequestError::CeilingReached, "request-ceiling-reached"),
     (&RequestError::Unaccounted, "request-unaccounted"),
     (&RequestError::Unfunded, "request-unfunded"),
@@ -649,6 +652,32 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
         ),
     ]);
     assert_reads(TERMS);
+}
+
+/// INVARIANT: a refusal by the account and a faulty draft have distinct
+/// codes. Both retain the nested cause.
+#[test]
+fn preparation_distinguishes_a_stop_from_a_fault() {
+    let faults = Unprepared::<Stop>::Faults(vec![Diagnostic::new(
+        Kind::InvalidInput,
+        SourcePath::root().field("claims").index(1),
+        TheoryError::IllSorted,
+    )]);
+    let bound = Bound {
+        name: "memory",
+        ..STEPS
+    };
+    assert_reads(&[
+        (
+            &Unprepared::Stopped(bound),
+            "unprepared-stopped cause=cause:(bound name=code:memory limit=unsigned:8 observed=unsigned:9)",
+        ),
+        (
+            &faults,
+            "unprepared-faults diagnostics=[cause:(diagnostic kind=code:invalid-input \
+            path=[code:claims unsigned:1] bound=absent cause=cause:(theory-ill-sorted))]",
+        ),
+    ]);
 }
 
 /// INVARIANT: each contract and request error reads with its documented

@@ -7,10 +7,13 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use entailkit_core::{Arena, Digest, Domain, Handle, HandleError, KeyWriter};
+use entailkit_core::{
+    Arena, Digest, Domain, Handle, HandleError, KeyWriter, bytes_of, entered, key_bytes,
+    lists_bytes, map_bytes,
+};
 
 use crate::error::TermError;
-use crate::types::{SortId, Type, TypeId, Types};
+use crate::types::{PART, SortId, Type, TypeId, Types};
 
 /// The layout version of symbol and term keys.
 const VERSION: u8 = 1;
@@ -94,6 +97,32 @@ type Closed = BTreeMap<(TermId, u32), TermId>;
 /// under the binders.
 type Binders = BTreeMap<VariableId, u32>;
 
+/// What one operation on a store can add to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Addition {
+    /// A sort with a name of some bytes.
+    Sort(usize),
+    /// A type.
+    Type,
+    /// A symbol with a name of some bytes.
+    Symbol(usize),
+    /// A variable with a name of some bytes.
+    Variable(usize),
+    /// A term with some arguments, those of its head included.
+    Term(usize),
+    /// The terms that closing a term over some variables rebuilds. The term
+    /// has some nodes.
+    Closed {
+        /// The nodes, with each part that is shared counted once for each
+        /// place it stands in.
+        nodes: u64,
+        /// The number of variables.
+        variables: usize,
+    },
+    /// An abstraction over a body of some nodes, with its type.
+    Abstraction(u64),
+}
+
 /// A store of sorts, types, symbols, variables and well-typed terms.
 ///
 /// Equal terms share one handle. A handle is valid only in the store that
@@ -106,13 +135,117 @@ pub struct TermStore {
     variables: Arena<Variable>,
     terms: Arena<TermEntry>,
     interned: BTreeMap<Term, TermId>,
+    /// The size of the symbols, the variables and the terms.
+    bytes: u64,
+    /// The bytes that the names and the arguments box.
+    boxed: u64,
+    /// An upper bound on the name in a repeated binder diagnostic.
+    longest_variable: usize,
 }
 
 impl TermStore {
+    /// The bytes the store requests besides itself, with its maps at an upper
+    /// bound.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        self.types
+            .memory()
+            .saturating_add(self.symbols.memory())
+            .saturating_add(map_bytes::<(Box<str>, SymbolId)>(self.symbol_names.len()))
+            .saturating_add(self.variables.memory())
+            .saturating_add(self.terms.memory())
+            .saturating_add(map_bytes::<(Term, TermId)>(self.interned.len()))
+            .saturating_add(self.boxed)
+    }
+
+    /// The most bytes that an operation requests beyond
+    /// [`TermStore::memory`]: what the store keeps of it, and what the
+    /// operation needs until it ends.
+    #[must_use]
+    pub fn room(&self, addition: Addition) -> u64 {
+        match addition {
+            Addition::Sort(name) => self.types.sort_room(name),
+            Addition::Type => self.types.type_room(),
+            Addition::Symbol(name) => self
+                .symbols
+                .room(1)
+                .saturating_add(entered::<(Box<str>, SymbolId)>(self.symbol_names.len(), 1))
+                .saturating_add(bytes_of::<[u8; 2]>(name))
+                .saturating_add(key_bytes(name as u64)),
+            Addition::Variable(name) => self.variables.room(1).saturating_add(name as u64),
+            Addition::Term(arguments) => self.term_room(1, arguments),
+            Addition::Closed { nodes, variables } => {
+                let nodes = usize::try_from(nodes).unwrap_or(usize::MAX);
+                // A repeated binder copies one name into its diagnostic.
+                let name = if variables > 1 {
+                    self.longest_variable
+                } else {
+                    0
+                };
+                // A term is copied while its parts are rebuilt in a list.
+                self.term_room(nodes, nodes)
+                    .saturating_add(bytes_of::<TermId>(nodes))
+                    .saturating_add(lists_bytes::<TermId>(1, nodes))
+                    .saturating_add(map_bytes::<((TermId, u32), TermId)>(nodes))
+                    .saturating_add(lists_bytes::<(TermId, u32)>(1, nodes))
+                    .saturating_add(map_bytes::<(VariableId, u32)>(variables))
+                    .saturating_add(name as u64)
+            }
+            Addition::Abstraction(nodes) => {
+                let nodes = nodes.saturating_add(1);
+                let closed = Addition::Closed {
+                    nodes,
+                    variables: 1,
+                };
+                self.room(closed).saturating_add(self.types.type_room())
+            }
+        }
+    }
+
+    /// The most bytes that interning some terms with some arguments together
+    /// requests. A term is held once in its place and once as a key.
+    fn term_room(&self, terms: usize, arguments: usize) -> u64 {
+        let named = bytes_of::<Digest>(arguments.saturating_add(3));
+        self.terms
+            .room(terms)
+            .saturating_add(entered::<(Term, TermId)>(self.interned.len(), terms))
+            .saturating_add(bytes_of::<[TermId; 2]>(arguments))
+            .saturating_add(key_bytes(named))
+    }
+
     /// Creates an empty store.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The size of what the store holds: each name at its length, and four
+    /// bytes for the kind of each sort, symbol, variable, type and term and
+    /// for each part it names. It is the same on every target.
+    #[must_use]
+    pub const fn bytes(&self) -> u64 {
+        self.types.bytes().saturating_add(self.bytes)
+    }
+
+    /// The most bytes that [`TermStore::bytes`] grows by when one term of
+    /// some parts is stated.
+    #[must_use]
+    pub const fn term_size(parts: u64) -> u64 {
+        PART.saturating_mul(parts.saturating_add(1))
+    }
+
+    /// The most bytes that [`TermStore::bytes`] grows by when a term is
+    /// closed that has some nodes when it is written out.
+    #[must_use]
+    pub const fn closed_size(nodes: u64) -> u64 {
+        // A node has at most three numbers besides its place in another.
+        nodes.saturating_mul(4 * PART)
+    }
+
+    /// Counts a named declaration.
+    fn named_size(&mut self, name: &str) {
+        let size = (name.len() as u64).saturating_add(Self::term_size(1));
+        self.bytes = self.bytes.saturating_add(size);
     }
 
     /// Returns the base sort of a name, declaring it on first use.
@@ -214,6 +347,8 @@ impl TermStore {
             digest: key.finish().digest(),
         };
         let id = self.symbols.push(symbol)?;
+        self.named_size(name);
+        self.boxed = self.boxed.saturating_add(bytes_of::<[u8; 2]>(name.len()));
         self.symbol_names.insert(name.into(), id);
         Ok(id)
     }
@@ -261,10 +396,14 @@ impl TermStore {
     /// full store.
     pub fn variable(&mut self, name: &str, ty: TypeId) -> Result<VariableId, TermError> {
         self.types.get(ty)?;
-        Ok(self.variables.push(Variable {
+        let id = self.variables.push(Variable {
             name: name.into(),
             ty,
-        })?)
+        })?;
+        self.longest_variable = self.longest_variable.max(name.len());
+        self.named_size(name);
+        self.boxed = self.boxed.saturating_add(name.len() as u64);
+        Ok(id)
     }
 
     /// The name a variable was declared with.
@@ -601,7 +740,17 @@ impl TermStore {
             free,
             expanded,
         };
+        let parts = match &term {
+            Term::Const(_) | Term::Free(_) => 1,
+            Term::Bound { .. } | Term::Lam { .. } => 2,
+            Term::App { arguments, .. } => (arguments.len() as u64).saturating_add(1),
+        };
         let id = self.terms.push(entry)?;
+        self.bytes = self.bytes.saturating_add(Self::term_size(parts));
+        if let Term::App { arguments, .. } = &term {
+            let boxed = bytes_of::<[TermId; 2]>(arguments.len());
+            self.boxed = self.boxed.saturating_add(boxed);
+        }
         self.interned.insert(term, id);
         Ok(id)
     }

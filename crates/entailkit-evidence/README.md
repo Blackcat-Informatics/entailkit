@@ -23,7 +23,8 @@ conclude the rows. Every field is public and the crate checks nothing: holding a
 piece of evidence proves nothing.
 
 The crate also names the first obligation a checker finds unmet, the
-reasons an operation stops, the meter an operation reserves its steps on,
+reasons an operation stops, the meter an operation reserves its steps on
+and holds its other quantities in, the size of each piece of evidence,
 and the values of the independent fields of a result: information,
 evaluation, completeness and preservation. It runs no search and no check.
 

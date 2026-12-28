@@ -4,11 +4,12 @@
 //! Why a draft was not admitted.
 
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::{Bound, HandleError, Kind};
+use entailkit_core::{Bound, Diagnostic, HandleError, Kind};
 use entailkit_terms::TermError;
-use thin_rust_error::StructuredError;
+use thin_rust_error::{ErrorValue, StructuredError};
 
 /// A part of the theory language that no registered evaluator covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -257,5 +258,24 @@ impl From<TermError> for TheoryError {
             TermError::OpenTerm { variable } => Self::FreeVariable { name: variable },
             TermError::RepeatedBinder { variable } => Self::RepeatedVariable { name: variable },
         }
+    }
+}
+
+/// Why a draft gave no theory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unprepared<S> {
+    /// The draft is at fault or passes a ceiling of its admission.
+    Faults(Vec<Diagnostic<TheoryError>>),
+    /// The account of the admission refused, which says nothing about the
+    /// draft.
+    Stopped(S),
+}
+
+impl<S: StructuredError> StructuredError for Unprepared<S> {
+    thin_rust_error::error_visit! {
+        Stopped(stop) => "unprepared-stopped" { "cause" => Cause(stop) },
+        Faults(diagnostics) => "unprepared-faults" {
+            "diagnostics" => List(diagnostics.iter().map(|fault| ErrorValue::Cause(fault))),
+        },
     }
 }

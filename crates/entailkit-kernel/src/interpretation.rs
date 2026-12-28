@@ -16,6 +16,7 @@ use alloc::collections::{BTreeMap, BTreeSet, btree_set};
 use alloc::vec;
 use alloc::vec::Vec;
 
+use entailkit_core::{Quantity, bytes_of, map_bytes};
 use entailkit_evidence::{Interpretation, Meter, Mismatch, Unsupported};
 use entailkit_ir::{Force, Operand, PreparedTheory, Query, Rule, Sign};
 use entailkit_terms::{SymbolId, Term, TermId, Type, TypeId};
@@ -58,9 +59,14 @@ pub(crate) fn satisfied<'a>(
     interpretation: &'a Interpretation,
 ) -> Result<Tables<'a>, Refusal> {
     let mut tables = Tables::new();
+    reader.hold(map_bytes::<((Sign, SymbolId), Rows<'_>)>(
+        interpretation.tables.len(),
+    ))?;
     for (position, table) in interpretation.tables.iter().enumerate() {
         reader.meter.reserve(1)?;
         let position = count(position);
+        reader.hold(map_bytes::<&[TermId]>(table.rows.len()))?;
+        let mark = reader.mark();
         let operands = signature(reader, position, table.relation)?;
         let rows = tables.entry((table.sign, table.relation)).or_default();
         for (row, entries) in table.rows.iter().enumerate() {
@@ -70,14 +76,17 @@ pub(crate) fn satisfied<'a>(
             well_formed(reader.theory, position, count(row), &operands, entries)?;
             rows.insert(&**entries);
         }
+        reader.rewind(mark);
     }
     premises(reader, &tables)?;
     let theory = reader.theory;
     for (position, rule) in theory.rules().iter().enumerate() {
         reader.meter.reserve(1)?;
+        let mark = reader.mark();
         if let Some(law) = Law::read(reader, &tables, count(position), rule)? {
-            law.closed(reader.meter)?;
+            law.closed(reader)?;
         }
+        reader.rewind(mark);
     }
     Ok(tables)
 }
@@ -98,6 +107,7 @@ pub(crate) fn signature(
             Type::Base(_) => return Err(Mismatch::Table { table }.into()),
             Type::Arrow { argument, result } => {
                 reader.meter.reserve(1)?;
+                reader.grow(&mut operands)?;
                 operands.push(argument);
                 ty = result;
             }
@@ -150,6 +160,7 @@ fn premises(reader: &mut Reader<'_>, tables: &Tables<'_>) -> Result<(), Refusal>
         let Some(rows) = tables.get(&(claim.content.sign, claim.content.relation)) else {
             continue;
         };
+        let mark = reader.mark();
         let fact = reader.instance(&claim.content, &[])?;
         if !rows.contains(&*fact.arguments) {
             return Err(Mismatch::Asserted {
@@ -157,6 +168,7 @@ fn premises(reader: &mut Reader<'_>, tables: &Tables<'_>) -> Result<(), Refusal>
             }
             .into());
         }
+        reader.rewind(mark);
     }
     Ok(())
 }
@@ -194,6 +206,7 @@ impl<'a> Law<'a> {
         };
         let width = count(law.variables.len());
         reader.meter.reserve(law.body.len() as u64)?;
+        reader.hold(bytes_of::<(Vec<Operand>, &Rows<'_>)>(law.body.len()))?;
         let mut body = Vec::with_capacity(law.body.len());
         for (literal, atom) in law.body.iter().enumerate() {
             let Some(rows) = tables.get(&(atom.sign, atom.relation)) else {
@@ -212,10 +225,13 @@ impl<'a> Law<'a> {
     }
 
     /// Checks that the head is a row for every way the body holds.
-    fn closed(&self, meter: &mut dyn Meter) -> Result<(), Refusal> {
+    fn closed(&self, reader: &mut Reader<'_>) -> Result<(), Refusal> {
+        let bound = searching::<Frame<'_>, usize, _>(&self.body);
+        reader.hold(bound + bindings(self.variables, &self.head))?;
+        let meter = &mut *reader.meter;
         meter.reserve(self.variables as u64)?;
         let mut binding: Vec<Option<TermId>> = vec![None; self.variables];
-        let mut frames: Vec<Frame<'_>> = Vec::new();
+        let mut frames: Vec<Frame<'_>> = Vec::with_capacity(self.body.len());
         let mut descend = true;
         loop {
             if descend {
@@ -223,7 +239,7 @@ impl<'a> Law<'a> {
                     Some((pattern, rows)) => frames.push(Frame {
                         pattern,
                         rows: rows.iter(),
-                        bound: Vec::new(),
+                        bound: Vec::with_capacity(pattern.len()),
                     }),
                     None => self.concluded(meter, &binding)?,
                 }
@@ -242,6 +258,7 @@ impl<'a> Law<'a> {
                 continue;
             };
             meter.reserve(1_u64.saturating_add(row.len() as u64))?;
+            meter.hold(Quantity::Joins, 1)?;
             descend = matches(frame.pattern, row, &mut binding, &mut frame.bound);
         }
     }
@@ -262,6 +279,19 @@ impl<'a> Law<'a> {
             Err(Mismatch::Law { rule: self.rule }.into())
         }
     }
+}
+
+/// The bytes of one frame `F` for each body literal and one entry `E` for
+/// each operand, which the search for the ways a body holds requests.
+pub(crate) fn searching<F, E, R>(body: &[(Vec<Operand>, R)]) -> u64 {
+    let operands = body.iter().map(|(pattern, _)| pattern.len()).sum();
+    bytes_of::<F>(body.len()) + bytes_of::<E>(operands)
+}
+
+/// The bytes of the values of the variables of a rule and of one row of its
+/// head.
+pub(crate) const fn bindings(variables: usize, head: &[Operand]) -> u64 {
+    bytes_of::<Option<TermId>>(variables) + bytes_of::<TermId>(head.len())
 }
 
 /// The value a binding gives a variable of the head of a rule.
