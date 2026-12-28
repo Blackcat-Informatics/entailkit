@@ -21,6 +21,7 @@ allow = [
     "entailkit-session",
     "entailkit-terms",
     "thin-rust-error",
+    "thin-rust-sha2",
 ]
 
 [sources]

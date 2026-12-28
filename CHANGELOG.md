@@ -11,6 +11,8 @@
   from crates.io, so a host reads a failure without its message. The
   [structured error schema](architecture/contracts/structured-errors.md)
   lists each code with its fields.
+- `entailkit-core` computes SHA-256 with `thin-rust-sha2`. The digest
+  bytes, their display and the identities they name stay the same.
 - RDF `Literal` equality ignores ASCII case in language tags. `"x"@en` and
   `"x"@EN` name one constant and join in rules. A triple stated with both
   spellings counts once. The output uses the lexicographically least tag

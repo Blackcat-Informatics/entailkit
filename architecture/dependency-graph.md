@@ -91,12 +91,12 @@ flowchart TD
   Corr --> Native
   Ent --> Native
   Rdf --> Native
-  Native -- "structured errors" --> Thin[thin-rust foundation packages]
+  Native -- "structured errors and SHA-256" --> Thin[thin-rust foundation packages]
 ```
 
 No package of this workspace takes a PurRDF, Isotrip or GMEOW crate. [The border](representation/rdf12.md#the-border) governs how a consumer reaches the engine.
 
-The libraries use a [foundation package](#foundation-packages) for [structured errors](contracts/structured-errors.md). The allocation probe belongs to measurements outside the workspace. Neither shipped packages nor routine tests link it.
+The libraries use [foundation packages](#foundation-packages) for [structured errors](contracts/structured-errors.md) and SHA-256. The core owns the framing and the byte order of [content identities](representation/identity-and-occurrences.md). The allocation probe belongs to measurements outside the workspace. Neither shipped packages nor routine tests link it.
 
 Only the RDF integration layer and its consumers require the graph carrier. The facade is one of those consumers: it reaches the RDF views through `entailment`, for the operation that takes a graph. A native solver takes low-level lexical, numeric and hashing primitives from this workspace, or from a `thin-rust` foundation package admitted under the [dependency rule](../GOALS.md#minimal-third-party-crates-and-dependencies), and links no RDF evaluator. Direct native invocation must run with no graph or file parser. Keep the declaration codecs and syntax trees that shape evaluation needs in this workspace, below every consumer. Split shared syntax into a leaf if necessary.
 

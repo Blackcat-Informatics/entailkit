@@ -51,6 +51,7 @@ name = "entailkit-core"
 version = "0.1.2"
 dependencies = [
  "thin-rust-error",
+ "thin-rust-sha2",
 ]
 
 [[package]]
@@ -148,3 +149,9 @@ name = "thin-rust-error"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95150ff6ccb431f48904717b4c12e031aa370882f40e3995a3e9411289df9a7e"
+
+[[package]]
+name = "thin-rust-sha2"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "933ce5ddf95acb389a8f9ac61ef3c60eb8fc973dab719a5899e1f959d65f086a"
