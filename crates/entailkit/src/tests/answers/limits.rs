@@ -17,6 +17,7 @@ use super::super::capping;
 use super::budget::{answer, attempt, open, scopes};
 use super::chase::stated;
 use super::recursion::{BACK, FACTS, FAR, LINE, line, place, resumed};
+use super::selections::Refusing;
 use super::{Relation, WIDE, asked, chosen, engine, generated, investigate};
 use crate::engine::{Delivery, Settled, inputs, run};
 use crate::held::Held;
@@ -385,4 +386,78 @@ fn branches_share_the_ceiling_on_joins() {
     assert_eq!(stop.quantity(), Some(Quantity::Joins));
     assert_eq!(second.report.information, Information::Undetermined);
     assert!(shared.statement().balance.joins < 2 * joins);
+}
+
+/// BOUNDARY: a chase over a wide frontier ends at the peak it states. At
+/// every lower ceiling on memory it stops before the step that needs more,
+/// and the attempt that resumes it ends with the same evidence.
+#[test]
+fn a_chase_over_a_wide_frontier_stops_below_its_peak_and_ends_at_it() {
+    let rule = "c u v w x y > s u v w x y z";
+    let (theory, asks) = stated(&[rule], &["c a b d e f", "c b a d e f"], &["c a b d e f"]);
+    let request = asked(asks[0], &["survey"], WIDE.steps);
+    let whole = investigate(&theory, &request);
+    let peak = whole.attempt.unwrap().peak.of(Quantity::Memory);
+    let mut ceiling = CONTROL;
+    while ceiling < peak {
+        let stopped = investigate(&theory, &limited(&request, Quantity::Memory, ceiling));
+        let Evaluation::Stopped(stop) = stopped.evaluation else {
+            panic!("the chase needs {peak} bytes and ended at {ceiling}");
+        };
+        ceiling = reached(stop, Quantity::Memory, ceiling);
+        let done = resumed(&theory, &request, stopped.continuation.unwrap());
+        assert_eq!(answer(&done), answer(&whole));
+    }
+    assert_eq!(ceiling, peak);
+    let done = investigate(&theory, &limited(&request, Quantity::Memory, peak));
+    assert_eq!(answer(&done), answer(&whole));
+}
+
+/// BOUNDARY: a pass that is refused the flags of its satisfied frontiers, one
+/// byte for each, stops and returns no evidence, and the attempt that
+/// resumes it ends as one that was never stopped. The columns of the rows
+/// can take one byte for each too, so every request of that size is refused
+/// in its turn. The number of frontiers is prime, so no list of wider
+/// entries is of that size. Every frontier is satisfied, so no trigger fires.
+#[test]
+fn a_pass_without_room_for_its_flags_commits_nothing() {
+    const FRONTIERS: usize = 61;
+    let named = |head: &str| {
+        let fact = |at| alloc::format!("{head} a{at}");
+        (0..FRONTIERS).map(fact).collect::<Vec<_>>()
+    };
+    let mut facts = named("c");
+    facts.extend(named("s b"));
+    let facts: Vec<&str> = facts.iter().map(|fact| &**fact).collect();
+    let (theory, asks) = stated(&["c x > s z x"], &facts, &["c a0"]);
+    let request = asked(asks[0], &["survey"], WIDE.steps);
+    let asked = engine().admit(&theory, &request).unwrap().asked;
+    let chase = |state: Held, meter: &mut Refusing| {
+        let paid = (Ok(()), Delivery::Unpriced);
+        run(&theory, &asked, state, Proofs::Kept, paid, meter)
+    };
+    let fresh = || Held::new(&theory, asked.premises.iter().copied());
+    let mut free = Refusing::default();
+    let whole = chase(fresh(), &mut free);
+    assert_eq!(whole.halt, None);
+    let sizes = (1..).zip(&free.requests);
+    let refused = sizes.filter(|&(_, &size)| size == FRONTIERS as u64);
+    let refused: Vec<usize> = refused.map(|(number, _)| number).collect();
+    assert_ne!(refused, []);
+    for number in refused {
+        let mut full = Refusing {
+            refused: Some(number),
+            ..Refusing::default()
+        };
+        let stopped = chase(fresh(), &mut full);
+        assert_eq!(stopped.halt, Some(Halt::Stopped(Stop::Cancelled)));
+        assert_eq!(delivered(&stopped.settled), 0);
+        let mut rest = Refusing {
+            held: stopped.state.memory(),
+            ..Refusing::default()
+        };
+        let done = chase(stopped.state, &mut rest);
+        assert_eq!(done.halt, None);
+        assert_eq!(done.settled.checked, whole.settled.checked);
+    }
 }

@@ -291,16 +291,16 @@ fn asked(question: Option<&Digest>, formatter: &mut fmt::Formatter<'_>) -> fmt::
 /// order. The identity of a constant is the digest of its term.
 ///
 /// The key is of a domain of its own, so no witness has the identity of a
-/// term.
+/// term. The digest requests no memory, however wide the frontier is.
 #[must_use]
 pub fn witness_identity(rule: &Digest, variable: u32, frontier: &[Digest]) -> Digest {
-    let mut key = KeyWriter::new(Domain::Witness, VERSION);
+    let mut key = KeyWriter::digesting(Domain::Witness, VERSION);
     key.digest(rule).uint(u64::from(variable));
     key.uint(frontier.len() as u64);
     for value in frontier {
         key.digest(value);
     }
-    key.finish().digest()
+    key.sum()
 }
 
 impl Chase {

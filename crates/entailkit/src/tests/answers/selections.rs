@@ -267,13 +267,12 @@ fn a_scope_name_longer_than_the_grant_is_refused_on_memory() {
 }
 
 /// A meter that refuses one request for memory by its number, and keeps the
-/// level and the last request.
+/// level and every request.
 #[derive(Default)]
-struct Refusing {
-    refused: Option<usize>,
-    requests: usize,
-    last: u64,
-    held: u64,
+pub(super) struct Refusing {
+    pub(super) refused: Option<usize>,
+    pub(super) requests: Vec<u64>,
+    pub(super) held: u64,
 }
 
 impl Meter for Refusing {
@@ -283,9 +282,8 @@ impl Meter for Refusing {
 
     fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
         if quantity == Quantity::Memory {
-            self.requests += 1;
-            self.last = amount;
-            if self.refused == Some(self.requests) {
+            self.requests.push(amount);
+            if self.refused == Some(self.requests.len()) {
                 return Err(Stop::Cancelled);
             }
             self.held += amount;
@@ -319,12 +317,14 @@ fn a_judgment_holds_its_copy_of_the_selected_scopes() {
     let mut meter = Refusing::default();
     let judgment = check(&inputs(&wide.theory, &asked), &proof, &mut meter).unwrap();
     assert_eq!(judgment.memory(), wide.listed());
-    assert_eq!((meter.last, meter.held), (wide.listed(), wide.listed()));
+    let last = meter.requests.last().copied();
+    assert_eq!((last, meter.held), (Some(wide.listed()), wide.listed()));
     let mut meter = Refusing {
-        refused: Some(meter.requests),
+        refused: Some(meter.requests.len()),
         ..Refusing::default()
     };
     let refused = check(&inputs(&wide.theory, &asked), &proof, &mut meter);
     assert_eq!(refused, Err(Refusal::Stopped(Stop::Cancelled)));
-    assert_eq!((meter.last, meter.held), (wide.listed(), 0));
+    let last = meter.requests.last().copied();
+    assert_eq!((last, meter.held), (Some(wide.listed()), 0));
 }

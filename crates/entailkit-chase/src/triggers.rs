@@ -176,12 +176,12 @@ impl Law {
             meter.release(Quantity::Memory, solved);
             return Ok(());
         }
-        let shared = self.frontier.iter().copied().map(Slot::Variable);
-        let shared: Vec<Slot<u32>> = shared.collect();
         let mut scratch = Scratch::default();
         let probed = bytes_of::<(u64, Probe<'_>, Solutions)>(batches.len());
-        let listed = bytes_of::<Slot<u32>>(shared.len());
+        let listed = bytes_of::<Slot<u32>>(self.frontier.len());
         scratch.hold(probed.saturating_add(listed), meter)?;
+        let shared = self.frontier.iter().copied().map(Slot::Variable);
+        let shared: Vec<Slot<u32>> = shared.collect();
         let mut records = Records::new(shared.len());
         let mut matches = Matches {
             batches: Vec::with_capacity(batches.len()),
@@ -196,10 +196,11 @@ impl Law {
             let mut first = |group: &[u64], _: &mut _| group.first().copied().ok_or(fault);
             sorted.run(&[], 0, &mut first, meter)?
         };
-        let satisfied = self.satisfied(instance, &shared, &run, kept.len(), meter)?;
+        scratch.hold(bytes_of::<bool>(kept.len()), meter)?;
+        let mut satisfied = vec![false; kept.len()];
+        self.satisfied(instance, &shared, &run, &mut satisfied, meter)?;
         meter.release(Quantity::Memory, sorted.memory() + run.memory());
         drop((sorted, run));
-        scratch.hold(bytes_of::<bool>(kept.len()), meter)?;
         let new = satisfied.iter().filter(|&&held| !held).count();
         grow(active, new, meter)?;
         let boxed = bytes_of::<u32>(self.width) + bytes_of::<usize>(self.body.len());
@@ -221,16 +222,17 @@ impl Law {
         Ok(())
     }
 
-    /// Whether each frontier of a run has values of the existential
-    /// variables under which every head atom is a row.
+    /// Marks each frontier of a run that has values of the existential
+    /// variables under which every head atom is a row. There is one mark for
+    /// each frontier.
     fn satisfied(
         &self,
         instance: &Instance<'_>,
         shared: &[Slot<u32>],
         run: &Run,
-        frontiers: usize,
+        satisfied: &mut [bool],
         meter: &mut dyn Meter,
-    ) -> Result<Vec<bool>, Halt> {
+    ) -> Result<(), Halt> {
         meter.reserve(1_u64.saturating_add(self.width as u64))?;
         let start = Solutions::start(self.width, meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
@@ -243,8 +245,7 @@ impl Law {
             meter.release(Quantity::Memory, solutions.memory());
             solutions = next;
         }
-        meter.reserve(frontiers as u64)?;
-        let mut satisfied = vec![false; frontiers];
+        meter.reserve(satisfied.len() as u64)?;
         let mut probe = solutions.probe();
         for at in 0..solutions.len() as u64 {
             let frontier = probe.fact(0, at, meter)?;
@@ -254,7 +255,7 @@ impl Law {
             }
         }
         meter.release(Quantity::Memory, solutions.memory());
-        Ok(satisfied)
+        Ok(())
     }
 }
 
