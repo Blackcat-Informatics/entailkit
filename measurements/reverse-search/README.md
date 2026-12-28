@@ -120,16 +120,105 @@ request makes this a cold end-to-end control.
 ### Commands
 
 Use the registered host and the isolated Python environment from the
-joint relation guide. Set `JOINT` to the joint relation measurement
+joint relation guide. Set `RELATION` to the joint relation measurement
 directory and `HISTORIES` to the unmodified synthetic histories file.
-The controls check both inputs against the registered digests. Run the
-internal commands here before the release comparison. Use new paths for
-the outputs.
+Prepare an isolated directory with only the four registered inputs.
+The input directory goes first on the module search path. Supplying a
+whole checkout can resolve the release adapter to another module of
+the same name. The controls check all inputs against their digests.
+Run the internal commands here before the release comparison. Use new
+paths for the outputs.
 
 ```sh
+set -eu
+JOINT=$(mktemp -d)
+for input in case.json measure.py pilot.py qualify.py
+do
+    cp "$RELATION/$input" "$JOINT/$input"
+done
 cargo build --release --locked
 python3 -B controls.py "$JOINT" "$HISTORIES"
 python3 -B ../../tools/score.py check case.json
 python3 -B study.py local "$JOINT" "$HISTORIES" local.jsonl
 python3 -B study.py release "$JOINT" "$HISTORIES" outside.jsonl "$QUALIFICATION_PYTHON"
 ```
+
+## Results
+
+**The prediction holds on this input.** At complete coverage the three
+shortcuts together use 75.30% of the unpruned instructions under support
+and 74.42% under clear. The file complement accounts for the largest
+difference. Removing it from the full set increases work by 27.90%
+under support and 27.70% under clear. The other shortcuts can cost more
+than they save. Keep unpruned search as the reference. This pilot
+cannot establish an advantage across independent sources.
+
+The [complete log](results.jsonl.xz) has SHA-256
+`5c90c2be10473c88ab024b4c174106f43e22bd2106ca50968e28400aede51718`.
+It contains the 2,304 native records and 32 outside records, including
+the evidence for every delivered request. Run the following command
+with the same inputs to check the evidence and reproduce the comparison
+without running an outside solver.
+
+```sh
+python3 -B report.py "$JOINT" "$HISTORIES"
+```
+
+### Equal coverage
+
+Each row covers 160 requests and 122,880 positions. Every method
+returns 2,252 witnesses under support and 1,508 under clear. A completed
+request costs 780 certificate bytes and 96 answer bytes. The table gives
+the number of forward applications avoided, the probes and verification
+units per shortcut, the sum of median net instructions relative to the
+unpruned row, the sum of median elapsed times in milliseconds and the
+maximum resident bytes at the cap. Probe cost includes unsuccessful
+tests. The ratios include both search and verification.
+
+| Policy | Rules | Avoided | Probes | Checks | Work ratio | ms | Peak bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Support | None | 0 | — | — | 1.000000 | 1.722 | 2,736,128 |
+| Support | L | 10,240 | 12.0000 | 2.0000 | 1.064106 | 1.874 | 2,748,416 |
+| Support | I | 117,008 | 1.0502 | 3.0000 | 0.961127 | 1.781 | 2,736,128 |
+| Support | I L | 117,592 | 1.0949 | 2.9950 | 0.963149 | 1.730 | 2,736,128 |
+| Support | C | 61,440 | 1.5000 | 1.0000 | 0.787916 | 1.399 | 2,736,128 |
+| Support | C L | 66,560 | 2.3077 | 1.0769 | 0.819924 | 1.463 | 2,736,128 |
+| Support | C I | 119,944 | 1.2806 | 1.9755 | 0.752061 | 1.387 | 2,744,320 |
+| Support | C I L | 120,236 | 1.3019 | 1.9756 | 0.753022 | 1.297 | 2,736,128 |
+| Clear | None | 0 | — | — | 1.000000 | 2.032 | 2,736,128 |
+| Clear | L | 51,200 | 2.4000 | 2.0000 | 0.928196 | 1.497 | 2,744,320 |
+| Clear | I | 117,008 | 1.0502 | 3.0000 | 0.956099 | 1.667 | 2,748,416 |
+| Clear | I L | 119,320 | 1.0790 | 2.9806 | 0.950265 | 1.692 | 2,736,128 |
+| Clear | C | 61,440 | 1.5000 | 1.0000 | 0.777521 | 1.411 | 2,736,128 |
+| Clear | C L | 87,040 | 1.7647 | 1.2941 | 0.741435 | 1.283 | 2,736,128 |
+| Clear | C I | 119,944 | 1.2806 | 1.9755 | 0.747281 | 1.300 | 2,736,128 |
+| Clear | C I L | 121,100 | 1.2926 | 1.9758 | 0.744155 | 1.302 | 2,748,416 |
+
+Removing L from the full set changes the work ratio relative to that
+set to 0.998724 under support and 1.004201 under clear. Removing I gives
+1.088845 and 0.996345 respectively. With support, L alone takes 12 probes
+per exclusion and increases instructions by 6.41%. Clear also permits
+L to eliminate disputed files. L alone then takes 2.4 probes per
+exclusion and reduces instructions by 7.18%.
+
+### Interrupted work
+
+At 32,768 steps, unpruned replay delivers 72 of 160 answers under each
+policy. The full combination delivers 104. At 65,536 it delivers all
+160, while replay delivers 112. All settings deliver every answer at
+131,072 and 262,144. Small grants can reverse the order. At 4,096 steps
+under support the invariant alone delivers 12 answers and the full
+combination delivers ten. The report gives each row at every grant,
+with witnesses and exclusions counted only for complete answers.
+The ledger also includes charges for unfinished work.
+
+### Independent constraint comparison
+
+Under support the solver returns 2,252 models. The checker verifies
+all of them and establishes the 20 empty answers by replay. Under clear
+the corresponding counts are 1,508 and 40. The complete release adapter
+takes 17.518 seconds across 16 support runs and 16.791 seconds across
+16 clear runs. The largest resident bounds are 46,751,744 and 46,686,208
+bytes. Each run meets its own 15-second limit. These costs include a
+fresh solver process and a separate checker for every request. They do
+not measure the performance of the solver alone.
