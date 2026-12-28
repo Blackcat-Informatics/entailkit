@@ -141,6 +141,22 @@ class ReleaseIdentity(unittest.TestCase):
                 self.write("Cargo.toml", text)
                 release.libraries(self.root)
 
+    def test_the_registry_package_cannot_be_redirected_or_gain_a_forwarded_feature(self):
+        cargo = FILES["Cargo.toml"] + (
+            'thin-rust-error = { version = "0.1", default-features = false }\n')
+        member = "crates/entailkit/Cargo.toml"
+        library = FILES[member] + 'thin-rust-error = { workspace = true }\n'
+        self.write(member, library)
+        for override in ('[patch.crates-io]\nthin-rust-error = { path = "local" }\n',
+                         '[replace]\n"thin-rust-error:0.1.0" = { path = "local" }\n'):
+            self.write("Cargo.toml", cargo + override)
+            with self.subTest(override=override), self.assertRaisesRegex(SystemExit, "override"):
+                release.libraries(self.root)
+        self.write("Cargo.toml", cargo)
+        self.write(member, library + '[features]\ndefault = ["thin-rust-error/std"]\n')
+        with self.assertRaisesRegex(SystemExit, "thin-rust-error/std"):
+            release.libraries(self.root)
+
     def test_matching_tables_cannot_admit_a_third_party_package(self):
         self.write("Cargo.toml", FILES["Cargo.toml"] + (
             'outside = { version = "0.1", default-features = false }\n'))

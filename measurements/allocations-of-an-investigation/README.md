@@ -93,6 +93,11 @@ The program prints four lines. The first states the theory, the outcome
 of the investigation and the steps of work it reports. The others give
 the four quantities for `prepare`, for `investigate` and for both.
 
+The program needs no scratch space. On x86-64 Linux a release run of
+the built binary took about 12 ms including process startup. The two
+calls together used 73,577 peak working bytes in the allocation window.
+Allow for the build and the rest of the process separately.
+
 The program takes no argument, reads no file and writes none. Cargo
 fetches `thin-rust-alloc-probe` and `thin-rust-error` from crates.io. It
 writes the build to the `target` directory of the package unless the

@@ -50,6 +50,12 @@ def local(source):
     return isinstance(source, dict) and "path" in source
 
 
+def registry_packages(workspace):
+    """Return the names the workspace takes from crates.io."""
+    return {name for name, source in workspace.get("dependencies", {}).items()
+            if not local(source)}
+
+
 def release(root=Path(".")):
     """Return the one version that every package manifest states."""
     def manifest(path):
@@ -95,21 +101,30 @@ def libraries(root=Path(".")):
     def manifest(path):
         return tomllib.loads((root / path).read_text(encoding="utf-8"))
 
-    workspace = manifest("Cargo.toml")["workspace"]
+    cargo = manifest("Cargo.toml")
+    require(not cargo.get("patch") and not cargo.get("replace"),
+            "The workspace must not override package sources with patch or replace")
+    workspace = cargo["workspace"]
     version = workspace["package"]["version"]
+    external = registry_packages(workspace)
     paths = {}
     for member in workspace["members"]:
         package = manifest(f"{member}/Cargo.toml")
         crate = package["package"]
         require(crate["version"] == {"workspace": True},
                 f"{crate['name']} must inherit the release version")
+        for name, source in dependencies(package):
+            require(source == {"workspace": True},
+                    f"{crate['name']} must take {name} from the workspace table")
+        for features in package.get("features", {}).values():
+            for feature in features:
+                dependency, slash, _ = feature.partition("/")
+                require(not slash or dependency.removesuffix("?") not in external,
+                        f"{crate['name']} must not enable the foundation feature {feature}")
         if crate["publish"] is False:
             continue
         require(crate["publish"] == {"workspace": True},
                 f"{crate['name']} must inherit the registry")
-        for name, source in dependencies(package):
-            require(source == {"workspace": True},
-                    f"{crate['name']} must take {name} from the workspace table")
         paths[member] = crate["name"]
     require(NAME in paths.values(), f"The workspace must publish {NAME}")
     for name, source in workspace.get("dependencies", {}).items():
@@ -149,12 +164,10 @@ def admitted(root=Path(".")):
     workspace = manifest("Cargo.toml")["workspace"]
     members = {manifest(f"{member}/Cargo.toml")["package"]["name"]
                for member in workspace["members"]}
-    registry = {name for name, source in workspace.get("dependencies", {}).items()
-                if not local(source)}
     allowed = manifest("deny.toml").get("bans", {}).get("allow", [])
     require(all(isinstance(name, str) for name in allowed),
             "deny.toml must allow each package by its name alone")
-    expected = members | registry
+    expected = members | registry_packages(workspace)
     missing, unexpected = sorted(expected - set(allowed)), sorted(set(allowed) - expected)
     require(not missing and not unexpected,
             "deny.toml must allow the workspace packages and the registry packages of the "

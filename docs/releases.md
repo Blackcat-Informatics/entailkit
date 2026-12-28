@@ -8,7 +8,7 @@ manual dispatch. It ships one version to four destinations.
 
 | Destination | Source | Contents |
 | --- | --- | --- |
-| crates.io | The library packages under `crates/` | The `entailkit` library and each package it depends on |
+| crates.io | The library packages under `crates/` | The `entailkit` library and each workspace library it depends on |
 | npm | `bindings/js` | A module that exports `version` |
 | PyPI | `bindings/python` | A module that exports `__version__` |
 | GitHub release | `crates/entailkit-cli` | The `entailkit` command for each target, with every package, the bill of materials and `SHA256SUMS` |
@@ -121,8 +121,10 @@ dependency that the registry would not receive.
 
 Declare an internal dependency by its path and the release version. Give
 each `thin-rust-` foundation package only a crates.io version and
-`default-features = false`. Libraries inherit both kinds of dependency
-without enabling features. The release check requires the allow list in
+`default-features = false`. Workspace members inherit both kinds of
+dependency. The release check rejects source overrides through `patch`
+or `replace` and features that enable a foundation package's features.
+It requires the allow list in
 `deny.toml` to contain exactly the workspace members and the foundation
 packages of the workspace table. An empty list would turn off the
 restriction in `cargo deny`. Dispatch the rehearsal on the merged commit.
