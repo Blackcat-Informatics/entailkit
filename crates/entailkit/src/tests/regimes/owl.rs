@@ -286,18 +286,18 @@ fn distinct_values_keep_rows_and_steps_linear_even_with_one_clash() {
                 .iter()
                 .map(|t| t.rows.len())
                 .sum::<usize>();
-            let spend = done.report.run.unwrap().spend;
+            let steps = done.report.run.unwrap().spend.total();
             if let Some((last_rows, last_steps)) = prior {
                 assert!(
                     rows > last_rows && rows <= 10 * last_rows,
                     "{last_rows} to {rows}"
                 );
                 assert!(
-                    spend.total() > last_steps && spend.total() <= 10 * last_steps,
-                    "{count} terms with clash {clash}, from {last_steps} to {spend:?}"
+                    steps > last_steps && steps <= 10 * last_steps,
+                    "step growth outside the bound for {count} terms with clash {clash}"
                 );
             }
-            prior = Some((rows, spend.total()));
+            prior = Some((rows, steps));
         }
     }
 }
