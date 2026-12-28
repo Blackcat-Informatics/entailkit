@@ -6,7 +6,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use crate::digest::Digest;
+use crate::digest::{Digest, Sha256};
 
 /// The kind of thing a structural key identifies.
 ///
@@ -89,13 +89,33 @@ impl StructuralKey {
     }
 }
 
-/// Writes the fields of one [`StructuralKey`].
+/// Where a [`KeyWriter`] puts the bytes of a key.
+pub trait KeySink {
+    /// Appends bytes to the key.
+    fn append(&mut self, bytes: &[u8]);
+}
+
+/// Keeps the bytes of the key.
+impl KeySink for Vec<u8> {
+    fn append(&mut self, bytes: &[u8]) {
+        self.extend_from_slice(bytes);
+    }
+}
+
+/// Digests the bytes of the key and keeps none of them.
+impl KeySink for Sha256 {
+    fn append(&mut self, bytes: &[u8]) {
+        self.update(bytes);
+    }
+}
+
+/// Writes the fields of one [`StructuralKey`], or of its digest alone.
 ///
 /// A variable-length field carries its length, so no two field sequences
 /// produce the same bytes.
 #[derive(Debug)]
-pub struct KeyWriter {
-    bytes: Vec<u8>,
+pub struct KeyWriter<S = Vec<u8>> {
+    sink: S,
 }
 
 impl KeyWriter {
@@ -103,10 +123,36 @@ impl KeyWriter {
     #[must_use]
     pub fn new(domain: Domain, version: u8) -> Self {
         Self {
-            bytes: alloc::vec![domain.tag(), version],
+            sink: alloc::vec![domain.tag(), version],
         }
     }
 
+    /// Ends the key.
+    #[must_use]
+    pub fn finish(self) -> StructuralKey {
+        StructuralKey(self.sink.into_boxed_slice())
+    }
+}
+
+impl KeyWriter<Sha256> {
+    /// Starts the digest of a key. It requests no memory, however long the
+    /// key is.
+    #[must_use]
+    pub fn digesting(domain: Domain, version: u8) -> Self {
+        let mut sink = Sha256::new();
+        sink.update(&[domain.tag(), version]);
+        Self { sink }
+    }
+
+    /// The digest that [`StructuralKey::digest`] gives for the same domain,
+    /// version and fields.
+    #[must_use]
+    pub fn sum(self) -> Digest {
+        self.sink.finish()
+    }
+}
+
+impl<S: KeySink> KeyWriter<S> {
     /// Appends an unsigned integer.
     pub fn uint(&mut self, value: u64) -> &mut Self {
         let mut rest = value;
@@ -114,17 +160,17 @@ impl KeyWriter {
             let [low, ..] = rest.to_le_bytes();
             rest >>= 7;
             if rest == 0 {
-                self.bytes.push(low & 0x7f);
+                self.sink.append(&[low & 0x7f]);
                 return self;
             }
-            self.bytes.push(low | 0x80);
+            self.sink.append(&[low | 0x80]);
         }
     }
 
     /// Appends a byte string with its length.
     pub fn bytes(&mut self, bytes: &[u8]) -> &mut Self {
         self.uint(bytes.len() as u64);
-        self.bytes.extend_from_slice(bytes);
+        self.sink.append(bytes);
         self
     }
 
@@ -135,14 +181,8 @@ impl KeyWriter {
 
     /// Appends a digest.
     pub fn digest(&mut self, digest: &Digest) -> &mut Self {
-        self.bytes.extend_from_slice(digest.as_bytes());
+        self.sink.append(digest.as_bytes());
         self
-    }
-
-    /// Ends the key.
-    #[must_use]
-    pub fn finish(self) -> StructuralKey {
-        StructuralKey(self.bytes.into_boxed_slice())
     }
 }
 
@@ -156,7 +196,8 @@ pub const fn key_bytes(written: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Domain, KeyWriter, StructuralKey};
+    use super::{Domain, KeySink, KeyWriter, StructuralKey};
+    use crate::digest::Digest;
 
     fn pair(domain: Domain, first: &str, second: &str) -> StructuralKey {
         let mut writer = KeyWriter::new(domain, 1);
@@ -176,6 +217,23 @@ mod tests {
             pair(Domain::Symbol, "ab", "c"),
             pair(Domain::Symbol, "ab", "c")
         );
+    }
+
+    /// INVARIANT: the digest that is written without a key is that of the
+    /// key, over fields of every kind and past the end of a hash block. A
+    /// host stores these digests.
+    #[test]
+    fn a_digest_without_a_key_is_the_digest_of_the_key() {
+        fn fields<S: KeySink>(writer: &mut KeyWriter<S>) {
+            let digest = Digest::of(b"value");
+            writer.text("a name").uint(300).digest(&digest);
+            writer.bytes(&[7; 130]).uint(u64::MAX).text("");
+        }
+        let mut key = KeyWriter::new(Domain::Regime, 1);
+        let mut digest = KeyWriter::digesting(Domain::Regime, 1);
+        fields(&mut key);
+        fields(&mut digest);
+        assert_eq!(digest.sum(), key.finish().digest());
     }
 
     /// INVARIANT: equal fields under different domains are different keys.

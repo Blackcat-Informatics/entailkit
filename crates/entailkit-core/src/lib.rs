@@ -11,8 +11,8 @@
 //!   of the arena that issued them.
 //! - [`Diagnostic`] reports a failure with its kind, source path, relevant
 //!   bound and typed cause.
-//! - [`KeyWriter`] frames a [`StructuralKey`], and [`Digest`] identifies
-//!   content.
+//! - [`KeyWriter`] frames a [`StructuralKey`] or digests its fields without
+//!   keeping it, and [`Digest`] identifies content.
 //! - [`Account`] is what an operation reserves its steps and every other
 //!   [`Quantity`] from, and [`Levels`] holds each under its ceiling.
 
@@ -32,6 +32,6 @@ pub use account::{Account, Amounts, Levels, Quantity};
 pub use arena::{Arena, Generation, Handle, HandleError};
 pub use diagnostic::{Bound, Diagnostic, Kind, Segment, SourcePath};
 pub use digest::{Digest, Sha256};
-pub use framing::{Domain, KeyWriter, StructuralKey, key_bytes};
+pub use framing::{Domain, KeySink, KeyWriter, StructuralKey, key_bytes};
 pub use memory::{Scratch, bytes_of, entered, gather_bytes, grow, listed, lists_bytes, map_bytes};
 pub use source::SourceRef;

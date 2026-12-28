@@ -13,8 +13,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use alloc::{format, vec};
 
+use entailkit_core::Quantity;
 use entailkit_entailment::Program;
 use entailkit_evidence::source_identity;
+use entailkit_session::CONTROL;
 
 use crate::entailment::{Direction, GraphFault, Literal, Profile, Rule, Term, Triple, Withheld};
 use crate::{
@@ -782,6 +784,34 @@ fn the_identity_of_a_rule_contract_is_stable() {
         found,
         known.map(|(profile, pin)| (profile, pin.to_string()))
     );
+}
+
+/// BOUNDARY: a materialization of an empty graph with the control space
+/// alone, or less, reports its stop with the identity of the rules under
+/// every profile. A ceiling below the control space takes no step, and the
+/// peak is the control space. The test reads the account and not the
+/// allocator, because a counting allocator is unsafe code: a request that no
+/// code states to the account does not show here.
+#[test]
+fn a_stop_at_the_control_space_names_the_rules() {
+    let engine = Engine::new(GRANT);
+    for profile in Profile::ALL {
+        for memory in [0, CONTROL - 1, CONTROL] {
+            let resource = ResourceEnvelope { memory, ..WIDE };
+            let regime = Regime { profile, resource };
+            let report = engine
+                .materialize(&[], &regime, &Cancellation::new())
+                .report;
+            let Evaluation::Stopped(stop) = report.evaluation else {
+                panic!("a materialization needs more than the control space");
+            };
+            assert_eq!(stop.quantity(), Some(Quantity::Memory));
+            assert_eq!(report.rules, profile.identity());
+            let run = report.run.unwrap();
+            assert_eq!(run.peak.of(Quantity::Memory), CONTROL);
+            assert!(memory == CONTROL || run.spend.total() == 0);
+        }
+    }
 }
 
 /// INVARIANT: a profile with no rule that creates a node takes the same

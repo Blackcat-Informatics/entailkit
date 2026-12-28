@@ -116,7 +116,7 @@ impl Selection {
         if !diagnostics.is_empty() {
             return Err(diagnostics);
         }
-        let mut key = KeyWriter::new(Domain::Contract, VERSION);
+        let mut key = KeyWriter::digesting(Domain::Contract, VERSION);
         key.uint(choices.len() as u64);
         for descriptor in &choices {
             key.text(descriptor.facet.field()).text(descriptor.id);
@@ -127,7 +127,7 @@ impl Selection {
         }
         Ok(Contract {
             selection: self.clone(),
-            identity: key.finish().digest(),
+            identity: key.sum(),
         })
     }
 
