@@ -9,7 +9,7 @@ still pays for the lists it opens. The charge follows the caller into
 search or maintenance. The engine at
 `bddc63de3cc8bfaf9c733f6e9e402d79abf65eda` uses this account.
 
-The runs below measure the step cost of existing inputs at that revision.
+The fixed examples and budgets below use that revision.
 Each combination of input, method, policy and grant runs once where a
 journal repeats it for timing. The original studies retain their builds,
 observations and verdicts. Their step counts include other differences
@@ -77,7 +77,7 @@ their controls.
   The largest pilot costs 443,220 steps. All evaluation cases fit the
   registered grant of 524,288 steps.
 
-## Reproduction
+## Reproduce the fixed examples and budgets
 
 Use the engine revision above with this directory on Linux x86-64.
 The runs use Rust `1.103.0-nightly (47a8f579a 2026-12-20)`, Python 3.13.5
@@ -118,3 +118,46 @@ do
     cmp "$out/expected" "$out/$name"
 done
 ```
+
+## Materialization and literal comparison
+
+These runs use the join and timing changes at
+`91ff113943983e2f6108172aa5d523d319a75e6a` together with OWL RL at
+`67ec6d98ee49d8b8201743510de97119f7b75b7d`. The combined Git tree is
+`0c7d3a08aa6b4aed6175e2d12d96247655e12df4`. Build that tree in release
+mode with `RUSTFLAGS=-Dwarnings` and the compiler above. The host runs
+Linux 7.3.8 on an AMD Ryzen AI Max+ 395 with 32 logical CPUs and
+98,487,696 KiB of memory. Run each study's commands in order, once
+per case. Times and resident peaks can vary between runs.
+
+The [materializations](materializations.txt) sha256:eacab5007f7fc31d8d1e5d9ef68587d6e6d26a3c78612f5c85fb6e14959b52b3
+follow the [peak study](../peaks-of-a-materialization/README.md).
+The seven RDF and RDFS runs precede the 18 probes around their peaks
+and the three OWL RL enterprise inputs. Compared with the study,
+each completed RDF search costs 216 more steps and each completed
+RDFS search costs 5,575 more. The OWL RL control takes 755,243 search
+steps, an increase of 25,697. Each warm run spends zero search steps
+and returns the same checked triples as its cold run.
+
+| OWL RL input triples | Cold outcome | Peak held (bytes) | Peak RSS (KiB) | Cold call (ns) |
+| ---: | --- | ---: | ---: | ---: |
+| 1,024 | Checked | 42,475,731 | 43,860 | 257,197,134 |
+| 1,019,572 | Reading limit | 980,811,671 | 959,640 | 2,713,033,506 |
+| 10,000,000 | Reading limit | 1,025,434,579 | 2,527,956 | 2,727,056,915 |
+
+The engine has 1 GiB and the process has 6 GiB of address space.
+The peak held counts engine reservations. Peak RSS covers the process,
+including the input and any later probes. The clock measures only the
+first `Engine::materialize` call. The two larger inputs stop before
+search and return no triples or certificate. Their times measure the
+cost of reaching the limit. Neither has a final store or warm run.
+
+The [literal runs](literals.tsv) sha256:0ce429984df0f4b85a550751e495da889e17142bf35d2eb26c48f0656ebc9200
+follow the [comparison study](../literal-comparison/README.md).
+The ten D runs include four probes one byte below the peak. Each
+search costs 36 more steps. Of the nine OWL RL runs, distinct values
+at 1,000 and 10,000 literals cost 24,983 more steps for a closure
+and 25,413 more for a checked clash. Shared values reach the join
+limit at both sizes. All three OWL RL inputs at 100,000 literals
+stop during reading. The outcomes, peak facts, proof sizes and
+accounted peaks agree with the study.
