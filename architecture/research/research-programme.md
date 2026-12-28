@@ -17,7 +17,8 @@ semantics have [different meanings](../contracts/results-and-alternatives.md).
 ## What comes first?
 
 1. Give PurRDF competitive Rust entailment. Preserve its [regimes](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/book/src/entailment.md)
-   for Simple, RDF, RDFS, bounded D, OWL RL, OWL Direct and RIF-Core.
+   for Simple, RDF and RDFS. The [planned regimes](../extraction/purrdf.md#regimes-and-query-behavior)
+   include bounded D, OWL RL, OWL Direct and RIF Core.
    Use the [SPARQL entailment and OWL consistency and entailment suites](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/CONFORMANCE.md).
    Compare PurRDF and Nemo on matching fragments. RDFox is a
    [missing comparison](comparators.md).

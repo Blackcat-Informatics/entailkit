@@ -15,6 +15,7 @@ use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop, 
 use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
 use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger};
+use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::engine::{Delivery, Engine, conclude, inputs, invalid, run};
 use crate::rejection::{Cause, Rejection};
@@ -191,6 +192,24 @@ impl fmt::Display for Refused {
 }
 
 impl core::error::Error for Refused {}
+
+impl StructuredError for Denial {
+    thin_rust_error::error_visit! {
+        Stopped(stop) => "denial-stopped" { "cause" => Cause(stop) },
+        Rejected(rejection) => "denial-rejected" { "cause" => Cause(rejection) },
+    }
+}
+
+impl StructuredError for Refused {
+    thin_rust_error::error_visit! {
+        @record self { denial, continuation } => "refused" {
+            "cause" => Cause(&self.denial),
+            "continuation" => Value(
+                self.continuation.as_ref().map_or(ErrorValue::Absent, |c| ErrorValue::Record(c))
+            ),
+        }
+    }
+}
 
 /// What one attempt was given, what it spent and what came of it.
 ///

@@ -11,6 +11,7 @@ use core::fmt;
 use entailkit_core::{Digest, Domain, KeyWriter};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{SymbolId, TermId};
+use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::certificate::TerminationCertificate;
 use crate::identity::{VERSION, at, content, set};
@@ -224,6 +225,32 @@ pub enum ChaseFault {
         /// The position of the rule.
         rule: u32,
     },
+}
+
+impl StructuredError for ChaseFault {
+    thin_rust_error::error_visit! {
+        Question { expected, found } => "chase-question" {
+            "expected" => Value(question_value(expected.as_ref())),
+            "found" => Value(question_value(found.as_ref())),
+        },
+        Witness { witness } => "chase-witness" { "witness" => Unsigned(u128::from(*witness)) },
+        Twin { witness } => "chase-twin" { "witness" => Unsigned(u128::from(*witness)) },
+        Orphan { witness } => "chase-orphan" { "witness" => Unsigned(u128::from(*witness)) },
+        Kind { step } => "chase-kind" { "step" => Unsigned(u128::from(*step)) },
+        Created { step } => "chase-created" { "step" => Unsigned(u128::from(*step)) },
+        Atom { step } => "chase-atom" { "step" => Unsigned(u128::from(*step)) },
+        Unlisted { step } => "chase-unlisted" { "step" => Unsigned(u128::from(*step)) },
+        Again { step } => "chase-again" { "step" => Unsigned(u128::from(*step)) },
+        Pass { step } => "chase-pass" { "step" => Unsigned(u128::from(*step)) },
+        Satisfied { step } => "chase-satisfied" { "step" => Unsigned(u128::from(*step)) },
+        Active { rule } => "chase-active" { "rule" => Unsigned(u128::from(*rule)) },
+    }
+}
+
+fn question_value(question: Option<&Digest>) -> ErrorValue<'_> {
+    question.map_or(ErrorValue::Absent, |digest| {
+        ErrorValue::Bytes(digest.as_bytes())
+    })
 }
 
 impl fmt::Display for ChaseFault {

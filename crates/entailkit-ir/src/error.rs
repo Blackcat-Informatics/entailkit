@@ -8,6 +8,7 @@ use core::fmt;
 
 use entailkit_core::{Bound, HandleError, Kind};
 use entailkit_terms::TermError;
+use thin_rust_error::StructuredError;
 
 /// A part of the theory language that no registered evaluator covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,6 +187,58 @@ impl fmt::Display for TheoryError {
 }
 
 impl core::error::Error for TheoryError {}
+
+impl Fragment {
+    /// The stable code that a structured error reports for the part.
+    const fn code(&self) -> &'static str {
+        match self {
+            Self::VariableHead => "variable-head",
+        }
+    }
+}
+
+impl StructuredError for TheoryError {
+    thin_rust_error::error_visit! {
+        Handle(error) => "theory-handle" { "cause" => Cause(error) },
+        OrderExceeded { order, limit } => "theory-order-exceeded" {
+            "order" => Unsigned(u128::from(*order)),
+            "limit" => Unsigned(u128::from(*limit)),
+        },
+        ConflictingSymbol { name } => "theory-conflicting-symbol" {
+            "name" => Identifier(name),
+        },
+        IllSorted => "theory-ill-sorted" {},
+        WrongArity { accepted, given } => "theory-wrong-arity" {
+            "accepted" => Unsigned(u128::from(*accepted)),
+            "given" => Unsigned(u128::from(*given)),
+        },
+        NotProposition => "theory-not-proposition" {},
+        FreeVariable { name } => "theory-free-variable" { "name" => Identifier(name) },
+        RepeatedVariable { name } => "theory-repeated-variable" {
+            "name" => Identifier(name),
+        },
+        NegationNotSelected => "theory-negation-not-selected" {},
+        DisjunctiveHead => "theory-disjunctive-head" {},
+        EmptyHead => "theory-empty-head" {},
+        NegationAsFailure => "theory-negation-as-failure" {},
+        UnboundHeadVariable { name } => "theory-unbound-head-variable" {
+            "name" => Identifier(name),
+        },
+        ExistentialInBody { name } => "theory-existential-in-body" {
+            "name" => Identifier(name),
+        },
+        ExistentialNotInHead { name } => "theory-existential-not-in-head" {
+            "name" => Identifier(name),
+        },
+        ForbiddenHead { relation } => "theory-forbidden-head" {
+            "relation" => Identifier(relation),
+        },
+        OutsideFragment(fragment) => "theory-outside-fragment" {
+            "fragment" => Code(fragment.code()),
+        },
+        CeilingReached => "theory-ceiling-reached" {},
+    }
+}
 
 impl From<HandleError> for TheoryError {
     fn from(error: HandleError) -> Self {

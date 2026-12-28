@@ -18,6 +18,7 @@ use entailkit_ir::{
 };
 use entailkit_rdf::{Direction, Term, Triple};
 use entailkit_terms::SymbolId;
+use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::output::is_reserved;
 use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member, is_recognized};
@@ -71,6 +72,13 @@ impl fmt::Display for GraphFault {
 
 impl core::error::Error for GraphFault {}
 
+impl StructuredError for GraphFault {
+    thin_rust_error::error_visit! {
+        Subject => "graph-fault-subject" {},
+        Full(error) => "graph-fault-full" { "cause" => Cause(error) },
+    }
+}
+
 /// Why a graph gave no program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {
@@ -79,6 +87,15 @@ pub enum Unread {
     /// The graph is not an RDF 1.2 graph, or it is too large. Each
     /// diagnostic names a triple by its position.
     Faults(Vec<Diagnostic<GraphFault>>),
+}
+
+impl StructuredError for Unread {
+    thin_rust_error::error_visit! {
+        Stopped(stop) => "unread-stopped" { "cause" => Cause(stop) },
+        Faults(diagnostics) => "unread-faults" {
+            "diagnostics" => List(diagnostics.iter().map(|fault| ErrorValue::Cause(fault))),
+        },
+    }
 }
 
 /// A graph, the axioms and the rules of a profile as one theory.

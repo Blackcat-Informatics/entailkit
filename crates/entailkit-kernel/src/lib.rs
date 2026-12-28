@@ -61,6 +61,7 @@ use entailkit_evidence::{
 };
 use entailkit_ir::{Operand, PreparedTheory, Query, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, Term, TermError, TermId};
+use thin_rust_error::StructuredError;
 
 pub use closure::Closed;
 pub use judgment::{Finding, Judgment};
@@ -97,6 +98,13 @@ impl fmt::Display for Refusal {
 }
 
 impl core::error::Error for Refusal {}
+
+impl StructuredError for Refusal {
+    thin_rust_error::error_visit! {
+        Mismatch(mismatch) => "refusal-mismatch" { "cause" => Cause(mismatch) },
+        Stopped(stop) => "refusal-stopped" { "cause" => Cause(stop) },
+    }
+}
 
 impl From<Mismatch> for Refusal {
     fn from(mismatch: Mismatch) -> Self {

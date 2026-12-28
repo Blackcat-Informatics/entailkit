@@ -6,6 +6,8 @@
 use alloc::boxed::Box;
 use core::fmt;
 
+use thin_rust_error::StructuredError;
+
 use crate::facets::Descriptor;
 
 /// A pair of selections that cannot hold together.
@@ -58,3 +60,28 @@ impl fmt::Display for ContractError {
 }
 
 impl core::error::Error for ContractError {}
+
+impl Incompatibility {
+    /// The stable code that a structured error reports for the pair.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::FailureWithoutClosure => "failure-without-closure",
+        }
+    }
+}
+
+impl StructuredError for ContractError {
+    thin_rust_error::error_visit! {
+        Incompatible(incompatibility) => "contract-incompatible" {
+            "incompatibility" => Code(incompatibility.code()),
+        },
+        Unavailable { descriptor } => "contract-unavailable" {
+            "descriptor" => Record(descriptor),
+        },
+        BroaderThanGrant => "contract-broader-than-grant" {},
+        ScopeNotGranted { scope } => "contract-scope-not-granted" {
+            "scope" => Identifier(scope),
+        },
+        ValueConstraint => "contract-value-constraint" {},
+    }
+}

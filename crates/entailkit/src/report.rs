@@ -11,6 +11,7 @@ use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
 use entailkit_kernel::{Judgment, Refusal};
+use thin_rust_error::StructuredError;
 
 use crate::held::Held;
 use crate::investigation::Origin;
@@ -94,6 +95,16 @@ pub struct Continuation {
     /// The attempt of an investigation that returned it, or `None` when no
     /// investigation accounts for its work.
     pub(crate) origin: Option<Origin>,
+}
+
+impl StructuredError for Continuation {
+    thin_rust_error::error_visit! {
+        @record self { preparation, snapshot, question, work, state, origin } => "continuation" {
+            "snapshot" => Bytes(self.snapshot.as_bytes()),
+            "question" => Bytes(self.question.as_bytes()),
+            "steps" => Unsigned(u128::from(self.work.steps)),
+        }
+    }
 }
 
 impl Continuation {
@@ -283,6 +294,14 @@ impl fmt::Display for Unverified {
 }
 
 impl core::error::Error for Unverified {}
+
+impl StructuredError for Unverified {
+    thin_rust_error::error_visit! {
+        Input(rejection) => "unverified-input" { "cause" => Cause(rejection) },
+        Mismatch(mismatch) => "unverified-mismatch" { "cause" => Cause(mismatch) },
+        Stopped(stop) => "unverified-stopped" { "cause" => Cause(stop) },
+    }
+}
 
 impl From<Refusal> for Unverified {
     fn from(refusal: Refusal) -> Self {

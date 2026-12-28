@@ -10,7 +10,7 @@ The public cutover replaces the transferred APIs. Preserve required artifact for
 | `materialize_with`, `calculus_program` and DL services | Entailment regime operations | Select regime-specific inputs. Move clash and datatype witnesses with the result. |
 | `explain_conclusion` and `ExplanationSession` | Prepared evidence inspection | Bind to snapshot and distinguish a derivation, irreducible justification and smallest justification. |
 | SHACL rules, ShEx and validation facades | Schema preparation and validation requests | Preserve focus, target order, recursion policy, severity and failure class. |
-| SPARQL regime calls | EntailKit regime operations, which PurRDF's evaluator calls for the answers of a pattern | Keep general query parsing and multiset semantics in PurRDF. |
+| SPARQL regime calls | The planned `sparql` package answers patterns under an entailment regime. | Call it from the [`reasoning` module of PurRDF’s top crate](../extraction/purrdf.md#purrdfs-adapter) for Simple, RDF and RDFS. General parsing and multiset evaluation stay in PurRDF. |
 | GMEOW `reason_all`, `reason_all_budgeted` and selected theories | Source selection and investigation | Account for every semantic unit and bind the contract to the result. |
 | GMEOW `prove`, `reason-verify`, program execution and reasoning WASM | Shared proof, countermodel, coverage and verification operations | Preserve native evaluation without an external engine. Keep independently verified export as a release concern. |
 | GMEOW language, math and correspondence entry points | Typed interpretation, calculation and mapping requests | Retain vocabulary scope, original argument roles, recovery domains and artifacts. |

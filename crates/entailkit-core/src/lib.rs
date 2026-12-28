@@ -5,7 +5,7 @@
 //!
 //! This package is the lowest layer of the engine. It holds no solver state
 //! and reaches no host service: it is `no_std` and uses only the allocation
-//! library.
+//! library and first-party foundation packages of `thin-rust`.
 //!
 //! - [`Arena`] stores values behind [`Handle`]s that carry the [`Generation`]
 //!   of the arena that issued them.

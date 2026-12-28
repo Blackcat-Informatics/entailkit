@@ -6,16 +6,75 @@
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::convert::Infallible;
 
 use entailkit_terms::{Term, TermId, TermStore};
+use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::{
     Batch, Change, Records, Relation, Run, Seek, Slot, Solutions, Tiers, Underflow, key, lines,
     merged,
 };
+
+/// A host's reading of an error, one event to an entry. A record directly
+/// beneath the error is read for its own code and fields, and a record
+/// beneath that is noted and not followed.
+#[derive(Default)]
+struct Reading {
+    events: Vec<String>,
+    depth: usize,
+}
+
+impl Reading {
+    fn of(error: &dyn StructuredError) -> Vec<String> {
+        let mut reading = Self::default();
+        error.visit(&mut reading);
+        reading.events
+    }
+}
+
+impl<'error> ErrorVisitor<'error> for Reading {
+    fn variant(&mut self, code: &'static str) {
+        self.events.push(code.into());
+    }
+
+    fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'error>) {
+        let name = name.unwrap_or("entry");
+        match value {
+            ErrorValue::Unsigned(number) => self.events.push(format!("{name} unsigned {number}")),
+            ErrorValue::Signed(number) => self.events.push(format!("{name} signed {number}")),
+            ErrorValue::Record(record) if self.depth == 0 => {
+                self.depth += 1;
+                record.visit(self);
+                self.depth -= 1;
+            }
+            ErrorValue::Record(_) => self.events.push(format!("{name} record")),
+            _ => self.events.push(format!("{name} of another kind")),
+        }
+    }
+
+    fn begin_list(&mut self, name: Option<&'static str>, length: usize) {
+        let name = name.unwrap_or("entry");
+        self.events.push(format!("{name} list of {length}"));
+    }
+
+    fn end_list(&mut self) {
+        self.events.push("end of list".into());
+    }
+
+    fn begin_record(&mut self, name: Option<&'static str>, code: &'static str) {
+        let name = name.unwrap_or("entry");
+        self.events.push(format!("{name} record {code}"));
+    }
+
+    fn end_record(&mut self) {
+        self.events.push("end of record".into());
+    }
+}
 
 /// A store with one constant for each name, in the order of the names.
 fn constants(names: &[&str]) -> (TermStore, Vec<TermId>) {
@@ -156,11 +215,13 @@ fn a_batch_moves_support_and_names_what_appeared_and_vanished() {
 }
 
 /// A batch that withdraws a row more often than it is held is refused and
-/// changes nothing, the rows it could have changed included.
+/// changes nothing, the rows it could have changed included. A host reads
+/// the refusal as the terms of the row in order, the support and the
+/// weight.
 #[test]
 fn a_withdrawal_beyond_the_support_changes_nothing() {
     let (store, t) = constants(&["a", "b"]);
-    let (held_once, absent) = ([t[0], t[0]], [t[1], t[1]]);
+    let (held_once, absent) = ([t[0], t[0]], [t[1], t[0]]);
     let mut relation = Relation::new();
     let mut seed = Batch::new();
     weigh(&mut seed, &store, &held_once, 1);
@@ -176,8 +237,24 @@ fn a_withdrawal_beyond_the_support_changes_nothing() {
         weight: -1,
     };
     assert_eq!(relation.change(&batch), Err(underflow.clone()));
-    assert_eq!(relation.apply(&batch), Err(underflow));
+    let refused = relation.apply(&batch);
+    assert_eq!(refused, Err(underflow));
     assert_eq!(relation, before);
+    let terms = absent.map(|term| format!("index unsigned {}", term.index()));
+    let reading = [
+        "underflow",
+        "row list of 2",
+        "handle",
+        terms[0].as_str(),
+        "generation record",
+        "handle",
+        terms[1].as_str(),
+        "generation record",
+        "end of list",
+        "held unsigned 0",
+        "weight signed -1",
+    ];
+    assert_eq!(Reading::of(refused.as_ref().unwrap_err()), reading);
 
     let mut twice = Batch::new();
     weigh(&mut twice, &store, &held_once, -2);
