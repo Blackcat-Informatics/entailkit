@@ -17,7 +17,7 @@ Use the source manifests for [language](https://github.com/Blackcat-Informatics/
 | `e8Symmetry` | Check the exact Weyl order and a wrong-order case. |
 | `homomorphicEncryption` | Preserve the existing functional algebra demonstration, its declared evidence limits and the missing-model guard. |
 | `proofAsProcess` | Keep the proof artifact, checking activity and observed result separate. |
-| `rBridge` | Retain response role, estimator and residual request. Reject an unliftable construct. |
+| `rBridge` | Evaluate the [structure that Isotrip lifts](../extraction/isotrip.md#structural-exchange-and-evaluation). Check that response role, estimator and residual request keep the meaning of the source. Reject a structure with an unsupported construct. |
 | `aiSelfStructure` | Verify declared tensor shapes and exact PCA residual. Reject missing covariance evidence. |
 
 ## Additional release cases

@@ -30,7 +30,7 @@ extensions and the qualification chapters to establish executable support.
 - [packages.json](packages.json) records package IDs, target names, dependencies, goals, exclusions, first deliveries and acceptance examples.
 - [logic-catalog.json](contracts/logic-catalog.json) indexes 57 proposed logic profiles and inference operations. Each entry identifies a scope, verification obligation, distinguishing case, component and contract. `datalog.positive` and `chase.restricted` are limited: the engine evaluates them, the kernel checks their results, and their document states the bounds. Every other entry is marked planned, which says that no procedure is qualified under that entry. `Engine::discover` reports what the engine admits and evaluates.
 - [sources.json](research/sources.json) records every surveyed source with its verification status, the implementations and benchmark suites worth studying, and the leads not yet followed.
-- [issue-inventory.json](extraction/issue-inventory.json) records source revisions and all 456 open donor issues in the reviewed selection. Resolve an issue's route to a document and package before choosing implementation work. A route includes an acceptance goal and conveys no completion status.
+- [issue-inventory.json](extraction/issue-inventory.json) records source revisions and 138 routed open issues. Resolve an issue's route to a document and package before choosing implementation work. A route includes an acceptance goal and conveys no completion status.
 
 ## Extraction and governance
 
