@@ -336,6 +336,55 @@ fn the_setup_leaves_the_memory_of_the_program_and_the_theory() {
     }
 }
 
+/// INVARIANT: a reader or compiler that rejects input after a valid prefix
+/// keeps only the returned diagnostics charged. Otherwise converting them
+/// to a rejection can exhaust memory already given back.
+#[test]
+fn rejected_setup_leaves_only_the_diagnostics() {
+    use entailkit_core::{Diagnostic, bytes_of};
+    use entailkit_entailment::Unread;
+    use entailkit_ir::Unprepared;
+
+    fn remaining<C>(ledger: &Ledger, faults: &[Diagnostic<C>], capacity: usize) {
+        let paths: u64 = faults.iter().map(|fault| fault.path().memory()).sum();
+        let held = ledger.levels().held();
+        let list = bytes_of::<Diagnostic<C>>(capacity);
+        assert_eq!(
+            held.of(Quantity::Memory),
+            entailkit_session::CONTROL + list + paths
+        );
+        assert_eq!(held.of(Quantity::TermBytes), 0);
+    }
+
+    let fresh = || Ledger::new(WIDE.steps, Amounts::UNBOUNDED, &Cancellation::new());
+    let owned = graph();
+    let mut graph = owned.triples();
+    let mut bad = graph[2];
+    bad.subject = bad.object;
+    graph.extend([bad; 20]);
+    let mut ledger = fresh();
+    let Err(Unread::Faults(faults)) = Program::read(Profile::RdfsSix, &graph, &mut ledger) else {
+        panic!("a literal subject is refused");
+    };
+    assert_eq!(faults.len(), 20);
+    remaining(&ledger, &faults, faults.capacity());
+
+    let super::super::Ordered { mut order, a, .. } = super::super::ordered();
+    let mut invalid = order.less(order.lt, a);
+    for _ in 0..128 {
+        invalid = order.less(a, invalid);
+    }
+    order.assert(invalid);
+    let contract = Selection::signed_rules().resolve().unwrap();
+    let mut ledger = fresh();
+    let meter: &mut dyn Meter = &mut ledger;
+    let Err(Unprepared::Faults(faults)) = compile(&order.draft, &contract, &WIDE, meter) else {
+        panic!("the ill-sorted argument is refused");
+    };
+    assert!(faults[0].path().memory() > entailkit_session::CONTROL);
+    remaining(&ledger, &faults, faults.capacity());
+}
+
 /// BOUNDARY: a check of a certificate takes no step below the control space,
 /// and names the ceiling on memory, at every host grant below what the check
 /// holds. It accepts at that amount.
@@ -578,6 +627,17 @@ fn a_continuation_of_another_materialization_is_refused_and_returned() {
     let stopped = capped(profile, &graph, need - 1).continuation;
     let mut continuation = stopped.expect("a stopped run continues");
     let work = continuation.work();
+    let mut different = graph.clone();
+    different[0] = graph[2];
+    let idle = resume(&different, profile, capping(None, work.steps), continuation);
+    assert!(next(&idle, None) > work.steps);
+    let partial = idle.partial().unwrap();
+    assert_eq!(partial.status, crate::StratumStatus::Withheld);
+    assert_eq!(partial.record.positions(), 0);
+    assert_eq!((partial.snapshot, partial.program), (None, None));
+    assert_eq!(idle.report.run.unwrap().snapshot, None);
+    continuation = idle.continuation.unwrap();
+    assert_eq!(continuation.snapshot(), whole.report.run.unwrap().snapshot);
     let reversed: Vec<Triple<'_>> = graph.iter().rev().copied().collect();
     let narrow = ResourceEnvelope {
         source_units: 1,

@@ -89,6 +89,30 @@ impl Wide {
     }
 }
 
+/// INVARIANT: a chase stopped before opening binds the selected names.
+/// A change in declaration order changes local handles only.
+#[test]
+fn a_partial_chase_identifies_scopes_across_preparations() {
+    let cancelled = Cancellation::new();
+    cancelled.cancel();
+    let identity = |names: [&str; 2], exclude: &str| {
+        let mut wide = Wide::new(&names.map(String::from));
+        wide.request
+            .envelopes
+            .epistemic
+            .scopes
+            .retain(|name| &**name != exclude);
+        let report = wide
+            .engine
+            .investigate(&wide.theory, &wide.request, &cancelled);
+        assert_eq!(report.evaluation, Evaluation::Stopped(Stop::Cancelled));
+        report.partial().unwrap().identity
+    };
+    let a = identity(["a", "b"], "b");
+    assert_eq!(a, identity(["b", "a"], "b"));
+    assert_ne!(a, identity(["b", "a"], "a"));
+}
+
 /// The balance of an investigation. What is retained is a part of the memory
 /// held, and that is within its peak.
 fn balance(investigation: &Investigation<'_>) -> Balance {

@@ -21,7 +21,7 @@ pub enum StratumStatus {
     /// The kernel accepted the full result and the operation delivered it.
     Complete,
     /// The record gives a sound lower bound from whole steps. Absence
-    /// establishes nothing and the kernel has yet to certify the result.
+    /// establishes nothing. The record carries no closure certificate.
     LowerBound,
     /// No facts are exposed. This includes a stop before the first row
     /// and is required for any stratum that negates an incomplete one.
@@ -37,18 +37,18 @@ pub enum StratumStatus {
 /// Its substitution and head use the same dictionary as every other rule.
 /// Each [`Witness`] has the identity at its position in the record.
 ///
-/// These supports await independent checking. They are neither evidence of
-/// closure nor a decision about a question. A resumed operation checks the
-/// whole result before it reports a model.
+/// A stop can precede checking or interrupt delivery after checking.
+/// The supports alone establish no closure and decide no question.
+/// A resumed operation checks the whole result before it reports a model.
 #[derive(Debug, Clone, Copy)]
 pub struct PartialFacts<'a> {
     /// Identity in the partial domain. It binds the question and selected
     /// scopes or the regime, the available snapshot and program, the
     /// consumption and the length of the deterministic record.
     pub identity: Digest,
-    /// The snapshot, absent before admission of a graph.
+    /// The snapshot, absent until the run admits or recognizes the graph.
     pub snapshot: Option<Digest>,
-    /// The program, absent before admission of a graph.
+    /// The program, absent until the run admits or recognizes the graph.
     pub program: Option<Digest>,
     /// The steps consumed through the stop, including earlier runs.
     pub work: Work,
@@ -75,9 +75,7 @@ impl<'a> PartialFacts<'a> {
         let mut key = KeyWriter::digesting(Domain::Partial, 1);
         let (record, chase) = match held {
             Some(Held::Chase { selection, chased }) => {
-                let certificate = chased.as_ref().and_then(|held| held.certificate.as_ref());
-                let source = certificate.map_or(selection, |certificate| &certificate.source);
-                key.uint(1).digest(source);
+                key.uint(1).digest(selection);
                 let state = chased.as_ref().map(|held| &held.state);
                 (state.map_or_default(State::record), state)
             }

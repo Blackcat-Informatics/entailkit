@@ -82,10 +82,10 @@ A continuation is bound to the prepared theory, the question and the scopes its 
 The whole chase forms one stratum. A materialization with no existential rule has one output stratum, the positive triple relation. Its opposite has no claims or rules. Each stratum has one status.
 
 - `Withheld` gives no row, including before the first whole step that supports one. A stratum that negates an incomplete stratum must be withheld. Admission refuses negation as failure, so no such dependency runs. Explicit opposition reads a signed fact positively.
-- `LowerBound` gives the rows that already follow. Each has support and later steps only add rows. These supports still await the kernel check of the whole result. Absence establishes nothing.
+- `LowerBound` gives the rows that already follow. Each has support and later steps only add rows. A stop before checking and a stop during delivery both leave the record without a closure certificate. Absence establishes nothing.
 - `Complete` requires a checked and delivered model. No stop gives this status, even during delivery.
 
-The identity uses the partial domain. It binds the snapshot and program, the question and selection or the profile, the steps and joins through the stop, and the length of the record. Before graph admission there is no prepared snapshot or program. The identity then names only the profile and consumption of an empty record. The continuation binds the graph without reading it again.
+The identity uses the partial domain. It binds the snapshot and program, the question and selection or the profile, the steps and joins through the stop, and the length of the record. Selection uses scope names in order, independent of declaration order. Until the run admits or recognizes the graph, the view withholds the snapshot, program and rows. The identity then names only the profile and consumption of an empty record. The continuation binds the graph without reading it again.
 
 ## Entailment regimes
 

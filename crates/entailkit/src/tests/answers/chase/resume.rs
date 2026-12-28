@@ -154,8 +154,8 @@ fn a_partial_chase_keeps_the_support_of_its_witnesses() {
     assert_eq!(partial.status, StratumStatus::LowerBound);
     assert_eq!(partial.snapshot, Some(theory.snapshot()));
     assert_eq!(partial.program, Some(theory.program()));
-    assert!(partial.record.positions() < count as usize);
-    assert!(!partial.witnesses.is_empty());
+    assert!((partial.record.positions() as u64) < count);
+    assert_ne!(partial.witnesses, []);
     assert!(chase.witnesses.starts_with(partial.witnesses));
     assert!(identities.starts_with(partial.record.witnesses));
     let mut given = false;

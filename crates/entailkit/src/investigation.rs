@@ -19,9 +19,7 @@ use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
 use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger, Retained};
 
-use crate::engine::{
-    Delivery, Engine, Settled, Used, conclude, inputs, invalid, premises, run, selected,
-};
+use crate::engine::{Delivery, Engine, Settled, Used, conclude, inputs, invalid, premises, run};
 use crate::held::Held;
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
@@ -437,9 +435,9 @@ impl<'a> Investigation<'a> {
             ..
         } = branch;
         let carried = continuation.as_ref().map(Continuation::carried);
-        let premises = asked.premises.iter().copied();
+        let names = selection.scopes.iter().map(AsRef::as_ref);
         let (state, origin) = continuation.map_or_else(
-            || (Held::new(self.theory, premises), None),
+            || (Held::new(self.theory, names), None),
             |held| (held.state, held.origin),
         );
         let parent = origin.as_ref().map(|origin| origin.attempt);
@@ -698,7 +696,11 @@ impl<'a> Investigation<'a> {
             RequestError::Continuation
         } else if accounted != Some(self.id) {
             RequestError::Unaccounted
-        } else if declared && !held.state.continues(selected(self.theory, selection)) {
+        } else if declared
+            && !held
+                .state
+                .continues(selection.scopes.iter().map(AsRef::as_ref))
+        {
             RequestError::ChasedSelection
         } else {
             return None;

@@ -651,6 +651,29 @@ fn least_term_bytes(draft: &TheoryDraft) -> u64 {
     term_bytes
 }
 
+/// A closure key can exceed the entire grant even for an empty draft.
+/// Preparation must refuse before copying that key into the contract.
+#[test]
+fn preparation_holds_the_keys_of_the_selected_closure() {
+    let draft = TheoryDraft::new();
+    let memory = 65_536;
+    let host = Engine::new(HostGrant {
+        resource: ResourceEnvelope { memory, ..GRANTED },
+        scopes: ScopeGrant::Any,
+    });
+    let mut selection = Selection::signed_rules();
+    assert!(host.prepare(&draft, &selection).is_ok());
+    selection.closure.insert(ClosureKey {
+        predicate: "p".repeat(65_536).into(),
+        context: "survey".into(),
+    });
+    let denied = host.prepare(&draft, &selection).unwrap_err();
+    let bound = denied.diagnostics()[0].bound().unwrap();
+    assert_eq!((bound.name, bound.limit), ("memory", memory));
+    assert!(bound.observed > memory);
+    assert!(engine().prepare(&draft, &selection).is_ok());
+}
+
 /// INVARIANT: a theory at a granted ceiling is admitted and one unit above
 /// it is refused with the ceiling and the size, for each ceiling.
 #[test]

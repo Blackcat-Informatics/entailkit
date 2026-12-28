@@ -342,10 +342,12 @@ impl<'a> Reader<'a, '_> {
                 grow(&mut listed, operands.len(), self.meter)?;
                 listed.extend(operands.iter().filter_map(constant));
             }
+            drop(bound);
             self.memory.rewind(mark, self.meter);
             self.memory.grow(&mut named, listed.len(), self.meter)?;
             named.append(&mut listed);
             let left = bytes_of::<TermId>(listed.capacity());
+            drop(listed);
             self.meter.release(Quantity::Memory, left);
         }
         let mut graph = Graph::default();

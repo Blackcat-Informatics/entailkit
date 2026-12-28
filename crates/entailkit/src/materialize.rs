@@ -45,8 +45,8 @@ pub struct Regime {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Run {
     /// The snapshot identity of the theory that holds the graph, the axioms
-    /// and the rules, or `None` when the run stopped before it was
-    /// admitted. The order of the graph does not change it.
+    /// and the rules, or `None` when the run stopped before admitting
+    /// or recognizing the graph. The order of the graph does not change it.
     pub snapshot: Option<Digest>,
     /// The identity of the contract the rules are read under, which is that
     /// of [`Selection::signed_rules`].
@@ -332,8 +332,8 @@ impl Materialized<'_, '_> {
 
     /// The facts of a stopped run in the vocabulary of the admitted theory.
     /// Read their constants from [`MaterializationContinuation::theory`].
-    /// Before admission there is no snapshot and the view withholds all
-    /// rows. The continuation still binds the graph. A complete or refused
+    /// Until the run admits or recognizes the graph, the view withholds
+    /// the snapshot, program and rows. The continuation still binds the graph. A complete or refused
     /// run has no partial result.
     #[must_use]
     pub fn partial(&self) -> Option<PartialFacts<'_>> {
@@ -341,11 +341,12 @@ impl Materialized<'_, '_> {
             return None;
         }
         let held = self.continuation.as_ref()?;
-        let begun = held.begun.as_ref();
+        let snapshot = self.report.run?.snapshot;
+        let begun = snapshot.and(held.begun.as_ref());
         Some(PartialFacts::stopped(
             begun.map(|begun| &begun.held),
-            held.snapshot(),
-            held.theory().map(PreparedTheory::program),
+            snapshot,
+            begun.map(|begun| begun.theory.program()),
             self.report.rules,
             held.work(),
             held.carried.held.of(Quantity::Joins),
@@ -446,10 +447,9 @@ impl Engine {
             Err(end) => return refused(regime, read, end, continuation, &meter),
         };
         let mut begun = continuation.begun;
-        let started = begun.as_ref();
-        read.snapshot = started.map(|started| started.theory.snapshot());
         let ran = read.recognizes(graph, &mut meter).and_then(|()| {
             if let Some(started) = &mut begun {
+                read.snapshot = Some(started.theory.snapshot());
                 read.members = started.listed(&mut meter)?;
                 return finish(started, &mut meter);
             }
@@ -520,7 +520,8 @@ impl Engine {
         let mut program =
             Program::read(regime.profile, read.graph, meter).map_err(|unread| match unread {
                 Unread::Stopped(stop) => stop.into(),
-                Unread::Faults(faults) => rejected(faults, Cause::Graph),
+                Unread::Faults(faults) => Rejection::charged(faults, Cause::Graph, meter)
+                    .map_or_else(End::from, End::Rejected),
             })?;
         read.members = listed(&program, meter)?;
         let ceilings = ResourceEnvelope {
@@ -530,12 +531,13 @@ impl Engine {
         let theory = compile(program.draft(), contract, &ceilings, meter);
         let theory = theory.map_err(|unprepared| match unprepared {
             Unprepared::Stopped(stop) => stop.into(),
-            Unprepared::Faults(faults) => rejected(faults, Cause::Theory),
+            Unprepared::Faults(faults) => Rejection::charged(faults, Cause::Theory, meter)
+                .map_or_else(End::from, End::Rejected),
         })?;
-        read.snapshot = Some(theory.snapshot());
         program.admitted(meter);
         meter.hold(Quantity::Memory, bytes_of::<Begun<'_>>(1))?;
-        let held = Held::new(&theory, Program::premises(&theory).into_iter());
+        read.snapshot = Some(theory.snapshot());
+        let held = Held::new(&theory, Program::SCOPES.into_iter());
         Ok(Box::new(Begun {
             program,
             theory,

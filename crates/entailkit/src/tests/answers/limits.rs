@@ -128,14 +128,14 @@ fn delivered(settled: &Settled) -> u64 {
 fn an_attempt_leaves_the_memory_of_what_it_keeps() {
     for (theory, request) in questions() {
         let asked = engine().admit(&theory, &request).unwrap().asked;
-        let premises = || asked.premises.iter().copied();
+        let names = || request.envelopes.epistemic.scopes.iter().map(AsRef::as_ref);
         let mut steps = 0;
         loop {
             let mut ledger = Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
             let ran = run(
                 &theory,
                 &asked,
-                Held::new(&theory, premises()),
+                Held::new(&theory, names()),
                 Proofs::Kept,
                 (Ok(()), Delivery::Unpriced),
                 &mut ledger,
@@ -177,7 +177,7 @@ fn a_relation_that_loses_its_last_row_gives_back_its_memory() {
         let limits = Amounts::UNBOUNDED;
         let mut ledger = Ledger::carrying(WIDE.steps, limits, carried, &cancellation);
         let (kept, unpriced) = (Proofs::Kept, (Ok(()), Delivery::Unpriced));
-        let fresh = || Held::new(&theory, asked.premises.iter().copied());
+        let fresh = || Held::new(&theory, scopes.into_iter());
         let begun = state.take().unwrap_or_else(fresh);
         let ran = run(&theory, &asked, begun, kept, unpriced, &mut ledger);
         assert_eq!(ran.halt, None);
@@ -439,7 +439,12 @@ fn a_pass_without_room_for_its_flags_commits_nothing() {
         let paid = (Ok(()), Delivery::Unpriced);
         run(&theory, &asked, state, Proofs::Kept, paid, meter)
     };
-    let fresh = || Held::new(&theory, asked.premises.iter().copied());
+    let fresh = || {
+        Held::new(
+            &theory,
+            request.envelopes.epistemic.scopes.iter().map(AsRef::as_ref),
+        )
+    };
     let mut free = Refusing::default();
     let whole = chase(fresh(), &mut free);
     assert_eq!(whole.halt, None);

@@ -11,8 +11,8 @@ use core::fmt::{self, Write as _};
 use core::mem::take;
 
 use entailkit_core::{
-    Diagnostic, HandleError, Kind, Quantity, Scratch, Segment, SourcePath, SourceRef, bytes_of,
-    entered, grow, map_bytes,
+    Diagnostic, HandleError, Kind, Quantity, Scratch, SourcePath, SourceRef, bytes_of, entered,
+    grow, map_bytes,
 };
 use entailkit_datalog::{Halt, Materialization, saturate};
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
@@ -142,14 +142,12 @@ impl<'a> Program<'a> {
                 Ok(()) => {}
                 Err((Fault::Stopped(stop), _)) => return Err(Unread::Stopped(stop)),
                 Err((Fault::Graph(fault), depth)) => {
-                    // A path grows by one segment at a time.
-                    let segments = depth.saturating_mul(2).saturating_add(8);
-                    let boxed = bytes_of::<Segment>(segments);
-                    let held = reader.meter.hold(Quantity::Memory, boxed);
-                    held.and_then(|()| grow(&mut faults, 1, &mut *reader.meter))
-                        .map_err(Unread::Stopped)?;
+                    grow(&mut faults, 1, &mut *reader.meter).map_err(Unread::Stopped)?;
                     let position = u32::try_from(index).unwrap_or(u32::MAX);
-                    let mut path = SourcePath::root().field("triples").index(position);
+                    let mut path = SourcePath::root();
+                    path.grow(depth.saturating_add(3), &mut *reader.meter)
+                        .map_err(Unread::Stopped)?;
+                    path = path.field("triples").index(position);
                     if fault == GraphFault::Subject {
                         for _ in 0..depth {
                             path = path.field("object");
@@ -160,20 +158,21 @@ impl<'a> Program<'a> {
                 }
             }
         }
-        if !faults.is_empty() {
-            return Err(Unread::Faults(faults));
-        }
         let stated = reader.rows.len() as u64;
-        reader.objects(profile).map_err(Unread::whole)?;
-        reader.laws(profile).map_err(Unread::whole)?;
-        let count = match profile.member_axioms().next() {
-            Some(_) => reader.members.len(),
-            None => 0,
-        };
-        let held = reader.meter.hold(Quantity::Memory, bytes_of::<&str>(count));
-        held.map_err(Unread::Stopped)?;
-        let mut members = Vec::with_capacity(count);
-        members.extend(reader.members.iter().take(count));
+        let mut members = Vec::new();
+        if faults.is_empty() {
+            reader.objects(profile).map_err(Unread::whole)?;
+            reader.laws(profile).map_err(Unread::whole)?;
+            if profile.member_axioms().next().is_some() {
+                let bytes = bytes_of::<&str>(reader.members.len());
+                reader
+                    .meter
+                    .hold(Quantity::Memory, bytes)
+                    .map_err(Unread::Stopped)?;
+                members = Vec::with_capacity(reader.members.len());
+                members.extend(&reader.members);
+            }
+        }
         let Reader {
             meter,
             draft,
@@ -183,8 +182,7 @@ impl<'a> Program<'a> {
             memory,
             ..
         } = reader;
-        memory.end(meter);
-        Ok(Self {
+        let program = Self {
             profile,
             draft,
             terms,
@@ -192,7 +190,16 @@ impl<'a> Program<'a> {
             members,
             labels,
             named,
-        })
+        };
+        memory.end(meter);
+        if faults.is_empty() {
+            Ok(program)
+        } else {
+            let bytes = program.memory();
+            drop(program);
+            meter.release(Quantity::Memory, bytes);
+            Err(Unread::Faults(faults))
+        }
     }
 
     /// The bytes the program requests besides itself, with its maps at an
@@ -246,11 +253,14 @@ impl<'a> Program<'a> {
         theory.terms().named(RELATION).ok_or(Mismatch::Foreign)
     }
 
+    /// The names selected by every materialization, in premise order.
+    pub const SCOPES: [&'static str; 2] = [GRAPH, AXIOMS];
+
     /// The scopes of the graph and of the axioms in a prepared form of the
     /// theory.
     #[must_use]
     pub fn premises(theory: &PreparedTheory) -> Vec<ScopeId> {
-        let scopes = [GRAPH, AXIOMS].into_iter();
+        let scopes = Self::SCOPES.into_iter();
         scopes.filter_map(|name| theory.scope(name)).collect()
     }
 

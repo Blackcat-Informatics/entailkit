@@ -8,12 +8,12 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_contract::{
-    Capabilities, EpistemicEnvelope, HostGrant, Operation, ResourceEnvelope, Selection, Status,
-    alternatives,
+    Capabilities, ClosureKey, EpistemicEnvelope, HostGrant, Operation, ResourceEnvelope, Selection,
+    Status, alternatives,
 };
 use entailkit_core::{
     Account, Amounts, Bound, Diagnostic, Digest, Kind, Levels, Quantity, Scratch, SourcePath,
-    bytes_of, grow,
+    bytes_of, grow, map_bytes,
 };
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
@@ -179,26 +179,33 @@ impl Engine {
         draft: &TheoryDraft,
         selection: &Selection,
     ) -> Result<PreparedTheory, Rejection> {
-        let contract = selection
-            .resolve()
-            .map_err(|faults| Rejection::lift(faults, Cause::Contract))?;
         let resource = &self.grant.resource;
         let mut account = Preparation(Levels::new(resource.quantities()));
-        let prepared = match account.hold(Quantity::Memory, CONTROL) {
-            Ok(()) => compile(draft, &contract, resource, &mut account),
-            Err(bound) => Err(Unprepared::Stopped(bound)),
+        let stopped = |bound| {
+            let cause = Cause::Theory(TheoryError::CeilingReached);
+            let fault = Diagnostic::new(Kind::LimitExceeded, SourcePath::root(), cause);
+            Rejection::new(vec![fault.with_bound(bound)])
         };
-        prepared.map_err(|unprepared| {
-            let faults = match unprepared {
-                Unprepared::Faults(faults) => faults,
-                Unprepared::Stopped(bound) => {
-                    let cause = TheoryError::CeilingReached;
-                    let fault = Diagnostic::new(Kind::LimitExceeded, SourcePath::root(), cause);
-                    vec![fault.with_bound(bound)]
-                }
-            };
-            Rejection::lift(faults, Cause::Theory)
-        })
+        account.hold(Quantity::Memory, CONTROL).map_err(stopped)?;
+        // The resolved contract owns the closure keys. The other choices
+        // have fixed bounds and fit the control space.
+        let nodes = map_bytes::<ClosureKey>(selection.closure.len());
+        let copied = selection.closure.iter().fold(nodes, |bytes, key| {
+            bytes
+                .saturating_add(key.predicate.len() as u64)
+                .saturating_add(key.context.len() as u64)
+        });
+        account.hold(Quantity::Memory, copied).map_err(stopped)?;
+        let contract = selection.resolve().map_err(|faults| {
+            Rejection::charged(faults, Cause::Contract, &mut account).unwrap_or_else(stopped)
+        })?;
+        match compile(draft, &contract, resource, &mut account) {
+            Ok(theory) => Ok(theory),
+            Err(Unprepared::Stopped(bound)) => Err(stopped(bound)),
+            Err(Unprepared::Faults(faults)) => {
+                Err(Rejection::charged(faults, Cause::Theory, &mut account).unwrap_or_else(stopped))
+            }
+        }
     }
 
     /// Checks a request against a prepared theory and the host grant.
@@ -464,7 +471,7 @@ impl Engine {
                 Some(RequestError::Continuation)
             } else if held
                 .state
-                .continues(selected(theory, &request.envelopes.epistemic))
+                .continues(request.envelopes.epistemic.scopes.iter().map(AsRef::as_ref))
             {
                 None
             } else {
@@ -531,7 +538,7 @@ fn attempt(
     let epistemic = &request.envelopes.epistemic;
     let state = match continuation {
         Some(continuation) => continuation.state,
-        None => Held::new(theory, selected(theory, epistemic)),
+        None => Held::new(theory, epistemic.scopes.iter().map(AsRef::as_ref)),
     };
     let (steps, quantities) = (asked.resource.steps, asked.resource.quantities());
     let mut ledger = Ledger::carrying(steps, quantities, carried, cancellation);
@@ -827,7 +834,7 @@ pub(crate) fn invalid(path: SourcePath, error: RequestError) -> Diagnostic<Cause
 
 /// The selected scopes, in name order. A name that the theory does not
 /// declare gives none.
-pub(crate) fn selected<'a>(
+fn selected<'a>(
     theory: &'a PreparedTheory,
     epistemic: &'a EpistemicEnvelope,
 ) -> impl Iterator<Item = ScopeId> + 'a {

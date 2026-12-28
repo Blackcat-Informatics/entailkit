@@ -106,6 +106,7 @@ fn blocked(
         );
     }
     let bytes = solutions.memory();
+    drop(probe);
     drop(solutions);
     desk.meter.release(Quantity::Memory, bytes);
     let (steps, places) = presumed.steps(&instance, &facts, desk)?;

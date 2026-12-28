@@ -24,7 +24,7 @@ use alloc::vec::Vec;
 use entailkit_contract::{Contract, Negation, ResourceEnvelope};
 use entailkit_core::{
     Account, Arena, Bound, Diagnostic, Digest, Domain, HandleError, KeyWriter, Kind, Quantity,
-    Scratch, Segment, SourcePath, bytes_of, gather_bytes, grow, key_bytes, lists_bytes, map_bytes,
+    Scratch, SourcePath, bytes_of, gather_bytes, grow, key_bytes, lists_bytes, map_bytes,
 };
 use entailkit_terms::{
     Addition, SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,
@@ -62,14 +62,24 @@ enum Step {
 }
 
 impl Step {
-    fn extend(self, path: SourcePath) -> SourcePath {
-        match self {
+    fn extend<A: Account + ?Sized>(
+        self,
+        mut path: SourcePath,
+        account: &mut A,
+    ) -> Result<SourcePath, A::Stop> {
+        let more = match self {
+            Self::Whole => 0,
+            Self::Argument(_) => 2,
+            Self::Head | Self::Variable | Self::Body => 1,
+        };
+        path.grow(more, account)?;
+        Ok(match self {
             Self::Whole => path,
             Self::Head => path.field("head"),
             Self::Argument(position) => path.field("arguments").index(position),
             Self::Variable => path.field("variable"),
             Self::Body => path.field("body"),
-        }
+        })
     }
 }
 
@@ -179,10 +189,9 @@ pub fn compile<A: Account + ?Sized>(
     compiler.stand()?;
     let queries = compiler.lower_queries();
     compiler.stand()?;
-    compiler.check_whole();
-    compiler.stand()?;
+    compiler.check_whole()?;
     if !compiler.diagnostics.is_empty() {
-        return Err(Unprepared::Faults(compiler.diagnostics));
+        return Err(compiler.reject(scopes, rules, claims, queries));
     }
     let boxed = compiler.boxed;
     compiler.naming(scopes.table.len(), rules.len(), claims.len());
@@ -573,6 +582,34 @@ struct Room {
 }
 
 impl<A: Account + ?Sized> Compiler<'_, '_, A> {
+    /// Return only the diagnostics. The caller can then spend the memory
+    /// of the tables and unfinished theory on converting the faults.
+    fn reject(
+        self,
+        scopes: Scopes,
+        rules: Vec<Rule>,
+        claims: Vec<Claim>,
+        queries: Vec<Query>,
+    ) -> Unprepared<A::Stop> {
+        let bytes = [
+            self.memory.held(),
+            self.store.memory(),
+            scopes.table.memory(),
+            map_bytes::<(Box<str>, ScopeId)>(scopes.names.len()),
+            bytes_of::<Rule>(rules.capacity()),
+            bytes_of::<Claim>(claims.capacity()),
+            bytes_of::<Query>(queries.capacity()),
+            self.occurrences.memory(),
+            self.boxed,
+        ];
+        let terms = self.store.bytes();
+        drop((scopes, rules, claims, queries));
+        self.account.release(Quantity::TermBytes, terms);
+        self.account
+            .release(Quantity::Memory, bytes.into_iter().sum());
+        Unprepared::Faults(self.diagnostics)
+    }
+
     /// Holds the most term bytes and memory that the next change of the
     /// store can add. Once the account refuses, nothing more is held or
     /// reserved.
@@ -607,7 +644,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     }
 
     /// Records a refusal of the account.
-    fn asked(&mut self, held: Result<(), A::Stop>) -> Result<(), Fault> {
+    fn asked<T>(&mut self, held: Result<T, A::Stop>) -> Result<T, Fault> {
         held.map_err(|stop| {
             self.stopped = Some(stop);
             Fault::Reported
@@ -655,17 +692,18 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     /// Records a diagnostic when the step ceiling admits it.
     fn report(&mut self, path: SourcePath, error: TheoryError) {
         let weight = weight(&error);
-        if self.reserve(weight).is_ok() && self.describe(&path, weight).is_ok() {
+        if self.reserve(weight).is_ok()
+            && self
+                .describe(path.memory().saturating_add(weight - 1))
+                .is_ok()
+        {
             self.diagnostics.push(diagnostic(path, error));
         }
     }
 
-    /// Holds the memory of one more diagnostic, with the path and the name it
-    /// boxes, and makes room for it.
-    fn describe(&mut self, path: &SourcePath, name: u64) -> Result<(), Fault> {
-        // A path grows by one segment at a time.
-        let segments = path.segments().len().saturating_mul(2).saturating_add(4);
-        let boxed = bytes_of::<Segment>(segments).saturating_add(name);
+    /// Holds any path and name bytes that the account does not hold yet
+    /// and makes room for one more diagnostic.
+    fn describe(&mut self, boxed: u64) -> Result<(), Fault> {
         self.hold(Quantity::Memory, boxed)?;
         let grown = grow(&mut self.diagnostics, 1, &mut *self.account);
         self.asked(grown)
@@ -680,7 +718,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         error: fn(Box<str>) -> TheoryError,
     ) {
         let bytes = name(&self.store).map_or(0, str::len) as u64;
-        if self.reserve(bytes.saturating_add(1)).is_ok() && self.describe(&path, bytes).is_ok() {
+        if self.reserve(bytes.saturating_add(1)).is_ok()
+            && self.describe(path.memory().saturating_add(bytes)).is_ok()
+        {
             let name = name(&self.store).unwrap_or_default().into();
             self.diagnostics.push(diagnostic(path, error(name)));
         }
@@ -904,26 +944,40 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             return None;
         }
         let mut index = reference.index();
+        if let Some(Ok(term)) = slot(&self.terms, index).and_then(Option::as_ref) {
+            return Some(*term);
+        }
+        // A chain of faulty subterms can be as deep as the whole draft.
         let mut path = path.clone();
-        loop {
+        self.hold(Quantity::Memory, path.memory()).ok()?;
+        let error = loop {
             match slot(&self.terms, index).cloned().flatten() {
-                Some(Ok(term)) => return Some(term),
                 Some(Err(Fault::Part(step, part))) => {
-                    self.reserve(1).ok()?;
-                    path = step.extend(path);
+                    if self.reserve(1).is_err() {
+                        break None;
+                    }
+                    let longer = step.extend(path, &mut *self.account);
+                    path = self.asked(longer).ok()?;
                     index = part;
                 }
                 Some(Err(Fault::Here(step, error))) => {
-                    self.report(step.extend(path), error);
-                    return None;
+                    let longer = step.extend(path, &mut *self.account);
+                    path = self.asked(longer).ok()?;
+                    break Some(error);
                 }
-                Some(Err(Fault::Reported)) => return None,
-                None => {
-                    self.report(path, missing(index, self.terms.len()));
-                    return None;
-                }
+                Some(Err(Fault::Reported)) => break None,
+                _ => break Some(missing(index, self.terms.len())),
+            }
+        };
+        if let Some(error) = error {
+            let cost = weight(&error);
+            if self.reserve(cost).is_ok() && self.describe(cost - 1).is_ok() {
+                self.diagnostics.push(diagnostic(path, error));
+                return None;
             }
         }
+        self.account.release(Quantity::Memory, path.memory());
+        None
     }
 
     /// Lowers one literal of a declaration: closes its atom over a
@@ -1585,7 +1639,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
 
     /// Checks that concern the theory as a whole: the step and occurrence
     /// ceilings.
-    fn check_whole(&mut self) {
+    fn check_whole(&mut self) -> Result<(), Unprepared<A::Stop>> {
+        let count = usize::from(self.spent()) + usize::from(self.over_occurrences());
+        grow(&mut self.diagnostics, count, &mut *self.account).map_err(Unprepared::Stopped)?;
         let ceilings = self.ceilings;
         if self.spent() {
             self.diagnostics
@@ -1596,6 +1652,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             self.diagnostics
                 .push(ceiling("expanded_occurrences", limit, self.expanded));
         }
+        Ok(())
     }
 
     /// Holds what the identities of the theory and of its rules request: a
