@@ -222,11 +222,17 @@ impl Budget {
         })
     }
 
-    /// An account of what the investigation keeps outside its leases. It
-    /// starts at nothing.
-    #[must_use]
-    pub fn retain(&self) -> Retained {
-        Retained::new(&self.0)
+    /// States bytes that the investigation keeps outside its leases.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Stop::BudgetExhausted`] when the memory held would pass the
+    /// ceiling. The budget is then as it was.
+    pub fn retain(&self, bytes: u64) -> Result<Retained, Stop> {
+        let pool = &self.0;
+        let sum = pool.take(&pool.memory, Quantity::Memory, bytes)?;
+        pool.peak.fetch_max(sum, Ordering::AcqRel);
+        Ok(Retained::holding(pool, bytes))
     }
 
     /// Counts a refused lease and spends the steps held back for the first.
@@ -328,21 +334,32 @@ impl Lease {
         }
     }
 
+    /// The memory that the lease itself states on the budget.
+    fn own(&self) -> u64 {
+        let held = self.ledger.levels().held().of(Quantity::Memory);
+        held.saturating_sub(self.apart)
+    }
+
     /// Takes over the memory that the attempt carries from what stated it.
-    /// The memory held stays as it is, at the size that the lease carries.
+    /// What was stated beyond the size that the lease carries goes back to
+    /// the budget, and one of another budget is dropped.
     pub fn take_over(&mut self, retained: Retained) {
         if retained.of(&self.pool) {
-            retained.replace(self.apart);
-            self.apart = 0;
+            let stated = retained.end();
+            let taken = stated.min(self.apart);
+            self.apart -= taken;
+            self.pool.give_back(stated - taken);
         }
     }
 
     /// Hands some of the memory that the lease holds to a value that
-    /// outlives it. The memory held stays as it is.
+    /// outlives it. The memory held stays as it is. A request for more than
+    /// the lease holds is given what it holds.
     #[must_use]
     pub fn hand_over(&mut self, bytes: u64) -> Retained {
-        self.apart = self.apart.saturating_add(bytes);
-        Retained::holding(&self.pool, bytes)
+        let given = bytes.min(self.own());
+        self.apart += given;
+        Retained::holding(&self.pool, given)
     }
 }
 
@@ -366,9 +383,13 @@ impl Meter for Lease {
     }
 
     fn release(&mut self, quantity: Quantity, amount: u64) {
+        let before = self.own();
         self.ledger.release(quantity, amount);
         if quantity == Quantity::Memory {
-            self.pool.give_back(amount);
+            // What another value states is not the lease's to give back.
+            let held = self.ledger.levels().held().of(Quantity::Memory);
+            self.apart = self.apart.min(held);
+            self.pool.give_back(before - self.own());
         }
     }
 
@@ -388,8 +409,7 @@ impl Drop for Lease {
         let unspent = self.steps.saturating_sub(spend.total());
         let returned = exchange(&self.pool.committed, |held| held.checked_sub(unspent));
         debug_assert!(returned.is_ok(), "the budget holds each step of a lease");
-        let held = self.ledger.levels().held().of(Quantity::Memory);
-        self.pool.give_back(held.saturating_sub(self.apart));
+        self.pool.give_back(self.own());
     }
 }
 

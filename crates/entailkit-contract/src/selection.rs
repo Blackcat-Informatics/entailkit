@@ -92,6 +92,20 @@ impl Selection {
     /// for each chosen alternative that admission does not implement. Every
     /// path starts at `contract`.
     pub fn resolve(&self) -> Result<Contract, Vec<Diagnostic<ContractError>>> {
+        let identity = self.identity()?;
+        Ok(Contract {
+            selection: self.clone(),
+            identity,
+        })
+    }
+
+    /// The identity of the contract that the selection resolves to, without
+    /// a copy of the selection.
+    ///
+    /// # Errors
+    ///
+    /// Returns the diagnostics of [`Selection::resolve`].
+    pub fn identity(&self) -> Result<Digest, Vec<Diagnostic<ContractError>>> {
         let contract = SourcePath::root().field("contract");
         let mut diagnostics = Vec::new();
         if self.negation.contains(&Negation::Failure) && self.closure.is_empty() {
@@ -125,10 +139,7 @@ impl Selection {
         for closed in &self.closure {
             key.text(&closed.predicate).text(&closed.context);
         }
-        Ok(Contract {
-            selection: self.clone(),
-            identity: key.sum(),
-        })
+        Ok(key.sum())
     }
 
     /// The record of every chosen alternative, in facet order.

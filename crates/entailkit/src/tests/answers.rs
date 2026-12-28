@@ -30,6 +30,7 @@ mod existential;
 mod explain;
 mod limits;
 mod recursion;
+mod selections;
 
 /// The ceilings of the host that runs the generated theories.
 const WIDE: ResourceEnvelope = ResourceEnvelope {
@@ -72,7 +73,11 @@ fn capped(request: &Request, steps: u64) -> Request {
 
 /// The theory a draft states under the host that runs these tests.
 fn prepared(order: &Order) -> PreparedTheory {
-    engine()
+    prepared_by(&engine(), order)
+}
+
+fn prepared_by(engine: &Engine, order: &Order) -> PreparedTheory {
+    engine
         .prepare(&order.draft, &Selection::signed_rules())
         .unwrap()
 }

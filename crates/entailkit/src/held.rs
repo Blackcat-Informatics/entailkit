@@ -43,7 +43,7 @@ pub(crate) enum Open<'a> {
 
 /// What tells one selection of scopes from another of the same prepared
 /// theory. It takes a fixed space, whatever the number of scopes.
-fn selection(premises: &[ScopeId]) -> Digest {
+fn selection(premises: impl Iterator<Item = ScopeId>) -> Digest {
     let mut sum = Sha256::new();
     for premise in premises {
         sum.update(&premise.index().to_le_bytes());
@@ -54,7 +54,7 @@ fn selection(premises: &[ScopeId]) -> Digest {
 impl Held {
     /// What the first attempt or the first run starts from. It requests no
     /// memory.
-    pub(crate) fn new(theory: &PreparedTheory, premises: &[ScopeId]) -> Self {
+    pub(crate) fn new(theory: &PreparedTheory, premises: impl Iterator<Item = ScopeId>) -> Self {
         match theory.existential_rule() {
             None => Self::Facts(Materialization::default()),
             Some(_) => Self::Chase {
@@ -104,7 +104,7 @@ impl Held {
 
     /// Whether an attempt over some scopes continues it. Facts are
     /// maintained under another selection and a chase is not.
-    pub(crate) fn continues(&self, premises: &[ScopeId]) -> bool {
+    pub(crate) fn continues(&self, premises: impl Iterator<Item = ScopeId>) -> bool {
         match self {
             Self::Facts(_) => true,
             Self::Chase {

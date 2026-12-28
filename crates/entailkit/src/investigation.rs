@@ -10,7 +10,7 @@ use core::fmt;
 
 use entailkit_contract::EpistemicEnvelope;
 use entailkit_core::{
-    Account, Bound, Diagnostic, Digest, Generation, Kind, Quantity, SourcePath, bytes_of, grow,
+    Bound, Diagnostic, Digest, Generation, Kind, Quantity, Segment, SourcePath, bytes_of, grow,
     map_bytes,
 };
 use entailkit_datalog::{Halt, Proofs};
@@ -19,11 +19,13 @@ use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
 use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger, Retained};
 
-use crate::engine::{Delivery, Engine, Used, conclude, inputs, invalid, run};
-use crate::held::opened;
+use crate::engine::{
+    Delivery, Engine, Settled, Used, conclude, inputs, invalid, premises, run, selected,
+};
+use crate::held::Held;
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
-use crate::request::{AdmittedRequest, Request, RequestError};
+use crate::request::{Asked, Request, RequestError};
 
 /// Where in an investigation a continuation comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +121,7 @@ pub struct Investigation<'a> {
     budget: Budget,
     receipts: Vec<Receipt>,
     routes: Vec<Route>,
-    /// The memory of the receipts and the routes.
+    /// The memory of the receipts and the routes, as [`Records`] bounds it.
     records: Retained,
 }
 
@@ -131,7 +133,7 @@ pub struct Investigation<'a> {
 pub struct Branch {
     investigation: Generation,
     lease: Lease,
-    admitted: AdmittedRequest,
+    asked: Asked,
     selection: EpistemicEnvelope,
     continuation: Option<Continuation>,
     proofs: Proofs,
@@ -335,8 +337,8 @@ impl<'a> Investigation<'a> {
         theory: &'a PreparedTheory,
         request: Request,
     ) -> Result<Self, Rejection> {
-        engine.admit(theory, &request)?;
         let resource = request.envelopes.resource;
+        engine.vet(theory, &request, (resource, &request.envelopes.epistemic))?;
         let price = admission(&request, &request.envelopes.epistemic);
         let budget =
             Budget::open(resource.steps, resource.quantities(), price).map_err(unfunded)?;
@@ -345,7 +347,7 @@ impl<'a> Investigation<'a> {
             theory,
             request,
             id: Generation::fresh(),
-            records: budget.retain(),
+            records: budget.retain(0).map_err(unfunded)?,
             budget,
             receipts: Vec::new(),
             routes: Vec::new(),
@@ -427,40 +429,34 @@ impl<'a> Investigation<'a> {
         }
         let Branch {
             mut lease,
-            admitted,
+            asked,
             selection,
             continuation,
             proofs,
             ..
         } = branch;
         let carried = continuation.as_ref().map(Continuation::carried);
-        let (state, origin) = match continuation {
-            Some(held) => (Some(held.state), held.origin),
-            None => (None, None),
-        };
+        let premises = asked.premises.iter().copied();
+        let (state, origin) = continuation.map_or_else(
+            || (Held::new(self.theory, premises), None),
+            |held| (held.state, held.origin),
+        );
         let parent = origin.as_ref().map(|origin| origin.attempt);
         let place = origin.as_ref().and_then(|origin| origin.place);
         if let Some(origin) = origin {
             lease.take_over(origin.retained);
         }
-        let delivery = Delivery::Priced;
-        let ran = run(self.theory, &admitted, state, proofs, delivery, &mut lease);
+        let paid = (Ok(()), Delivery::Priced);
+        let ran = run(self.theory, &asked, state, proofs, paid, &mut lease);
         lease.end(matches!(ran.halt, Some(Halt::Stopped(_))));
 
         let stands = matches!(ran.halt, None | Some(Halt::Stopped(_)));
-        let checked = if stands {
-            ran.settled.checked.as_slice()
-        } else {
-            &[]
-        };
+        let settled = stands.then_some(&ran.settled);
+        let checked = settled.map_or(&[][..], |settled| &settled.checked);
         let evidence: Vec<Digest> = checked.iter().map(|checked| checked.identity).collect();
-        let obligations = if stands {
-            ran.settled.obligations()
-        } else {
-            Obligations::OPEN
-        };
+        let obligations = settled.map_or(Obligations::OPEN, Settled::obligations);
         let ledger = lease.ledger();
-        let (route, start) = self.route(place, &admitted.premises);
+        let (route, start) = self.route(place, &asked.premises);
         let start = Start {
             place,
             route,
@@ -474,7 +470,7 @@ impl<'a> Investigation<'a> {
             spend: spent,
             peak: lease.ledger().levels().peak(),
         };
-        let (mut report, surviving) = conclude(self.theory, &admitted, &used, ran);
+        let (mut report, surviving) = conclude(self.theory, &asked, &used, ran);
         if let Some(held) = &mut report.continuation {
             held.origin = Some(Origin {
                 investigation: self.id,
@@ -494,7 +490,9 @@ impl<'a> Investigation<'a> {
             information: report.information,
             evidence,
         };
-        self.record(receipt.clone());
+        let records = Records::of(&receipt.selection);
+        self.records.join(lease.hand_over(records.kept));
+        self.receipts.push(receipt.clone());
         Ok(Outcome {
             report,
             surviving,
@@ -521,15 +519,13 @@ impl<'a> Investigation<'a> {
         steps: u64,
         cancellation: &Cancellation,
     ) -> Result<Judgment, Unverified> {
-        let (mut lease, admitted) =
-            self.admit(None, selection, steps, cancellation)
-                .map_err(|denial| match denial {
-                    Denial::Stopped(stop) => Unverified::Stopped(stop),
-                    Denial::Rejected(rejection) => Unverified::Input(rejection),
-                })?;
-        let found = opened(&mut lease)
-            .map_err(Refusal::Stopped)
-            .and_then(|()| check(&inputs(self.theory, &admitted), evidence, &mut lease));
+        let (mut lease, asked) = self
+            .admit(None, selection, (steps, 0), cancellation)
+            .map_err(|denial| match denial {
+                Denial::Stopped(stop) => Unverified::Stopped(stop),
+                Denial::Rejected(rejection) => Unverified::Input(rejection),
+            })?;
+        let found = check(&inputs(self.theory, &asked), evidence, &mut lease);
         lease.end(matches!(found, Err(Refusal::Stopped(_))));
         Ok(found?)
     }
@@ -559,18 +555,6 @@ impl<'a> Investigation<'a> {
         }
     }
 
-    /// Adds a receipt to the records.
-    fn record(&mut self, receipt: Receipt) {
-        let scopes = receipt.selection.scopes.iter();
-        let text: u64 = scopes.map(|name| name.len() as u64).sum();
-        let boxed = text
-            + map_bytes::<Box<str>>(receipt.selection.scopes.len())
-            + bytes_of::<Digest>(receipt.evidence.capacity());
-        let Ok(()) = self.records.hold(Quantity::Memory, boxed);
-        let Ok(()) = grow(&mut self.receipts, 1, &mut self.records);
-        self.receipts.push(receipt);
-    }
-
     fn branch(
         &self,
         continuation: Option<Continuation>,
@@ -578,11 +562,13 @@ impl<'a> Investigation<'a> {
         steps: u64,
         cancellation: &Cancellation,
     ) -> Result<Branch, Box<Refused>> {
-        match self.admit(continuation.as_ref(), selection, steps, cancellation) {
-            Ok((lease, admitted)) => Ok(Branch {
+        let records = Records::of(selection);
+        let asks = (steps, records.kept.saturating_add(records.delivered));
+        match self.admit(continuation.as_ref(), selection, asks, cancellation) {
+            Ok((lease, asked)) => Ok(Branch {
                 investigation: self.id,
                 lease,
-                admitted,
+                asked,
                 selection: selection.clone(),
                 continuation,
                 proofs: Proofs::Kept,
@@ -596,60 +582,94 @@ impl<'a> Investigation<'a> {
 
     /// Takes a lease, pays the admission from it and checks what the
     /// attempt asks for against the investigation and then as
-    /// [`Engine::admit`] does. A denial states its end from the lease.
+    /// [`Engine::admit`] does. The lease then holds `records` bytes for the
+    /// copies that the caller makes, and the premises are listed. A denial
+    /// states its end from the lease.
     fn admit(
         &self,
         continuation: Option<&Continuation>,
         selection: &EpistemicEnvelope,
-        steps: u64,
+        (steps, records): (u64, u64),
         cancellation: &Cancellation,
-    ) -> Result<(Lease, AdmittedRequest), Denial> {
+    ) -> Result<(Lease, Asked), Denial> {
         let carried = continuation.map(Continuation::carried);
         let carried = carried.unwrap_or_default();
         let mut lease = self
             .budget
             .grant(steps, carried, cancellation)
             .map_err(Denial::Stopped)?;
-        if let Err(stop) = lease.reserve(admission(&self.request, selection)) {
-            lease.end(true);
-            return Err(Denial::Stopped(stop));
-        }
-        let mut faults = self.outside(selection);
-        faults.extend(continuation.and_then(|held| self.foreign(held, selection)));
-        let admitted = if faults.is_empty() {
-            let mut request = self.request.clone();
-            request.envelopes.epistemic = selection.clone();
-            request.envelopes.resource.steps = lease.ledger().ceiling();
-            self.engine.admit(self.theory, &request)
-        } else {
-            Err(Rejection::new(faults))
-        };
+        let admitted = self.admitted(continuation, selection, &mut lease);
+        let admitted = admitted.and_then(|mut asked| {
+            let held = lease.hold(Quantity::Memory, records);
+            let listed = held.and_then(|()| premises(self.theory, selection, &mut lease));
+            asked.premises = listed.map_err(Denial::Stopped)?;
+            Ok(asked)
+        });
         match admitted {
-            Ok(admitted) => Ok((lease, admitted)),
-            Err(rejection) => {
-                lease.end(false);
-                Err(Denial::Rejected(rejection))
+            Ok(asked) => Ok((lease, asked)),
+            Err(denial) => {
+                lease.end(matches!(denial, Denial::Stopped(_)));
+                Err(denial)
             }
         }
     }
 
+    /// Pays the admission and checks what an attempt asks for. The
+    /// diagnostics of a refusal are held before they copy a name.
+    fn admitted(
+        &self,
+        continuation: Option<&Continuation>,
+        selection: &EpistemicEnvelope,
+        lease: &mut Lease,
+    ) -> Result<Asked, Denial> {
+        lease
+            .reserve(admission(&self.request, selection))
+            .map_err(Denial::Stopped)?;
+        let mut faults = self.outside(selection, lease).map_err(Denial::Stopped)?;
+        faults.extend(continuation.and_then(|held| self.foreign(held, selection)));
+        if !faults.is_empty() {
+            return Err(Denial::Rejected(Rejection::new(faults)));
+        }
+        // Every selected scope is one of the opening request, so the scope of
+        // the question is the one name that a fault can copy.
+        let scope = &self.request.scope;
+        if !selection.scopes.contains(scope) {
+            let copied = refusal(scope).saturating_add(bytes_of::<Diagnostic<Cause>>(4));
+            let held = lease.hold(Quantity::Memory, copied);
+            held.map_err(Denial::Stopped)?;
+        }
+        let mut resource = self.request.envelopes.resource;
+        resource.steps = lease.ledger().ceiling();
+        let asked = (self.engine).vet(self.theory, &self.request, (resource, selection));
+        asked.map(|(asked, _)| asked).map_err(Denial::Rejected)
+    }
+
     /// One refusal for each selected scope that the investigation was not
     /// opened with.
-    fn outside(&self, selection: &EpistemicEnvelope) -> Vec<Diagnostic<Cause>> {
+    fn outside(
+        &self,
+        selection: &EpistemicEnvelope,
+        lease: &mut Lease,
+    ) -> Result<Vec<Diagnostic<Cause>>, Stop> {
         let permitted = &self.request.envelopes.epistemic.scopes;
         let path = SourcePath::root()
             .field("envelopes")
             .field("epistemic")
             .field("scopes");
-        (0_u32..)
-            .zip(&selection.scopes)
-            .filter(|(_, scope)| !permitted.contains(*scope))
-            .map(|(position, scope)| {
-                let scope = scope.clone();
-                let cause = Cause::Request(RequestError::OutsideInvestigation { scope });
-                Diagnostic::new(Kind::Refused, path.clone().index(position), cause)
-            })
-            .collect()
+        let mut faults = Vec::new();
+        for (position, scope) in (0_u32..).zip(&selection.scopes) {
+            if permitted.contains(scope) {
+                continue;
+            }
+            lease.hold(Quantity::Memory, refusal(scope))?;
+            let meter: &mut dyn Meter = lease;
+            grow(&mut faults, 1, meter)?;
+            let scope = scope.clone();
+            let cause = Cause::Request(RequestError::OutsideInvestigation { scope });
+            let path = path.clone().index(position);
+            faults.push(Diagnostic::new(Kind::Refused, path, cause));
+        }
+        Ok(faults)
     }
 
     /// Why a continuation does not belong to the investigation.
@@ -661,9 +681,9 @@ impl<'a> Investigation<'a> {
         let query = self.theory.query(self.request.question).ok()?;
         let question = self.theory.terms().digest(query.goal).ok();
         let expected = self.theory.snapshot();
-        let selected = selection.scopes.iter();
         // A scope the theory does not declare is a fault of its own.
-        let selected: Option<Vec<ScopeId>> = selected.map(|name| self.theory.scope(name)).collect();
+        let mut names = selection.scopes.iter();
+        let declared = names.all(|name| self.theory.scope(name).is_some());
         let accounted = held.origin.as_ref().map(|origin| origin.investigation);
         let error = if held.snapshot != expected {
             RequestError::StaleSnapshot {
@@ -674,7 +694,7 @@ impl<'a> Investigation<'a> {
             RequestError::Continuation
         } else if accounted != Some(self.id) {
             RequestError::Unaccounted
-        } else if selected.is_some_and(|premises| !held.state.continues(&premises)) {
+        } else if declared && !held.state.continues(selected(self.theory, selection)) {
             RequestError::ChasedSelection
         } else {
             return None;
@@ -696,9 +716,6 @@ impl<'a> Investigation<'a> {
         let known = routes.position(|route| route.from == place && *route.toward == *toward);
         let number = known.unwrap_or(self.routes.len());
         if known.is_none() {
-            let boxed = bytes_of::<ScopeId>(toward.len());
-            let Ok(()) = self.records.hold(Quantity::Memory, boxed);
-            let Ok(()) = grow(&mut self.routes, 1, &mut self.records);
             self.routes.push(Route {
                 from: place,
                 toward: toward.into(),
@@ -778,6 +795,40 @@ impl<'a> Investigation<'a> {
         route.applied = route.applied.max(applied);
         progress
     }
+}
+
+/// The memory of what the investigation and the outcome keep of one attempt
+/// that ran. It is held with the lease, before the selection is copied.
+struct Records {
+    /// The receipt and the route in the lists of the investigation.
+    kept: u64,
+    /// The copy of the receipt in the outcome.
+    delivered: u64,
+}
+
+impl Records {
+    /// A list that doubles, from four places on, takes at most four places
+    /// for each entry with the space it leaves. An attempt delivers at most
+    /// one piece of evidence for each side and one interpretation.
+    fn of(selection: &EpistemicEnvelope) -> Self {
+        let scopes = selection.scopes.len();
+        let names = selection.scopes.iter();
+        let text = names.fold(0, |sum: u64, name| sum.saturating_add(name.len() as u64));
+        let receipt = text
+            .saturating_add(map_bytes::<Box<str>>(scopes))
+            .saturating_add(bytes_of::<Digest>(3));
+        let places = bytes_of::<(Receipt, Route)>(4);
+        let route = bytes_of::<ScopeId>(scopes);
+        Self {
+            kept: receipt.saturating_add(places).saturating_add(route),
+            delivered: receipt,
+        }
+    }
+}
+
+/// The most bytes that a refusal which names a scope boxes.
+fn refusal(scope: &str) -> u64 {
+    bytes_of::<Segment>(8).saturating_add(scope.len() as u64)
 }
 
 /// The steps that checking a request under a selection of scopes takes.

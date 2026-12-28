@@ -8,7 +8,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_contract::{
-    Capabilities, Contract, HostGrant, Operation, ResourceEnvelope, Selection, Status, alternatives,
+    Capabilities, EpistemicEnvelope, HostGrant, Operation, ResourceEnvelope, Selection, Status,
+    alternatives,
 };
 use entailkit_core::{
     Account, Amounts, Bound, Diagnostic, Digest, Kind, Levels, Quantity, Scratch, SourcePath,
@@ -17,7 +18,7 @@ use entailkit_core::{
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
-    Spend, Work,
+    Spend, Stop, Work,
 };
 use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, TheoryError, Unprepared, compile};
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
@@ -28,7 +29,7 @@ use crate::rejection::{Cause, Rejection};
 use crate::report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
 };
-use crate::request::{AdmittedRequest, Request, RequestError};
+use crate::request::{AdmittedRequest, Asked, Request, RequestError};
 
 /// The operations of an engine with the status of each.
 ///
@@ -215,6 +216,30 @@ impl Engine {
         theory: &PreparedTheory,
         request: &Request,
     ) -> Result<AdmittedRequest, Rejection> {
+        let envelopes = &request.envelopes;
+        let parts = (envelopes.resource, &envelopes.epistemic);
+        let (mut asked, scope) = self.vet(theory, request, parts)?;
+        let contract = request.contract.resolve();
+        let contract = contract.map_err(|faults| Rejection::lift(faults, Cause::Contract))?;
+        asked.premises = listed(theory, &envelopes.epistemic);
+        Ok(AdmittedRequest {
+            theory: theory.snapshot(),
+            scope,
+            contract,
+            asked,
+        })
+    }
+
+    /// Checks a request as [`Engine::admit`] does, with ceilings and scopes
+    /// in place of its own. It copies nothing of a request that it admits:
+    /// the list of the premises is empty, and the caller fills it once its
+    /// memory is held.
+    pub(crate) fn vet(
+        &self,
+        theory: &PreparedTheory,
+        request: &Request,
+        (resource, epistemic): (ResourceEnvelope, &EpistemicEnvelope),
+    ) -> Result<(Asked, ScopeId), Rejection> {
         let mut faults = Faults::new();
         let question = match theory.query(request.question) {
             Ok(query) => Some(*query),
@@ -224,28 +249,35 @@ impl Engine {
                 None
             }
         };
-        let (scope, premises) = scopes(theory, request, &mut faults);
+        let scope = scopes(theory, request, epistemic, &mut faults);
         let contract = contract(theory, &request.contract, &mut faults);
-        let granted = self.grant.check(&request.envelopes);
+        let value = &request.envelopes.value;
+        let granted = self.grant.check_parts(&resource, epistemic, value);
         faults.extend(
             granted
                 .into_iter()
                 .map(|fault| fault.map_cause(Cause::Contract)),
         );
-        budgets(theory, &request.envelopes.resource, &mut faults);
+        budgets(theory, &resource, &mut faults);
         match (question, scope, contract) {
             (Some(question), Some(scope), Some(contract)) if faults.is_empty() => {
-                Ok(AdmittedRequest {
-                    theory: theory.snapshot(),
+                let asked = Asked {
                     question,
-                    scope,
-                    premises: premises.into(),
+                    premises: Box::default(),
                     contract,
-                    resource: request.envelopes.resource,
-                })
+                    resource,
+                };
+                Ok((asked, scope))
             }
             _ => Err(Rejection::new(faults)),
         }
+    }
+
+    /// Checks a request with its own envelopes.
+    fn asked(&self, theory: &PreparedTheory, request: &Request) -> Result<Asked, Rejection> {
+        let envelopes = &request.envelopes;
+        let parts = (envelopes.resource, &envelopes.epistemic);
+        self.vet(theory, request, parts).map(|(asked, _)| asked)
     }
 
     /// Answers the question of a request from the asserted claims of the
@@ -288,8 +320,8 @@ impl Engine {
         request: &Request,
         cancellation: &Cancellation,
     ) -> Report {
-        match self.admit(theory, request) {
-            Ok(admitted) => attempt(theory, &admitted, None, Proofs::Kept, cancellation),
+        match self.asked(theory, request) {
+            Ok(asked) => attempt(theory, request, asked, None, Proofs::Kept, cancellation),
             Err(rejection) => Report::invalid(rejection, None),
         }
     }
@@ -336,9 +368,14 @@ impl Engine {
         cancellation: &Cancellation,
     ) -> Report {
         match self.continued(theory, request, continuation) {
-            Ok((admitted, held)) => {
-                attempt(theory, &admitted, held, Proofs::LeastHeight, cancellation)
-            }
+            Ok((asked, held)) => attempt(
+                theory,
+                request,
+                asked,
+                held,
+                Proofs::LeastHeight,
+                cancellation,
+            ),
             Err(report) => *report,
         }
     }
@@ -401,7 +438,7 @@ impl Engine {
         cancellation: &Cancellation,
     ) -> Report {
         match self.continued(theory, request, Some(continuation)) {
-            Ok((admitted, held)) => attempt(theory, &admitted, held, Proofs::Kept, cancellation),
+            Ok((asked, held)) => attempt(theory, request, asked, held, Proofs::Kept, cancellation),
             Err(report) => *report,
         }
     }
@@ -415,17 +452,20 @@ impl Engine {
         theory: &PreparedTheory,
         request: &Request,
         continuation: Option<Continuation>,
-    ) -> Result<(AdmittedRequest, Option<Continuation>), Box<Report>> {
-        let admitted = match self.admit(theory, request) {
-            Ok(admitted) => admitted,
+    ) -> Result<(Asked, Option<Continuation>), Box<Report>> {
+        let asked = match self.asked(theory, request) {
+            Ok(asked) => asked,
             Err(rejection) => return Err(Box::new(Report::invalid(rejection, continuation))),
         };
-        let question = theory.terms().digest(admitted.question.goal).ok();
-        let preparation = admitted.question.goal.generation();
+        let question = theory.terms().digest(asked.question.goal).ok();
+        let preparation = asked.question.goal.generation();
         let foreign = |held: &Continuation| {
             if held.preparation != preparation || Some(held.question) != question {
                 Some(RequestError::Continuation)
-            } else if held.state.continues(&admitted.premises) {
+            } else if held
+                .state
+                .continues(selected(theory, &request.envelopes.epistemic))
+            {
                 None
             } else {
                 Some(RequestError::ChasedSelection)
@@ -436,7 +476,7 @@ impl Engine {
             let rejection = Rejection::new(vec![fault]);
             return Err(Box::new(Report::invalid(rejection, continuation)));
         }
-        Ok((admitted, continuation))
+        Ok((asked, continuation))
     }
 
     /// Checks one piece of evidence about the question of a request.
@@ -458,24 +498,21 @@ impl Engine {
         request: &Request,
         evidence: &Evidence,
     ) -> Result<Judgment, Unverified> {
-        let admitted = self.admit(theory, request).map_err(Unverified::Input)?;
-        let inputs = inputs(theory, &admitted);
-        let mut ledger = Ledger::new(
-            admitted.resource.steps,
-            admitted.resource.quantities(),
-            &Cancellation::new(),
-        );
-        opened(&mut ledger).map_err(Refusal::Stopped)?;
-        Ok(check(&inputs, evidence, &mut ledger)?)
+        let mut asked = self.asked(theory, request).map_err(Unverified::Input)?;
+        let (steps, quantities) = (asked.resource.steps, asked.resource.quantities());
+        let mut ledger = Ledger::new(steps, quantities, &Cancellation::new());
+        asked.premises = premises(theory, &request.envelopes.epistemic, &mut ledger)
+            .map_err(Refusal::Stopped)?;
+        Ok(check(&inputs(theory, &asked), evidence, &mut ledger)?)
     }
 }
 
 /// What a check of evidence about an admitted request reads.
-pub(crate) fn inputs<'a>(theory: &'a PreparedTheory, admitted: &'a AdmittedRequest) -> Inputs<'a> {
+pub(crate) fn inputs<'a>(theory: &'a PreparedTheory, asked: &'a Asked) -> Inputs<'a> {
     Inputs {
         theory,
-        question: admitted.question,
-        premises: &admitted.premises,
+        question: asked.question,
+        premises: &asked.premises,
     }
 }
 
@@ -483,25 +520,30 @@ pub(crate) fn inputs<'a>(theory: &'a PreparedTheory, admitted: &'a AdmittedReque
 /// nothing, under the step ceiling of the request.
 fn attempt(
     theory: &PreparedTheory,
-    admitted: &AdmittedRequest,
+    request: &Request,
+    mut asked: Asked,
     continuation: Option<Continuation>,
     proofs: Proofs,
     cancellation: &Cancellation,
 ) -> Report {
     let carried = continuation.as_ref().map(Continuation::carried);
     let carried = carried.unwrap_or_default();
-    let state = continuation.map(|continuation| continuation.state);
-    let resource = &admitted.resource;
-    let (steps, quantities) = (resource.steps, resource.quantities());
+    let epistemic = &request.envelopes.epistemic;
+    let state = match continuation {
+        Some(continuation) => continuation.state,
+        None => Held::new(theory, selected(theory, epistemic)),
+    };
+    let (steps, quantities) = (asked.resource.steps, asked.resource.quantities());
     let mut ledger = Ledger::carrying(steps, quantities, carried, cancellation);
-    let delivery = Delivery::Unpriced;
-    let ran = run(theory, admitted, state, proofs, delivery, &mut ledger);
+    let listed = premises(theory, epistemic, &mut ledger).map(|listed| asked.premises = listed);
+    let paid = (listed, Delivery::Unpriced);
+    let ran = run(theory, &asked, state, proofs, paid, &mut ledger);
     let used = Used {
         carried,
         spend: ledger.spend(),
         peak: ledger.levels().peak(),
     };
-    conclude(theory, admitted, &used, ran).0
+    conclude(theory, &asked, &used, ran).0
 }
 
 /// What one attempt used.
@@ -524,25 +566,26 @@ pub(crate) struct Ran {
     pub(crate) halt: Option<Halt>,
 }
 
-/// Searches for evidence, from what an earlier attempt left or from nothing,
-/// and checks what the search proposes. Both charge the meter.
+/// Searches for evidence, from what an earlier attempt left or from
+/// [`Held::new`], and checks what the search proposes. Both charge the meter.
+/// An attempt whose premises could not be held stops at once.
 pub(crate) fn run(
     theory: &PreparedTheory,
-    admitted: &AdmittedRequest,
-    held: Option<Held>,
+    asked: &Asked,
+    mut state: Held,
     proofs: Proofs,
-    delivery: Delivery,
+    (listed, delivery): (Result<(), Stop>, Delivery),
     meter: &mut dyn Meter,
 ) -> Ran {
-    let inputs = inputs(theory, admitted);
-    let question = theory.terms().digest(admitted.question.goal).ok();
-    let (goal, premises) = (&admitted.question, &admitted.premises);
-    let mut state = held.unwrap_or_else(|| Held::new(theory, premises));
+    let inputs = inputs(theory, asked);
+    let question = theory.terms().digest(asked.question.goal).ok();
+    let (goal, premises) = (&asked.question, &asked.premises);
     let mut settled = Settled::default();
     // No derivation of least height is defined over the rows of a chase, so a
     // request for one reaches the evaluator, which refuses the theory.
     let mut refused = Materialization::default();
-    let opened = opened(meter).and_then(|()| state.open(meter));
+    let opened = listed.and_then(|()| opened(meter));
+    let opened = opened.and_then(|()| state.open(meter));
     let opened = opened.map_err(Halt::Stopped);
     let found = opened.and_then(|open| match (open, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
@@ -575,7 +618,7 @@ pub(crate) const fn halt(refusal: Refusal) -> Halt {
 /// ran to its end and when it stopped.
 pub(crate) fn conclude(
     theory: &PreparedTheory,
-    admitted: &AdmittedRequest,
+    asked: &Asked,
     used: &Used,
     ran: Ran,
 ) -> (Report, Vec<Checked>) {
@@ -589,9 +632,9 @@ pub(crate) fn conclude(
     };
     let attempt = ran.question.map(|question| Attempt {
         snapshot: theory.snapshot(),
-        contract: admitted.contract.identity(),
+        contract: asked.contract,
         question,
-        budget: admitted.resource,
+        budget: asked.resource,
         work,
         carried: carried.work,
         spend,
@@ -606,7 +649,7 @@ pub(crate) fn conclude(
     let kept = matches!(ran.halt, None | Some(Halt::Stopped(_)));
     let held = ran.question.filter(|_| kept);
     let continuation = held.map(|question| Continuation {
-        preparation: admitted.question.goal.generation(),
+        preparation: asked.question.goal.generation(),
         snapshot: theory.snapshot(),
         question,
         work,
@@ -780,13 +823,45 @@ pub(crate) fn invalid(path: SourcePath, error: RequestError) -> Diagnostic<Cause
     Diagnostic::new(Kind::InvalidInput, path, Cause::Request(error))
 }
 
-/// Resolves the scope of the question and the scopes the attempt may read.
+/// The selected scopes, in name order. A name that the theory does not
+/// declare gives none.
+pub(crate) fn selected<'a>(
+    theory: &'a PreparedTheory,
+    epistemic: &'a EpistemicEnvelope,
+) -> impl Iterator<Item = ScopeId> + 'a {
+    let names = epistemic.scopes.iter();
+    names.filter_map(|name| theory.scope(name))
+}
+
+/// Lists the selected scopes. The list takes one place for each name.
+fn listed(theory: &PreparedTheory, epistemic: &EpistemicEnvelope) -> Box<[ScopeId]> {
+    let mut premises = Vec::with_capacity(epistemic.scopes.len());
+    premises.extend(selected(theory, epistemic));
+    premises.into()
+}
+
+/// Lists the selected scopes for an attempt or a check, once their memory is
+/// held.
+pub(crate) fn premises(
+    theory: &PreparedTheory,
+    epistemic: &EpistemicEnvelope,
+    meter: &mut dyn Meter,
+) -> Result<Box<[ScopeId]>, Stop> {
+    opened(meter)?;
+    let listing = bytes_of::<ScopeId>(epistemic.scopes.len());
+    meter.hold(Quantity::Memory, listing)?;
+    Ok(listed(theory, epistemic))
+}
+
+/// Resolves the scope of the question and checks the scopes the attempt may
+/// read.
 fn scopes(
     theory: &PreparedTheory,
     request: &Request,
+    epistemic: &EpistemicEnvelope,
     faults: &mut Faults,
-) -> (Option<ScopeId>, Vec<ScopeId>) {
-    let selected = &request.envelopes.epistemic.scopes;
+) -> Option<ScopeId> {
+    let selected = &epistemic.scopes;
     let scope = theory.scope(&request.scope);
     let fault = match scope {
         None => Some(RequestError::UnknownScope {
@@ -804,34 +879,28 @@ fn scopes(
         .field("envelopes")
         .field("epistemic")
         .field("scopes");
-    let mut premises = Vec::with_capacity(selected.len());
     for (position, name) in (0_u32..).zip(selected) {
-        match theory.scope(name) {
-            Some(premise) => premises.push(premise),
-            None => faults.push(invalid(
+        if theory.scope(name).is_none() {
+            faults.push(invalid(
                 path.clone().index(position),
                 RequestError::UnknownScope {
                     scope: name.clone(),
                 },
-            )),
+            ));
         }
     }
-    (scope, premises)
+    scope
 }
 
 /// Resolves the contract of a request and compares it with the contract of
 /// the theory.
-fn contract(
-    theory: &PreparedTheory,
-    selection: &Selection,
-    faults: &mut Faults,
-) -> Option<Contract> {
-    match selection.resolve() {
-        Ok(contract) if contract.identity() == theory.contract() => Some(contract),
+fn contract(theory: &PreparedTheory, selection: &Selection, faults: &mut Faults) -> Option<Digest> {
+    match selection.identity() {
+        Ok(contract) if contract == theory.contract() => Some(contract),
         Ok(contract) => {
             let error = RequestError::ContractMismatch {
                 prepared: theory.contract(),
-                requested: contract.identity(),
+                requested: contract,
             };
             faults.push(invalid(SourcePath::root().field("contract"), error));
             None

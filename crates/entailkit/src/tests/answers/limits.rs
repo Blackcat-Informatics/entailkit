@@ -122,16 +122,17 @@ fn delivered(settled: &Settled) -> u64 {
 #[test]
 fn an_attempt_leaves_the_memory_of_what_it_keeps() {
     for (theory, request) in questions() {
-        let admitted = engine().admit(&theory, &request).unwrap();
+        let asked = engine().admit(&theory, &request).unwrap().asked;
+        let premises = || asked.premises.iter().copied();
         let mut steps = 0;
         loop {
             let mut ledger = Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
             let ran = run(
                 &theory,
-                &admitted,
-                None,
+                &asked,
+                Held::new(&theory, premises()),
                 Proofs::Kept,
-                Delivery::Unpriced,
+                (Ok(()), Delivery::Unpriced),
                 &mut ledger,
             );
             let held = ledger.levels().held().of(Quantity::Memory);
@@ -162,7 +163,7 @@ fn a_relation_that_loses_its_last_row_gives_back_its_memory() {
     let mut left = Vec::new();
     for scopes in [["audit"], ["survey"], ["audit"]] {
         let admitted = engine().admit(&theory, &asked(query, &scopes, WIDE.steps));
-        let admitted = admitted.unwrap();
+        let asked = admitted.unwrap().asked;
         let carried = Carried {
             held: state.as_ref().map_or_default(Held::amounts),
             ..Carried::default()
@@ -170,8 +171,10 @@ fn a_relation_that_loses_its_last_row_gives_back_its_memory() {
         let cancellation = Cancellation::new();
         let limits = Amounts::UNBOUNDED;
         let mut ledger = Ledger::carrying(WIDE.steps, limits, carried, &cancellation);
-        let (kept, unpriced) = (Proofs::Kept, Delivery::Unpriced);
-        let ran = run(&theory, &admitted, state, kept, unpriced, &mut ledger);
+        let (kept, unpriced) = (Proofs::Kept, (Ok(()), Delivery::Unpriced));
+        let fresh = || Held::new(&theory, asked.premises.iter().copied());
+        let begun = state.take().unwrap_or_else(fresh);
+        let ran = run(&theory, &asked, begun, kept, unpriced, &mut ledger);
         assert_eq!(ran.halt, None);
         let held = ledger.levels().held();
         let kept = ran.state.memory() + delivered(&ran.settled);
@@ -238,7 +241,11 @@ fn a_chase_that_was_not_held_leaves_nothing() {
     let selection = scopes(&["survey"]);
     let branch = investigation.begin(&selection, 1 << 16, &cancelled);
     assert!(branch.is_err());
-    let narrow = limited(&request, Quantity::Memory, 2 * CONTROL);
+    // The ceiling has room for a branch and none for its chase.
+    let branch = investigation.begin(&selection, 1 << 16, &Cancellation::new());
+    let admitted = investigation.statement().balance.memory;
+    drop(branch);
+    let narrow = limited(&request, Quantity::Memory, admitted);
     let mut investigation = open(&engine, &theory, &narrow);
     let stopped = attempt(&mut investigation, None, &["survey"], 1 << 16);
     assert!(matches!(stopped.report.evaluation, Evaluation::Stopped(_)));
@@ -275,8 +282,8 @@ impl Meter for Cancelling {
 fn a_check_refused_at_any_request_stops_and_finds_no_fault() {
     for (theory, request) in questions() {
         let whole = investigate(&theory, &request);
-        let admitted = engine().admit(&theory, &request).unwrap();
-        let inputs = inputs(&theory, &admitted);
+        let asked = engine().admit(&theory, &request).unwrap().asked;
+        let inputs = inputs(&theory, &asked);
         for piece in evidence(&whole) {
             let accepted = engine().verify(&theory, &request, piece).unwrap();
             let mut requests = 0;

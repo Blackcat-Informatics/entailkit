@@ -35,14 +35,14 @@ mod resume;
 /// letters from `u` on are variables and the others constants. A rule is
 /// `body > head`, each a list of atoms with commas. A variable of a head
 /// that its body lacks is existential.
-struct Text {
-    order: Order,
+pub(super) struct Text {
+    pub(super) order: Order,
     relations: BTreeMap<Box<str>, (SymbolRef, TermRef)>,
     constants: BTreeMap<Box<str>, TermRef>,
 }
 
 impl Text {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             order: Order::new(),
             relations: BTreeMap::new(),
@@ -86,7 +86,7 @@ impl Text {
         }
     }
 
-    fn rule(&mut self, text: &str) {
+    pub(super) fn rule(&mut self, text: &str) {
         let (body, head) = text.split_once('>').unwrap();
         let mut variables = BTreeMap::new();
         let mut listed = |order: &mut Order, part: &str| -> Vec<VariableRef> {
@@ -116,7 +116,7 @@ impl Text {
             .unwrap();
     }
 
-    fn fact(&mut self, text: &str) {
+    pub(super) fn fact(&mut self, text: &str) {
         let content = self.atom(text, &BTreeMap::new());
         let (survey, force) = (self.order.survey, crate::Force::Asserted);
         let source = crate::SourceRef::new("record-1");
@@ -126,7 +126,7 @@ impl Text {
             .unwrap();
     }
 
-    fn query(&mut self, text: &str) -> QueryRef {
+    pub(super) fn query(&mut self, text: &str) -> QueryRef {
         let atom = self.atom(text, &BTreeMap::new()).atom;
         self.order.draft.query(atom).unwrap()
     }

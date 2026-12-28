@@ -473,7 +473,7 @@ impl Engine {
         read.snapshot = Some(theory.snapshot());
         program.admitted(meter);
         meter.hold(Quantity::Memory, bytes_of::<Begun<'_>>(1))?;
-        let held = Held::new(&theory, &Program::premises(&theory));
+        let held = Held::new(&theory, Program::premises(&theory).into_iter());
         Ok(Box::new(Begun {
             program,
             theory,

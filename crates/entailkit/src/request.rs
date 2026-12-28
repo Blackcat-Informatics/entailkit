@@ -139,10 +139,20 @@ impl core::error::Error for RequestError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdmittedRequest {
     pub(crate) theory: Digest,
-    pub(crate) question: Query,
     pub(crate) scope: ScopeId,
-    pub(crate) premises: Box<[ScopeId]>,
     pub(crate) contract: Contract,
+    pub(crate) asked: Asked,
+}
+
+/// What an attempt or a check reads of a request that passed admission.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) question: Query,
+    /// The scopes the request selects, in name order. The list is empty
+    /// until its memory is held.
+    pub(crate) premises: Box<[ScopeId]>,
+    /// The identity of the contract.
+    pub(crate) contract: Digest,
     pub(crate) resource: ResourceEnvelope,
 }
 
@@ -157,7 +167,7 @@ impl AdmittedRequest {
     /// The question as the theory holds it.
     #[must_use]
     pub const fn question(&self) -> &Query {
-        &self.question
+        &self.asked.question
     }
 
     /// The scope the question is asked in.
@@ -170,7 +180,7 @@ impl AdmittedRequest {
     /// name order.
     #[must_use]
     pub fn premises(&self) -> &[ScopeId] {
-        &self.premises
+        &self.asked.premises
     }
 
     /// The contract an answer must hold under.
@@ -182,6 +192,6 @@ impl AdmittedRequest {
     /// The ceilings on the work of the attempt.
     #[must_use]
     pub const fn resource(&self) -> ResourceEnvelope {
-        self.resource
+        self.asked.resource
     }
 }

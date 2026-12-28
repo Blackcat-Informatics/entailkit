@@ -160,11 +160,23 @@ impl HostGrant {
     /// envelopes are within the grant. Every path starts at `envelopes`.
     #[must_use]
     pub fn check(&self, envelopes: &Envelopes) -> Vec<Diagnostic<ContractError>> {
+        self.check_parts(&envelopes.resource, &envelopes.epistemic, &envelopes.value)
+    }
+
+    /// Checks the envelopes of one attempt as [`HostGrant::check`] does,
+    /// each from where the caller has it.
+    #[must_use]
+    pub fn check_parts(
+        &self,
+        ceilings: &ResourceEnvelope,
+        epistemic: &EpistemicEnvelope,
+        value: &ValueEnvelope,
+    ) -> Vec<Diagnostic<ContractError>> {
         let root = SourcePath::root().field("envelopes");
         let mut diagnostics = Vec::new();
         let resource = root.clone().field("resource");
         let granted = self.resource.ceilings();
-        for ((name, limit), (_, observed)) in granted.zip(envelopes.resource.ceilings()) {
+        for ((name, limit), (_, observed)) in granted.zip(ceilings.ceilings()) {
             if observed > limit {
                 diagnostics.push(
                     Diagnostic::new(
@@ -182,7 +194,7 @@ impl HostGrant {
         }
         if let ScopeGrant::Named(granted) = &self.scopes {
             let scopes = root.clone().field("epistemic").field("scopes");
-            for (position, scope) in (0_u32..).zip(&envelopes.epistemic.scopes) {
+            for (position, scope) in (0_u32..).zip(&epistemic.scopes) {
                 if !granted.contains(scope) {
                     diagnostics.push(Diagnostic::new(
                         Kind::Refused,
@@ -195,7 +207,7 @@ impl HostGrant {
             }
         }
         let constraints = root.field("value").field("hard_constraints");
-        for (position, _) in (0_u32..).zip(&envelopes.value.hard_constraints) {
+        for (position, _) in (0_u32..).zip(&value.hard_constraints) {
             diagnostics.push(Diagnostic::new(
                 Kind::Unsupported,
                 constraints.clone().index(position),

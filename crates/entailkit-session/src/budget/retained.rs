@@ -4,10 +4,7 @@
 //! The memory that an investigation keeps outside its leases.
 
 use alloc::sync::Arc;
-use core::convert::Infallible;
 use core::sync::atomic::Ordering;
-
-use entailkit_core::{Account, Quantity};
 
 use super::{Pool, exchange};
 
@@ -27,13 +24,6 @@ pub struct Retained {
 }
 
 impl Retained {
-    pub(super) fn new(pool: &Arc<Pool>) -> Self {
-        Self {
-            pool: Arc::clone(pool),
-            bytes: 0,
-        }
-    }
-
     /// States bytes that the budget already holds.
     pub(super) fn holding(pool: &Arc<Pool>, bytes: u64) -> Self {
         pool.retained.fetch_add(bytes, Ordering::AcqRel);
@@ -47,13 +37,19 @@ impl Retained {
         Arc::ptr_eq(&self.pool, pool)
     }
 
-    /// Ends the statement and leaves some bytes in its place on the budget.
-    pub(super) fn replace(mut self, bytes: u64) {
+    /// Ends the statement and leaves the bytes on the budget.
+    pub(super) fn end(mut self) -> u64 {
         let stated = core::mem::take(&mut self.bytes);
         self.pool.retained.fetch_sub(stated, Ordering::AcqRel);
-        let next = |held: u64| held.checked_sub(stated)?.checked_add(bytes);
-        let replaced = exchange(&self.pool.memory, next);
-        debug_assert!(replaced.is_ok(), "the budget holds what is retained");
+        stated
+    }
+
+    /// States the bytes of another on the same budget with these, for one
+    /// value that took in the other. One of another budget is dropped.
+    pub fn join(&mut self, mut other: Self) {
+        if other.of(&self.pool) {
+            self.bytes += core::mem::take(&mut other.bytes);
+        }
     }
 
     /// The bytes stated.
@@ -61,57 +57,28 @@ impl Retained {
     pub const fn bytes(&self) -> u64 {
         self.bytes
     }
-
-    fn add(&mut self, bytes: u64) {
-        let sum = |held: u64| Some(held.saturating_add(bytes));
-        if let Ok(held) = exchange(&self.pool.memory, sum) {
-            self.pool.peak.fetch_max(held, Ordering::AcqRel);
-        }
-        self.pool.retained.fetch_add(bytes, Ordering::AcqRel);
-        self.bytes = self.bytes.saturating_add(bytes);
-    }
-
-    fn take(&mut self, bytes: u64) {
-        self.pool.give_back(bytes);
-        self.pool.retained.fetch_sub(bytes, Ordering::AcqRel);
-        self.bytes = self.bytes.saturating_sub(bytes);
-    }
-}
-
-/// Counts memory and refuses nothing. The other quantities have no account
-/// here.
-impl Account for Retained {
-    type Stop = Infallible;
-
-    fn spend(&mut self, _: u64) -> Result<(), Infallible> {
-        Ok(())
-    }
-
-    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Infallible> {
-        if quantity == Quantity::Memory {
-            self.add(amount);
-        }
-        Ok(())
-    }
-
-    fn release(&mut self, quantity: Quantity, amount: u64) {
-        if quantity == Quantity::Memory {
-            self.take(amount);
-        }
-    }
 }
 
 impl Clone for Retained {
     fn clone(&self) -> Self {
-        let mut clone = Self::new(&self.pool);
-        clone.add(self.bytes);
-        clone
+        let sum = |held: u64| held.checked_add(self.bytes);
+        // What the budget cannot count is not stated, so a drop takes away
+        // what was added and nothing else.
+        let bytes = match exchange(&self.pool.memory, sum) {
+            Ok(held) => {
+                self.pool.peak.fetch_max(held, Ordering::AcqRel);
+                self.bytes
+            }
+            Err(_) => 0,
+        };
+        Self::holding(&self.pool, bytes)
     }
 }
 
 impl Drop for Retained {
     fn drop(&mut self) {
-        self.take(self.bytes);
+        self.pool.give_back(self.bytes);
+        self.pool.retained.fetch_sub(self.bytes, Ordering::AcqRel);
     }
 }
 
