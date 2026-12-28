@@ -25,6 +25,7 @@ use entailkit_session::{Cancellation, Carried, Ledger};
 
 use crate::engine::{BY_CHASE, ENGINE, Engine, Faults, STRATEGY, budgets, halt, invalid};
 use crate::held::{Held, Open, opened};
+use crate::partial::{PartialFacts, StratumStatus};
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Input, Unverified};
 use crate::request::RequestError;
@@ -198,7 +199,33 @@ pub struct MaterializationContinuation<'g, 'a> {
     begun: Option<Box<Begun<'a>>>,
 }
 
-impl MaterializationContinuation<'_, '_> {
+impl<'a> MaterializationContinuation<'_, 'a> {
+    /// The RDF term of a constant from the partial record. Before
+    /// admission and for terms with no RDF spelling this returns `None`.
+    /// A witness is separate from these constants. Only a completed
+    /// materialization assigns it a blank node label.
+    ///
+    /// # Errors
+    ///
+    /// Returns a term store error for a handle outside the admitted theory.
+    pub fn rdf_term(
+        &self,
+        term: crate::TermId,
+    ) -> Result<Option<crate::entailment::Term<'a>>, crate::TermError> {
+        let Some(begun) = &self.begun else {
+            return Ok(None);
+        };
+        begun.program.rdf_term(&begun.theory, term)
+    }
+
+    /// The admitted theory of the partial facts, or `None` before
+    /// admission. Its rules, claims and terms give the meaning of each
+    /// number and digest in the record.
+    #[must_use]
+    pub fn theory(&self) -> Option<&PreparedTheory> {
+        self.begun.as_ref().map(|begun| &begun.theory)
+    }
+
     /// The profile the runs so far ran under.
     #[must_use]
     pub const fn profile(&self) -> Profile {
@@ -279,7 +306,8 @@ pub struct Materialized<'g, 'a> {
     /// tag that differ only in ASCII case, the output borrows the
     /// lexicographically least spelling for that term. The value owns
     /// the labels of its blank nodes. It is `None` for a run that did not end
-    /// with a checked closure: no part of a closure is returned.
+    /// with a checked closure. See [`Materialized::partial`] for supported
+    /// facts of a stopped run.
     pub triples: Option<Triples<'a>>,
     /// The evidence of the closure, when `triples` is present.
     pub certificate: Option<Certificate>,
@@ -289,6 +317,40 @@ pub struct Materialized<'g, 'a> {
     /// and when a resumed run was refused, which returns the continuation it
     /// was given.
     pub continuation: Option<MaterializationContinuation<'g, 'a>>,
+}
+
+impl Materialized<'_, '_> {
+    /// The coverage of the output stratum, or `None` when the run was
+    /// refused or failed.
+    #[must_use]
+    pub fn stratum_status(&self) -> Option<StratumStatus> {
+        if self.certificate.is_some() {
+            return Some(StratumStatus::Complete);
+        }
+        self.partial().map(|partial| partial.status)
+    }
+
+    /// The facts of a stopped run in the vocabulary of the admitted theory.
+    /// Read their constants from [`MaterializationContinuation::theory`].
+    /// Before admission there is no snapshot and the view withholds all
+    /// rows. The continuation still binds the graph. A complete or refused
+    /// run has no partial result.
+    #[must_use]
+    pub fn partial(&self) -> Option<PartialFacts<'_>> {
+        if !matches!(self.report.evaluation, Evaluation::Stopped(_)) {
+            return None;
+        }
+        let held = self.continuation.as_ref()?;
+        let begun = held.begun.as_ref();
+        Some(PartialFacts::stopped(
+            begun.map(|begun| &begun.held),
+            held.snapshot(),
+            held.theory().map(PreparedTheory::program),
+            self.report.rules,
+            held.work(),
+            held.carried.held.of(Quantity::Joins),
+        ))
+    }
 }
 
 impl Engine {
@@ -311,8 +373,8 @@ impl Engine {
     /// The step ceiling bounds reading, evaluation, checking and the output
     /// together. The run stops at the first reservation that would pass it
     /// or another ceiling of the regime, and at the first after
-    /// `cancellation` is set. A stopped run returns no triple, is incomplete,
-    /// reports what remains and returns a continuation for
+    /// `cancellation` is set. A stopped run is incomplete. It exposes
+    /// [`Materialized::partial`], reports what remains and returns a continuation for
     /// [`Engine::resume_materialization`]. The admission of the
     /// theory is bounded by its size and by the step ceiling of the host
     /// grant, as in [`Engine::prepare`], and its steps are not charged to
@@ -734,6 +796,10 @@ fn conclude<'g, 'a>(
             report.completeness = Completeness::Incomplete;
             let charge = meter.charge;
             report.unfinished = Some(Unfinished { stop, charge });
+            let mut begun = begun;
+            if let Some(started) = &mut begun {
+                started.held.discard_unopened();
+            }
             continuation = Some(MaterializationContinuation {
                 profile,
                 carried: Carried {

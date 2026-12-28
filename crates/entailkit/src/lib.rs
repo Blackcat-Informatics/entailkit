@@ -76,6 +76,7 @@ mod engine;
 mod held;
 mod investigation;
 mod materialize;
+mod partial;
 mod rejection;
 mod report;
 mod request;
@@ -90,12 +91,14 @@ pub use materialize::{
     Certificate, Grounds, MaterializationContinuation, MaterializationReport, Materialized, Regime,
     Run, Unfinished,
 };
+pub use partial::{PartialFacts, StratumStatus};
 pub use rejection::{Cause, Rejection};
 pub use report::{
     Attempt, Checked, Continuation, Identities, Input, Obligations, Report, Side, Unverified,
 };
 pub use request::{AdmittedRequest, Request, RequestError};
 
+pub use entailkit_chase::Firing;
 pub use entailkit_contract::{
     Assurance, Capabilities, Change, ClosureKey, Consequence, ConstraintKind, Context, Contract,
     ContractError, Descriptor, Envelopes, EpistemicEnvelope, Equality, Evolution, Facet, Grading,
@@ -106,6 +109,7 @@ pub use entailkit_core::{
     Amounts, Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Quantity, Segment,
     SourcePath, SourceRef,
 };
+pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// The entailment regimes and the RDF 1.2 terms that a materialization
 /// reads and returns.
 pub mod entailment {

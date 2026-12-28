@@ -120,6 +120,12 @@ pub struct Passes {
 }
 
 impl Passes {
+    /// The facts of every pass through the last whole step.
+    #[must_use]
+    pub fn record(&self) -> crate::FactRecord<'_> {
+        self.state.record_of_facts()
+    }
+
     /// The facts of every pass so far.
     #[must_use]
     pub fn facts(&self) -> u64 {
@@ -205,10 +211,13 @@ impl<'a> Instance<'a> {
             state.begin(&program.nodes, &selected, dictionary, reader.meter)?;
             grow(&mut passes.starts, 1, reader.meter)?;
             passes.starts.push(0);
-        } else if state.nodes != program.nodes || !state.selection.iter().eq(&selected) {
-            return Err(Halt::Failed(Mismatch::Foreign));
+        } else {
+            drop(named);
+            if state.nodes != program.nodes || !state.selection.iter().eq(&selected) {
+                return Err(Halt::Failed(Mismatch::Foreign));
+            }
+            reader.memory.rewind(mark, reader.meter);
         }
-        reader.memory.rewind(mark, reader.meter);
         let number = program.nodes.len();
         let listed = bytes_of::<Vec<Lowered>>(program.strata.len());
         let listed = listed.saturating_add(gather_bytes::<(Node, usize)>(number));

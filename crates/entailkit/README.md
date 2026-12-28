@@ -103,8 +103,10 @@ triple of the graph. A term inside a triple term gets no node, and no
 literal of another datatype does. The output owns the labels of the nodes,
 and none is a label of the graph. The checker accepts the result only when no row is missing and a
 step concludes every row, and `Engine::verify_closure` checks the
-certificate again. A run that reaches its ceiling returns no triple, names
-the work that remains and holds a continuation.
+certificate again. A stopped run names the work that remains and holds a
+continuation. `Materialized::partial` borrows its supported rows from the
+continuation. `Report::partial` does the same for a stopped chase. Each
+partial result carries its own identity and decides no absence.
 `Engine::resume_materialization` takes it with the same graph and profile
 and ends with the result of a run that was never interrupted. The steps of
 every run of a chain count toward its step ceiling.

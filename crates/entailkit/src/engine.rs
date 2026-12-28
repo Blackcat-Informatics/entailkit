@@ -595,6 +595,7 @@ pub(crate) fn run(
     });
     let found =
         found.and_then(|proposals| accept(&inputs, proposals, delivery, meter, &mut settled));
+    state.discard_unopened();
     Ran {
         question,
         proofs,
@@ -651,6 +652,7 @@ pub(crate) fn conclude(
     let continuation = held.map(|question| Continuation {
         preparation: asked.question.goal.generation(),
         snapshot: theory.snapshot(),
+        program: theory.program(),
         question,
         work,
         joins: peak.of(Quantity::Joins),

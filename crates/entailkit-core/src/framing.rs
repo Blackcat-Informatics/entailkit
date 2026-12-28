@@ -43,6 +43,8 @@ pub enum Domain {
     Program,
     /// The asserted claims of some scopes of a theory.
     Source,
+    /// The result of a stopped evaluation at a particular consumption.
+    Partial,
 }
 
 impl Domain {
@@ -64,6 +66,7 @@ impl Domain {
             Self::Witness => 12,
             Self::Program => 13,
             Self::Source => 14,
+            Self::Partial => 15,
         }
     }
 }

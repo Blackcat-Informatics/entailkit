@@ -70,7 +70,7 @@ graph under simple entailment, RDF or RDFS, or under exactly the six rules
 accepts a closure before it is returned, and the report states the count of
 each rule and the
 [boundary](architecture/calculi/datalog-and-chase.md#entailment-regimes)
-of the closure. A run that stops at its ceiling returns no triple, and
+of the closure. A stopped run exposes its [partial facts](architecture/calculi/datalog-and-chase.md#partial-results), and
 `Engine::resume_materialization` continues it. The four rules of RDF and RDFS that conclude about a new
 blank node run through the restricted chase. The datatype, OWL and RIF
 regimes are not provided.

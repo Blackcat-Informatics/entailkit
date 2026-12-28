@@ -105,7 +105,9 @@ fn blocked(
                 .ok_or(FAULT)?,
         );
     }
-    desk.meter.release(Quantity::Memory, solutions.memory());
+    let bytes = solutions.memory();
+    drop(solutions);
+    desk.meter.release(Quantity::Memory, bytes);
     let (steps, places) = presumed.steps(&instance, &facts, desk)?;
     let place = |fact| places.get(fact).copied().ok_or(FAULT);
     let head = entailkit_core::listed(facts.iter().map(place))?;

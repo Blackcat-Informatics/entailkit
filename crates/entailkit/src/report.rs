@@ -87,11 +87,12 @@ pub struct Identities {
 /// with the certificate that it ends. A continuation is a value of one
 /// process and has no stored form. Holding one proves nothing: a resumed
 /// attempt checks every piece of evidence it reports.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Continuation {
     /// The store that issued the terms the facts name.
     pub(crate) preparation: Generation,
     pub(crate) snapshot: Digest,
+    pub(crate) program: Digest,
     pub(crate) question: Digest,
     pub(crate) work: Work,
     /// The candidate rows compared so far.
@@ -100,6 +101,24 @@ pub struct Continuation {
     /// The attempt of an investigation that returned it, or `None` when no
     /// investigation accounts for its work.
     pub(crate) origin: Option<Origin>,
+}
+
+impl Clone for Continuation {
+    fn clone(&self) -> Self {
+        // Charge the copy before its first allocation. The origin drops
+        // last so the charge also covers the release of every buffer.
+        let origin = self.origin.clone();
+        Self {
+            preparation: self.preparation,
+            snapshot: self.snapshot,
+            program: self.program,
+            question: self.question,
+            work: self.work,
+            joins: self.joins,
+            state: self.state.clone(),
+            origin,
+        }
+    }
 }
 
 impl Continuation {

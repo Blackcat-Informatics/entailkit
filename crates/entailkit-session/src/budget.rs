@@ -183,7 +183,7 @@ impl Budget {
     ///
     /// Returns [`Stop::BudgetExhausted`] when fewer steps remain, when
     /// `steps` is below the [`STOP`] steps every lease holds back, or when
-    /// the memory held leaves no room for the control space. The
+    /// the held or carried memory leaves no room for the control space. The
     /// first refusal spends the steps the budget held back for it. A later
     /// refusal states the same fact and spends nothing. A sum that no
     /// `u64` holds is refused at any ceiling, and the bound then states
@@ -198,6 +198,16 @@ impl Budget {
         if steps < STOP {
             self.refuse();
             return Err(exhausted(steps, STOP));
+        }
+        let carried_bytes = carried.held.of(Quantity::Memory);
+        let limit = pool.quantities.limit(Quantity::Memory);
+        if carried_bytes > limit - CONTROL {
+            self.refuse();
+            return Err(Stop::BudgetExhausted(Bound {
+                name: Quantity::Memory.name(),
+                limit,
+                observed: carried_bytes.saturating_add(CONTROL),
+            }));
         }
         let memory = pool.take(&pool.memory.visible, Quantity::Memory, CONTROL);
         let memory = memory.inspect_err(|_| self.refuse())?;
@@ -692,6 +702,12 @@ mod tests {
         let budget = Budget::open(100, Amounts::UNBOUNDED, 0).unwrap();
         let state = |budget: &Budget| (budget.balance().memory, budget.balance().retained);
         assert!(budget.retain(u64::MAX).is_err());
+        let huge = Carried {
+            held: Amounts::default().with(Quantity::Memory, u64::MAX),
+            ..Carried::default()
+        };
+        let refused = budget.grant(1, huge, &Cancellation::new()).unwrap_err();
+        assert_eq!(refused.quantity(), Some(Quantity::Memory));
         assert_eq!(state(&budget), (CONTROL, 0));
         let one = budget.retain(1).unwrap();
         assert!(budget.retain(ADDRESSABLE - CONTROL).is_err());

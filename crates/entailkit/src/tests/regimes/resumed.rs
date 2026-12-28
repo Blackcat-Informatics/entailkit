@@ -139,6 +139,60 @@ fn a_chased_model_resumed_from_any_ceiling_is_the_uninterrupted_one() {
     resumes_from_every_ceiling(Profile::Rdf);
 }
 
+/// INVARIANT: a partial result identifies the consumption even before
+/// admission. It exposes supported facts through checking and delivery
+/// without ever reporting a complete model or a negative conclusion.
+#[test]
+fn a_partial_materialization_names_the_stop_and_keeps_its_rows() {
+    use crate::StratumStatus;
+
+    let owned = graph();
+    let graph = owned.triples();
+    for profile in [Profile::RdfsSix, Profile::Rdf] {
+        let early = capped(profile, &graph, 0);
+        let first = early.partial().unwrap();
+        assert_eq!(first.status, StratumStatus::Withheld);
+        assert_eq!(first.snapshot, None);
+        assert_eq!(first.record.positions(), 0);
+        let next = capped(profile, &graph, next(&early, None));
+        let next = next.partial().unwrap();
+        assert!(next.work.steps > first.work.steps);
+        assert_ne!(first.identity, next.identity);
+
+        let whole = complete(profile, &graph);
+        let run = whole.report.run.unwrap();
+        assert_eq!(whole.stratum_status(), Some(StratumStatus::Complete));
+        let before_output = run.spend.total() - run.spend.output;
+        let stop = capped(profile, &graph, before_output);
+        let partial = stop.partial().unwrap();
+        assert_eq!(partial.status, StratumStatus::LowerBound);
+        assert_eq!(partial.snapshot, run.snapshot);
+        assert_eq!(partial.work.steps, before_output);
+        assert_eq!(
+            partial.record.positions() as u64,
+            run.peak.of(Quantity::Facts)
+        );
+        assert_ne!(Some(partial.identity), whole.report.closure);
+        assert!(stop.triples.is_none() && stop.certificate.is_none());
+        let later = capped(profile, &graph, run.spend.total() - 1);
+        let later = later.partial().unwrap();
+        assert!(later.work.steps > partial.work.steps);
+        assert_eq!(later.record.positions(), partial.record.positions());
+        assert_ne!(later.identity, partial.identity);
+        let program = partial.program.unwrap();
+        let held = stop.continuation.as_ref().unwrap();
+        let mut terms = partial
+            .record
+            .constants
+            .iter()
+            .map(|&term| held.rdf_term(term).unwrap());
+        assert!(terms.any(|term| term == Some(graph[0].subject)));
+        let held = stop.continuation.unwrap();
+        assert_eq!(held.theory().unwrap().program(), program);
+        same(&resume(&graph, profile, WIDE, held), &whole);
+    }
+}
+
 /// INVARIANT: the step ceiling bounds the runs of a chain together. Each
 /// run that a ceiling stops carries every step before it, output included,
 /// and a chain of several stops and a cancellation ends as one run does. A

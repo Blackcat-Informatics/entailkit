@@ -78,6 +78,16 @@ impl Held {
         }
     }
 
+    /// An interrupted opening has no step to continue. Drop the box and
+    /// any dictionary and relations it acquired before the handover.
+    pub(crate) fn discard_unopened(&mut self) {
+        if let Self::Chase { chased, .. } = self
+            && chased.as_ref().is_some_and(|held| !held.state.begun())
+        {
+            *chased = None;
+        }
+    }
+
     /// The facts held.
     pub(crate) fn facts(&self) -> u64 {
         match self {

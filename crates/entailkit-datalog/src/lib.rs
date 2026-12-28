@@ -70,7 +70,7 @@ use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
 
 pub use instance::{Ground, Instance, Passes, Pattern};
-pub use state::Materialization;
+pub use state::{Fact, FactRecord, Materialization, Origin};
 
 /// Why an evaluation proposes nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

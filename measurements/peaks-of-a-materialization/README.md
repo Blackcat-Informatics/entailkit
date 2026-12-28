@@ -166,9 +166,8 @@ for RDF and falls then rises for RDFS. Including term text gives a rising
 ratio in both profiles. Three sizes do not establish a growth law.
 The result changes no layout or ceiling.
 
-For each profile and size, a grant equal to the complete peak and a
-grant one byte higher both give the same checked result and work counts
-as the full grant. One byte less stops delivery. With a grant of 65,536 bytes,
+For each profile and size, one byte less than the complete peak stops
+delivery. With a grant of 65,536 bytes,
 the largest RDFS graph is unqualified. The cold run stops during
 reading when it requests 67,296 bytes. It returns a continuation and no
 triples. Its process reaches 4,416 KiB resident.

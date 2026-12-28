@@ -132,11 +132,12 @@ pub struct Investigation<'a> {
 #[derive(Debug)]
 pub struct Branch {
     investigation: Generation,
-    lease: Lease,
     asked: Asked,
     selection: EpistemicEnvelope,
     continuation: Option<Continuation>,
     proofs: Proofs,
+    // Release the copied selection and premises before their lease.
+    lease: Lease,
 }
 
 impl Branch {
@@ -625,8 +626,9 @@ impl<'a> Investigation<'a> {
         lease
             .reserve(admission(&self.request, selection))
             .map_err(Denial::Stopped)?;
-        let mut faults = self.outside(selection, lease).map_err(Denial::Stopped)?;
-        faults.extend(continuation.and_then(|held| self.foreign(held, selection)));
+        let faults = self
+            .outside(continuation, selection, lease)
+            .map_err(Denial::Stopped)?;
         if !faults.is_empty() {
             return Err(Denial::Rejected(Rejection::new(faults)));
         }
@@ -645,39 +647,41 @@ impl<'a> Investigation<'a> {
     }
 
     /// One refusal for each selected scope that the investigation was not
-    /// opened with.
+    /// opened with, and one for a foreign continuation.
     fn outside(
         &self,
+        continuation: Option<&Continuation>,
         selection: &EpistemicEnvelope,
         lease: &mut Lease,
     ) -> Result<Vec<Diagnostic<Cause>>, Stop> {
         let permitted = &self.request.envelopes.epistemic.scopes;
-        let path = SourcePath::root()
-            .field("envelopes")
-            .field("epistemic")
-            .field("scopes");
+        let meter: &mut dyn Meter = lease;
         let mut faults = Vec::new();
         for (position, scope) in (0_u32..).zip(&selection.scopes) {
             if permitted.contains(scope) {
                 continue;
             }
-            lease.hold(Quantity::Memory, refusal(scope))?;
-            let meter: &mut dyn Meter = lease;
+            meter.hold(Quantity::Memory, refusal(scope))?;
             grow(&mut faults, 1, meter)?;
             let scope = scope.clone();
             let cause = Cause::Request(RequestError::OutsideInvestigation { scope });
-            let path = path.clone().index(position);
+            let path = SourcePath::root()
+                .field("envelopes")
+                .field("epistemic")
+                .field("scopes")
+                .index(position);
             faults.push(Diagnostic::new(Kind::Refused, path, cause));
+        }
+        if let Some(error) = continuation.and_then(|held| self.foreign(held, selection)) {
+            meter.hold(Quantity::Memory, bytes_of::<Segment>(4))?;
+            grow(&mut faults, 1, meter)?;
+            faults.push(invalid(SourcePath::root().field("continuation"), error));
         }
         Ok(faults)
     }
 
     /// Why a continuation does not belong to the investigation.
-    fn foreign(
-        &self,
-        held: &Continuation,
-        selection: &EpistemicEnvelope,
-    ) -> Option<Diagnostic<Cause>> {
+    fn foreign(&self, held: &Continuation, selection: &EpistemicEnvelope) -> Option<RequestError> {
         let query = self.theory.query(self.request.question).ok()?;
         let question = self.theory.terms().digest(query.goal).ok();
         let expected = self.theory.snapshot();
@@ -699,7 +703,7 @@ impl<'a> Investigation<'a> {
         } else {
             return None;
         };
-        Some(invalid(SourcePath::root().field("continuation"), error))
+        Some(error)
     }
 
     /// The route of an attempt from a place under a selection, and where on

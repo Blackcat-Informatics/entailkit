@@ -128,6 +128,70 @@ fn a_resumed_chase_ends_as_an_uninterrupted_one_from_every_ceiling() {
     }
 }
 
+/// INVARIANT: a chase stopped before its last commit exposes exactly
+/// supported rows. A row of a firing names its witness and its premises.
+/// Every row occurs in the independently checked chase, and no absent row
+/// gives an answer.
+#[test]
+fn a_partial_chase_keeps_the_support_of_its_witnesses() {
+    use crate::{FactOrigin, StratumStatus, Value};
+
+    let (theory, queries) = stated(&RULES, &FACTS, &["e a"]);
+    let mut request = survey(queries[0]);
+    let whole = investigate(&theory, &request);
+    assert_eq!(whole.chase_status(), Some(StratumStatus::Complete));
+    let chase = closure(&whole);
+    let identities = chase.witness_identities(&theory).unwrap();
+    let value = |value: &Value| match *value {
+        Value::Constant(term) => theory.terms().digest(term).unwrap(),
+        Value::Witness(number) => identities[number as usize],
+    };
+    let count = whole.attempt.unwrap().peak.of(Quantity::Facts);
+    request.envelopes.resource.facts = count - 1;
+    let stopped = investigate(&theory, &request);
+    assert_eq!(stopped.information, Information::Undetermined);
+    let partial = stopped.partial().unwrap();
+    assert_eq!(partial.status, StratumStatus::LowerBound);
+    assert_eq!(partial.snapshot, Some(theory.snapshot()));
+    assert_eq!(partial.program, Some(theory.program()));
+    assert!(partial.record.positions() < count as usize);
+    assert!(!partial.witnesses.is_empty());
+    assert!(chase.witnesses.starts_with(partial.witnesses));
+    assert!(identities.starts_with(partial.record.witnesses));
+    let mut given = false;
+    for fact in partial.record.rows() {
+        let table = chase
+            .tables
+            .iter()
+            .find(|table| (table.sign, table.relation) == (fact.sign, fact.relation))
+            .unwrap();
+        let found = table.rows.iter().any(|row| {
+            row.values
+                .iter()
+                .map(value)
+                .eq(fact.arguments.iter().copied())
+        });
+        assert!(found);
+        let premises = match fact.origin {
+            FactOrigin::Stated => continue,
+            FactOrigin::Rule { premises, .. } => premises,
+            FactOrigin::Given(number) => {
+                given = true;
+                let (firing, atom) = partial.firing(*number).unwrap();
+                let law = &theory.rules()[firing.rule as usize];
+                assert_eq!(law.head[atom as usize].relation, fact.relation);
+                &firing.premises
+            }
+        };
+        assert!(premises.iter().all(|&number| number < fact.number));
+    }
+    assert!(given);
+    let held = stopped.continuation.unwrap();
+    let done = resumed(&theory, &survey(queries[0]), held);
+    assert_eq!(answer(&done), answer(&whole));
+    assert!(done.partial().is_none());
+}
+
 /// A meter that logs each step that the chase applies to its state, as the
 /// facts held after it, and stops after a number of steps.
 struct Commits {
@@ -315,8 +379,8 @@ fn a_stop_in_the_certification_refuses_no_theory() {
             }
             searching += 1;
             assert_eq!(spend.search, 0);
-            let mut held = report.continuation.unwrap();
-            assert!(chased(&mut held).certificate.is_none());
+            let held = report.continuation.unwrap();
+            assert_eq!(held.memory(), 0);
             let ended = resumed(&theory, &request, held);
             assert_eq!(answer(&ended), answer(&whole));
         }

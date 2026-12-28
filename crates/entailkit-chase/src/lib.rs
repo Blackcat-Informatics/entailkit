@@ -52,6 +52,7 @@ use entailkit_evidence::{Charge, Chase, Meter, Mismatch, TerminationCertificate,
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 
 pub use acyclicity::certify;
+pub use triggers::Firing;
 
 /// The passes of a chase so far.
 ///
@@ -61,9 +62,9 @@ pub use acyclicity::certify;
 /// work is reserved first: the entry of the claims of one stratum, a commit
 /// of the rules with no existential variable, the firing of every active
 /// trigger of a pass together, and the end of the chase. It holds no row of
-/// a firing without the others of its pass. Its rows are not readable: a
-/// caller keeps it to continue a stopped chase. It lives in one process and
-/// has no stored form.
+/// a firing without the others of its pass. A caller can inspect the
+/// [`State::record`] and continue a stopped chase. It lives in one process
+/// and has no stored form.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct State {
     /// Whether the theory was read whole and pass zero opened.
@@ -75,6 +76,28 @@ pub struct State {
 }
 
 impl State {
+    /// The fact record through the last whole step. The witness identities
+    /// in it correspond to [`State::witnesses`] in order.
+    #[must_use]
+    pub fn record(&self) -> entailkit_datalog::FactRecord<'_> {
+        self.passes.record()
+    }
+
+    /// The witnesses that entered with the rows of committed firings.
+    #[must_use]
+    pub fn witnesses(&self) -> &[entailkit_evidence::Witness] {
+        &self.fired.witnesses
+    }
+
+    /// The firing and head atom that gave the instance a row, or `None`
+    /// for a number it never received. The number is the one in
+    /// [`entailkit_datalog::Origin::Given`].
+    #[must_use]
+    pub fn firing(&self, number: usize) -> Option<(&Firing, u32)> {
+        let &(place, atom) = self.fired.heads.get(number)?;
+        Some((self.fired.triggers.get(place)?, atom))
+    }
+
     /// Whether a call read the whole theory and opened pass zero.
     ///
     /// A state that has not begun is bound to no theory and no scopes. A

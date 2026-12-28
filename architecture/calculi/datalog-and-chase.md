@@ -55,7 +55,7 @@ Compute strongly connected components. For each stratum, seed base facts, evalua
 
 **Evaluation.** The rounds of the Datalog evaluator close each pass. They read the rows that the last pass gave as the newest facts, so no pass repeats the joins of an earlier one. A trigger is tested only when its body reads a row of the last pass: an earlier trigger was satisfied or has fired, and no row is removed.
 
-**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at a ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows and no absence, and it carries a continuation.
+**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at a ceiling or on cancellation reports the stop and an undetermined answer. It carries a continuation and a [partial result](#partial-results).
 
 **Never derived.** Admission refuses a rule with a head atom over a relation that the theory declares never derived, inside a conjunction and under an existential included. The rows of such a relation are its claims. No firing adds one.
 
@@ -74,6 +74,18 @@ A resumed chase repeats no whole step. It ends with the rows, the passes, the wi
 The continuation holds the accepted certificate and the state of the chase. The kernel checks that certificate again in each resumed attempt, before any pass and as part of the [reading](../contracts/envelopes.md#implemented-step-account) that every attempt pays. A certificate that fails ends the attempt as a failure that names the first obligation at fault. The attempt that completes the chase builds the evidence and has the kernel check all of it.
 
 A continuation is bound to the prepared theory, the question and the scopes its chase began with. A request that names another is refused, and the continuation comes back unchanged. The continuation keeps a digest of the scopes and no copy of them. An attempt that stops before the chase can be held leaves a continuation that holds this digest and no memory, and the next attempt opens the chase under its own ceilings. A chase over other scopes starts from nothing. When a claim leaves, a trigger that it satisfied can become active and a witness can lose its trigger, and no operation here maintains either.
+
+### Partial results
+
+`Report::partial` for a stopped chase and `Materialized::partial` for a stopped materialization return `PartialFacts`. The view borrows the facts of the last whole step from the continuation. Reading it copies no row and runs no search or check. It names every fact by its signed relation and the identities of its arguments. Each stated fact rests on an asserted claim of a selected scope. Each derived fact names the rule, its substitution and the earlier facts the rule read. A fact of a firing also names the head atom and the witnesses the firing created.
+
+The whole chase forms one stratum. A materialization with no existential rule has one output stratum, the positive triple relation. Its opposite has no claims or rules. Each stratum has one status.
+
+- `Withheld` gives no row, including before the first whole step that supports one. A stratum that negates an incomplete stratum must be withheld. Admission refuses negation as failure, so no such dependency runs. Explicit opposition reads a signed fact positively.
+- `LowerBound` gives the rows that already follow. Each has support and later steps only add rows. These supports still await the kernel check of the whole result. Absence establishes nothing.
+- `Complete` requires a checked and delivered model. No stop gives this status, even during delivery.
+
+The identity uses the partial domain. It binds the snapshot and program, the question and selection or the profile, the steps and joins through the stop, and the length of the record. Before graph admission there is no prepared snapshot or program. The identity then names only the profile and consumption of an empty record. The continuation binds the graph without reading it again.
 
 ## Entailment regimes
 
@@ -112,7 +124,7 @@ A closure has this boundary. The fragment that the report names states each boun
 - **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
 - **Triple terms.** A triple term is one constant. No rule reads the terms inside it, while the regimes apply `rdfD2` and `rdfs4` to them too. The closure of `r p <<( s q o )>>` does not type `q` as a property or `s`, `q` and `o` as resources.
 - **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
-- **Stopped runs.** A run that stops returns no part of a closure. It returns a continuation, and `Engine::resume_materialization` [continues it](#a-stopped-materialization).
+- **Stopped runs.** A run that stops gives a [partial result](#partial-results) with a continuation, and `Engine::resume_materialization` [continues it](#a-stopped-materialization).
 
 [RDF 1.2 literal equality](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/#dfn-literal-term-equality) ignores ASCII case in language tags alone. The lexical form, datatype and base direction must match exactly. The literals `"x"@en` and `"x"@EN` name one constant, including inside a triple term. Their triples join in rules, and a triple stated in both spellings counts once. The output borrows the lexicographically least tag spelling present for each term so that input order cannot change it.
 

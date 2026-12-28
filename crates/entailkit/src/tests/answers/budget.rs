@@ -597,6 +597,42 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
     assert_eq!(home.receipts().len(), 1);
 }
 
+/// BOUNDARY: the scope faults fill the list. Reporting a foreign
+/// continuation as well must reserve the larger list while the first is
+/// still held. A stop during this move returns the continuation unchanged.
+#[test]
+fn a_foreign_continuation_needs_room_beside_the_scope_faults() {
+    let (theory, mut request) = signed();
+    let engine = engine();
+    let foreign = investigate(&theory, &capped(&request, 0))
+        .continuation
+        .unwrap();
+    let outside = scopes(&["one", "two", "three", "four"]);
+    let never = Cancellation::new();
+    let reject = |home: &Investigation<'_>| {
+        let denied = home
+            .extend(foreign.clone(), &outside, 16, &never)
+            .unwrap_err();
+        assert_eq!(denied.continuation.as_ref(), Some(&foreign));
+        denied.denial
+    };
+    let whole = open(&engine, &theory, &request);
+    let Denial::Rejected(reason) = reject(&whole) else {
+        panic!("all five faults fit");
+    };
+    assert_eq!(reason.diagnostics().len(), 5);
+    let peak = memory(&whole).0;
+    request.envelopes.resource.memory = peak - 1;
+    let tight = open(&engine, &theory, &request);
+    let scopes = tight.begin(&outside, 16, &never).unwrap_err();
+    assert_eq!(rejected(&scopes).len(), 4);
+    let Denial::Stopped(Stop::BudgetExhausted(bound)) = reject(&tight) else {
+        panic!("the last fault would pass the ceiling");
+    };
+    assert_eq!((bound.name, bound.observed), ("memory", peak));
+    assert_eq!(tight.statement().balance.memory, CONTROL);
+}
+
 /// INVARIANT: the limits of an opening request are checked apart. A hard
 /// value constraint is refused at any ceiling, and a ceiling that covers
 /// the admission and not a typed stop opens nothing. One step more does.

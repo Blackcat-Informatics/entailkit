@@ -236,7 +236,9 @@ impl Law {
         meter.reserve(1_u64.saturating_add(self.width as u64))?;
         let start = Solutions::start(self.width, meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
-        meter.release(Quantity::Memory, start.memory());
+        let bytes = start.memory();
+        drop(start);
+        meter.release(Quantity::Memory, bytes);
         for atom in &self.head {
             if solutions.is_empty() {
                 break;
@@ -261,15 +263,15 @@ impl Law {
 
 /// A trigger that fired.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Firing {
+pub struct Firing {
     /// The position of the rule in the theory.
-    pub(crate) rule: u32,
+    pub rule: u32,
     /// The id of the value of each universal variable.
-    pub(crate) substitution: Box<[u32]>,
+    pub substitution: Box<[u32]>,
     /// The number of the fact each body literal reads.
-    pub(crate) premises: Box<[usize]>,
+    pub premises: Box<[usize]>,
     /// The id of the witness of each existential variable.
-    pub(crate) witnesses: Box<[u32]>,
+    pub witnesses: Box<[u32]>,
 }
 
 /// Everything that fired so far.

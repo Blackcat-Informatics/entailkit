@@ -12,7 +12,7 @@ use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_rdf::Term;
-use entailkit_terms::{SymbolId, Term as Stored};
+use entailkit_terms::{SymbolId, Term as Stored, TermError, TermId};
 
 use crate::output::{Node, Triples, label, shared};
 use crate::program::Program;
@@ -86,6 +86,24 @@ pub struct Results<'a> {
 }
 
 impl<'a> Program<'a> {
+    /// The RDF term of a constant in the admitted form of this program,
+    /// or `None` for another term, including an internal relation symbol.
+    ///
+    /// # Errors
+    ///
+    /// Returns the term store error for a handle outside `theory`.
+    pub fn rdf_term(
+        &self,
+        theory: &PreparedTheory,
+        term: TermId,
+    ) -> Result<Option<Term<'a>>, TermError> {
+        let Stored::Const(symbol) = theory.terms().term(term)? else {
+            return Ok(None);
+        };
+        let name = theory.terms().symbol_name(*symbol)?;
+        Ok(self.terms.get(name).copied())
+    }
+
     /// Reads the triples and the counts of a closure that a checker
     /// accepted for `theory`.
     ///
@@ -331,11 +349,7 @@ impl<'p, 'a> Reading<'p, 'a> {
                 Node::Blank(at(&self.labels, witness).ok_or(FOREIGN)?.clone())
             }
             Value::Constant(term) => {
-                let Stored::Const(symbol) = self.theory.terms().term(term)? else {
-                    return Err(FOREIGN);
-                };
-                let name = self.theory.terms().symbol_name(*symbol)?;
-                let term = *self.program.terms.get(name).ok_or(FOREIGN)?;
+                let term = self.program.rdf_term(self.theory, term)?.ok_or(FOREIGN)?;
                 if let Term::Blank(label) = term {
                     meter.hold(Quantity::Memory, shared(label))?;
                 }

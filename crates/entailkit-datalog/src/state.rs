@@ -9,9 +9,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_core::{Account, Digest, Quantity, bytes_of};
-use entailkit_ir::ScopeId;
+use entailkit_ir::{ScopeId, Sign};
 use entailkit_relations::{Key, Relation, Tiers};
-use entailkit_terms::TermId;
+use entailkit_terms::{SymbolId, TermId};
 
 use crate::program::Node;
 
@@ -21,14 +21,16 @@ pub(crate) const SETTLED: u32 = 1;
 
 /// How a fact is justified.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Origin {
+pub enum Origin {
     /// An asserted claim of a selected scope states the row.
     Stated,
     /// The head of a rule under a substitution, from earlier facts.
     Rule {
+        /// The position of the rule in the prepared theory.
         rule: u32,
         /// The id of the value of each variable.
         substitution: Box<[u32]>,
+        /// The number of each earlier fact in body order.
         premises: Box<[usize]>,
     },
     /// The row was given from outside, as the one of this number among all
@@ -136,12 +138,71 @@ pub(crate) struct Extent {
     pub(crate) seeded: bool,
 }
 
+/// A row and the support recorded when it entered the evaluation.
+///
+/// Arguments are the digests of constants or the identities of witnesses.
+/// Its number is the index that later premises use.
+#[derive(Debug, Clone, Copy)]
+pub struct Fact<'a> {
+    /// The position in the record.
+    pub number: usize,
+    /// Whether the row asserts or opposes the atom.
+    pub sign: Sign,
+    /// The relation of the prepared theory.
+    pub relation: SymbolId,
+    /// One content identity per argument.
+    pub arguments: &'a [Digest],
+    /// How the row follows.
+    pub origin: &'a Origin,
+}
+
+/// The recorded facts and their dictionary. A record borrows its state,
+/// has no completeness claim and carries no judgment of a checker.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FactRecord<'a> {
+    /// The scopes whose asserted claims can support stated rows.
+    pub scopes: &'a [ScopeId],
+    /// The constants, numbered from zero in the substitutions.
+    pub constants: &'a [TermId],
+    /// The identities of the witnesses. Their numbers follow the constants.
+    pub witnesses: &'a [Digest],
+    nodes: &'a [Node],
+    entries: &'a [Option<Entry>],
+}
+
+impl<'a> FactRecord<'a> {
+    /// The number of positions, including holes left by withdrawals.
+    #[must_use]
+    pub const fn positions(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// A fact by its number. A withdrawn or unknown fact has no row.
+    #[must_use]
+    pub fn get(&self, number: usize) -> Option<Fact<'a>> {
+        let entry = self.entries.get(number)?.as_ref()?;
+        let &(sign, relation) = self.nodes.get(entry.node)?;
+        Some(Fact {
+            number,
+            sign,
+            relation,
+            arguments: &entry.key,
+            origin: &entry.origin,
+        })
+    }
+
+    /// The facts still supported, each after every fact it rests on.
+    pub fn rows(self) -> impl Iterator<Item = Fact<'a>> {
+        (0..self.positions()).filter_map(move |number| self.get(number))
+    }
+}
+
 /// The facts derived for one question of one theory.
 ///
 /// A value starts empty and is filled by [`evaluate`](crate::evaluate).
 /// It is bound to the question and the theory of the first call that
-/// fills it. Its facts are not readable: a caller keeps it to continue a
-/// stopped evaluation and to maintain a completed one when the selected
+/// fills it. A caller can inspect its [`Materialization::record_of_facts`], continue
+/// a stopped evaluation or maintain a completed one when the selected
 /// scopes change. It lives in one process and has no stored form.
 ///
 /// Equality compares the record of an evaluation and not only its facts.
@@ -173,6 +234,19 @@ pub struct Materialization {
 }
 
 impl Materialization {
+    /// Borrows the rows and supports of the last whole step. During a
+    /// change of scopes these are of the selection named in the record.
+    #[must_use]
+    pub fn record_of_facts(&self) -> FactRecord<'_> {
+        FactRecord {
+            scopes: &self.selection,
+            constants: &self.dictionary.constants,
+            witnesses: &self.dictionary.witnesses,
+            nodes: &self.nodes,
+            entries: &self.facts,
+        }
+    }
+
     /// Whether no evaluation has filled the value yet.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
