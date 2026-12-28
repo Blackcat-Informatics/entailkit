@@ -1,0 +1,679 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "record-transfer-inspection",
+  "version": 1,
+  "operation": "Which cheapest single field identifies any surviving record? Include every tie, unique survivors and certified impossibility.",
+  "truth_contract": {
+    "finite": "Classical finite records with exact forward projection. Use one unconditioned request and three hypothetical complement requests per distinct view. A loss alone imposes no field condition."
+  },
+  "policies": {
+    "finite": [
+      "finite"
+    ]
+  },
+  "evidence_grade": "Require an independently checked CPU answer and an exhaustive audit of the retained evidence. Reject an incorrect disposition, changed binding, failed check, undercharge or missing evidence. Score unresolved optima as conditional witnesses only.",
+  "oracle": "Independent products over the public views, cross-checked by an in-memory SQLite inverse. Source identifiers, ranks and years of held statements enter recovery alone.",
+  "transfers": [],
+  "permissions": "Local public view inputs and synthetic audit conditions. One CPU worker, monotonic telemetry, resident memory and hardware counters. No network, external solver or action.",
+  "splits": {
+    "tuning": [
+      "pair",
+      "pressure",
+      "population"
+    ],
+    "evaluation": []
+  },
+  "costs": "Reserve one status step. Charge setup and delivery per question. Log and check the fourteen binding bytes and proof bytes, counting inspection length bytes only in logging. Charge each field slot, proposal, prediction visit, computed observation, binary split examined and ordering comparison. Check all source positions, each surviving row, each receipt byte and each predicted row or overlap endpoint. Deliver each accepted receipt. Field prices never spend computation steps.",
+  "stop_rules": "Stop before an unaffordable charge. Keep earlier receipts and all spending. Count each unfinished question in the denominator. Reject any invalid result, missing run, changed plan or unmeasurable comparison.",
+  "proposals": {
+    "prediction": "The registered comparison uses at most ninety percent of the reference net instructions in each domain at complete coverage."
+  },
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "overlap": "Use observed collisions to reject a proposed field.",
+    "bound": "Check the declared outcome count before computing values.",
+    "split": "Order by the best split in half over binary partitions of field outcomes.",
+    "sharing": "Reuse predictions for a source position within one visible view."
+  },
+  "encodings": {
+    "pair": "One visible coordinate and three possible second values.",
+    "pressure": "Two editable magnitudes, two orders and four synthetic device identities with two layout constraints.",
+    "population": "Six public quantities. Every quantity admits three ranks and eight years. The seven distinct statement identities are held for recovery."
+  },
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "One classical record semantics. There is no second logic or transfer."
+    },
+    {
+      "arm": "independent",
+      "reason": "One classical record semantics. There is no second logic or transfer."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "One classical record semantics. There is no second logic or transfer."
+    }
+  ],
+  "answers": [
+    "first",
+    "impossible",
+    "second",
+    "unique"
+  ],
+  "judgments": [
+    {
+      "id": "pair-0-0-0-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (0, 0), condition 0, question 0",
+      "answer": [
+        "first"
+      ]
+    },
+    {
+      "id": "pair-0-0-1-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (0, 0), condition 1, question 0",
+      "answer": "unique"
+    },
+    {
+      "id": "pair-0-0-2-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (0, 0), condition 2, question 0",
+      "answer": "unique"
+    },
+    {
+      "id": "pair-0-0-3-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (0, 0), condition 3, question 0",
+      "answer": "unique"
+    },
+    {
+      "id": "pair-1-0-0-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (1, 0), condition 0, question 0",
+      "answer": [
+        "first"
+      ]
+    },
+    {
+      "id": "pair-1-0-1-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (1, 0), condition 1, question 0",
+      "answer": "unique"
+    },
+    {
+      "id": "pair-1-0-2-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (1, 0), condition 2, question 0",
+      "answer": "unique"
+    },
+    {
+      "id": "pair-1-0-3-0",
+      "source": "pair",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (1, 0), condition 3, question 0",
+      "answer": "unique"
+    },
+    {
+      "id": "pressure-120-80-0-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (120, 80), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "pressure-120-80-1-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (120, 80), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-120-80-2-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (120, 80), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-120-80-3-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (120, 80), condition 3, question 0",
+      "answer": [
+        "first"
+      ]
+    },
+    {
+      "id": "pressure-120-82-0-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (120, 82), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "pressure-120-82-1-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (120, 82), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-120-82-2-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (120, 82), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-120-82-3-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (120, 82), condition 3, question 0",
+      "answer": [
+        "first"
+      ]
+    },
+    {
+      "id": "pressure-124-80-0-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (124, 80), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "pressure-124-80-1-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (124, 80), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-124-80-2-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (124, 80), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-124-80-3-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (124, 80), condition 3, question 0",
+      "answer": [
+        "first"
+      ]
+    },
+    {
+      "id": "pressure-124-82-0-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (124, 82), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "pressure-124-82-1-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (124, 82), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-124-82-2-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (124, 82), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "pressure-124-82-3-0",
+      "source": "pressure",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (124, 82), condition 3, question 0",
+      "answer": [
+        "first"
+      ]
+    },
+    {
+      "id": "population-3644826-0-0-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (3644826, 0), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "population-3644826-0-1-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3644826, 0), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3644826-0-2-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3644826, 0), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3644826-0-3-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3644826, 0), condition 3, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3664088-0-0-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (3664088, 0), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "population-3664088-0-1-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3664088, 0), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3664088-0-2-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3664088, 0), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3664088-0-3-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3664088, 0), condition 3, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3677472-0-0-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (3677472, 0), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "population-3677472-0-1-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3677472, 0), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3677472-0-2-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3677472, 0), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3677472-0-3-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3677472, 0), condition 3, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3685265-0-0-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (3685265, 0), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "population-3685265-0-1-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3685265, 0), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3685265-0-2-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3685265, 0), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3685265-0-3-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3685265, 0), condition 3, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3700577-0-0-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (3700577, 0), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "population-3700577-0-1-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3700577, 0), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3700577-0-2-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3700577, 0), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3700577-0-3-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3700577, 0), condition 3, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3782202-0-0-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "decision",
+      "question": "inspection on (3782202, 0), condition 0, question 0",
+      "answer": "impossible"
+    },
+    {
+      "id": "population-3782202-0-1-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3782202, 0), condition 1, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3782202-0-2-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3782202, 0), condition 2, question 0",
+      "answer": [
+        "second"
+      ]
+    },
+    {
+      "id": "population-3782202-0-3-0",
+      "source": "population",
+      "contract": "finite",
+      "kind": "optimum",
+      "question": "inspection on (3782202, 0), condition 3, question 0",
+      "answer": [
+        "second"
+      ]
+    }
+  ],
+  "source_files": [
+    {
+      "path": "Cargo.toml",
+      "sha256": "19a0cb921d49e7aa5908515594a01bff745e697e2b811e43a28031ada84a427a"
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "f29d399561aee980899b007d729710ccc6d4b68ba86917d709b3827738fa72cb"
+    },
+    {
+      "path": "berlin.json",
+      "sha256": "4a769d7fd5ecaf484c0086ddce65defa0c59a11bbd254f3348acf12ff7ddb92a"
+    },
+    {
+      "path": "extract.py",
+      "sha256": "f319f76b883df0a4ff67df80943abdff4cd89c6fbede99427efdf0e8f139361b"
+    },
+    {
+      "path": "inverse.sql",
+      "sha256": "5d8b012b21f2da21fecb163738a38a2e06cec118701954033ddbb87a21ef38df"
+    },
+    {
+      "path": "oracle.py",
+      "sha256": "80ed6049b162485604259bb5637068cd98b879099b2396982d14ffff17640665"
+    },
+    {
+      "path": "audit.py",
+      "sha256": "37edacd29cb02fa8c67ec1fa750c9408bd972d86a49eb01c8dc7c885d57c601c"
+    },
+    {
+      "path": "study.py",
+      "sha256": "71308eacbba7fa1355164aca2a9ab10e2cb96f62ad3975b947e46bb70948f374"
+    },
+    {
+      "path": "register.py",
+      "sha256": "5fcfdf4dd86e08a36a6d226f4f00e7770718c132d77c2e8e36da5be3df2dbace"
+    },
+    {
+      "path": "../../tools/score.py",
+      "sha256": "2ed132cba3c80630f9352132354ab0a5b7e8c6c2051f3dcb30fa01e7dfda6c3e"
+    },
+    {
+      "path": "../joint-relation/measure.py",
+      "sha256": "29668138779c214779ed400c5850114a06114848776124513dd5b1d15b1dcda8"
+    },
+    {
+      "path": "../joint-relation/pilot.py",
+      "sha256": "1c3c083271250080ae5e9b61f91f90f0c4a5f7f9eec07c4882dfe9c077cf4db3"
+    },
+    {
+      "path": "../joint-relation/qualify.py",
+      "sha256": "5c723ba9f1f75393b14ff68a9dbf42901218509af51e31c3c22210356fbfda2c"
+    },
+    {
+      "path": "src/coverage.rs",
+      "sha256": "cf4f56b4abacdbf632102deee8e226f5a97216681f6b689aad761d703603c025"
+    },
+    {
+      "path": "src/family.rs",
+      "sha256": "db8262bd83fffee081573129e3500d82782501c31a686e18a9488fa678cbbedd"
+    },
+    {
+      "path": "src/inspect.rs",
+      "sha256": "b386789a4756d755e499d48cc7fb9dd71e78af26b02b663fdfdd65c83b582a72"
+    },
+    {
+      "path": "src/main.rs",
+      "sha256": "19f7f8a21ce8f7dbfb6b7443e46902eedd19c3595d8dafbe5408ec87db6c9193"
+    },
+    {
+      "path": "src/source.rs",
+      "sha256": "4e183034cd4798cac34376181ca0193bd7810c3d3c4c49843215e51cbd01b437"
+    },
+    {
+      "path": "src/tests.rs",
+      "sha256": "b73690f63ca64db7e73615c1826008b4433b2e2a30cd9c8c919fbb6b131c9c7e"
+    }
+  ],
+  "source_revision": {
+    "item": "Q64",
+    "revision": 2588324191,
+    "scope": "Structured P1082 values, rank and Gregorian P585 year under CC0. No labels or references.",
+    "sha256": "90bea8d6afdd27fd5a232b93338b60e10571f5f8ec7db4fb2b5e61b8674b5c23"
+  },
+  "open": [],
+  "host": "Linux 7.3.8-1-cachyos x86_64, AMD Ryzen AI Max+ 395, CPU 7 performance governor. Limit each process to 512 MiB and each invocation to 15 seconds.",
+  "versions": {
+    "accounting": "record-transfer-v1",
+    "binary": "2413de712cc20f55cec079b394e94082fc706dde3e1d65f45b74bfc355b46fdd",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release, locked, warnings denied",
+    "python": "3.13.5",
+    "sqlite": "3.49.1",
+    "perf": "7.4-1"
+  },
+  "grid": [
+    {
+      "ceiling": 69,
+      "outside_ceiling": 0.003662109375
+    },
+    {
+      "ceiling": 138,
+      "outside_ceiling": 0.00732421875
+    },
+    {
+      "ceiling": 276,
+      "outside_ceiling": 0.0146484375
+    },
+    {
+      "ceiling": 552,
+      "outside_ceiling": 0.029296875
+    },
+    {
+      "ceiling": 1104,
+      "outside_ceiling": 0.05859375
+    },
+    {
+      "ceiling": 2208,
+      "outside_ceiling": 0.1171875
+    },
+    {
+      "ceiling": 4416,
+      "outside_ceiling": 0.234375
+    },
+    {
+      "ceiling": 8832,
+      "outside_ceiling": 0.46875
+    },
+    {
+      "ceiling": 17664,
+      "outside_ceiling": 0.9375
+    },
+    {
+      "ceiling": 35328,
+      "outside_ceiling": 1.875
+    },
+    {
+      "ceiling": 70656,
+      "outside_ceiling": 3.75
+    },
+    {
+      "ceiling": 141312,
+      "outside_ceiling": 7.5
+    },
+    {
+      "ceiling": 282624,
+      "outside_ceiling": 15.0
+    }
+  ],
+  "operating_point": 282624,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "rule": "Compare alphabet pruning to cost scan with sharing enabled in both. Report each method against its matching scan and every sharing ratio. Retain cost scan. Require ratios at most 0.90 at equal complete coverage. Report every paired result, loss, interrupted delivery, cap cost and conditional witness for each domain. The prediction fails to transfer wherever a ratio misses. No change of baseline or policy."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "tolerated_regressions": 0,
+  "run_order": "Shuffle all operation, domain, method, reuse mode in numeric order, increasing grant and repeat combinations with CPython Random seed 9711. Pair each run with a zero-batch load. Use one invocation of 64 identical batches per lower point and three repeats of 8 batches at the cap. Compare median net instructions and elapsed time per batch. Publish maximum resident peak. No tuning, rerun or discard.",
+  "outside_methods": [],
+  "notes": "Descriptive transfer only. Inherit the four grids without fitting them to the new inputs. The first point can already settle small domains. The host projects and reads the commands outside the logical limit. SQLite supplies an independent qualification query only. No measurement of outside systems. The synthetic cases and the statements of one item cannot support population intervals. The repeated population quantity is one view in coverage and two identities in recovery."
+}
