@@ -77,7 +77,8 @@ fn evidence(report: &Report) -> Vec<&Evidence> {
 /// evidence, and the attempt that resumes it ends as one that was never
 /// interrupted. At the amount a complete attempt states, and one above it,
 /// the attempt ends with the same answer. An amount that was used and not
-/// reserved would let an attempt end below what it states.
+/// reserved would let an attempt end below what it states. Each fact is held
+/// by itself, so a stop on facts asks for one more than its ceiling.
 #[test]
 fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
     for (theory, request) in questions() {
@@ -93,7 +94,9 @@ fn an_attempt_ends_at_the_amount_it_states_and_at_no_ceiling_below_it() {
                 let Evaluation::Stopped(stop) = stopped.evaluation else {
                     panic!("a ceiling of {ceiling} on {} did not stop", quantity.name());
                 };
+                let before = ceiling;
                 ceiling = reached(stop, quantity, ceiling);
+                assert!(quantity != Quantity::Facts || ceiling == before + 1);
                 assert_eq!(stopped.information, Information::Undetermined);
                 assert_eq!(stopped.completeness, Completeness::Incomplete);
                 assert_eq!(evidence(&stopped), Vec::<&Evidence>::new());

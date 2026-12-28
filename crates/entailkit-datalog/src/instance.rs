@@ -28,7 +28,7 @@ use entailkit_relations::{Records, Run, Slot, Solutions, merged};
 use entailkit_terms::TermId;
 
 use crate::Halt;
-use crate::commit::{identity, room, runs};
+use crate::commit::{earliest, identity, room, runs};
 use crate::program::{Node, Program, Reader};
 use crate::propose::{Witnesses, forget, witness};
 use crate::rounds::{Lowered, extended, lower, lowered, run};
@@ -550,11 +550,9 @@ impl<'a> Instance<'a> {
         let mut scratch = Scratch::default();
         let held = runs(&extent.rows, &mut scratch, meter)?;
         let sorted = records.sort(meter)?;
-        let mut least = |group: &[u64], _: &mut _| group.first().copied().ok_or(fault);
-        let (run, kept) = sorted.run(&held, first as u64, &mut least, meter)?;
+        let (run, kept) = sorted.run(&held, first as u64, &mut earliest(fault), meter)?;
         meter.release(Quantity::Memory, sorted.memory());
         drop(sorted);
-        meter.hold(Quantity::Facts, kept.len() as u64)?;
         let issued = self.issued();
         let identity = |&id: &u32| {
             let new = usize::try_from(id)

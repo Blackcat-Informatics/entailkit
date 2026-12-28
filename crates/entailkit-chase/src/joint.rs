@@ -113,12 +113,14 @@ impl<'a> Analysis<'a> {
             let mut created = shared.split_off(&rule.universals());
             for (variable, position) in read {
                 if let Some(shared) = shared.get_mut(&variable) {
-                    let (lists, place) = (readers.len(), slot(&position));
-                    let reader = readers.entry(place).or_default();
-                    if reader.is_empty() {
-                        desk.memory
-                            .enter::<(Slot, BTreeSet<(usize, u32)>), _>(lists, desk.meter)?;
+                    let place = slot(&position);
+                    if !readers.contains_key(&place) {
+                        desk.memory.enter::<(Slot, BTreeSet<(usize, u32)>), _>(
+                            readers.len(),
+                            desk.meter,
+                        )?;
                     }
+                    let reader = readers.entry(place).or_default();
                     desk.memory
                         .enter::<(usize, u32), _>(reader.len(), desk.meter)?;
                     reader.insert((law, variable));
@@ -229,14 +231,14 @@ impl<'a> Analysis<'a> {
         let mut followed = BTreeSet::new();
         while let Some(position) = open.pop() {
             desk.meter.reserve(1)?;
-            let lists = reached.sites.len();
-            let sites = reached.sites.entry(slot(position)).or_default();
+            let place = slot(position);
+            if !reached.sites.contains_key(&place) {
+                desk.memory
+                    .enter::<(Slot, BTreeSet<Position>), _>(reached.sites.len(), desk.meter)?;
+            }
+            let sites = reached.sites.entry(place).or_default();
             if sites.contains(position) {
                 continue;
-            }
-            if sites.is_empty() {
-                desk.memory
-                    .enter::<(Slot, BTreeSet<Position>), _>(lists, desk.meter)?;
             }
             desk.memory.enter::<Position, _>(sites.len(), desk.meter)?;
             let boxed = bytes_of::<Option<TermId>>(position.constants.len());

@@ -151,12 +151,10 @@ where
     }
     let held = runs(&extent.rows, &mut scratch, account)?;
     let sorted = records.sort(account)?;
-    let mut only = |group: &[u64], _: &mut A| group.first().copied().ok_or(fault);
-    let (run, kept) = sorted.run(&held, first, &mut only, account)?;
+    let (run, kept) = sorted.run(&held, first, &mut earliest(fault), account)?;
     account.release(Quantity::Memory, sorted.memory());
     drop(sorted);
     account.spend(2 * kept.len() as u64)?;
-    account.hold(Quantity::Facts, kept.len() as u64)?;
     let mut entries = room(kept.len(), account)?;
     let keys = bytes_of::<Digest>(arity).saturating_mul(kept.len() as u64);
     account.hold(Quantity::Memory, keys)?;
@@ -173,6 +171,18 @@ where
     account.release(Quantity::Memory, listed);
     scratch.end(account);
     Ok((run, entries))
+}
+
+/// Keeps the first candidate of each new row, and holds the fact before its
+/// row is written.
+pub(crate) fn earliest<A>(fault: Halt) -> impl FnMut(&[u64], &mut A) -> Result<u64, Halt>
+where
+    A: Account<Stop = Stop> + ?Sized,
+{
+    move |group, account| {
+        account.hold(Quantity::Facts, 1)?;
+        group.first().copied().ok_or(fault)
+    }
 }
 
 /// A list with room for some facts. The memory of the list is held.
@@ -233,11 +243,13 @@ where
     };
     let held = runs(&extent.rows, &mut scratch, account)?;
     let sorted = records.sort(account)?;
-    let mut least = |group: &[u64], account: &mut A| candidates.least(group, account);
+    let mut least = |group: &[u64], account: &mut A| {
+        account.hold(Quantity::Facts, 1)?;
+        candidates.least(group, account)
+    };
     let (run, kept) = sorted.run(&held, first, &mut least, account)?;
     account.release(Quantity::Memory, sorted.memory());
     drop(sorted);
-    account.hold(Quantity::Facts, kept.len() as u64)?;
     let mut entries = room(kept.len(), account)?;
     let listed = bytes_of::<u64>(kept.capacity());
     let mut kept = kept.into_iter();

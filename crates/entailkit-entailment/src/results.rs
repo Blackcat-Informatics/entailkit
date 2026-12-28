@@ -123,7 +123,10 @@ impl<'a> Program<'a> {
             }
             for row in &table.rows {
                 meter.reserve(4)?;
-                let values: Vec<Value> = row.iter().copied().map(Value::Constant).collect();
+                let &[subject, predicate, object] = &**row else {
+                    return Err(FOREIGN);
+                };
+                let values = [subject, predicate, object].map(Value::Constant);
                 reading.row(&values, meter)?;
             }
         }

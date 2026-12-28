@@ -8,7 +8,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
-use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow};
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow, lists_bytes};
 
 use crate::join::Solutions;
 use crate::lines::lines;
@@ -141,12 +141,17 @@ impl Records {
             Slot::Constant(_) => Some(None),
             Slot::Variable(variable) => solutions.column(variable).map(Some),
         };
-        let Some(columns) = head.iter().map(column).collect::<Option<Vec<_>>>() else {
-            return Ok(());
-        };
         if head.len() != self.arity || added == 0 {
             return Ok(());
         }
+        let mut scratch = Scratch::default();
+        // The list of the columns grows by itself.
+        let listed = lists_bytes::<Option<&[u32]>>(1, head.len());
+        scratch.hold(listed, account)?;
+        let Some(columns) = head.iter().map(column).collect::<Option<Vec<_>>>() else {
+            scratch.end(account);
+            return Ok(());
+        };
         let read = columns.iter().flatten().count() as u64;
         if read > 0 {
             account.spend(read * lines(4 * added as u64))?;
@@ -173,6 +178,7 @@ impl Records {
             count += 1;
         }
         self.count = count;
+        scratch.end(account);
         Ok(())
     }
 
@@ -311,7 +317,8 @@ impl Sorted {
     /// The rows of the run are annotated from `first` on in row order. For
     /// each row that is not held, `pick` receives the ascending numbers of
     /// the records of that row and the account, and returns the number to
-    /// keep. A held run of another arity holds no row.
+    /// keep. It is asked before the row is written, so it can hold what the
+    /// row counts as. A held run of another arity holds no row.
     ///
     /// The pass spends the lines of the records, the lines each search of
     /// a held run brings in until one holds the row, and [`Run::lines`] of
@@ -366,9 +373,10 @@ impl Sorted {
                 }
             }
             if !found {
+                let kept = pick(&group, account)?;
                 rows.push(row, first.saturating_add(chosen.len() as u64), account)?;
                 grow(&mut chosen, 1, account)?;
-                chosen.push(pick(&group, account)?);
+                chosen.push(kept);
             }
             group.clear();
         }
