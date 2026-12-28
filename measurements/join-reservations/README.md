@@ -119,6 +119,57 @@ do
 done
 ```
 
+## Checking with a fixed prefix
+
+Combine the join study at
+`4aacd240d9df8df8fe55682bddba0fde29e697df` and OWL RL at
+`ae87ed8fac59f81287ca4c739a85c4a28a221c9a` to obtain Git tree
+`75ae99a8099994ea55b2b87ba9e867da37479f89`. The checker seeks to
+the first possible match when the table has more than 16 rows and
+the premise has a fixed leading term. This changes
+the checking cost of ordinary rules as well as OWL RL. The comparison
+holds the join reservations fixed.
+
+The [fixed examples](prefix-controls.txt.xz) sha256:82742c48fccad264bcf90246317417b555f1455bd8fa5d9790c74297d1e72e77
+retain all 252 append answers and snapshots. Seven more grants decide
+both signs of the rule query. On the chain of 128 nodes the query takes
+17,988 steps instead of 65,735. Grants of 32,768 and 65,536 now suffice.
+The other five gains occur on fans of 32 and 128 nodes. Each new
+decision agrees with the result at the largest grant. Counts in the
+three portable studies still agree between native and WebAssembly.
+
+The [plain runs](prefix-plain.jsonl.xz) sha256:242f6cfe6ae06220ab98d5f79ef489f6842a832ae08fcbf4a2cf6617f4bf62a0
+save 43,085,674 steps across 1,734 of 2,174 cases. Only the checking
+charge changes. All answers still agree with their oracles. Proof
+sizes and the two W3C projections retain their original values.
+
+| Plain input | Runs | Runs with less checking | Total steps |
+| --- | ---: | ---: | ---: |
+| Pilot | 240 | 192 | 21,421,355 |
+| Evaluation | 1,920 | 1,536 | 168,921,772 |
+| Intersection | 6 | 6 | 71,928 |
+
+The [indexed runs](prefix-indexed.jsonl.xz) sha256:231d5ea7e2c361574bda697a7eb9d821af5a7b249eae0d23eb0ae9fe27cc5b0f
+give 611,427 agreements, 472,461 open judgments and no fault.
+At the same ceilings 23,845 runs answer more questions and none
+answer fewer. A cheaper check can leave room for another request.
+Reading, search and evidence can then spend more steps in that run.
+Among 33,635 runs that stop, 521 answer all their questions. Separate
+resumes spend 193,823,958 additional steps.
+
+| Indexed input | Runs | Steps | Runs with an unanswered question |
+| --- | ---: | ---: | ---: |
+| Tuning | 17,280 | 3,736,021,135 | 9,730 |
+| Tuning with a separate resume | 720 | 323,307,462 | 0 |
+| Tuning with every reading selected | 180 | 328,585,975 | 0 |
+| Evaluation | 44,352 | 10,585,003,617 | 23,384 |
+
+To repeat the comparison, use the same build and replay commands
+above on the combined tree. For the final file comparison, read
+`prefix-controls.txt.xz`, `prefix-plain.jsonl.xz` and
+`prefix-indexed.jsonl.xz` from this directory. All 2,778 withdrawal
+reports match the original uncompressed file byte for byte.
+
 ## Materialization and literal comparison
 
 These runs use the join and timing changes at
