@@ -3,6 +3,10 @@
 
 //! Public investigations with one aggregate balance per trace.
 
+mod resume;
+
+pub(crate) use resume::supplement;
+
 use crate::{
     CAP, Result,
     native::{Native, scopes},
@@ -25,6 +29,7 @@ fn attempt(
     held: Option<Continuation>,
     edit: Edit,
     mode: Grant,
+    limit: u64,
 ) -> Result<Outcome> {
     let selection = scopes(edit);
     let cancel = Cancellation::new();
@@ -33,7 +38,7 @@ fn attempt(
         // Question, explicit negation, each selected scope, and one stop.
         3 + selection.scopes.len() as u64
     } else {
-        balance.remaining
+        balance.remaining.min(limit)
     };
     let branch = match held {
         None => home.begin(&selection, amount, &cancel),
@@ -113,7 +118,7 @@ pub(crate) fn schedule(
     assert_eq!(TRACE.len(), expected.len());
     for (edit, &expected) in TRACE.into_iter().zip(expected) {
         for &mode in modes {
-            let answer = attempt(&mut home, held, edit, mode)?;
+            let answer = attempt(&mut home, held, edit, mode, CAP)?;
             verify(&answer, expected)?;
             if mode != Grant::Full {
                 assert_eq!(answer.obligations.support, Side::Open);
@@ -184,7 +189,7 @@ pub(crate) fn grid(out: &mut impl Write, case: &Native, expected: Signs) -> Resu
     for power in 8..=22 {
         let steps = 1 << power;
         let mut home = Investigation::open(&case.engine, &case.theory, case.request(steps))?;
-        let response = attempt(&mut home, None, TRACE[1], Grant::Full)?;
+        let response = attempt(&mut home, None, TRACE[1], Grant::Full, CAP)?;
         verify(&response, expected)?;
         let complete = response.report.evaluation == Evaluation::Completed;
         if !complete {

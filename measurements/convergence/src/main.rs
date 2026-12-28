@@ -21,8 +21,9 @@ fn main() -> Result<()> {
     )]
     let mut out = io::stdout().lock();
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [shape, size] = args.as_slice() else {
-        return Err("usage: convergence path|cycle 3|8|32".into());
+    let extra = args.first().is_some_and(|s| s == "--resume");
+    let [shape, size] = &args[usize::from(extra)..] else {
+        return Err("usage: convergence [--resume] path|cycle 3|8|32".into());
     };
     let n: usize = size.parse()?;
     if !matches!(shape.as_str(), "path" | "cycle") || !matches!(n, 3 | 8 | 32) {
@@ -39,7 +40,7 @@ fn main() -> Result<()> {
         size_of::<u64>(),
         size_of::<u64>()
     )?;
-    if shape == "path" && n == 3 {
+    if !extra && shape == "path" && n == 3 {
         trace::minimize(&mut out)?;
     }
     let case = Native::new(n, &edges)?;
@@ -50,8 +51,13 @@ fn main() -> Result<()> {
     let mut answers = Vec::new();
     for edit in TRACE {
         let expected = rebuild(n, &edges, edit.seed);
-        state.compare(&mut out, &edges, n - 1, edit, expected, &view)?;
+        if !extra {
+            state.compare(&mut out, &edges, n - 1, edit, expected, &view)?;
+        }
         answers.push(stream.settle(&mut out, &case, &edges, edit, expected, &view)?);
+    }
+    if extra {
+        return attempts::supplement(&mut out, &case, &answers, n, shape == "cycle");
     }
     attempts::grid(&mut out, &case, answers[1])?;
     attempts::schedule(&mut out, &case, false, &answers)?;

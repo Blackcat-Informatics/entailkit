@@ -60,15 +60,18 @@ The native theory uses the single positive recursive implication
 `reach(y) <- reach(x), edge(x,y)`. The negative sign is a separate
 predicate. The **experimental** upper stratum inside this package alone
 admits `visible(last) <- reach(last), not blocked(last)`. It carries the
-explicit opposition unchanged. The block table is complete and strictly
-lower. Reject a negative self dependency. This admits no negation or new
-rule into EntailKit.
+explicit opposition unchanged. The complete block table is one Boolean
+flag. Admission compares the two fixed levels, zero for the block and
+one for the output. Equal levels fail the check. This admits no negation
+or new rule into EntailKit.
 
 The diagnostic loop saves the reached set and the next frontier. Each
 round reads every edge once and propagates only the previous frontier.
 Compare the target just before and just after the round. Record the
 first equal pair, then continue through the first empty frontier. With
-one possible seed, withdrawal clears the reached set. A fresh
+one possible seed, withdrawal clears the reached set outright. Thus
+deletions test native withdrawal and the settled answers. Only insertion
+tests the stopping rule on a growing diagnostic frontier. A fresh
 depth-first traversal rebuilds adjacency and reachability after every edit.
 
 The native stream retains one materialization across edits. Check its
@@ -125,8 +128,9 @@ The release build uses `rustc 1.103.0-nightly (47a8f579a 2026-12-20)`
 with `-D warnings -C target-cpu=native` on `x86_64-unknown-linux-gnu`.
 The host runs Linux 7.3.8 on an AMD Ryzen AI Max+ 395 with 98,487,696
 KiB of memory. The step counts, stop behavior and availability of
-continuations describe the pinned engine. The record grants no clock
-and gives no comparison of arms under the research protocol.
+continuations describe the pinned engine. The record grants no clock.
+Elapsed time and peak live bytes are unavailable. There are no
+`entailkit.run.v2` records or comparisons of arms under the protocol.
 
 ## Results
 
@@ -231,3 +235,84 @@ final withdrawal returns to the initial selection. Each interrupted
 trace has 24 idle attempts among 28. In the separate cold grid, 76
 of 90 requests complete and the other 14 leave both signs open. No
 stopped attempt supplies a settled record.
+
+## Repeated stops during evaluation
+
+The [supplemental case](resume.case.json) SHA-256
+`fce470fd08066acfe2e1e518193573de87a3c626538af098ac9a5c67b4e9ed94`
+fixes two further schedules on the same six graphs. Each starts its
+own investigation with the same aggregate ceiling. Both use the same
+independent rebuild, kernel closure and signed checks. The supplement
+emits no `settled` rows. Only the original 42 records supply downstream
+inputs.
+
+At each edit, grant the starting amount up to three times. After
+three stops, double it for each further attempt. Stop granting on
+completion and fail if the sixteenth attempt leaves a sign open.
+The next lease continues the preceding attempt, including after a
+stop. Each grant is bounded by the remaining balance.
+
+* The short schedule starts at 90, 220 or 1,000 steps by graph size.
+* The boundary schedule starts one step below the cost of the
+  uninterrupted opposition insertion on that graph. The receipt
+  includes a final output step. Reserving that step for a stop leaves
+  too little for the delivery of the second proof.
+
+Every stopped report must be undetermined. In this fragment the
+derivations precede the interpretation, so a stop may leave a checked
+derivation and an open side. Reject any claim of absence at a stop.
+Verify every surviving piece again under the same scope selection and
+require the identical judgment. The `recheck` column includes the
+additional admission and verification under the aggregate ceiling.
+Its cost enters total spend separately from the interrupted lease.
+The carried work of the next attempt excludes this independent check.
+
+Use the same build as above. Run the supplement from this directory.
+
+```sh
+set -eu
+python3 -B ../../tools/score.py check resume.case.json
+for n in 3 8 32; do
+    for shape in path cycle; do
+        target/release/convergence --resume "$shape" "$n"
+    done
+done
+```
+
+### Cost of resuming
+
+The [supplemental results](resume.txt) SHA-256
+`d508d8050fce0f226415d9eaf0fa92810141492b58e32cde2471b1c156b4d0e0`
+show that smaller grants can more than double the work. On the path
+of 32 nodes, starting at 1,000 steps raises total spend from 9,158
+to 18,773 steps and replay from 2,696 to 12,238. All 84 completed
+attempts across both schedules agree with the fresh traversal.
+
+For each graph the short schedule comes first. Start, recheck, spend
+and replay are in steps. Spend includes both replay and rechecks.
+Repeated counts stops after the first stop on the same edit with
+work carried forward. Partial counts stops with a checked derivation.
+
+| Graph | Start | Attempts | Stops | Repeated | Partial | Recheck | Spend | Replay | Idle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path 3 | 90 | 25 | 18 | 11 | 2 | 20 | 2,470 | 1,636 | 13 |
+| Path 3 | 171 | 9 | 2 | 0 | 1 | 36 | 1,349 | 584 | 3 |
+| Cycle 3 | 90 | 28 | 21 | 14 | 2 | 20 | 2,818 | 1,887 | 16 |
+| Cycle 3 | 181 | 10 | 3 | 0 | 1 | 36 | 1,556 | 702 | 3 |
+| Path 8 | 220 | 21 | 14 | 8 | 1 | 10 | 4,850 | 3,064 | 11 |
+| Path 8 | 386 | 9 | 2 | 0 | 1 | 96 | 2,966 | 1,161 | 3 |
+| Cycle 8 | 220 | 23 | 16 | 9 | 1 | 10 | 5,261 | 3,382 | 12 |
+| Cycle 8 | 396 | 9 | 2 | 0 | 1 | 96 | 3,082 | 1,192 | 3 |
+| Path 32 | 1,000 | 20 | 13 | 8 | 0 | 0 | 18,773 | 12,238 | 12 |
+| Path 32 | 1,418 | 10 | 3 | 1 | 1 | 384 | 11,675 | 4,813 | 3 |
+| Cycle 32 | 1,000 | 20 | 13 | 8 | 0 | 0 | 18,898 | 12,278 | 12 |
+| Cycle 32 | 1,428 | 10 | 3 | 1 | 1 | 384 | 11,803 | 4,856 | 3 |
+| Total | — | 194 | 110 | 60 | 12 | 1,092 | 85,501 | 47,793 | 94 |
+
+All 110 stopped attempts paid for reading. Of these, 53 paid for
+search, 31 for maintenance and 69 for checking. These counts overlap.
+Both sides remained open at 98 stops. Six stops during seed withdrawal
+on the short schedule retained only opposition. On every graph the
+boundary schedule retained only support at the first stop during
+opposition insertion. All 12 surviving derivations passed a second
+check. No stop claimed absence or supplied a settled record.
