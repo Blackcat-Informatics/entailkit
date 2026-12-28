@@ -19,7 +19,10 @@ solver state and uses no host service.
 The crate is `no_std` and compiles for `wasm32-unknown-unknown`. It
 takes only first-party foundation packages of `thin-rust`, from
 crates.io. Its public errors report their codes and fields through
-`StructuredError`.
+`StructuredError`. It uses `thin-rust-sha2` without default features for
+SHA-256. The build target determines which instructions are available.
+Content digests have the same bytes and lowercase hexadecimal form on
+every target.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.

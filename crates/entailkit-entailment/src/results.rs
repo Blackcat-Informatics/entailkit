@@ -83,6 +83,8 @@ pub struct Results<'a> {
     pub triples: Triples<'a>,
     /// Where they come from.
     pub tally: Tally,
+    /// Literal counts for D, absent for every other profile.
+    pub datatypes: Option<crate::Boundary>,
 }
 
 impl<'a> Program<'a> {
@@ -291,6 +293,7 @@ impl<'p, 'a> Reading<'p, 'a> {
             known: BTreeMap::new(),
             results: Results {
                 triples: Triples::default(),
+                datatypes: program.datatypes,
                 tally: Tally {
                     graph: 0,
                     axioms: 0,

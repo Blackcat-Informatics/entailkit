@@ -13,7 +13,7 @@ use entailkit_contract::{
 use entailkit_core::{Amounts, Digest, Quantity, Scratch, SourcePath, bytes_of};
 use entailkit_datalog::Halt;
 use entailkit_entailment::{
-    Profile, Program, Results, Rule, Tally, Triple, Triples, Unread, same_graph,
+    Boundary, Datatype, Profile, Program, Results, Rule, Tally, Triple, Triples, Unread, same_graph,
 };
 use entailkit_evidence::{
     Charge, Chase, Closure, Completeness, Evaluation, Information, Meter, Preservation, Spend,
@@ -122,6 +122,12 @@ pub struct MaterializationReport<'a> {
     /// no axiom of an `rdf:_n`, and for a run that stopped before it read or
     /// recognized its graph.
     pub members: Vec<&'a str>,
+    /// Each datatype with its [finite restriction](Datatype::restriction).
+    /// Empty for a profile other than D.
+    pub datatype_map: &'static [Datatype],
+    /// Distinct literal objects and admitted values in a complete D closure.
+    /// Absent for every other profile and for runs without output.
+    pub datatypes: Option<Boundary>,
     /// Where the triples of the output come from, with the count of each
     /// rule and of the conclusions withheld. It is present exactly when the
     /// output is.
@@ -355,8 +361,9 @@ impl Materialized<'_, '_> {
 }
 
 impl Engine {
-    /// Returns every triple that follows from a graph under a regime, with
-    /// a report of what ran.
+    /// Returns the RDF projection of the checked closure for the selected
+    /// fragment. The report counts conclusions that RDF syntax excludes,
+    /// including types and equalities with a literal subject under D.
     ///
     /// The graph, the axioms and the rules of the profile are admitted as
     /// one theory. The evaluator of [`Engine::investigate`] derives its
@@ -382,7 +389,8 @@ impl Engine {
     /// the run. The terms it states are held against the ceiling on term
     /// bytes of the regime.
     ///
-    /// A graph that is no RDF 1.2 graph, ceilings above the host grant and
+    /// A graph that is no RDF 1.2 graph, an ill-typed object in the D
+    /// fragment, ceilings above the host grant and
     /// a theory above a size ceiling give a report with the diagnostics and
     /// no output.
     #[must_use]
@@ -767,6 +775,8 @@ fn conclude<'g, 'a>(
         rules: profile.identity(),
         unrun: profile.unrun(),
         members: read.members,
+        datatype_map: profile.datatype_map(),
+        datatypes: None,
         tally: None,
         unfinished: None,
         closure: None,
@@ -779,6 +789,7 @@ fn conclude<'g, 'a>(
                 fragment: profile.fragment(),
             };
             report.tally = Some(done.results.tally);
+            report.datatypes = done.results.datatypes;
             report.closure = Some(done.identity);
             triples = Some(done.results.triples);
             let grounds = done.grounds;

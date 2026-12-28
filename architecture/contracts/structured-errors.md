@@ -126,6 +126,9 @@ A continuation record identifies the snapshot and question and reports the work 
 | `graph-not-reifier` | `GraphError::NotReifier` | none |
 | `graph-draft` | `GraphError::Draft` | `cause` cause `handle-*` |
 | `graph-fault-subject` | `GraphFault::Subject` | none |
+| `graph-fault-ill-typed` | `GraphFault::IllTyped` | `datatype` identifier, the IRI of the declared datatype |
+| `datatype-ill-typed` | `entailkit_theories::Unread::IllTyped` | none |
+| `datatype-restricted` | `entailkit_theories::Unread::Restricted` | none |
 | `graph-fault-full` | `GraphFault::Full` | `cause` cause `handle-*` |
 | `unread-stopped` | `Unread::Stopped` | `cause` cause `stop-*` |
 | `unread-faults` | `Unread::Faults` | `diagnostics` list of causes, each a `diagnostic` with a `graph-fault-*` cause, in graph order |

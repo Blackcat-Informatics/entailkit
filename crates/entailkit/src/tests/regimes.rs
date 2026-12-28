@@ -25,6 +25,7 @@ use crate::{
     Mismatch, Regime, ResourceEnvelope, ScopeGrant, Step, Stop, Uncertain, Unverified, Value,
 };
 
+mod datatypes;
 mod resumed;
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -777,6 +778,10 @@ fn the_identity_of_a_rule_contract_is_stable() {
         (
             Profile::RdfsSix,
             "05beec420ca330704338cbd513be3a1a97f773ad56f9ac79a530bbbab625e254",
+        ),
+        (
+            Profile::D,
+            "b155baf75494a3a8043eb23832ce04923b6fc134fbe8afb1f64c714286298f7d",
         ),
     ];
     let found = Profile::ALL.map(|profile| (profile, profile.identity().to_string()));
