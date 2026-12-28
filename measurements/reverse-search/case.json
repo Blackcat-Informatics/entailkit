@@ -1,0 +1,205 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "reverse-search",
+  "version": 1,
+  "operation": "Find every finite source of the reported pass, optionally constrained by a verified file complement. Does any safe pruning repay the cost of testing its reasons?",
+  "truth_contract": {
+    "support": "A positive report suffices. Preserve both independent signs in a dispute. Apply integrity and the specified reading to each complete assignment.",
+    "clear": "A positive report requires no adverse record in that file. Preserve both signs and use the same integrity and readings."
+  },
+  "policies": {
+    "support": [
+      "support"
+    ],
+    "clear": [
+      "clear"
+    ]
+  },
+  "evidence_grade": "One disposition for every one of the 768 candidate tuples and a verified membership bit set. Check each witness and replay failure by forward evaluation. Check exclusions against an independent authorized complement, source invariant or one-way law. Cross-check every position by exhaustive enumeration. An update or a solver verdict supplies no coverage.",
+  "oracle": "Use the pinned inspection oracle from the joint relation study. Filter complete independent rows by the trusted audit. For each policy hash the concatenation of the binding and 96-byte answer in increasing shape, condition and audit order.",
+  "oracle_digests": {
+    "support": "42892386852034d15fd080ccc3a7d10ff9302617bdaef7ba13c76cb8c26b9d27",
+    "clear": "b2673ce1bb1b0864525aea6f6a38293da3671058656b38407bb0afe298968b25"
+  },
+  "transfers": [],
+  "permissions": "One local CPU, one worker, public synthetic inspection input and host measurement tools only. No network. Outside comparisons use the release harness only.",
+  "splits": {
+    "tuning": [
+      "inspection"
+    ],
+    "evaluation": []
+  },
+  "generator": "Use shape codes 0 through 15. Bits in order from least significant admit disputed files, require mechanism-specific assumptions, allow all five atoms, and request all four conditions. Otherwise omit disputed files, omit additional coupling, allow only the first three atoms, or ask only the unconditional question, respectively. Coupling requires masks 4, 1, 2 and 8 for mechanisms in order. Each condition requires one mask in the sequence 0, 1, 2, 4. For each condition request preimages without a complement, then with P, PN and C in order. The trusted audit selects the file alone.",
+  "costs": "One step per exclusion probe, one per remaining forward application, one per logged header and disposition, one per checked header, one per delivered request and one reserved status step per investigation. A full replay costs six checks. A source invariant costs three checks for compatibility, vocabulary and integrity. A directional exclusion costs two checks for file and policy or reading. An authorized file mismatch costs one check. Native work includes all obligations, proof writing, checking and delivery. Outside spend is elapsed time including all proposals and independent replay.",
+  "stop_rules": "Stop before each unfunded charge. Retain costs including incomplete work. Only fully delivered operations supply answers. Reject a wrong witness, exclusion, audit binding, coverage discrepancy, unauthorized reason, missing record, overrun or counter failure. Keep partial logs and stop on any fault.",
+  "proposals": {
+    "prediction": "Enabling all three exclusions reduces net native instructions by at least ten percent under both policies relative to unpruned reverse search at equal verified coverage."
+  },
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "law": "Bit 1. A strict reading without verification of a copy excludes it. Clear excludes a disputed file.",
+    "invariant": "Bit 2. Check compatibility, hypothesis requirements, vocabulary, and integrity constraints.",
+    "complement": "Bit 4. Use the validated file tag only when an audit exists. Test complement, invariant and law in this order. Removing evidence from pruning never removes a condition from the admissible sources."
+  },
+  "encodings": {},
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "One finite semantics and no exchange between logics."
+    },
+    {
+      "arm": "independent",
+      "reason": "One finite semantics and no exchange between logics."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "One finite semantics and no exchange between logics."
+    }
+  ],
+  "answers": [
+    "42892386852034d15fd080ccc3a7d10ff9302617bdaef7ba13c76cb8c26b9d27",
+    "b2673ce1bb1b0864525aea6f6a38293da3671058656b38407bb0afe298968b25"
+  ],
+  "judgments": [
+    {
+      "id": "inverse-support",
+      "source": "inspection",
+      "contract": "support",
+      "kind": "decision",
+      "question": "Exact preimages in every shape under support with and without the three file audits",
+      "answer": "42892386852034d15fd080ccc3a7d10ff9302617bdaef7ba13c76cb8c26b9d27"
+    },
+    {
+      "id": "inverse-clear",
+      "source": "inspection",
+      "contract": "clear",
+      "kind": "decision",
+      "question": "Exact preimages in every shape under clear with and without the three file audits",
+      "answer": "b2673ce1bb1b0864525aea6f6a38293da3671058656b38407bb0afe298968b25"
+    }
+  ],
+  "open": [],
+  "host": "Linux 7.3.8-1-cachyos x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, CPU 7 performance governor, boost on. Limit each process to 512 MiB virtual address space and each measured invocation to 15 seconds.",
+  "versions": {
+    "base": "96857d5697bde7021f00e57f6b7e92e4f89cd503",
+    "accounting": "exclusions-v1",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release, locked",
+    "python": "3.13.5",
+    "perf": "7.4-1",
+    "binary": "c3c3cc526f41d6350323b08111dcefb3846659aa3f38dd094d22e1d9a5338f09"
+  },
+  "grid": [
+    {
+      "ceiling": 4096,
+      "outside_ceiling": 0.234375
+    },
+    {
+      "ceiling": 8192,
+      "outside_ceiling": 0.46875
+    },
+    {
+      "ceiling": 16384,
+      "outside_ceiling": 0.9375
+    },
+    {
+      "ceiling": 32768,
+      "outside_ceiling": 1.875
+    },
+    {
+      "ceiling": 65536,
+      "outside_ceiling": 3.75
+    },
+    {
+      "ceiling": 131072,
+      "outside_ceiling": 7.5
+    },
+    {
+      "ceiling": 262144,
+      "outside_ceiling": 15
+    }
+  ],
+  "operating_point": 262144,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "rule": "For each policy sum per-shape median net instructions at the cap. Compare every combination with unpruned search. Report each removal from all three, including losses, construction and checking charges per shortcut, time to equal coverage, peak resident bytes and every lower-grant delivery count. The prediction requires a ratio at most 0.90 at complete coverage for each policy. Keep the unpruned reference regardless. This single origin supplies no population comparison."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "tolerated_regressions": 0,
+  "run_order": "Shuffle policy, shape, bit mask, grant and repeat using CPython random seed 9401 in product order. One run with two identical investigations per lower point. At the cap take three repeats each with 16 identical fresh investigations. Each has a zero-investigation load. After internal checks run each outside policy and shape once at 15 seconds with the same shuffle seed. No rerun, tuning or discard.",
+  "outside_methods": [
+    {
+      "system": "clingo",
+      "pin": "MIT clingo 5.8.3 in an isolated CPython 3.13 environment. Wheel digests are in the joint relation record and guide.",
+      "options": "--outf=2 --models=0 --parallel-mode=1 --seed=0. Set the constants clear, disputes, coupled, wide, requirement and audit using -c in that order. Read standard input.",
+      "preprocessing": "Default grounding and preprocessing. Independent stable-model encoding by choice and integrity constraints, one fresh process per request.",
+      "losses": "Finite inventory only. The stable-model solver gives no certificate for an unsatisfiable program. Check every exclusion and the complete preimage independently, including empty results.",
+      "setup_test": "Require exactly the two singleton models of a one-of-two choice and a complete unsatisfiable result for a fact forbidden by a constraint."
+    }
+  ],
+  "notes": "One inspection source with the same generated family and the same oracle as the joint relation pilot. The grid brackets the first ordinary delivery and ends above a bound of 16 requests times 768 positions times 11 units plus headers and delivery. Outside measurements run only at the cap. There is no mutable state or update stream in this problem. Publish descriptive measurements with all stops, no inference from correlated rows, no interval and no selection or promotion.",
+  "inputs": {
+    "history": "95d9395fca4251bdbdce77200e0fd25c23301dcf67d62cf138b2fbcf3baf8865",
+    "joint": "700c7a831f2ef58ea031eaf9062a6e45139f402b72434dacc18dd2a509a910ea",
+    "producer": "Use the unchanged synthetic histories and inspection family generator. The controls check each imported file digest."
+  },
+  "source_files": [
+    {
+      "path": "Cargo.toml",
+      "sha256": "9f2912a1c433ce89bbabea111fe5c1f73e5d26b5dd6f9c76241f296e74d645cb",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "6fe93164f905b71d4b747cd27ba15f3499c173d83f92f06665912c56bff428bc",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/main.rs",
+      "sha256": "f0c32a5d831c8768aedd9c9e085d2056d6c30a1212f0a45c1c5241f29045537c",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/check.rs",
+      "sha256": "400a70ee35d17f9fcc88c678774f87ea1d7325f653bec46190601ef4c5400558",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/project.rs",
+      "sha256": "fe6e2feb32b38201a9b2c04c4cc6077960e23a7aa636efce18f6e19fa92b82d7",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/search.rs",
+      "sha256": "185bb583a4361949fd7efd67d44657f53f1d19a712bdfa8f088a2d3a8f200f75",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "controls.py",
+      "sha256": "ad582cc0988038096834e4224ca0bac3f30e3d5023ba690b794a61b2b0f401b6",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "study.py",
+      "sha256": "83e0f1b48e8ae1fe73769731d74952c016555eec0ff6b97fcba854c01028d91c",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "outside.py",
+      "sha256": "f5f6190076fe8a644bae9a00343a483f56e710c33cd58ab688c6e16757d02014",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "certification/preimages.lp",
+      "sha256": "fef3489a15e992ecc29ff9ff7b37188f8e1b14458b9498635a38b80961faf629",
+      "producer": "Use this package source unchanged."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 # SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
-# Policy: ci 1
+# Policy: ci 2
 
 name: Rust
 
@@ -21,22 +21,110 @@ env:
   CENSUS_VERSION: 0.10.1
 
 jobs:
-  check:
+  plan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
+      tools: ${{ steps.tools.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select checks from the full change
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Compare the proposed merge with its base, or the whole push with
+          # its previous tip. A rename out of a source file counts as deletion.
+          rust=true
+          if [[ "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            if git diff --quiet --no-renames "$BASE" HEAD -- . \
+                ':(exclude,glob)**/*.md' ':(exclude,glob)docs/**/*.svg' \
+                ':(exclude,glob)docs/**/*.png' ':(exclude,glob)architecture/**/*.json'; then
+              rust=false
+            else
+              status=$?
+              if [[ $status != 1 ]]; then exit "$status"; fi
+            fi
+          fi
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+      - name: Check documents and release metadata without compiling
+        if: steps.changes.outputs.rust == 'false'
+        run: |
+          python3 -B -m unittest discover -s tools
+          python3 -B tools/release.py
+          python3 -B tools/book.py
+      - name: Allow time to compile missing gate tools
+        if: steps.changes.outputs.rust == 'true'
+        id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          lookup-only: true
+          path: &tool-paths |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-raf-census
+          key: &tool-key gate-tools-${{ runner.os }}-${{ runner.arch }}-deny-${{ env.DENY_VERSION }}-census-${{ env.CENSUS_VERSION }}
+
+  msrv:
+    name: Build with the minimum supported Rust version
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select the declared minimum
+        run: |
+          minimum=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          rustup toolchain install "$minimum" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$minimum" >> "$GITHUB_ENV"
+      - &compiler
+        name: Identify the compiler
+        run: |
+          compiler=$(rustc --version)
+          echo "COMPILER=$compiler" >> "$GITHUB_ENV"
+      - &restore
+        name: Restore the Rust build cache
+        id: build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.COMPILER }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.COMPILER }}-${{ hashFiles('Cargo.lock') }}-
+      - run: cargo build --locked --workspace --release
+      - &save
+        name: Save the Rust build cache on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target
+          key: ${{ steps.build.outputs.cache-primary-key }}
+
+  check:
+    name: Portable checks and release tests
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ needs.plan.outputs.tools == 'true' && 2 || 15 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Select the repository toolchain
         run: rustup show active-toolchain
+      - *compiler
+      - *restore
       - name: Restore the gate tools
         id: tools
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/bin/cargo-deny
-            ~/.cargo/bin/cargo-raf-census
-          key: gate-tools-${{ runner.os }}-${{ runner.arch }}-deny-${{ env.DENY_VERSION }}-census-${{ env.CENSUS_VERSION }}
+          path: *tool-paths
+          key: *tool-key
       - name: Build the gate tools
         if: steps.tools.outputs.cache-hit != 'true'
         run: |
@@ -48,3 +136,25 @@ jobs:
           cargo raf-census --version
       - name: Check production, tests and WebAssembly
         run: make portable test
+      - *save
+
+  # Keep the required status on every pull request, even when both builds skip.
+  summary:
+    name: check
+    needs: [plan, check, msrv]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Require exactly the planned results
+        env:
+          PLAN: ${{ needs.plan.result }}
+          RUST: ${{ needs.plan.outputs.rust }}
+          CHECK: ${{ needs.check.result }}
+          MSRV: ${{ needs.msrv.result }}
+        run: |
+          echo "plan=$PLAN rust=$RUST check=$CHECK msrv=$MSRV"
+          case "$PLAN/$RUST/$CHECK/$MSRV" in
+            success/true/success/success|success/false/skipped/skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
