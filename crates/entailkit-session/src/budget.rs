@@ -417,7 +417,7 @@ impl Drop for Lease {
 mod tests {
     extern crate std;
 
-    use super::{Balance, Budget, Lease, exhausted};
+    use super::{Balance, Budget, Lease, Retained, exhausted};
     use crate::{CONTROL, Cancellation, Carried};
     use entailkit_core::{Amounts, Quantity};
     use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
@@ -631,5 +631,43 @@ mod tests {
 
         let below = Amounts::UNBOUNDED.with(Quantity::Memory, CONTROL - 1);
         assert!(Budget::open(100, below, 0).is_err());
+    }
+
+    /// BOUNDARY: a hold outside the leases that no budget can count is
+    /// refused, and the budget stays as it was. What is stated later is given
+    /// back exactly, and a clone that cannot be counted states nothing. No
+    /// request here frees the control space: a lease then holds what the
+    /// ceiling leaves and not one byte more, and it hands over at most what
+    /// it holds. A statement that wrapped, or that gave back more than it
+    /// added, would leave the budget with room it does not have.
+    #[test]
+    fn what_outlives_a_lease_is_counted_exactly_at_every_size() {
+        let budget = Budget::open(100, Amounts::UNBOUNDED, 0).unwrap();
+        let state = |budget: &Budget| (budget.balance().memory, budget.balance().retained);
+        assert!(budget.retain(u64::MAX).is_err());
+        assert_eq!(state(&budget), (CONTROL, 0));
+        let one = budget.retain(1).unwrap();
+        assert!(budget.retain(u64::MAX - CONTROL).is_err());
+        assert_eq!(state(&budget), (CONTROL + 1, 1));
+        drop(one);
+        let half = i64::MAX.unsigned_abs() - CONTROL;
+        let most = budget.retain(half).unwrap();
+        let copies = [most.clone(), most.clone()];
+        assert_eq!(copies.each_ref().map(Retained::bytes), [half, 0]);
+        drop((copies, most));
+        assert_eq!(state(&budget), (CONTROL, 0));
+
+        let quantities = Amounts::UNBOUNDED.with(Quantity::Memory, 2 * CONTROL + 10);
+        let budget = Budget::open(100, quantities, 0).unwrap();
+        assert!(budget.retain(u64::MAX).is_err());
+        let mut lease = lease(&budget, 9).unwrap();
+        assert!(lease.hold(Quantity::Memory, 11).is_err());
+        lease.hold(Quantity::Memory, 10).unwrap();
+        let kept = lease.hand_over(u64::MAX);
+        assert_eq!(kept.bytes(), CONTROL + 10);
+        drop(lease);
+        assert_eq!(state(&budget), (2 * CONTROL + 10, CONTROL + 10));
+        drop(kept);
+        assert_eq!(state(&budget), (CONTROL, 0));
     }
 }
