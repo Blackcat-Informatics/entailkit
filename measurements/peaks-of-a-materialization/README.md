@@ -204,16 +204,16 @@ done
 ```
 
 The [enterprise measurements](owl.txt) have SHA-256
-`ac689f43ff12cd51a7354ea9a8d9fb93e315b8de632ae5753155f292b89e90e8`.
+`7a6e1f8f3fc02cd8ab590248f0e5e04efb8f228ecaab6817c59ecefc125d171e`.
 The engine and measurement use commit
-`f41906ff6773c62d164aef065092f70152ac3cfe` on the same host
+`5e8fbdc195734b34ee1fe9a3dd45d57526fb0604` on the same host
 and compiler as the RDF study.
 
 | Input triples | Employees | Cold outcome | Peak held (bytes) | Request at stop (bytes) | Process peak (KiB) |
 | ---: | ---: | --- | ---: | ---: | ---: |
-| 1,024 | 219 | Checked | 42,454,375 | — | 41,720 |
-| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 960,792 |
-| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,528,980 |
+| 1,024 | 219 | Checked | 42,475,731 | — | 39,724 |
+| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 961,084 |
+| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,527,992 |
 
 Both large cases return incomplete with a continuation, zero search
 facts and no triples or certificate. They remain unqualified for
@@ -222,6 +222,6 @@ peak includes input storage outside the engine's grant.
 
 The control closes to 1,421 RDF triples. The cold and warm results
 agree and the resumed search takes zero steps. Each peak first occurs
-in output at 42,454,375 bytes. That is 3,576.01 times the 11,872
-row bytes and 4.79 times the 8,858,388 bytes of retained state. All
+in output at 42,475,731 bytes. That is 3,577.81 times the 11,872
+row bytes and 4.79 times the 8,859,200 bytes of retained state. All
 four comparisons exceed the factor of 1.5.
