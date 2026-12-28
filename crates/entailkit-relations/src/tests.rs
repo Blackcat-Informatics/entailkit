@@ -421,11 +421,15 @@ fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
         .map(|at| (vec![None, Some(at), None], vec![first + u64::from(at)]))
         .collect();
     assert_eq!(solved(&all, 1), expected);
-    // Besides its search the step spends two lines for the rows of its one
-    // solution, a pass over the second column and the annotations, and the
-    // lines of the two columns it writes.
+    // Six entries for setup, eleven for the keyed search and four for
+    // the solution columns. Traffic also includes two lines for the row
+    // bounds, the second column, annotations and the two output columns.
+    let buffers = 6 + 11 + 4;
     let written = lines(4 * 4097) + lines(8 * 4097);
-    assert_eq!(steps - search, 2 + (128 + 1) + (256 + 1) + written);
+    assert_eq!(
+        steps - search,
+        buffers + 2 + (128 + 1) + (256 + 1) + written
+    );
     assert_eq!(joins, 4097, "one for each row found");
 
     // One row is found, and each row is tested to find it.
@@ -786,6 +790,35 @@ impl Account for Stepped<'_> {
     }
 
     fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// A join must pay for its rule-sized lists even when it has no run
+/// to read. With one matching row the search must also fit before it
+/// can count that row, and the result must fit before delivery.
+#[test]
+fn a_join_reserves_its_buffers_before_use() {
+    let start = Solutions::start(7, &mut Free).unwrap();
+    let pattern = [Slot::Constant(1)];
+    let run = run_of(1, &[&[1]], 0);
+    let attempt = |runs: &[&Run], left| {
+        let (mut steps, mut joins) = (0, 0);
+        let counted = Counting {
+            steps: &mut steps,
+            joins: &mut joins,
+        };
+        let mut account = Stepped { left, counted };
+        let outcome = start.extend(&pattern, runs, &mut account);
+        (outcome.map(|result| result.len()), joins)
+    };
+    // Seven variable positions twice and the one pattern position.
+    assert_eq!(attempt(&[], 14), (Err(()), 0));
+    assert_eq!(attempt(&[], 15), (Ok(0), 0));
+
+    // Eighteen steps through the first row, then three lines of
+    // traffic and eight result columns.
+    assert_eq!(attempt(&[&run], 17), (Err(()), 0));
+    assert_eq!(attempt(&[&run], 28), (Err(()), 1));
+    assert_eq!(attempt(&[&run], 29), (Ok(1), 1));
 }
 
 /// INVARIANT: a join that a step ceiling interrupts has counted the rows it

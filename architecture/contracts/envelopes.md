@@ -67,6 +67,8 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation or the chase, one for each created node and each term it was created for, and four for each triple of the closure | The investigation, and the materialization |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
 
+**Join buffers.** A join reserves the entries of its fixed lists before it allocates each group. One entry costs one step on every target. Setup pays for the input runs, pattern positions and variables. Search pays for one seek per matching run, its key, spans and readers, a reader per column including the annotation, and one shared prefix key. The result pays for one column per variable and per matched literal. An empty result that opens only the variable list pays just for those entries. Passes over row data still pay by 64-byte lines. The work belongs to the charge that requests the join.
+
 Indexing has no charge of its own. The lists of rules and claims are part of reading, and the sorted runs of a relation are part of the search or the maintenance that builds them.
 
 `Engine::investigate`, `Engine::resume`, `Engine::explain` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.

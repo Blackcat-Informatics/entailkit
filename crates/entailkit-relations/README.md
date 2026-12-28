@@ -39,10 +39,12 @@ that vanished, and a batch that withdraws more than is held changes
 nothing.
 
 The crate knows no rule and derives nothing. An operator over runs takes
-the account of its caller. It spends steps there, where a step is one line
-of 64 bytes of memory brought in, and holds each candidate row it compares
-as a join. The count follows the stored sizes and not
-the machine, so it is the same on every target. An operator also holds the
+the account of its caller. A pass spends one step per line of 64 bytes
+brought in. A join also reserves one step per entry of its fixed lists
+before taking them. This covers the runs and pattern, the first positions
+of the variables, the searches and the result column lists. Even a join
+with no run pays for the lists it opens. Each row found or tested counts
+as a join. These counts agree on every target. An operator also holds the
 memory of each list before the list grows, and returns a value whose memory
 is held. The caller gives that back when it drops the value. An operator
 that is refused changes no value of the caller, so a merge that is
