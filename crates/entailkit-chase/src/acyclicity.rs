@@ -104,6 +104,20 @@ pub(crate) struct Desk<'m> {
     pub(crate) memory: Scratch,
 }
 
+impl Desk<'_> {
+    /// Releases a discarded buffer while retaining later graph entries.
+    fn discard(&mut self, bytes: u64) {
+        let left = self.memory.held() - bytes;
+        self.memory.rewind(left, self.meter);
+    }
+
+    fn discard_position(&mut self, place: Position) {
+        let bytes = bytes_of::<Option<TermId>>(place.constants.len());
+        drop(place);
+        self.discard(bytes);
+    }
+}
+
 /// Adds a node to a set of them.
 fn include(nodes: &mut BTreeSet<usize>, node: usize, desk: &mut Desk<'_>) -> Result<(), Halt> {
     if !nodes.contains(&node) {
@@ -180,6 +194,7 @@ struct Graph {
 impl Graph {
     fn node(&mut self, position: Position, desk: &mut Desk<'_>) -> Result<usize, Halt> {
         if let Some(&node) = self.index.get(&position) {
+            desk.discard_position(position);
             return Ok(node);
         }
         let entries = self.index.len();
@@ -200,20 +215,24 @@ impl Graph {
     ) -> Result<(), Halt> {
         let body = places(theory, rule, &rule.body, desk)?;
         let head = places(theory, rule, &rule.head, desk)?;
+        let body_bytes = bytes_of::<(u32, Position)>(body.capacity());
+        let head_bytes = bytes_of::<(u32, Position)>(head.capacity());
         // The targets are parted into two maps.
         let targets = map_bytes::<(u32, Vec<usize>)>(head.len()).saturating_mul(2);
         let listed = lists_bytes::<usize>(head.len(), head.len());
-        desk.memory
-            .hold(targets.saturating_add(listed), desk.meter)?;
+        let mut scratch = Scratch::default();
+        scratch.hold(targets.saturating_add(listed), desk.meter)?;
         let mut heads: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
         for (variable, place) in head {
             let node = self.node(place, desk)?;
             include(&mut self.written, node, desk)?;
             heads.entry(variable).or_default().push(node);
         }
+        desk.discard(head_bytes);
         let created = heads.split_off(&rule.universals());
         for (variable, place) in body {
             let Some(targets) = heads.get(&variable) else {
+                desk.discard_position(place);
                 continue;
             };
             let node = self.node(place, desk)?;
@@ -225,6 +244,9 @@ impl Graph {
                 self.steps.link(node, (target, Some(position)), desk)?;
             }
         }
+        drop((heads, created));
+        scratch.end(desk.meter);
+        desk.discard(body_bytes);
         Ok(())
     }
 
@@ -234,8 +256,8 @@ impl Graph {
         let number = self.index.len();
         let listed = lists_bytes::<(&Position, usize)>(number, number);
         let parted = map_bytes::<(Slot, Vec<(&Position, usize)>)>(number);
-        desk.memory
-            .hold(parted.saturating_add(listed), desk.meter)?;
+        let mut scratch = Scratch::default();
+        scratch.hold(parted.saturating_add(listed), desk.meter)?;
         let mut slots: BTreeMap<Slot, Vec<(&Position, usize)>> = BTreeMap::new();
         for (position, &node) in &self.index {
             let slot = (position.sign, position.relation, position.slot);
@@ -252,7 +274,7 @@ impl Graph {
                     let width = position.constants.len() as u64;
                     desk.meter.reserve(width.saturating_add(1))?;
                     if from != to && compatible(position, other) {
-                        desk.memory.grow(&mut flows, 1, desk.meter)?;
+                        scratch.grow(&mut flows, 1, desk.meter)?;
                         flows.push((from, to));
                     }
                 }
@@ -261,6 +283,8 @@ impl Graph {
         for (from, to) in flows {
             self.steps.link(from, (to, None), desk)?;
         }
+        drop(slots);
+        scratch.end(desk.meter);
         Ok(())
     }
 }
@@ -288,7 +312,8 @@ pub(crate) fn places(
         desk.meter
             .reserve(1_u64.saturating_add(arguments.len() as u64))?;
         let listed = bytes_of::<(Option<TermId>, (u32, u32))>(arguments.len());
-        desk.memory.hold(listed, desk.meter)?;
+        let mut scratch = Scratch::default();
+        scratch.hold(listed, desk.meter)?;
         let mut constants = Vec::with_capacity(arguments.len());
         let mut variables = Vec::with_capacity(arguments.len());
         for (slot, &argument) in (0_u32..).zip(arguments) {
@@ -317,6 +342,8 @@ pub(crate) fn places(
             };
             places.push((variable, position));
         }
+        drop(constants);
+        scratch.end(desk.meter);
     }
     Ok(places)
 }

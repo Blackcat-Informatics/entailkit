@@ -24,6 +24,7 @@ pub(crate) fn check(
     question: &Query,
     derivation: &Derivation,
 ) -> Result<Finding, Refusal> {
+    let mark = reader.mark();
     let conclusions = replay(reader, derivation)?;
     let Some(last) = conclusions.last() else {
         return Err(Mismatch::Empty.into());
@@ -32,7 +33,10 @@ pub(crate) fn check(
     if last.relation != question.relation || last.arguments != goal {
         return Err(Mismatch::Conclusion.into());
     }
-    Ok(Finding::Holds(last.sign))
+    let sign = last.sign;
+    drop((goal, conclusions));
+    reader.rewind(mark);
+    Ok(Finding::Holds(sign))
 }
 
 /// Checks every step of a derivation and returns the conclusion of each.

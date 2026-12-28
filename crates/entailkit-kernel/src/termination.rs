@@ -98,9 +98,7 @@ pub fn check_termination(
     meter: &mut dyn Meter,
 ) -> Result<Terminating, Refusal> {
     let mut reader = Reader::read(theory, premises, meter)?;
-    let found = check(&mut reader, certificate)?;
-    reader.end();
-    Ok(found)
+    check(&mut reader, certificate)
 }
 
 /// Checks a certificate through the reader of a wider check.

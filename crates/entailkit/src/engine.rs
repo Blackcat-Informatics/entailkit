@@ -491,14 +491,14 @@ impl Engine {
     /// The request is admitted first. The check reconstructs what the
     /// evidence establishes from the theory, the question and the selected
     /// scopes. It runs no search and trusts nothing the evidence states.
-    /// Its steps are charged to the step ceiling of the request.
+    /// The resource ceilings of the request apply to the check.
     ///
     /// # Errors
     ///
     /// Returns [`Unverified::Input`] for a request that is not admitted,
     /// [`Unverified::Mismatch`] with the first obligation the evidence
-    /// fails, and [`Unverified::Stopped`] when the check passes the step
-    /// ceiling.
+    /// fails, and [`Unverified::Stopped`] when the check exhausts a resource
+    /// ceiling. [`Stop::quantity`] identifies a quantity other than steps.
     pub fn verify(
         &self,
         theory: &PreparedTheory,

@@ -99,27 +99,33 @@ impl Tiers {
     /// Returns the first stop of the account.
     pub fn push<A: Account + ?Sized>(&self, run: Run, account: &mut A) -> Result<Push, A::Stop> {
         let mut keep = self.settled.len();
-        let mut tail = Vec::new();
         if !self.newest.is_empty() {
-            tail.push(&self.newest);
             let mut rows = self.newest.rows();
             for older in self.settled.iter().rev() {
                 if older.rows() > rows.saturating_mul(2) {
                     break;
                 }
-                tail.push(older);
                 rows = rows.saturating_add(older.rows());
                 keep -= 1;
             }
         }
-        let merge = tail.len() > 1;
-        let grows = !tail.is_empty() && !merge && keep == self.settled.capacity();
+        let merge = keep < self.settled.len();
+        let grows = !self.newest.is_empty() && !merge && keep == self.settled.capacity();
         let room = grows.then(|| keep.saturating_mul(2).max(4));
         if let Some(room) = room {
             account.hold(Quantity::Memory, bytes_of::<Run>(room))?;
         }
         let tail = if merge {
-            Some(merged(&tail, &mut |_| true, account)?)
+            let count = self.settled.len() - keep + 1;
+            let bytes = bytes_of::<&Run>(count);
+            account.hold(Quantity::Memory, bytes)?;
+            let mut inputs = Vec::with_capacity(count);
+            inputs.push(&self.newest);
+            inputs.extend(self.settled[keep..].iter().rev());
+            let result = merged(&inputs, &mut |_| true, account);
+            drop(inputs);
+            account.release(Quantity::Memory, bytes);
+            Some(result?)
         } else {
             None
         };

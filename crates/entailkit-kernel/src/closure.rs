@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 
 use entailkit_core::{Digest, bytes_of, map_bytes};
-use entailkit_evidence::{Closure, Mismatch};
+use entailkit_evidence::{Closure, Meter, Mismatch};
 use entailkit_ir::{PreparedTheory, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
 
@@ -33,9 +33,11 @@ impl Closed {
     pub(crate) fn new(
         theory: &PreparedTheory,
         relation: SymbolId,
-        scopes: Box<[ScopeId]>,
+        premises: &[ScopeId],
+        meter: &mut dyn Meter,
     ) -> Result<Self, Refusal> {
         theory.terms().symbol_digest(relation)?;
+        let scopes = crate::copied(premises, meter)?;
         Ok(Self {
             snapshot: theory.snapshot(),
             scopes,

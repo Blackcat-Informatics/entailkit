@@ -114,7 +114,16 @@ pub(super) fn answer(report: &Report) -> Report {
     Report {
         attempt: None,
         continuation: None,
-        ..report.clone()
+        input: report.input.clone(),
+        evaluation: report.evaluation,
+        completeness: report.completeness,
+        preservation: report.preservation,
+        information: report.information,
+        proof: report.proof.clone(),
+        counterproof: report.counterproof.clone(),
+        countermodel: report.countermodel.clone(),
+        closure: report.closure.clone(),
+        identities: report.identities,
     }
 }
 
@@ -160,9 +169,19 @@ fn two_branches_compete_for_the_last_lease_and_neither_decides_by_exhaustion() {
         assert!(stopped);
         assert_eq!(refused.continuation.as_ref(), Some(&held));
     };
-    let winner = tight.extend(held.clone(), &both, 15, &never).unwrap();
-    refused(tight.extend(held.clone(), &both, 15, &never).unwrap_err());
-    refused(tight.extend(held.clone(), &both, 1, &never).unwrap_err());
+    let winner = tight
+        .extend(held.try_clone().unwrap(), &both, 15, &never)
+        .unwrap();
+    refused(
+        tight
+            .extend(held.try_clone().unwrap(), &both, 15, &never)
+            .unwrap_err(),
+    );
+    refused(
+        tight
+            .extend(held.try_clone().unwrap(), &both, 1, &never)
+            .unwrap_err(),
+    );
     let balance = tight.statement().balance;
     assert_eq!((balance.remaining, balance.refused), (0, 2));
     assert_eq!(balance.spent.stop, 1);
@@ -277,7 +296,7 @@ fn a_statement_counts_every_continuation_while_it_exists() {
     let records = one - facts;
     assert!(facts > 0 && records > 0);
 
-    let clones: Vec<_> = (0..3).map(|_| held.clone()).collect();
+    let clones: Vec<_> = (0..3).map(|_| held.try_clone().unwrap()).collect();
     assert_eq!(memory(&investigation).1, records + 4 * facts);
     let live = |investigation: &Investigation<'_>| investigation.statement().balance.memory;
     assert_eq!(live(&investigation), CONTROL + records + 4 * facts);
@@ -327,7 +346,7 @@ fn the_memory_ceiling_holds_for_attempts_and_continuations_together() {
         let mut investigation = open(&engine, &theory, &request);
         let first = attempt(&mut investigation, None, &["survey"], 1 << 16);
         let held = first.report.continuation.unwrap();
-        let competing: Vec<_> = (0..8).map(|_| held.clone()).collect();
+        let competing: Vec<_> = (0..8).map(|_| held.try_clone().unwrap()).collect();
         let outcome = attempt(&mut investigation, Some(held), &both, 1 << 16);
         let peak = memory(&investigation).0;
         (investigation, competing, outcome, peak)
@@ -345,6 +364,16 @@ fn the_memory_ceiling_holds_for_attempts_and_continuations_together() {
     assert_eq!(stop.quantity(), Some(Quantity::Memory));
     assert_eq!(stopped.report.information, Information::Undetermined);
     assert!(most < peak);
+    let guard = &competing[0];
+    let balance = investigation.statement().balance;
+    let room = (peak - 1 - balance.memory) / guard.memory();
+    let copies: Vec<_> = (0..room).map(|_| guard.try_clone().unwrap()).collect();
+    let full = investigation.statement().balance;
+    let stop = guard.try_clone().unwrap_err();
+    assert_eq!(stop.quantity(), Some(Quantity::Memory));
+    assert_eq!(investigation.statement().balance, full);
+    assert!(full.peak_memory < peak);
+    drop(copies);
     drop(competing);
     let done = attempt(
         &mut investigation,
@@ -376,16 +405,30 @@ fn an_extension_that_adds_nothing_is_charged_and_recorded_as_idle() {
     let mut investigation = open(&engine, &theory, &request);
     let whole = attempt(&mut investigation, None, &["survey"], 1 << 16);
     assert!(whole.receipt.useful);
-    let held = whole.report.continuation.clone();
+    let held = whole
+        .report
+        .continuation
+        .as_ref()
+        .map(|held| held.try_clone().unwrap());
 
-    let again = attempt(&mut investigation, held.clone(), &["survey"], 1 << 16);
+    let again = attempt(
+        &mut investigation,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &["survey"],
+        1 << 16,
+    );
     assert_eq!(answer(&again.report), answer(&whole.report));
     let spent = again.receipt.spent;
     assert!(!again.receipt.useful && spent.checking > 0);
     let replayed = spent.total() - spent.admission - 1;
     assert_eq!(again.receipt.replayed, replayed);
 
-    let short = attempt(&mut investigation, held.clone(), &["survey"], 10);
+    let short = attempt(
+        &mut investigation,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &["survey"],
+        10,
+    );
     assert!(!short.receipt.useful && short.receipt.spent.reading > 0);
     let both = ["survey", "audit"];
     let moved = attempt(&mut investigation, held, &both, 1 << 16);
@@ -418,11 +461,29 @@ fn work_that_a_sibling_or_an_earlier_first_attempt_paid_for_is_replayed() {
     assert_eq!(second.parent, None);
 
     let held = first.report.continuation;
-    let short = attempt(&mut twice, held.clone(), &both, 400).receipt;
+    let short = attempt(
+        &mut twice,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &both,
+        400,
+    )
+    .receipt;
     assert!(short.useful && short.replayed == short.spent.reading);
-    let shorter = attempt(&mut twice, held.clone(), &both, 300).receipt;
+    let shorter = attempt(
+        &mut twice,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &both,
+        300,
+    )
+    .receipt;
     assert_eq!(shorter.replayed, body(shorter.spent));
-    let again = attempt(&mut twice, held.clone(), &both, 400).receipt;
+    let again = attempt(
+        &mut twice,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &both,
+        400,
+    )
+    .receipt;
     assert_eq!((again.useful, again.replayed), (false, body(again.spent)));
     let further = attempt(&mut twice, held, &both, 1 << 16);
     assert_eq!(further.report.information, Information::Both);
@@ -577,9 +638,8 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
     let mut aside = 3 + 1;
     for (continuation, selection, kind, path, error) in cases {
         let before = home.statement().balance.spent;
-        let denied = home
-            .extend(continuation.clone(), selection, 1 << 16, &never)
-            .unwrap_err();
+        let copy = continuation.try_clone().unwrap();
+        let denied = home.extend(copy, selection, 1 << 16, &never).unwrap_err();
         assert_eq!(
             rejected(&denied),
             [fault(kind, path, Cause::Request(error))]
@@ -604,14 +664,12 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
 fn a_foreign_continuation_needs_room_beside_the_scope_faults() {
     let (theory, mut request) = signed();
     let engine = engine();
-    let foreign = investigate(&theory, &capped(&request, 0))
-        .continuation
-        .unwrap();
+    let foreign = investigate(&theory, &request).continuation.unwrap();
     let outside = scopes(&["one", "two", "three", "four"]);
     let never = Cancellation::new();
     let reject = |home: &Investigation<'_>| {
         let denied = home
-            .extend(foreign.clone(), &outside, 16, &never)
+            .extend(foreign.try_clone().unwrap(), &outside, 16, &never)
             .unwrap_err();
         assert_eq!(denied.continuation.as_ref(), Some(&foreign));
         denied.denial
@@ -622,6 +680,12 @@ fn a_foreign_continuation_needs_room_beside_the_scope_faults() {
     };
     assert_eq!(reason.diagnostics().len(), 5);
     let peak = memory(&whole).0;
+    // The foreign facts do not belong to the receiving budget. Its
+    // grant covers the diagnostics alone.
+    assert!(foreign.memory() + CONTROL > peak);
+    request.envelopes.resource.memory = peak;
+    let exact = open(&engine, &theory, &request);
+    assert_eq!(reject(&exact), Denial::Rejected(reason));
     request.envelopes.resource.memory = peak - 1;
     let tight = open(&engine, &theory, &request);
     let scopes = tight.begin(&outside, 16, &never).unwrap_err();

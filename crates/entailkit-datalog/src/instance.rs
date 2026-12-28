@@ -261,20 +261,25 @@ impl<'a> Instance<'a> {
         let mut reader = Reader::new(self.theory, meter);
         reader.memory = mem::take(&mut self.memory);
         let mark = reader.memory.held();
+        let pattern = (|| {
+            reader
+                .memory
+                .hold(bytes_of::<bool>(variables), reader.meter)?;
+            let slots = reader.operands(atom, &mut vec![false; variables])?;
+            let node = self.index.get(&(atom.sign, atom.relation)).copied();
+            Ok(Pattern {
+                node: node.ok_or(fault)?,
+                slots: lowered(&slots, &self.passes.state.dictionary, &mut reader)?,
+            })
+        })();
+        let kept = pattern
+            .as_ref()
+            .map_or(0, |p| bytes_of::<Slot<u32>>(p.slots.capacity()));
         reader
             .memory
-            .hold(bytes_of::<bool>(variables), reader.meter)?;
-        let slots = reader.operands(atom, &mut vec![false; variables])?;
-        let node = self.index.get(&(atom.sign, atom.relation)).copied();
-        let pattern = Pattern {
-            node: node.ok_or(fault)?,
-            slots: lowered(&slots, &self.passes.state.dictionary, &mut reader)?,
-        };
-        let kept = bytes_of::<Slot<u32>>(pattern.slots.capacity());
-        let kept = mark.saturating_add(kept);
-        reader.memory.rewind(kept, reader.meter);
+            .rewind(mark.saturating_add(kept), reader.meter);
         self.memory = reader.memory;
-        Ok(pattern)
+        pattern
     }
 
     /// Adds every row that follows from the rows by the rules with no

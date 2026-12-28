@@ -234,7 +234,7 @@ fn a_chase_that_was_not_held_leaves_nothing() {
         let held = stopped.continuation.unwrap();
         assert_eq!((held.memory(), held.work().steps), (0, 0));
         let other = asked(request.question, &["survey", "audit"], WIDE.steps);
-        let other = resumed(&theory, &other, held.clone());
+        let other = resumed(&theory, &other, held.try_clone().unwrap());
         assert_eq!(other.attempt, None);
         assert_eq!(other.continuation.as_ref(), Some(&held));
         let done = resumed(&theory, &request, held);

@@ -427,7 +427,13 @@ fn a_closure_holds_every_row_a_relation_rests_on() {
 
     let checked = |relation, scopes: &[_]| {
         let mut meter = ledger(WIDE.steps);
-        check_closure(&theory, relation, scopes, &closure, &mut meter)
+        let memory = |meter: &Ledger| meter.levels().held().of(crate::Quantity::Memory);
+        let before = memory(&meter);
+        let result = check_closure(&theory, relation, scopes, &closure, &mut meter);
+        if result.is_err() {
+            assert_eq!(memory(&meter), before);
+        }
+        result
     };
     assert_eq!(checked(between, &survey).unwrap().relation(), between);
     assert_eq!(checked(lt, &survey).unwrap().relation(), lt);
@@ -464,12 +470,9 @@ fn a_closure_holds_every_row_a_relation_rests_on() {
 /// it stops again.
 #[test]
 fn a_resumed_attempt_ends_as_an_uninterrupted_one_from_every_ceiling() {
+    use super::budget::answer as outcome;
+
     let (theory, queries) = line();
-    let outcome = |report: &Report| Report {
-        attempt: None,
-        continuation: None,
-        ..report.clone()
-    };
     for query in [queries[FAR], queries[BACK]] {
         let request = asked(query, &["survey"], WIDE.steps);
         let whole = investigate(&theory, &request);
@@ -485,7 +488,7 @@ fn a_resumed_attempt_ends_as_an_uninterrupted_one_from_every_ceiling() {
             assert_eq!(stopped.information, Information::Undetermined);
             let spent = stopped.attempt.unwrap().work;
             let held = stopped.continuation.unwrap();
-            let again = resumed(&theory, &capped(&request, steps), held.clone());
+            let again = resumed(&theory, &capped(&request, steps), held.try_clone().unwrap());
             assert!(matches!(again.evaluation, Evaluation::Stopped(_)));
 
             let report = resumed(&theory, &request, held);
@@ -523,7 +526,7 @@ fn a_continuation_of_another_question_or_theory_is_refused_and_returned() {
         (&again, request(agains[FAR])),
     ];
     for (theory, request) in presented {
-        let report = resumed(theory, &request, held.clone());
+        let report = resumed(theory, &request, held.try_clone().unwrap());
         let Input::Invalid(rejection) = &report.input else {
             panic!("a continuation of another question or theory was taken");
         };
@@ -557,7 +560,11 @@ fn a_change_of_scopes_is_maintained_to_the_report_of_a_fresh_attempt() {
             continue;
         }
         let fresh = [0, 1, 2].map(|selection| investigate(&theory, &request(query, selection)));
-        let Some(mut held) = fresh[0].continuation.clone() else {
+        let Some(mut held) = fresh[0]
+            .continuation
+            .as_ref()
+            .map(|c| c.try_clone().unwrap())
+        else {
             panic!("a completed attempt returned no continuation");
         };
         for selection in [2, 1, 0, 1, 2, 0] {
@@ -641,11 +648,15 @@ fn a_change_of_scopes_that_stops_at_its_ceiling_loses_nothing() {
         let whole = investigate(&theory, &request(from));
         let carried = whole.attempt.unwrap().work.steps;
         let held = whole.continuation.unwrap();
-        let moved = resumed(&theory, &request(to), held.clone());
+        let moved = resumed(&theory, &request(to), held.try_clone().unwrap());
         assert_eq!(moved.evaluation, Evaluation::Completed);
         let ends = moved.continuation.as_ref().map(|held| &held.state);
         for steps in carried..moved.attempt.unwrap().work.steps {
-            let stopped = resumed(&theory, &capped(&request(to), steps), held.clone());
+            let stopped = resumed(
+                &theory,
+                &capped(&request(to), steps),
+                held.try_clone().unwrap(),
+            );
             let ended = matches!(
                 stopped.evaluation,
                 Evaluation::Stopped(Stop::BudgetExhausted(_))

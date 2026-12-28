@@ -27,7 +27,7 @@ use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
 use crate::request::{Asked, Request, RequestError};
 
 /// Where in an investigation a continuation comes from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Origin {
     investigation: Generation,
     /// The position of the receipt of the attempt.
@@ -37,6 +37,15 @@ pub(crate) struct Origin {
     place: Option<Place>,
     /// The memory of the continuation, on the budget of the investigation.
     retained: Retained,
+}
+
+impl Origin {
+    pub(crate) fn try_clone(&self) -> Result<Self, Stop> {
+        Ok(Self {
+            retained: self.retained.try_clone()?,
+            ..*self
+        })
+    }
 }
 
 /// A point of a route: the state after so many of its steps outside
@@ -168,8 +177,9 @@ impl Branch {
 /// Why no attempt was admitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Denial {
-    /// The budget does not hold the steps asked for, the steps do not cover
-    /// the admission, or the host cancelled. Nothing was decided.
+    /// The budget lacks steps or memory for the lease or its admission,
+    /// or the host cancelled. Nothing was decided. [`Stop::quantity`]
+    /// identifies a quantity other than steps.
     Stopped(Stop),
     /// The continuation or the selected scopes do not belong to the
     /// investigation.
@@ -187,7 +197,7 @@ impl fmt::Display for Denial {
 
 /// An attempt that was not admitted, with the continuation it was asked
 /// for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Refused {
     /// Why no attempt was admitted.
     pub denial: Denial,
@@ -280,7 +290,7 @@ pub struct Receipt {
 }
 
 /// The result of one attempt of an investigation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     /// The report of the attempt. It decides nothing when the attempt
     /// stopped.
@@ -380,8 +390,9 @@ impl<'a> Investigation<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`Refused`] with a stop when the steps are not there or do
-    /// not cover the admission, and with a rejection for a scope outside
+    /// Returns [`Refused`] with a stop on cancellation or insufficient
+    /// steps or memory for the lease or its admission. [`Stop::quantity`]
+    /// identifies a quantity other than steps. Returns a rejection for a scope outside
     /// the investigation and for the faults of [`Engine::admit`]. A refused
     /// lease of the budget holds no step. A rejected attempt is charged its
     /// admission and the delivery of the rejection.
@@ -527,8 +538,9 @@ impl<'a> Investigation<'a> {
     /// Returns [`Unverified::Input`] for a scope outside the investigation
     /// and for the faults of [`Engine::admit`], [`Unverified::Mismatch`]
     /// with the first obligation the evidence fails, and
-    /// [`Unverified::Stopped`] when the steps are not there or the check
-    /// passes them. A check that stopped neither accepts nor refutes the
+    /// [`Unverified::Stopped`] on cancellation or an exhausted ceiling,
+    /// including memory. [`Stop::quantity`] identifies a quantity other than
+    /// steps. A check that stopped neither accepts nor refutes the
     /// evidence.
     pub fn verify(
         &self,
@@ -610,11 +622,15 @@ impl<'a> Investigation<'a> {
         (steps, records): (u64, u64),
         cancellation: &Cancellation,
     ) -> Result<(Lease, Asked), Denial> {
-        let carried = continuation.map(Continuation::carried);
-        let carried = carried.unwrap_or_default();
+        let own = continuation.filter(|held| {
+            held.origin
+                .as_ref()
+                .is_some_and(|origin| origin.investigation == self.id)
+        });
+        let carried = own.map(Continuation::carried);
         let mut lease = self
             .budget
-            .grant(steps, carried, cancellation)
+            .grant(steps, carried.unwrap_or_default(), cancellation)
             .map_err(Denial::Stopped)?;
         let admitted = self.admitted(continuation, selection, &mut lease);
         let admitted = admitted.and_then(|mut asked| {

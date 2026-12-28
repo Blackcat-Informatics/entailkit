@@ -178,7 +178,7 @@ pub fn check(
         }
         Body::Chase(chase) => (chase::check(&mut reader, question, chase)?, None),
     };
-    reader.end();
+    drop(reader);
     let scopes = copied(inputs.premises, meter)?;
     Ok(Judgment::new(inputs, scopes, finding, height))
 }
@@ -215,8 +215,8 @@ pub fn check_closure(
 ) -> Result<Closed, Refusal> {
     let mut reader = Reader::open(theory, premises, closure.snapshot, meter)?;
     closure::check(&mut reader, relation, closure)?;
-    reader.end();
-    Closed::new(theory, relation, copied(premises, meter)?)
+    drop(reader);
+    Closed::new(theory, relation, premises, meter)
 }
 
 /// Checks a chase that is asked nothing, for the rows of a relation.
@@ -246,8 +246,8 @@ pub fn check_chase(
 ) -> Result<Closed, Refusal> {
     let mut reader = Reader::read(theory, premises, meter)?;
     chase::closed(&mut reader, None, chase)?;
-    reader.end();
-    Closed::new(theory, relation, copied(premises, meter)?)
+    drop(reader);
+    Closed::new(theory, relation, premises, meter)
 }
 
 /// Copies the selected scopes for what a check states, once the copy is
@@ -290,6 +290,14 @@ struct Reader<'a> {
     scopes: BTreeSet<ScopeId>,
     meter: &'a mut dyn Meter,
     memory: Scratch,
+}
+
+impl Drop for Reader<'_> {
+    fn drop(&mut self) {
+        // A sibling can reserve these bytes as soon as they are released.
+        drop(core::mem::take(&mut self.scopes));
+        self.rewind(0);
+    }
 }
 
 impl<'a> Reader<'a> {
@@ -361,11 +369,6 @@ impl Reader<'_> {
     /// are dropped.
     fn rewind(&mut self, mark: u64) {
         self.memory.rewind(mark, self.meter);
-    }
-
-    /// Gives back everything, at the end of a check that was not refused.
-    fn end(self) {
-        self.memory.end(self.meter);
     }
 
     /// Reads the arguments of an atom that belongs to a declaration with

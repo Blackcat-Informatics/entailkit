@@ -106,7 +106,11 @@ fn a_resumed_chase_ends_as_an_uninterrupted_one_from_every_ceiling() {
             assert_eq!(stopped.closure, None);
             let spent = stopped.attempt.unwrap();
             let continuation = stopped.continuation.unwrap();
-            let again = resumed(&theory, &capped(&request, steps), continuation.clone());
+            let again = resumed(
+                &theory,
+                &capped(&request, steps),
+                continuation.try_clone().unwrap(),
+            );
             assert!(matches!(again.evaluation, Evaluation::Stopped(_)));
 
             let report = resumed(&theory, &request, continuation);
@@ -343,7 +347,7 @@ fn a_cancelled_chase_keeps_its_passes() {
         assert_eq!(answer(&from_nothing), answer(&whole));
 
         let held = halfway(&theory, &request);
-        let report = engine().resume(&theory, &request, held.clone(), &cancellation);
+        let report = engine().resume(&theory, &request, held.try_clone().unwrap(), &cancellation);
         assert_eq!(report.evaluation, stopped);
         assert_eq!(report.information, Information::Undetermined);
         let kept = report.continuation.unwrap();
@@ -428,7 +432,7 @@ fn a_chase_does_not_continue_elsewhere() {
         )]
     };
     for (theory, request, error) in cases {
-        let report = resumed(theory, &request, held.clone());
+        let report = resumed(theory, &request, held.try_clone().unwrap());
         let Input::Invalid(rejection) = &report.input else {
             panic!("a chase continued from elsewhere: {error}");
         };
@@ -450,7 +454,7 @@ fn a_chase_does_not_continue_elsewhere() {
     let cases = [(ours, RequestError::ChasedSelection), (theirs, stale)];
     for (outcome, error) in cases {
         let held = outcome.report.continuation.unwrap();
-        let denied = home.extend(held.clone(), &both, 1 << 16, &never);
+        let denied = home.extend(held.try_clone().unwrap(), &both, 1 << 16, &never);
         let denied = denied.unwrap_err();
         assert_eq!(rejected(&denied), expected(error));
         assert_eq!(denied.continuation, Some(held));
@@ -467,7 +471,7 @@ fn a_damaged_certificate_ends_a_resumed_chase_before_any_pass() {
     let [(theory, request), (other, _)] = chases();
     let held = halfway(&theory, &request);
     let damaged = |change: &dyn Fn(&mut crate::TerminationCertificate)| {
-        let mut damaged = held.clone();
+        let mut damaged = held.try_clone().unwrap();
         change(chased(&mut damaged).certificate.as_mut().unwrap());
         let report = resumed(&theory, &request, damaged);
         assert_eq!(report.information, Information::Undetermined);

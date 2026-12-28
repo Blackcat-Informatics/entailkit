@@ -27,8 +27,8 @@ pub const fn bytes_of<T>(entries: usize) -> u64 {
 /// the sum can pass the number of entries that fit in memory.
 #[must_use]
 pub fn total<W: TryFrom<u64>>(lengths: impl IntoIterator<Item = usize>) -> Option<W> {
-    let lengths = lengths.into_iter().map(|length| length as u64);
-    W::try_from(lengths.fold(0, u64::saturating_add)).ok()
+    let mut lengths = lengths.into_iter().map(|length| length as u64);
+    W::try_from(lengths.try_fold(0, u64::checked_add)?).ok()
 }
 
 /// The most bytes that an ordered map or set of some entries requests for
@@ -56,6 +56,11 @@ pub const fn entered<T>(entries: usize, more: usize) -> u64 {
     after.saturating_sub(map_bytes::<T>(entries))
 }
 
+/// The first allocation of a list that grows by individual pushes.
+const fn minimum<T>() -> usize {
+    if size_of::<T>() == 1 { 8 } else { LEAST }
+}
+
 /// The most bytes that a list requests beyond its capacity while it grows by
 /// one entry at a time to some entries.
 pub(crate) const fn regrown<T>(capacity: usize, needed: usize) -> u64 {
@@ -63,8 +68,9 @@ pub(crate) const fn regrown<T>(capacity: usize, needed: usize) -> u64 {
         return 0;
     }
     let (mut left, mut next) = (0, capacity.saturating_mul(2));
-    if next < LEAST {
-        next = LEAST;
+    let first = minimum::<T>();
+    if next < first {
+        next = first;
     }
     while next < needed {
         left = next;
@@ -98,11 +104,11 @@ pub fn listed<T, E>(entries: impl ExactSizeIterator<Item = Result<T, E>>) -> Res
 /// The most bytes that some lists request together while each grows by one
 /// entry at a time to its part of some entries.
 ///
-/// A list that grows by itself starts at four entries and doubles, and the
-/// space it leaves is requested until its entries have moved.
+/// A list starts at up to four entries, or eight for bytes, and doubles.
+/// Its old space stays held until its entries have moved.
 #[must_use]
 pub const fn lists_bytes<T>(lists: usize, entries: usize) -> u64 {
-    let first = bytes_of::<T>(LEAST).saturating_mul(lists as u64);
+    let first = bytes_of::<T>(minimum::<T>()).saturating_mul(lists as u64);
     first.saturating_add(bytes_of::<T>(entries).saturating_mul(3))
 }
 
@@ -270,6 +276,8 @@ mod tests {
         assert_eq!(total::<u32>(shared(65_535)), Some(65_535 << 16));
         assert_eq!(total::<u32>(shared(65_536)), None);
         assert_eq!(total::<u64>(shared(65_536)), Some(1 << 32));
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(total::<u64>([usize::MAX, 1]), None);
     }
 
     /// BOUNDARY: a list that grows holds its old and its new space together,
@@ -345,6 +353,12 @@ mod tests {
     #[test]
     fn the_bounds_cover_each_step_of_a_growth() {
         for entries in 0..40_usize {
+            let mut arena = crate::Arena::<u8>::new();
+            let room = arena.room(entries);
+            for _ in 0..entries {
+                arena.push(0).unwrap();
+                assert!(arena.memory() <= room);
+            }
             let mut list: Vec<u64> = Vec::new();
             let (mut left, mut most) = (0, 0);
             for value in 0..entries as u64 {

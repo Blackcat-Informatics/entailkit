@@ -154,6 +154,18 @@ impl Solutions {
         account: &mut A,
     ) -> Result<Self, A::Stop> {
         let mut scratch = Scratch::default();
+        let result = self.joined(pattern, runs, &mut scratch, account);
+        scratch.end(account);
+        result
+    }
+
+    fn joined<A: Account + ?Sized>(
+        &self,
+        pattern: &[Slot<u32>],
+        runs: &[&Run],
+        scratch: &mut Scratch,
+        account: &mut A,
+    ) -> Result<Self, A::Stop> {
         let listed = bytes_of::<&Run>(runs.len());
         let named = bytes_of::<(Role, u32)>(pattern.len());
         let firsts = bytes_of::<Option<usize>>(self.values.len());
@@ -166,7 +178,6 @@ impl Solutions {
         let roles = roles.filter(|_| !runs.is_empty() && self.len > 0);
         let Some(roles) = roles else {
             let start = Self::start(self.values.len(), account)?;
-            scratch.end(account);
             return Ok(Self { len: 0, ..start });
         };
         let prefix = roles.iter().take_while(|role| role.fixed()).count();
@@ -176,10 +187,8 @@ impl Solutions {
             prefix,
             runs,
         };
-        let found = step.find(&mut scratch, account)?;
-        let built = step.build(&found, account)?;
-        scratch.end(account);
-        Ok(built)
+        let found = step.find(scratch, account)?;
+        step.build(&found, account)
     }
 
     /// What each position of a pattern does under these solutions, or

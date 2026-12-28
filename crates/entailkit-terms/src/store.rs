@@ -139,6 +139,8 @@ pub struct TermStore {
     bytes: u64,
     /// The bytes that the names and the arguments box.
     boxed: u64,
+    /// An upper bound on the name in a repeated binder diagnostic.
+    longest_variable: usize,
 }
 
 impl TermStore {
@@ -174,6 +176,12 @@ impl TermStore {
             Addition::Term(arguments) => self.term_room(1, arguments),
             Addition::Closed { nodes, variables } => {
                 let nodes = usize::try_from(nodes).unwrap_or(usize::MAX);
+                // A repeated binder copies one name into its diagnostic.
+                let name = if variables > 1 {
+                    self.longest_variable
+                } else {
+                    0
+                };
                 // A term is copied while its parts are rebuilt in a list.
                 self.term_room(nodes, nodes)
                     .saturating_add(bytes_of::<TermId>(nodes))
@@ -181,6 +189,7 @@ impl TermStore {
                     .saturating_add(map_bytes::<((TermId, u32), TermId)>(nodes))
                     .saturating_add(lists_bytes::<(TermId, u32)>(1, nodes))
                     .saturating_add(map_bytes::<(VariableId, u32)>(variables))
+                    .saturating_add(name as u64)
             }
             Addition::Abstraction(nodes) => {
                 let nodes = nodes.saturating_add(1);
@@ -391,6 +400,7 @@ impl TermStore {
             name: name.into(),
             ty,
         })?;
+        self.longest_variable = self.longest_variable.max(name.len());
         self.named_size(name);
         self.boxed = self.boxed.saturating_add(name.len() as u64);
         Ok(id)

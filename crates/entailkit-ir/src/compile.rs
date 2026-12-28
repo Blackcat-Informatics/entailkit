@@ -24,7 +24,7 @@ use alloc::vec::Vec;
 use entailkit_contract::{Contract, Negation, ResourceEnvelope};
 use entailkit_core::{
     Account, Arena, Bound, Diagnostic, Digest, Domain, HandleError, KeyWriter, Kind, Quantity,
-    Scratch, SourcePath, bytes_of, gather_bytes, grow, key_bytes, lists_bytes, map_bytes,
+    Scratch, Segment, SourcePath, bytes_of, gather_bytes, grow, key_bytes, lists_bytes, map_bytes,
 };
 use entailkit_terms::{
     Addition, SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,
@@ -261,6 +261,10 @@ fn working(draft: &TheoryDraft) -> u64 {
         bytes_of::<Option<Result<TermId, Fault>>>(draft.terms.len()),
         bytes_of::<(&TermDecl, bool)>(draft.terms.len()),
         map_bytes::<SymbolId>(draft.forbidden.len()),
+        // A declaration, its literal and the diagnostic being made each
+        // use at most four segments. Include the old allocation during a
+        // move. A retained path is charged separately by describe.
+        bytes_of::<Segment>(4 * 4),
     ]
     .into_iter()
     .fold(0, u64::saturating_add)
@@ -960,8 +964,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             return Some(*term);
         }
         // A chain of faulty subterms can be as deep as the whole draft.
+        self.hold(Quantity::Memory, bytes_of::<Segment>(path.segments().len()))
+            .ok()?;
         let mut path = path.clone();
-        self.hold(Quantity::Memory, path.memory()).ok()?;
         let error = loop {
             match slot(&self.terms, index).cloned().flatten() {
                 Some(Err(Fault::Part(step, part))) => {

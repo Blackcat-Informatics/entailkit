@@ -819,6 +819,17 @@ fn an_interrupted_join_counts_the_rows_it_found() {
     assert!(counted.is_sorted());
     counted.dedup();
     assert_eq!(counted, [0, 2, 5]);
+
+    // Refuse each reservation in turn. Every failed attempt discards
+    // its working lists, including a stop while building the result.
+    for left in 0.. {
+        let mut account = Refusing { held: 0, left };
+        if let Ok(found) = start.extend(&pattern, &[&first, &second], &mut account) {
+            assert_eq!(account.held, found.memory());
+            break;
+        }
+        assert_eq!(account.held, 0);
+    }
 }
 
 /// An account of memory that refuses one of its reservations, by its

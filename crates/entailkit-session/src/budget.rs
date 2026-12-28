@@ -13,7 +13,6 @@ use crate::{CONTROL, Cancellation, Carried, Ledger};
 
 mod retained;
 
-use retained::Bytes;
 pub use retained::Retained;
 
 /// The steps that stating a stop takes. A budget holds this much back for
@@ -52,11 +51,11 @@ struct Pool {
     joins: AtomicU64,
     /// The memory held now: the control space of the budget, what each
     /// lease holds and what each [`Retained`] states.
-    memory: Bytes,
+    memory: AtomicU64,
     /// The most that `memory` was.
     peak: AtomicU64,
     /// The part of `memory` that a [`Retained`] states.
-    retained: Bytes,
+    retained: AtomicU64,
 }
 
 impl Pool {
@@ -71,7 +70,7 @@ impl Pool {
     const fn shared(&self, quantity: Quantity) -> Option<&AtomicU64> {
         match quantity {
             Quantity::Joins => Some(&self.joins),
-            Quantity::Memory => Some(&self.memory.visible),
+            Quantity::Memory => Some(&self.memory),
             _ => None,
         }
     }
@@ -92,7 +91,8 @@ impl Pool {
 
     /// Takes away from the memory held.
     fn give_back(&self, bytes: u64) {
-        self.memory.remove(bytes);
+        let before = self.memory.fetch_sub(bytes, Ordering::AcqRel);
+        debug_assert!(before >= bytes, "each charge is released only once");
     }
 }
 
@@ -110,8 +110,7 @@ pub struct Budget(Arc<Pool>);
 /// The state of a [`Budget`].
 ///
 /// `spent.total()`, `reserved` and `remaining` add up to `ceiling` when no
-/// other thread settles a lease during the reading. Memory totals beyond
-/// `u64::MAX` are reported as `u64::MAX` until enough copies are dropped.
+/// other thread settles a lease during the reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Balance {
     /// The ceiling of the budget.
@@ -158,11 +157,11 @@ impl Budget {
             refused: AtomicU64::new(0),
             quantities,
             joins: AtomicU64::new(0),
-            memory: Bytes::default(),
+            memory: AtomicU64::new(0),
             peak: AtomicU64::new(CONTROL),
-            retained: Bytes::default(),
+            retained: AtomicU64::new(0),
         };
-        pool.take(&pool.memory.visible, Quantity::Memory, CONTROL)?;
+        pool.take(&pool.memory, Quantity::Memory, CONTROL)?;
         let mut spend = Spend::default();
         spend.add(Charge::Admission, admission);
         pool.record(&spend);
@@ -209,7 +208,7 @@ impl Budget {
                 observed: carried_bytes.saturating_add(CONTROL),
             }));
         }
-        let memory = pool.take(&pool.memory.visible, Quantity::Memory, CONTROL);
+        let memory = pool.take(&pool.memory, Quantity::Memory, CONTROL);
         let memory = memory.inspect_err(|_| self.refuse())?;
         let within = |committed: u64| {
             let sum = committed.checked_add(steps);
@@ -240,10 +239,7 @@ impl Budget {
     /// Returns [`Stop::BudgetExhausted`] when the memory held would pass the
     /// ceiling. The budget is then as it was.
     pub fn retain(&self, bytes: u64) -> Result<Retained, Stop> {
-        let pool = &self.0;
-        let sum = pool.take(&pool.memory.visible, Quantity::Memory, bytes)?;
-        pool.peak.fetch_max(sum, Ordering::AcqRel);
-        Ok(Retained::holding(pool, bytes))
+        Retained::reserve(&self.0, bytes)
     }
 
     /// Counts a refused lease and spends the steps held back for the first.
@@ -272,9 +268,9 @@ impl Budget {
             remaining: pool.ceiling.saturating_sub(taken),
             refused: pool.refused.load(Ordering::Acquire),
             joins: pool.joins.load(Ordering::Acquire),
-            memory: pool.memory.total(),
+            memory: pool.memory.load(Ordering::Acquire),
             peak_memory: pool.peak.load(Ordering::Acquire),
-            retained: pool.retained.total(),
+            retained: pool.retained.load(Ordering::Acquire),
         }
     }
 }
@@ -365,7 +361,8 @@ impl Lease {
 
     /// Hands some of the memory that the lease holds to a value that
     /// outlives it. The memory held stays as it is. A request for more than
-    /// the lease holds is given what it holds.
+    /// the lease holds is given what it holds. The lease no longer owns
+    /// those bytes, even if the value is dropped before the lease ends.
     #[must_use]
     pub fn hand_over(&mut self, bytes: u64) -> Retained {
         let given = bytes.min(self.own());
@@ -448,7 +445,7 @@ impl Drop for Lease {
 mod tests {
     extern crate std;
 
-    use super::{Balance, Budget, Lease, Retained, exhausted};
+    use super::{Balance, Budget, Lease, exhausted};
     use crate::{CONTROL, Cancellation, Carried};
     use entailkit_core::{ADDRESSABLE, Amounts, Quantity};
     use entailkit_evidence::{Charge, Meter, Spend, Stop, Work};
@@ -657,7 +654,7 @@ mod tests {
         drop(first);
         assert_eq!(state(&budget), (30, 30));
 
-        let copy = kept.clone();
+        let copy = kept.try_clone().unwrap();
         assert_eq!((copy == kept, state(&budget)), (true, (60, 60)));
         let carried = Carried {
             held: Amounts::default().with(Quantity::Memory, 30),
@@ -690,10 +687,28 @@ mod tests {
         assert!(Budget::open(100, below, 0).is_err());
     }
 
+    /// INVARIANT: a handover ends ownership even while the first lease
+    /// lives. A second lease carrying nothing returns those bytes once.
+    /// Releasing the original hold cannot give them back again.
+    #[test]
+    fn a_live_lease_gives_up_the_bytes_it_hands_over() {
+        let quantities = Amounts::UNBOUNDED.with(Quantity::Memory, 3 * CONTROL + 10);
+        let budget = Budget::open(100, quantities, 0).unwrap();
+        let mut first = lease(&budget, 9).unwrap();
+        let mut second = lease(&budget, 9).unwrap();
+        first.hold(Quantity::Memory, 10).unwrap();
+        second.take_over(first.hand_over(4));
+        second.hold(Quantity::Memory, 4).unwrap();
+        assert!(second.hold(Quantity::Memory, 1).is_err());
+        drop(first);
+        assert_eq!(budget.balance().memory, 2 * CONTROL + 4);
+        drop(second);
+        assert_eq!(budget.balance().memory, CONTROL);
+    }
+
     /// BOUNDARY: a hold outside the leases that no budget can count is
-    /// refused, and the budget stays as it was. Dropping earlier copies still
-    /// leaves the newest one charged even when the sum exceeded a word. No
-    /// request here frees the control space: a lease then holds what the
+    /// refused, and the budget stays as it was. A refused copy leaves
+    /// the original charged in full. A lease then holds what the
     /// ceiling leaves and not one byte more, and it hands over at most what
     /// it holds. A statement that wrapped, or that gave back more than it
     /// added, would leave the budget with room it does not have.
@@ -715,18 +730,16 @@ mod tests {
         drop(one);
         let half = ADDRESSABLE - CONTROL;
         let most = budget.retain(half).unwrap();
-        let copies = [most.clone(), most.clone()];
-        assert_eq!(copies.each_ref().map(Retained::bytes), [half, half]);
-        let retained = half.saturating_mul(3);
-        assert_eq!(state(&budget), (retained.saturating_add(CONTROL), retained));
-        let [first, last] = copies;
-        drop((most, first));
+        let before = budget.balance();
+        let stop = most.try_clone().unwrap_err();
+        assert_eq!(stop.quantity(), Some(Quantity::Memory));
+        assert_eq!(budget.balance(), before);
         assert_eq!(state(&budget), (ADDRESSABLE, half));
         assert_eq!(
             lease(&budget, 1).unwrap_err().quantity(),
             Some(Quantity::Memory)
         );
-        drop(last);
+        drop(most);
         assert_eq!(state(&budget), (CONTROL, 0));
 
         let quantities = Amounts::UNBOUNDED.with(Quantity::Memory, 2 * CONTROL + 10);

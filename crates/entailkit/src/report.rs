@@ -104,12 +104,20 @@ pub struct Continuation {
     pub(crate) origin: Option<Origin>,
 }
 
-impl Clone for Continuation {
-    fn clone(&self) -> Self {
+impl Continuation {
+    /// Copies the continuation. An investigation holds the memory for
+    /// both copies until each is dropped or resumed. A continuation from
+    /// a direct engine call belongs to the host and has no shared budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Stop::BudgetExhausted`] before copying any facts when
+    /// the investigation cannot hold the additional memory.
+    pub fn try_clone(&self) -> Result<Self, Stop> {
         // Charge the copy before its first allocation. The origin drops
         // last so the charge also covers the release of every buffer.
-        let origin = self.origin.clone();
-        Self {
+        let origin = self.origin.as_ref().map(Origin::try_clone).transpose()?;
+        Ok(Self {
             preparation: self.preparation,
             snapshot: self.snapshot,
             program: self.program,
@@ -118,7 +126,7 @@ impl Clone for Continuation {
             joins: self.joins,
             state: self.state.clone(),
             origin,
-        }
+        })
     }
 }
 
@@ -244,7 +252,7 @@ impl Obligations {
 /// from the judgments of the checker alone. A report is a value a host
 /// reads: holding one proves nothing, and
 /// [`Engine::verify`](crate::Engine::verify) checks its evidence again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Report {
     /// Whether the request was admitted.
     pub input: Input,
