@@ -1,0 +1,116 @@
+oracle premises=256 worlds_per_program=256 signed_queries=512 exact=256
+controls passed
+chain-8 snapshot=56a70749152bcb39e1a783d5c07b1109af59936e0f9d1c78ca556dca70987dc6
+grant=256 spent=255 support=Open opposition=Open checked=0/2
+grant=512 spent=507 support=Open opposition=Open checked=0/2
+grant=1024 spent=986 support=Fails opposition=Holds checked=2/2
+grant=2048 spent=986 support=Fails opposition=Holds checked=2/2
+grant=4096 spent=986 support=Fails opposition=Holds checked=2/2
+grant=8192 spent=986 support=Fails opposition=Holds checked=2/2
+grant=16384 spent=986 support=Fails opposition=Holds checked=2/2
+grant=32768 spent=986 support=Fails opposition=Holds checked=2/2
+grant=65536 spent=986 support=Fails opposition=Holds checked=2/2
+grant=131072 spent=986 support=Fails opposition=Holds checked=2/2
+grant=262144 spent=986 support=Fails opposition=Holds checked=2/2
+grant=524288 spent=986 support=Fails opposition=Holds checked=2/2
+grant=1048576 spent=986 support=Fails opposition=Holds checked=2/2
+closure reading=144 search=442 rebuild=586 logging=177 bytes=1656 checking=445 total=1208 round=26 below=false
+query admission=6 reading=145 search=442 logging=61 checking=290 output=42 total=986
+opposition bytes=128 checking=4 below=true
+countermodel bytes=800 checking=286 below=false
+stop grant=661 spent=660 support=Open opposition=Holds checked=1/2
+chain-32 snapshot=b939abd1a43393c0ddf3031812e12802deb745a203865f87bada9cef8c9dfeed
+grant=256 spent=255 support=Open opposition=Open checked=0/2
+grant=512 spent=510 support=Open opposition=Open checked=0/2
+grant=1024 spent=1023 support=Open opposition=Open checked=0/2
+grant=2048 spent=2046 support=Open opposition=Open checked=0/2
+grant=4096 spent=4095 support=Open opposition=Holds checked=1/2
+grant=8192 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=16384 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=32768 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=65536 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=131072 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=262144 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=524288 spent=6109 support=Fails opposition=Holds checked=2/2
+grant=1048576 spent=6109 support=Fails opposition=Holds checked=2/2
+closure reading=499 search=1874 rebuild=2373 logging=705 bytes=6456 checking=4069 total=7147 round=28 below=false
+query admission=6 reading=500 search=1874 logging=181 checking=3386 output=162 total=6109
+opposition bytes=128 checking=4 below=true
+countermodel bytes=2720 checking=3382 below=false
+stop grant=2568 spent=2567 support=Open opposition=Holds checked=1/2
+chain-128 snapshot=8feb9d9578329d876032bfc29ca63b3783a6ba97cfc1ad30dea68985bcc6c311
+grant=256 spent=253 support=Open opposition=Open checked=0/2
+grant=512 spent=511 support=Open opposition=Open checked=0/2
+grant=1024 spent=959 support=Open opposition=Open checked=0/2
+grant=2048 spent=959 support=Open opposition=Open checked=0/2
+grant=4096 spent=4091 support=Open opposition=Open checked=0/2
+grant=8192 spent=8191 support=Open opposition=Open checked=0/2
+grant=16384 spent=16381 support=Open opposition=Holds checked=1/2
+grant=32768 spent=32767 support=Open opposition=Holds checked=1/2
+grant=65536 spent=61511 support=Fails opposition=Holds checked=2/2
+grant=131072 spent=61511 support=Fails opposition=Holds checked=2/2
+grant=262144 spent=61511 support=Fails opposition=Holds checked=2/2
+grant=524288 spent=61511 support=Fails opposition=Holds checked=2/2
+grant=1048576 spent=61511 support=Fails opposition=Holds checked=2/2
+closure reading=2111 search=7755 rebuild=9866 logging=2822 bytes=25656 checking=53125 total=65813 round=33 below=false
+query admission=6 reading=2112 search=7755 logging=666 checking=50330 output=642 total=61511
+opposition bytes=128 checking=4 below=true
+countermodel bytes=10400 checking=50326 below=false
+stop grant=10546 spent=10545 support=Open opposition=Holds checked=1/2
+fan-8 snapshot=d30f43d1ce12ef86b2d7ab747fb9c4dacaea1bef5364b7f734cf268e9c2435b9
+grant=256 spent=255 support=Open opposition=Open checked=0/2
+grant=512 spent=511 support=Open opposition=Open checked=0/2
+grant=1024 spent=1021 support=Open opposition=Holds checked=1/2
+grant=2048 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=4096 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=8192 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=16384 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=32768 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=65536 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=131072 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=262144 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=524288 spent=1152 support=Fails opposition=Holds checked=2/2
+grant=1048576 spent=1152 support=Fails opposition=Holds checked=2/2
+closure reading=186 search=300 rebuild=486 logging=254 bytes=2272 checking=732 total=1472 round=36 below=false
+query admission=6 reading=187 search=300 logging=82 checking=514 output=63 total=1152
+opposition bytes=128 checking=4 below=true
+countermodel bytes=1136 checking=510 below=false
+stop grant=582 spent=581 support=Open opposition=Holds checked=1/2
+fan-32 snapshot=6f96df954485308d121259ef12daec32108a3a717d4a1791d7b7dfd002e7a0a2
+grant=256 spent=254 support=Open opposition=Open checked=0/2
+grant=512 spent=461 support=Open opposition=Open checked=0/2
+grant=1024 spent=1003 support=Open opposition=Open checked=0/2
+grant=2048 spent=2047 support=Open opposition=Holds checked=1/2
+grant=4096 spent=4095 support=Open opposition=Holds checked=1/2
+grant=8192 spent=8190 support=Open opposition=Holds checked=1/2
+grant=16384 spent=8889 support=Fails opposition=Holds checked=2/2
+grant=32768 spent=8889 support=Fails opposition=Holds checked=2/2
+grant=65536 spent=8889 support=Fails opposition=Holds checked=2/2
+grant=131072 spent=8889 support=Fails opposition=Holds checked=2/2
+grant=262144 spent=8889 support=Fails opposition=Holds checked=2/2
+grant=524288 spent=8889 support=Fails opposition=Holds checked=2/2
+grant=1048576 spent=8889 support=Fails opposition=Holds checked=2/2
+closure reading=685 search=1058 rebuild=1743 logging=1046 bytes=9184 checking=7572 total=10361 round=82 below=false
+query admission=6 reading=686 search=1058 logging=274 checking=6610 output=255 total=8889
+opposition bytes=128 checking=4 below=true
+countermodel bytes=4208 checking=6606 below=false
+stop grant=2031 spent=2030 support=Open opposition=Holds checked=1/2
+fan-128 snapshot=9a2f92f582acae9c575cdd45721fd48bd87e62621b36ddb676f445b24f9d4eca
+grant=256 spent=255 support=Open opposition=Open checked=0/2
+grant=512 spent=509 support=Open opposition=Open checked=0/2
+grant=1024 spent=1022 support=Open opposition=Open checked=0/2
+grant=2048 spent=1721 support=Open opposition=Open checked=0/2
+grant=4096 spent=4094 support=Open opposition=Open checked=0/2
+grant=8192 spent=8191 support=Open opposition=Holds checked=1/2
+grant=16384 spent=16383 support=Open opposition=Holds checked=1/2
+grant=32768 spent=32766 support=Open opposition=Holds checked=1/2
+grant=65536 spent=65533 support=Open opposition=Holds checked=1/2
+grant=131072 spent=109203 support=Fails opposition=Holds checked=2/2
+grant=262144 spent=109203 support=Fails opposition=Holds checked=2/2
+grant=524288 spent=109203 support=Fails opposition=Holds checked=2/2
+grant=1048576 spent=109203 support=Fails opposition=Holds checked=2/2
+closure reading=2873 search=4131 rebuild=7004 logging=4227 bytes=36832 checking=104052 total=115283 round=275 below=false
+query admission=6 reading=2874 search=4131 logging=1055 checking=100114 output=1023 total=109203
+opposition bytes=128 checking=4 below=true
+countermodel bytes=16496 checking=100110 below=false
+stop grant=8073 spent=8072 support=Open opposition=Holds checked=1/2
