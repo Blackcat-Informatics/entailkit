@@ -100,30 +100,75 @@ pub(crate) fn checked(case: &Case, after: bool, proofs: &[Proof], expected: &[u8
     proofs.iter().all(|p| valid(case, after, p)) && encode(proofs) == expected
 }
 
-pub(crate) fn controls() -> Result<()> {
-    for cycle in [false, true] {
-        for mask in 0..4096 {
-            let mut case = Case::shape(cycle, true);
-            for i in 0..12 {
-                if mask & (1 << i) != 0 {
-                    case.input.push(Fact {
-                        pair: [(i / 2) % 2, i % 2],
-                        pred: usize::try_from(i / 4)?,
-                        negative: (4..8).contains(&i),
-                        readings: 1,
-                        withdrawn: i == 0,
-                    });
-                }
-            }
-            for after in [false, true] {
-                let expected = enumerate(&case, after);
-                for plan in Plan::ALL {
-                    let found = join::run(&case, plan, after, &mut Stats::default())?;
-                    assert_eq!(found, expected, "{mask} {cycle} {after} {plan:?}");
-                    assert!(found.iter().all(|p| valid(&case, after, p)));
-                }
+fn subsets(mut case: Case) -> Result<()> {
+    let facts = case.input;
+    case.input = Vec::with_capacity(facts.len());
+    for mask in 0..(1_usize << facts.len()) {
+        case.input.clear();
+        for (i, &fact) in facts.iter().enumerate() {
+            if mask & (1 << i) != 0 {
+                case.input.push(fact);
             }
         }
+        for after in [false, true] {
+            let expected = enumerate(&case, after);
+            for plan in Plan::ALL {
+                let found = join::run(&case, plan, after, &mut Stats::default())?;
+                assert_eq!(found, expected, "{case:?} {after} {plan:?}");
+                assert!(found.iter().all(|p| valid(&case, after, p)));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn readings(cycle: bool) -> Result<()> {
+    let mut case = Case::shape(cycle, true);
+    case.readings = 2;
+    // The first reading has two copies of the same premise. Only one
+    // leaves. The middle premise must belong to the same reading.
+    let fact = |pred, pair, readings, withdrawn| Fact {
+        pair,
+        pred,
+        negative: pred == 1,
+        readings,
+        withdrawn,
+    };
+    case.input = vec![
+        fact(0, [0, 1], 1, true),
+        fact(0, [0, 1], 1, false),
+        fact(0, [0, 1], 2, false),
+        fact(1, [1, 0], 1, false),
+        fact(1, [1, 0], 2, false),
+        fact(2, [0, 0], 3, false),
+    ];
+    let mut proof = Proof {
+        reading: 0,
+        frame: Frame {
+            values: [0, 1, 0, 0],
+            ids: [1, 3, 5],
+        },
+    };
+    assert!(valid(&case, true, &proof));
+    proof.frame.ids[1] = 4;
+    assert!(!valid(&case, true, &proof), "mixed readings");
+    subsets(case)
+}
+
+pub(crate) fn controls() -> Result<()> {
+    for cycle in [false, true] {
+        readings(cycle)?;
+        let mut case = Case::shape(cycle, true);
+        for i in 0..12 {
+            case.input.push(Fact {
+                pair: [(i / 2) % 2, i % 2],
+                pred: usize::try_from(i / 4)?,
+                negative: (4..8).contains(&i),
+                readings: 1,
+                withdrawn: i == 0,
+            });
+        }
+        subsets(case)?;
     }
 
     let case = Case::new("cycle-16-shared")?;

@@ -30,7 +30,7 @@ fn main() -> Result<()> {
         oracle::controls()?;
         writeln!(
             out,
-            "8192 tiny inputs, both snapshots, six executions each and corruption controls passed"
+            "8320 tiny inputs, both snapshots, six executions each and corruption controls passed"
         )?;
         return Ok(());
     }

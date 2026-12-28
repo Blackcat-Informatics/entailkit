@@ -97,12 +97,27 @@ source positions per proof, with unused slots zero. Each snapshot counts
 once. A missing table, unchecked result or invalid proof earns nothing.
 A wrong table, an overrun or a widened reading invalidates the comparison.
 
-The controls exhaust the 4,096 subsets of three binary relations on two
-terms for each of a signed path and triangle, before and after removal
-of the first possible fact. They also exercise invalid occurrence ids,
-a changed binding, reversed type premises, the other sign, another
-reading, a withdrawn fact, missing occurrences and substitutions, and
-an unknown layout.
+For each signed shape, path and triangle, run all six plans on every
+subset of two small inputs before and after withdrawal.
+
+* Three binary relations on two terms give 4,096 subsets in one reading.
+  Withdraw the first possible fact.
+* Six occurrences give 64 subsets in two readings. The first two atoms
+  have equal pairs in separate readings. The last atom belongs to both.
+  The first reading also has two occurrences of the first premise.
+  Withdraw only one. With all six occurrences present the three proofs
+  become two, one per reading.
+
+Replay also rejects a proof whose first premise belongs only to one
+reading and whose middle premise belongs only to the other. The terms,
+signs and positions still match. Three separate mutations fail these
+controls. Checking the reading of only the first premise accepts the
+mixed proof. Ignoring reading membership during indexing returns an
+extra proof. Keeping only one occurrence per pair loses a proof.
+
+Other controls exercise invalid occurrence ids, a changed binding,
+reversed type premises, the other sign, a withdrawn fact, missing
+occurrences and substitutions, and an unknown layout.
 
 ## Plans and accounting
 
@@ -165,7 +180,12 @@ interval or comparison between logic arms follows.
 ## Reproduction
 
 Build on the registered EntailKit revision with this measurement
-directory present. From the repository root run the following commands.
+directory present. The measured sources are at
+`7797946c0144640bc7ab537c463ac1d939eaef16`. The release build uses
+`rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on
+`x86_64-unknown-linux-gnu`. The executable digest identifies the
+measured binary. The build has no guarantee of byte identity across
+checkouts. From the repository root run the following commands.
 
 ```sh
 cargo build --locked --release --manifest-path measurements/join-plans/Cargo.toml
@@ -188,16 +208,26 @@ The [raw runs](results.csv) SHA-256
 `14d817256e732794ec616bc11f6cff54815a99a1788965385e799c57a87db09f`
 contain all 1,056 process samples. The [per-case summary](summary.csv)
 SHA-256 `6ad2930e150a4ea18b006ecbd59edc449b158ee7fffb843ac06d29982db5bd15`
-reports all 44 workloads. The release binary has SHA-256
+reports all 44 workloads. The measured binary has SHA-256
 `5e89e48d4e70bf027a41d212ff1637ed3855047e0015030687bff7b7948ce0ae`.
-All six executions agree with the oracle on the 8,192 tiny inputs in
-both snapshots. All 88 requested tables match on every measured repeat.
+All six executions agree with the oracle on the 8,320 tiny inputs in
+both snapshots. These controls run outside the measured requests.
+All 88 requested tables match on every measured repeat.
 Every one of the 8,658,432 emitted proofs across the loops passes replay.
 There are no missing samples, stops or rejected answers.
 
 **Only the acyclic bound against batch holds throughout.** The middle
 column counts cases that meet the bound. Ratios below one favor the
 candidate. The binary reference always uses the order with lower work.
+Batch work includes sorting the harness index, translating it into
+`Records`, sorting those records and restoring occurrences. The ratio
+compares the full plans, including that setup.
+
+The registered path bound covers acyclic bodies by variable structure.
+The RIF body is a two-edge path. The eight generated paths and eight
+fans have the same three-edge path body. Fans change the distribution
+of the middle key. Four of the six misses against the cheaper binary
+order are fans and two are diagonal paths.
 
 | Test | Meets bound | Median ratio | Largest ratio |
 | --- | ---: | ---: | ---: |
