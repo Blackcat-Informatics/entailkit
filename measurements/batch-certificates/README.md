@@ -144,12 +144,13 @@ registered answers and equality of the three receipts at each operating
 state. Allow about a minute for a release build and comparison on the
 registered host, excluding build queue time. The saved stream takes
 under 400 KiB. The comparison needs the same space for temporary output
-in addition to the build cache.
+in addition to the build cache. Set `TMPDIR` to a writable directory
+on the repository data volume or the overflow volume.
 
 ```sh
 set -eu
 cargo build --release --locked
-output=$(mktemp)
+output=$(mktemp "${TMPDIR:?Set the scratch directory}/batch.XXXXXX")
 trap 'rm -f "$output"' EXIT
 target/release/batch-certificates > "$output"
 cmp results.txt "$output"
