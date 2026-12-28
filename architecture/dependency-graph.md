@@ -54,7 +54,7 @@ At initial delivery keep the kernel a single package with private rule modules. 
 
 ## External edges
 
-Arrows point from consumer to supplier.
+Arrows point from consumer to supplier. The planned `sparql` package answers patterns for the [`reasoning` module of PurRDF’s top crate](extraction/purrdf.md#purrdfs-adapter) under Simple, RDF and RDFS.
 
 ```mermaid
 flowchart TD
@@ -64,6 +64,7 @@ flowchart TD
   Iso --> Codec[Isotrip model, RDF and wire]
   IsoAdapter --> Codec
   Entry[PurRDF entry]
+  Query[PurRDF reasoning module]
   Adapter --> Public[EntailKit facade]
   Adapter --> Corr[EntailKit correspondence]
   Adapter --> Shapes[EntailKit SHACL]
@@ -77,7 +78,7 @@ flowchart TD
   Entry --> Shapes
   Entry --> ShEx
   Entry --> Ent
-  Entry --> Regime
+  Query --> Regime
   Shapes --> Regime
   ShEx --> Rdf
   Regime --> Ent
