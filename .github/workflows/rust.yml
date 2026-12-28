@@ -21,6 +21,19 @@ env:
   CENSUS_VERSION: 0.10.1
 
 jobs:
+  msrv:
+    name: Build with the minimum supported Rust version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the workspace with its declared Rust version
+        run: |
+          minimum=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          rustup toolchain install "$minimum" --profile minimal --no-self-update
+          cargo +"$minimum" build --locked --workspace --release
+
   check:
     runs-on: ubuntu-24.04
     steps:
