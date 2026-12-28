@@ -263,5 +263,6 @@ const fn resource(steps: u64) -> ResourceEnvelope {
         source_units: OPEN,
         expanded_occurrences: OPEN,
         steps,
+        ..ResourceEnvelope::UNBOUNDED
     }
 }

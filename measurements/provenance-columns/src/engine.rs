@@ -11,6 +11,7 @@ use entailkit::{
     ResourceEnvelope, ScopeGrant, ScopeId, Selection, SourceRef, Stop, SymbolId, TermId, TermRef,
     TheoryDraft, TypeRef, ValueEnvelope,
 };
+use entailkit_core::Quantity;
 use entailkit_evidence::Meter;
 use entailkit_kernel::{Inputs, Refusal, check};
 
@@ -42,6 +43,12 @@ impl Meter for Counter {
         self.0 += steps;
         Ok(())
     }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> Result<(), Stop> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
 }
 
 /// States the declarations of an input as a draft.
@@ -301,5 +308,6 @@ const fn resource() -> ResourceEnvelope {
         source_units: OPEN,
         expanded_occurrences: OPEN,
         steps: OPEN,
+        ..ResourceEnvelope::UNBOUNDED
     }
 }

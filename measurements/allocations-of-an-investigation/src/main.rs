@@ -31,6 +31,7 @@ const WIDE: ResourceEnvelope = ResourceEnvelope {
     source_units: 1 << 20,
     expanded_occurrences: 1 << 20,
     steps: 1 << 30,
+    ..ResourceEnvelope::UNBOUNDED
 };
 
 /// Why a run prints no count.

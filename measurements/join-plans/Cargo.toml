@@ -14,6 +14,7 @@ publish = false
 [workspace]
 
 [dependencies]
+entailkit-core = { path = "../../crates/entailkit-core" }
 entailkit-relations = { path = "../../crates/entailkit-relations" }
 
 # The lint table of the repository, which a package outside its workspace

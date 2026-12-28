@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use entailkit_core::Bound;
+use entailkit_core::{Account, Bound, Quantity};
 use thin_rust_error::StructuredError;
 
 /// The work an attempt consumed.
@@ -133,11 +133,25 @@ impl Spend {
 /// Why an operation stopped before it finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
-    /// A reservation would pass the step ceiling. The bound names the
-    /// ceiling and the total the reservation asked for.
+    /// A reservation would pass a ceiling: that of the steps or that of a
+    /// [`Quantity`]. The bound names the ceiling and the total the
+    /// reservation asked for.
     BudgetExhausted(Bound),
     /// The host cancelled the attempt.
     Cancelled,
+}
+
+impl Stop {
+    /// The quantity whose ceiling stopped the operation, or `None` for the
+    /// step ceiling and for a cancellation.
+    #[must_use]
+    pub fn quantity(&self) -> Option<Quantity> {
+        let Self::BudgetExhausted(bound) = self else {
+            return None;
+        };
+        let mut quantities = Quantity::ALL.into_iter();
+        quantities.find(|quantity| quantity.name() == bound.name)
+    }
 }
 
 impl fmt::Display for Stop {
@@ -168,6 +182,18 @@ pub trait Meter {
     /// consumes nothing.
     fn reserve(&mut self, steps: u64) -> Result<(), Stop>;
 
+    /// Holds an amount of a quantity before the operation grows by it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Stop`] that ends the operation. A refused amount is not
+    /// held. As for [`Account::hold`], every implementation must refuse
+    /// memory beyond [`entailkit_core::ADDRESSABLE`] even without a ceiling.
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop>;
+
+    /// Gives back an amount that the operation holds and no longer needs.
+    fn release(&mut self, quantity: Quantity, amount: u64);
+
     /// States what the reservations that follow pay for. It holds until
     /// the next call. An account that keeps no charges apart ignores it.
     fn attribute(&mut self, _charge: Charge) {}
@@ -176,6 +202,22 @@ pub trait Meter {
     /// a later operation does not repeat the reservations made so far. An
     /// account that tells no repeated work apart ignores it.
     fn applied(&mut self) {}
+}
+
+impl Account for dyn Meter + '_ {
+    type Stop = Stop;
+
+    fn spend(&mut self, steps: u64) -> Result<(), Stop> {
+        self.reserve(steps)
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        Meter::hold(self, quantity, amount)
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        Meter::release(self, quantity, amount);
+    }
 }
 
 /// The account of work beside the operation that asks for it.
@@ -201,5 +243,13 @@ impl fmt::Debug for Aside<'_> {
 impl Meter for Aside<'_> {
     fn reserve(&mut self, steps: u64) -> Result<(), Stop> {
         self.0.reserve(steps)
+    }
+
+    fn hold(&mut self, quantity: Quantity, amount: u64) -> Result<(), Stop> {
+        self.0.hold(quantity, amount)
+    }
+
+    fn release(&mut self, quantity: Quantity, amount: u64) {
+        self.0.release(quantity, amount);
     }
 }

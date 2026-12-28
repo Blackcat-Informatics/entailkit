@@ -64,13 +64,14 @@ mod state;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
+use entailkit_core::{bytes_of, gather_bytes};
 use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
 use thin_rust_error::StructuredError;
 
-pub use instance::{Ground, Instance, Passes, Pattern, spend};
-pub use state::Materialization;
+pub use instance::{Ground, Instance, Passes, Pattern};
+pub use state::{Fact, FactRecord, Materialization, Origin};
 
 /// Why an evaluation proposes nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +164,10 @@ pub enum Proofs {
 /// question depends on again, from the claims in force up to the height of
 /// the question, and keeps none of it.
 ///
+/// The proposals are held as memory: the capacity of their list, and each at
+/// [`Body::memory`]. What the call needs besides the state and the proposals
+/// is given back when it ends.
+///
 /// The call attributes its reservations: the theory, the constants and
 /// the selected scopes to [`Charge::Reading`], a change of the selection
 /// to [`Charge::Maintenance`], the rounds to [`Charge::Search`] and the
@@ -193,13 +198,15 @@ pub fn evaluate(
     proofs: Proofs,
     meter: &mut dyn Meter,
 ) -> Result<Vec<Body>, Halt> {
-    let mut reader = program::Reader { theory, meter };
+    let mut reader = program::Reader::new(theory, meter);
     reader.meter.attribute(Charge::Reading);
     let goal = reader.goal(question)?;
     let program = reader.program(question.relation)?;
     let selected = complete(&program, premises, state, &mut reader)?;
     reader.meter.attribute(Charge::Evidence);
-    propose::propose(&program, state, &mut reader, &selected, &goal, proofs)
+    let found = propose::propose(&program, state, &mut reader, &selected, &goal, proofs)?;
+    reader.end();
+    Ok(found)
 }
 
 /// Proposes the closure of the selected scopes for one relation: every row
@@ -209,7 +216,8 @@ pub fn evaluate(
 /// relation its rules depend on, and one derivation that concludes every
 /// row of those tables. The evaluation, its state, its charges and its
 /// stops are those of [`evaluate`] for a question about the relation, and a
-/// state passes from one function to the other.
+/// state passes from one function to the other. The proposal is held as
+/// memory at [`Closure::memory`].
 ///
 /// # Errors
 ///
@@ -223,12 +231,14 @@ pub fn saturate(
     meter: &mut dyn Meter,
 ) -> Result<Closure, Halt> {
     theory.terms().symbol_type(relation)?;
-    let mut reader = program::Reader { theory, meter };
+    let mut reader = program::Reader::new(theory, meter);
     reader.meter.attribute(Charge::Reading);
     let program = reader.program(relation)?;
     let selected = complete(&program, premises, state, &mut reader)?;
     reader.meter.attribute(Charge::Evidence);
-    propose::closure(&program, state, &mut reader, &selected)
+    let closure = propose::closure(&program, state, &mut reader, &selected)?;
+    reader.end();
+    Ok(closure)
 }
 
 /// Takes a state to the least model of a program under the selected scopes,
@@ -240,10 +250,13 @@ fn complete(
     reader: &mut program::Reader<'_, '_>,
 ) -> Result<BTreeSet<ScopeId>, Halt> {
     reader.meter.reserve(premises.len() as u64)?;
+    let listed = gather_bytes::<ScopeId>(premises.len());
+    let listed = listed.saturating_add(bytes_of::<Vec<rounds::Lowered>>(program.strata.len()));
+    reader.memory.hold(listed, reader.meter)?;
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
     if state.is_empty() {
         let dictionary = reader.constants(program, Vec::new())?;
-        state.begin(&program.nodes, &selected, dictionary);
+        state.begin(&program.nodes, &selected, dictionary, reader.meter)?;
         reader.meter.applied();
     } else if state.nodes == program.nodes {
         maintain::rebase(program, state, reader, &selected)?;

@@ -5,7 +5,7 @@
 
 use alloc::boxed::Box;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, bytes_of};
 use entailkit_ir::{ScopeId, Sign};
 use entailkit_terms::TermId;
 
@@ -51,11 +51,16 @@ pub struct Judgment {
 
 impl Judgment {
     /// The judgment of a check that discharged every obligation.
-    pub(crate) fn new(inputs: &Inputs<'_>, finding: Finding, height: Option<u32>) -> Self {
+    pub(crate) fn new(
+        inputs: &Inputs<'_>,
+        scopes: Box<[ScopeId]>,
+        finding: Finding,
+        height: Option<u32>,
+    ) -> Self {
         Self {
             snapshot: inputs.theory.snapshot(),
             question: inputs.question.goal,
-            scopes: inputs.premises.into(),
+            scopes,
             finding,
             height,
         }
@@ -77,6 +82,12 @@ impl Judgment {
     #[must_use]
     pub fn scopes(&self) -> &[ScopeId] {
         &self.scopes
+    }
+
+    /// The bytes the judgment requests besides itself.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        bytes_of::<ScopeId>(self.scopes.len())
     }
 
     /// What the evidence establishes.

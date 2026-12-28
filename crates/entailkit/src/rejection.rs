@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use entailkit_contract::ContractError;
-use entailkit_core::Diagnostic;
+use entailkit_core::{Account, Diagnostic, Quantity, bytes_of};
 use entailkit_entailment::GraphFault;
 use entailkit_ir::TheoryError;
 use thin_rust_error::{ErrorValue, StructuredError};
@@ -67,6 +67,20 @@ impl Rejection {
                 .map(|fault| fault.map_cause(cause))
                 .collect(),
         )
+    }
+
+    /// Holds the destination list while the layer's diagnostics are
+    /// still live. The paths and names move with the diagnostics.
+    pub(crate) fn charged<C, A: Account + ?Sized>(
+        diagnostics: Vec<Diagnostic<C>>,
+        cause: fn(C) -> Cause,
+        account: &mut A,
+    ) -> Result<Self, A::Stop> {
+        account.hold(
+            Quantity::Memory,
+            bytes_of::<Diagnostic<Cause>>(diagnostics.len()),
+        )?;
+        Ok(Self::lift(diagnostics, cause))
     }
 
     /// The rejection for faults already stated as causes.

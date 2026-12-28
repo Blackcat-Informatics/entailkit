@@ -8,10 +8,12 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, grow, lists_bytes};
+
 use crate::join::Solutions;
 use crate::lines::lines;
 use crate::pattern::Slot;
-use crate::run::{Rows, Run, Seek, id};
+use crate::run::{Rows, Run, Seek, id, seeking};
 
 /// The largest input the sort hands to a comparison sort.
 const TINY: usize = 32;
@@ -28,6 +30,11 @@ type Place = (usize, u32);
 fn number(words: &[u32]) -> u64 {
     let half = |at: usize| u64::from(words.get(at).copied().unwrap_or(0));
     half(0) | (half(1) << 32)
+}
+
+/// The two words that hold the number of a record.
+const fn words(number: u64) -> [u32; TAIL] {
+    [id(number), id(number >> 32)]
 }
 
 /// The byte of a record at a byte place.
@@ -76,37 +83,40 @@ impl Records {
         4 * self.words.len() as u64
     }
 
-    /// Spends the lines the records grow onto when some more are added.
-    fn grow<E>(&self, added: usize, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<(), E> {
-        let record = 4 * (self.arity + TAIL) as u64;
-        let after = self.bytes() + record * added as u64;
-        match lines(after) - lines(self.bytes()) {
-            0 => Ok(()),
-            steps => spend(steps),
-        }
+    /// The bytes the records request besides themselves.
+    #[must_use]
+    pub const fn memory(&self) -> u64 {
+        bytes_of::<u32>(self.words.capacity())
     }
 
-    /// The two words that hold the number of the next record.
-    const fn tail(&self) -> [u32; TAIL] {
-        [id(self.count), id(self.count >> 32)]
+    /// Spends the lines the records grow onto when some more are added, and
+    /// makes room for them.
+    fn grow<A: Account + ?Sized>(&mut self, added: usize, account: &mut A) -> Result<(), A::Stop> {
+        let stride = self.arity + TAIL;
+        let after = self.bytes() + 4 * stride as u64 * added as u64;
+        match lines(after) - lines(self.bytes()) {
+            0 => {}
+            steps => account.spend(steps)?,
+        }
+        grow(&mut self.words, stride.saturating_mul(added), account)
     }
 
     /// Adds one row as a record. A row of another arity adds nothing.
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn push<E>(
+    /// Returns the first stop of the account.
+    pub fn push<A: Account + ?Sized>(
         &mut self,
         row: &[u32],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
         if row.len() != self.arity {
             return Ok(());
         }
-        self.grow(1, spend)?;
+        self.grow(1, account)?;
         self.words.extend_from_slice(row);
-        self.words.extend(self.tail());
+        self.words.extend(words(self.count));
         self.count += 1;
         Ok(())
     }
@@ -119,31 +129,39 @@ impl Records {
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn extend<E>(
+    /// Returns the first stop of the account.
+    pub fn extend<A: Account + ?Sized>(
         &mut self,
         solutions: &Solutions,
         head: &[Slot<u32>],
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
         let added = solutions.len();
         let column = |slot: &Slot<u32>| match *slot {
             Slot::Constant(_) => Some(None),
             Slot::Variable(variable) => solutions.column(variable).map(Some),
         };
-        let Some(columns) = head.iter().map(column).collect::<Option<Vec<_>>>() else {
-            return Ok(());
-        };
         if head.len() != self.arity || added == 0 {
             return Ok(());
         }
+        let mut scratch = Scratch::default();
+        // The list of the columns grows by itself.
+        let listed = lists_bytes::<Option<&[u32]>>(1, head.len());
+        scratch.hold(listed, account)?;
+        let Some(columns) = head.iter().map(column).collect::<Option<Vec<_>>>() else {
+            scratch.end(account);
+            return Ok(());
+        };
         let read = columns.iter().flatten().count() as u64;
         if read > 0 {
-            spend(read * lines(4 * added as u64))?;
+            account.spend(read * lines(4 * added as u64))?;
         }
-        self.grow(added, spend)?;
+        self.grow(added, account)?;
         let stride = self.arity + TAIL;
-        let mut fresh = vec![0; added * stride];
+        let before = self.words.len();
+        self.words.resize(before + added * stride, 0);
+        let mut count = self.count;
+        let fresh = self.words.get_mut(before..).unwrap_or(&mut []);
         for (position, (slot, column)) in head.iter().zip(&columns).enumerate() {
             let records = fresh.chunks_exact_mut(stride);
             let slots = records.filter_map(|record| record.get_mut(position));
@@ -155,11 +173,12 @@ impl Records {
         }
         for record in fresh.chunks_exact_mut(stride) {
             if let Some(tail) = record.get_mut(self.arity..) {
-                tail.copy_from_slice(&self.tail());
+                tail.copy_from_slice(&words(count));
             }
-            self.count += 1;
+            count += 1;
         }
-        self.words.append(&mut fresh);
+        self.count = count;
+        scratch.end(account);
         Ok(())
     }
 
@@ -172,31 +191,46 @@ impl Records {
     /// each such byte, and moves the records once for each such byte,
     /// which is two passes.
     ///
+    /// The sort holds as memory a second copy of the records and the counts.
+    /// It gives them back at its end, and the sorted records stay held at
+    /// [`Sorted::memory`].
+    ///
     /// # Errors
     ///
-    /// Returns the first error of `spend`.
-    pub fn sort<E>(mut self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<Sorted, E> {
+    /// Returns the first stop of the account.
+    pub fn sort<A: Account + ?Sized>(mut self, account: &mut A) -> Result<Sorted, A::Stop> {
         let stride = self.arity + TAIL;
         let pass = lines(self.bytes());
+        let mut scratch = Scratch::default();
+        scratch.hold(bytes_of::<(u32, u32, [Place; 4])>(self.arity), account)?;
         if self.words.len() / stride > TINY {
-            spend(pass)?;
+            account.spend(pass)?;
             let places = self.places();
             if !places.is_empty() {
-                spend(pass + COUNTS * places.len() as u64)?;
+                account.spend(pass + COUNTS * places.len() as u64)?;
+                scratch.hold(bytes_of::<[usize; 256]>(places.len()), account)?;
                 let counts = self.counts(&places);
+                let copied = bytes_of::<u32>(self.words.len());
+                account.hold(Quantity::Memory, copied)?;
                 let mut spare = vec![0; self.words.len()];
                 for (table, &place) in counts.iter().zip(&places) {
-                    spend(2 * pass)?;
+                    account.spend(2 * pass)?;
                     self.scatter(table, place, &mut spare);
                     mem::swap(&mut self.words, &mut spare);
                 }
+                account.release(Quantity::Memory, bytes_of::<u32>(spare.capacity()));
             }
         } else if self.words.len() / stride > 1 {
-            spend(2 * pass)?;
+            account.spend(2 * pass)?;
+            scratch.hold(bytes_of::<&[u32]>(TINY), account)?;
+            account.hold(Quantity::Memory, bytes_of::<u32>(self.words.len()))?;
             let mut records: Vec<&[u32]> = self.words.chunks_exact(stride).collect();
             records.sort_by_key(|record| record.get(..self.arity));
+            let before = self.memory();
             self.words = records.concat();
+            account.release(Quantity::Memory, before);
         }
+        scratch.end(account);
         Ok(Sorted {
             arity: self.arity,
             words: self.words,
@@ -218,7 +252,7 @@ impl Records {
             ascending &= before <= row;
             before = row;
         }
-        let mut places = Vec::new();
+        let mut places = Vec::with_capacity(4 * self.arity);
         if ascending {
             return places;
         }
@@ -271,45 +305,58 @@ pub struct Sorted {
 }
 
 impl Sorted {
+    /// The bytes the records request besides themselves.
+    #[must_use]
+    pub const fn memory(&self) -> u64 {
+        bytes_of::<u32>(self.words.capacity())
+    }
+
     /// The run of the rows that no held run holds, and the candidate kept
     /// for each of those rows, in row order.
     ///
     /// The rows of the run are annotated from `first` on in row order. For
     /// each row that is not held, `pick` receives the ascending numbers of
-    /// the records of that row and the spend, and returns the number to
-    /// keep. A held run of another arity holds no row.
+    /// the records of that row and the account, and returns the number to
+    /// keep. It is asked before the row is written, so it can hold what the
+    /// row counts as. A held run of another arity holds no row.
     ///
     /// The pass spends the lines of the records, the lines each search of
     /// a held run brings in until one holds the row, and [`Run::lines`] of
-    /// the run it builds.
+    /// the run it builds. The run and the list of candidates stay held as
+    /// memory, at [`Run::memory`] and at the capacity of the list.
     ///
     /// # Errors
     ///
-    /// Returns the first error of `spend` or of `pick`.
-    pub fn run<E, S>(
+    /// Returns the first stop of the account or of `pick`.
+    pub fn run<E, A>(
         &self,
         held: &[&Run],
         first: u64,
-        pick: &mut impl FnMut(&[u64], &mut S) -> Result<u64, E>,
-        spend: &mut S,
+        pick: &mut impl FnMut(&[u64], &mut A) -> Result<u64, E>,
+        account: &mut A,
     ) -> Result<(Run, Vec<u64>), E>
     where
-        S: FnMut(u64) -> Result<(), E>,
+        A: Account + ?Sized,
+        E: From<A::Stop>,
     {
         if self.words.is_empty() {
             return Ok((Run::default(), Vec::new()));
         }
-        spend(lines(4 * self.words.len() as u64))?;
+        account.spend(lines(4 * self.words.len() as u64))?;
         let fits = |run: &&Run| !run.is_empty() && run.arity() == self.arity;
-        let held = held.iter().copied().filter(fits);
-        let mut seeks: Vec<Seek<'_>> = held.map(Seek::new).collect();
-        let mut rows = Rows::new(self.arity);
+        let mut scratch = Scratch::default();
+        let seeking = seeking(self.arity).saturating_mul(held.len() as u64);
+        scratch.hold(seeking, account)?;
+        let mut seeks: Vec<Seek<'_>> = Vec::with_capacity(held.len());
+        seeks.extend(held.iter().copied().filter(fits).map(Seek::new));
+        let mut rows = Rows::new(self.arity, account)?;
         let (mut chosen, mut group) = (Vec::new(), Vec::new());
         let mut records = self.words.chunks_exact(self.arity + TAIL).peekable();
         while let Some(record) = records.next() {
             let Some((row, tail)) = record.split_at_checked(self.arity) else {
                 continue;
             };
+            scratch.grow(&mut group, 1, account)?;
             group.push(number(tail));
             if records
                 .peek()
@@ -319,18 +366,22 @@ impl Sorted {
             }
             let mut found = false;
             for seek in &mut seeks {
-                let (low, high) = seek.range(row, spend)?;
+                let (low, high) = seek.range(row, account)?;
                 found = low < high;
                 if found {
                     break;
                 }
             }
             if !found {
-                rows.push(row, first.saturating_add(chosen.len() as u64), spend)?;
-                chosen.push(pick(&group, spend)?);
+                let kept = pick(&group, account)?;
+                rows.push(row, first.saturating_add(chosen.len() as u64), account)?;
+                grow(&mut chosen, 1, account)?;
+                chosen.push(kept);
             }
             group.clear();
         }
-        Ok((rows.finish(spend)?, chosen))
+        let run = rows.finish(account)?;
+        scratch.end(account);
+        Ok((run, chosen))
     }
 }

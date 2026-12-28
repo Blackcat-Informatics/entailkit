@@ -6,8 +6,8 @@
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 
-use entailkit_core::Digest;
-use entailkit_evidence::{Closure, Mismatch};
+use entailkit_core::{Digest, bytes_of, map_bytes};
+use entailkit_evidence::{Closure, Meter, Mismatch};
 use entailkit_ir::{PreparedTheory, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
 
@@ -34,11 +34,13 @@ impl Closed {
         theory: &PreparedTheory,
         relation: SymbolId,
         premises: &[ScopeId],
+        meter: &mut dyn Meter,
     ) -> Result<Self, Refusal> {
         theory.terms().symbol_digest(relation)?;
+        let scopes = crate::copied(premises, meter)?;
         Ok(Self {
             snapshot: theory.snapshot(),
-            scopes: premises.into(),
+            scopes,
             relation,
         })
     }
@@ -55,6 +57,12 @@ impl Closed {
         &self.scopes
     }
 
+    /// The bytes the statement requests besides itself.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        bytes_of::<ScopeId>(self.scopes.len())
+    }
+
     /// The relation whose support the closure holds.
     #[must_use]
     pub const fn relation(&self) -> SymbolId {
@@ -68,9 +76,8 @@ impl Closed {
 pub(crate) fn check(
     reader: &mut Reader<'_>,
     relation: SymbolId,
-    premises: &[ScopeId],
     closure: &Closure,
-) -> Result<Closed, Refusal> {
+) -> Result<(), Refusal> {
     let tables = interpretation::satisfied(reader, &closure.interpretation)?;
     if !tables.contains_key(&(Sign::Positive, relation)) {
         return Err(Mismatch::Uncovered.into());
@@ -78,6 +85,9 @@ pub(crate) fn check(
     let conclusions = derivation::replay(reader, &closure.derivation)?;
     // Each concluded row, with whether a table has listed it.
     let mut grounds: BTreeMap<(Sign, SymbolId, &[TermId]), bool> = BTreeMap::new();
+    reader.hold(map_bytes::<((Sign, SymbolId, &[TermId]), bool)>(
+        conclusions.len(),
+    ))?;
     for held in &conclusions {
         reader
             .meter
@@ -98,5 +108,5 @@ pub(crate) fn check(
             }
         }
     }
-    Closed::new(reader.theory, relation, premises)
+    Ok(())
 }

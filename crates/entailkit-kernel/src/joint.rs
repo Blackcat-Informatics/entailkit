@@ -11,6 +11,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
+use entailkit_core::{bytes_of, gather_bytes, lists_bytes, map_bytes};
 use entailkit_evidence::{Block, Position, Reach, Uncertain};
 
 use crate::block::replayed;
@@ -39,8 +40,10 @@ pub(crate) fn check(
     let laws = laws(reader)?;
     let listed = listed(reader, &laws, reaches)?;
     let heads = laws.iter().flat_map(|law| law.head.values().flatten());
+    reader.hold(gather_bytes::<&Position>(heads.clone().count()))?;
     let written: BTreeSet<&Position> = heads.collect();
     for (&(rule, variable), &(entry, reach)) in &listed {
+        let mark = reader.mark();
         let sites = Sites::read(reader, &written, entry, reach)?;
         for (position, law) in (0_u32..).zip(&laws) {
             reader.meter.reserve(1)?;
@@ -66,6 +69,7 @@ pub(crate) fn check(
                 }
             }
         }
+        reader.rewind(mark);
     }
     Ok(())
 }
@@ -73,12 +77,17 @@ pub(crate) fn check(
 /// Reads the positions of every rule.
 fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
     let theory = reader.theory;
+    reader.hold(bytes_of::<Law>(theory.rules().len()))?;
     let mut laws = Vec::with_capacity(theory.rules().len());
     for rule in theory.rules() {
         reader.meter.reserve(1)?;
         let mut read = |atoms| -> Result<_, Refusal> {
             let mut held: BTreeMap<u32, Vec<Position>> = BTreeMap::new();
-            for (variable, position) in places(reader, atoms, rule)? {
+            let places = places(reader, atoms, rule)?;
+            let lists = map_bytes::<(u32, Vec<Position>)>(places.len());
+            let listed = lists_bytes::<Position>(places.len(), places.len());
+            reader.hold(lists.saturating_add(listed))?;
+            for (variable, position) in places {
                 held.entry(variable).or_default().push(position);
             }
             Ok(held)
@@ -99,6 +108,7 @@ fn listed<'a>(
     laws: &[Law],
     reaches: &'a [Reach],
 ) -> Result<Reaches<'a>, Refusal> {
+    reader.hold(map_bytes::<((u32, u32), (u32, &Reach))>(reaches.len()))?;
     let mut listed = Reaches::new();
     for (entry, reach) in reaches.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -137,6 +147,10 @@ impl<'a> Sites<'a> {
         entry: u32,
         reach: &'a Reach,
     ) -> Result<Self, Refusal> {
+        let number = reach.positions.len();
+        let slots = map_bytes::<(Slot, Vec<&Position>)>(number);
+        let listed = lists_bytes::<&Position>(number, number).saturating_add(slots);
+        reader.hold(map_bytes::<&Position>(number).saturating_add(listed))?;
         let mut sites = Self {
             entry,
             held: BTreeSet::new(),

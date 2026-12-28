@@ -18,17 +18,20 @@ use alloc::collections::btree_map::Entry as Slotted;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
+use core::mem;
 
-use entailkit_core::Digest;
-use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, map_bytes};
+use entailkit_evidence::{ChaseRow, ChaseTable, Meter, Mismatch, Value, proof_size};
 use entailkit_ir::{PreparedTheory, ScopeId, SignedAtom};
 use entailkit_relations::{Records, Run, Slot, Solutions, merged};
 
+use entailkit_terms::TermId;
+
 use crate::Halt;
-use crate::commit::identity;
+use crate::commit::{earliest, identity, room, runs};
 use crate::program::{Node, Program, Reader};
-use crate::propose::{Witnesses, witness};
-use crate::rounds::{Lowered, lower, lowered, run};
+use crate::propose::{Witnesses, forget, witness};
+use crate::rounds::{Lowered, extended, lower, lowered, run};
 use crate::state::{Entry, Materialization, Origin, SETTLED};
 
 /// An atom of a rule, read for an [`Instance`].
@@ -63,10 +66,11 @@ impl Pattern {
     #[must_use]
     pub fn row(&self) -> Option<Box<[u32]>> {
         let id = |slot: &Slot<u32>| match *slot {
-            Slot::Constant(id) => Some(id),
-            Slot::Variable(_) => None,
+            Slot::Constant(id) => Ok(id),
+            Slot::Variable(_) => Err(()),
         };
-        self.slots.iter().map(id).collect()
+        let row = listed(self.slots.iter().map(id));
+        row.ok().map(Vec::into_boxed_slice)
     }
 }
 
@@ -87,6 +91,9 @@ pub enum Ground<'a> {
     /// The caller gave it, as the row of this number among all it gave.
     Given(usize),
 }
+
+/// A size that does not fit.
+const FAULT: Halt = Halt::Failed(Mismatch::Length);
 
 /// The rows before a pass and the rows it added, of one relation.
 type Split = (Run, Run);
@@ -112,6 +119,28 @@ pub struct Passes {
     given: usize,
 }
 
+impl Passes {
+    /// The facts of every pass through the last whole step.
+    #[must_use]
+    pub fn record(&self) -> crate::FactRecord<'_> {
+        self.state.record_of_facts()
+    }
+
+    /// The facts of every pass so far.
+    #[must_use]
+    pub fn facts(&self) -> u64 {
+        self.state.facts()
+    }
+
+    /// The bytes the passes request besides themselves. An instance holds
+    /// this memory for as long as it holds the passes.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        let starts = bytes_of::<usize>(self.starts.capacity());
+        starts.saturating_add(self.state.memory())
+    }
+}
+
 /// The rows of every signed relation of a theory, closed under its rules
 /// with no existential variable.
 ///
@@ -132,6 +161,8 @@ pub struct Instance<'a> {
     passes: &'a mut Passes,
     /// The relations read in two parts since the last pass closed.
     split: BTreeMap<usize, Split>,
+    /// The memory of all of this but the passes and the rows in two parts.
+    memory: Scratch,
 }
 
 impl core::fmt::Debug for Instance<'_> {
@@ -167,17 +198,31 @@ impl<'a> Instance<'a> {
         meter: &mut dyn Meter,
     ) -> Result<Self, Halt> {
         meter.reserve(premises.len() as u64)?;
+        let mut reader = Reader::new(theory, meter);
+        let chosen = gather_bytes::<ScopeId>(premises.len());
+        reader.memory.hold(chosen, reader.meter)?;
         let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
-        let mut reader = Reader { theory, meter };
         let (program, named) = reader.whole()?;
+        let listed = bytes_of::<TermId>(named.capacity());
+        let mark = reader.memory.held().saturating_sub(listed);
         let state = &mut passes.state;
         if passes.starts.is_empty() {
             let dictionary = reader.constants(&program, named)?;
-            state.begin(&program.nodes, &selected, dictionary);
+            state.begin(&program.nodes, &selected, dictionary, reader.meter)?;
+            grow(&mut passes.starts, 1, reader.meter)?;
             passes.starts.push(0);
-        } else if state.nodes != program.nodes || !state.selection.iter().eq(&selected) {
-            return Err(Halt::Failed(Mismatch::Foreign));
+        } else {
+            drop(named);
+            if state.nodes != program.nodes || !state.selection.iter().eq(&selected) {
+                return Err(Halt::Failed(Mismatch::Foreign));
+            }
+            reader.memory.rewind(mark, reader.meter);
         }
+        let number = program.nodes.len();
+        let listed = bytes_of::<Vec<Lowered>>(program.strata.len());
+        let listed = listed.saturating_add(gather_bytes::<(Node, usize)>(number));
+        let listed = listed.saturating_add(map_bytes::<(usize, Split)>(number));
+        reader.memory.hold(listed, reader.meter)?;
         let mut plans = Vec::with_capacity(program.strata.len());
         for stratum in &program.strata {
             plans.push(lower(&stratum.plans, &state.dictionary, &mut reader)?);
@@ -192,10 +237,12 @@ impl<'a> Instance<'a> {
             plans,
             passes,
             split: BTreeMap::new(),
+            memory: reader.memory,
         })
     }
 
-    /// Reads an atom of a rule with a number of variables.
+    /// Reads an atom of a rule with a number of variables. The memory of the
+    /// pattern is held until the instance ends.
     ///
     /// # Errors
     ///
@@ -204,27 +251,35 @@ impl<'a> Instance<'a> {
     /// a variable of the rule, and [`Halt::Failed`] for an atom of another
     /// theory.
     pub fn pattern(
-        &self,
+        &mut self,
         atom: &SignedAtom,
         variables: usize,
         meter: &mut dyn Meter,
     ) -> Result<Pattern, Halt> {
         let fault = Halt::Failed(Mismatch::Foreign);
         meter.reserve(variables as u64)?;
-        let mut reader = self.reader(meter);
-        let slots = reader.operands(atom, &mut vec![false; variables])?;
-        let node = self.index.get(&(atom.sign, atom.relation)).copied();
-        Ok(Pattern {
-            node: node.ok_or(fault)?,
-            slots: lowered(&slots, &self.passes.state.dictionary, &mut reader)?,
-        })
-    }
-
-    const fn reader<'m>(&self, meter: &'m mut dyn Meter) -> Reader<'a, 'm> {
-        Reader {
-            theory: self.theory,
-            meter,
-        }
+        let mut reader = Reader::new(self.theory, meter);
+        reader.memory = mem::take(&mut self.memory);
+        let mark = reader.memory.held();
+        let pattern = (|| {
+            reader
+                .memory
+                .hold(bytes_of::<bool>(variables), reader.meter)?;
+            let slots = reader.operands(atom, &mut vec![false; variables])?;
+            let node = self.index.get(&(atom.sign, atom.relation)).copied();
+            Ok(Pattern {
+                node: node.ok_or(fault)?,
+                slots: lowered(&slots, &self.passes.state.dictionary, &mut reader)?,
+            })
+        })();
+        let kept = pattern
+            .as_ref()
+            .map_or(0, |p| bytes_of::<Slot<u32>>(p.slots.capacity()));
+        reader
+            .memory
+            .rewind(mark.saturating_add(kept), reader.meter);
+        self.memory = reader.memory;
+        pattern
     }
 
     /// Adds every row that follows from the rows by the rules with no
@@ -237,7 +292,7 @@ impl<'a> Instance<'a> {
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
     pub fn close(&mut self, meter: &mut dyn Meter) -> Result<(), Halt> {
         let theory = self.theory;
-        let mut reader = Reader { theory, meter };
+        let mut reader = Reader::new(theory, meter);
         let state = &mut self.passes.state;
         run(
             &self.program,
@@ -245,13 +300,16 @@ impl<'a> Instance<'a> {
             state,
             &mut reader,
             &self.selected,
-        )
+        )?;
+        reader.end();
+        Ok(())
     }
 
     /// The ways a body holds in the closed rows that read a row added in
     /// the last pass, each way once: one batch for each literal, of the ways
     /// in which it is the last to read such a row. A body with no literal
-    /// holds once, in pass zero.
+    /// holds once, in pass zero. The capacity of the list is held as memory,
+    /// and each batch at [`Solutions::memory`].
     ///
     /// The ways follow the content of the rows. A relation is parted once in
     /// a pass into the rows before it and the rows it added, and that spends
@@ -274,8 +332,10 @@ impl<'a> Instance<'a> {
                 return Ok(Vec::new());
             }
             meter.reserve(1_u64.saturating_add(variables as u64))?;
-            return Ok(vec![Solutions::start(variables)]);
+            meter.hold(Quantity::Memory, bytes_of::<Solutions>(1))?;
+            return Ok(vec![Solutions::start(variables, meter)?]);
         }
+        meter.hold(Quantity::Memory, bytes_of::<Solutions>(body.len()))?;
         let mut batches = Vec::with_capacity(body.len());
         for (newest, read) in body.iter().enumerate() {
             let added = self.split.get(&read.node).map(|(_, added)| added);
@@ -284,7 +344,7 @@ impl<'a> Instance<'a> {
                 continue;
             }
             meter.reserve(1_u64.saturating_add(variables as u64))?;
-            let mut solutions = Solutions::start(variables);
+            let mut solutions = Solutions::start(variables, meter)?;
             for (place, pattern) in body.iter().enumerate() {
                 if solutions.is_empty() {
                     break;
@@ -298,9 +358,11 @@ impl<'a> Instance<'a> {
                     core::cmp::Ordering::Greater => &[before],
                 };
                 meter.reserve(1)?;
-                solutions = solutions.extend(&pattern.slots, runs, &mut spend(meter))?;
+                solutions = extended(&solutions, &pattern.slots, runs, meter)?;
             }
-            if !solutions.is_empty() {
+            if solutions.is_empty() {
+                meter.release(Quantity::Memory, solutions.memory());
+            } else {
                 batches.push(solutions);
             }
         }
@@ -313,16 +375,36 @@ impl<'a> Instance<'a> {
         if let Slotted::Vacant(slot) = self.split.entry(node) {
             let fault = Halt::Failed(Mismatch::Length);
             let extent = self.passes.state.extents.get(node).ok_or(fault)?;
-            let runs: Vec<&Run> = extent.rows.runs().collect();
+            let mut scratch = Scratch::default();
+            let runs = runs(&extent.rows, &mut scratch, meter)?;
             let start = self.passes.starts.last().map_or(0, |&start| start as u64);
-            let before = merged(&runs, &mut |fact| fact < start, &mut spend(meter))?;
-            let added = merged(&runs, &mut |fact| fact >= start, &mut spend(meter))?;
+            let before = merged(&runs, &mut |fact| fact < start, meter)?;
+            let added = merged(&runs, &mut |fact| fact >= start, meter)?;
+            scratch.end(meter);
             slot.insert((before, added));
         }
         Ok(())
     }
 
-    /// Extends some solutions by every row that an atom reads.
+    /// Gives back the memory of the relations that were read in two parts.
+    fn join(&mut self, meter: &mut dyn Meter) {
+        let split = self.split.values();
+        let parted = split.fold(0, |sum, (before, added)| {
+            sum + before.memory() + added.memory()
+        });
+        self.split.clear();
+        meter.release(Quantity::Memory, parted);
+    }
+
+    /// Ends the use of the passes and gives back the memory of what the
+    /// instance holds beside them.
+    pub fn end(mut self, meter: &mut dyn Meter) {
+        self.join(meter);
+        self.memory.end(meter);
+    }
+
+    /// Extends some solutions by every row that an atom reads. The memory
+    /// of those solutions stays held beside that of the result.
     ///
     /// # Errors
     ///
@@ -336,8 +418,11 @@ impl<'a> Instance<'a> {
         meter.reserve(1)?;
         let extent = self.passes.state.extents.get(pattern.node);
         let extent = extent.ok_or(Halt::Failed(Mismatch::Length))?;
-        let runs: Vec<&Run> = extent.rows.runs().collect();
-        solutions.extend(&pattern.slots, &runs, &mut spend(meter))
+        let mut scratch = Scratch::default();
+        let runs = runs(&extent.rows, &mut scratch, meter)?;
+        let found = solutions.extend(&pattern.slots, &runs, meter)?;
+        scratch.end(meter);
+        Ok(found)
     }
 
     /// The content identity of the value with an id: the digest of a
@@ -404,27 +489,45 @@ impl<'a> Instance<'a> {
         if u32::try_from(end).is_err() {
             return Err(fault);
         }
+        let mut scratch = Scratch::default();
+        let nodes = self.program.nodes.len();
+        let listed = map_bytes::<(usize, Vec<usize>)>(rows.len().min(nodes));
+        // A list that doubles holds at most three times its entries.
+        let numbers = bytes_of::<usize>(rows.len()).saturating_mul(4);
+        scratch.hold(listed.saturating_add(numbers), meter)?;
         let mut listed: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for (number, (pattern, _)) in rows.iter().enumerate() {
             listed.entry(pattern.node).or_default().push(number);
         }
         let mut first = self.passes.state.facts.len();
-        let mut taken = Vec::with_capacity(self.program.nodes.len());
+        let mut taken = Vec::new();
+        scratch.grow(&mut taken, nodes, meter)?;
+        scratch.hold(bytes_of::<Vec<Entry>>(nodes), meter)?;
         for (node, extent) in self.passes.state.extents.iter().enumerate() {
             let numbers = listed.remove(&node).unwrap_or_default();
             let (run, entries) = self.enter(node, (witnesses, rows), &numbers, first, meter)?;
             first = first.saturating_add(entries.len());
             // Every relation takes a run, so that no newest run holds rows
             // of the pass before.
-            taken.push((extent.rows.push(run, &mut spend(meter))?, entries));
+            taken.push((extent.rows.push(run, meter)?, entries));
         }
+        let passes = &mut *self.passes;
+        let new = first.saturating_sub(passes.state.facts.len());
+        grow(&mut passes.state.facts, new, meter)?;
+        grow(&mut passes.starts, 1, meter)?;
+        let issued = &mut passes.state.dictionary.witnesses;
+        grow(issued, witnesses.len(), meter)?;
         // Every step is reserved, so the pass opens whole.
-        self.split.clear();
+        self.join(meter);
         let passes = &mut *self.passes;
         passes.starts.push(passes.state.facts.len());
+        let mut added = Vec::with_capacity(nodes);
         for (extent, (push, entries)) in passes.state.extents.iter_mut().zip(taken) {
-            extent.rows.install(push);
-            passes.state.facts.extend(entries.into_iter().map(Some));
+            extent.rows.install(push, meter);
+            added.push(entries);
+        }
+        for entries in added {
+            passes.state.record(entries, meter);
         }
         let dictionary = &mut passes.state.dictionary;
         dictionary.witnesses.extend_from_slice(witnesses);
@@ -432,6 +535,7 @@ impl<'a> Instance<'a> {
         passes.state.stratum = 0;
         // Past the seed, a rule that reads no row is not applied again.
         passes.state.commit = SETTLED + 1;
+        scratch.end(meter);
         Ok(())
     }
 
@@ -454,15 +558,15 @@ impl<'a> Instance<'a> {
         let mut records = Records::new(arity);
         for number in numbers {
             let row = row(number).filter(|row| row.len() == arity).ok_or(fault)?;
-            records.push(row, &mut spend(meter))?;
+            records.push(row, meter)?;
         }
         let extent = self.passes.state.extents.get(node).ok_or(fault)?;
-        let held: Vec<&Run> = extent.rows.runs().collect();
-        let sorted = records.sort(&mut spend(meter))?;
-        let mut spending = spend(meter);
-        let mut least = |group: &[u64], _: &mut _| group.first().copied().ok_or(fault);
-        let (run, kept) = sorted.run(&held, first as u64, &mut least, &mut spending)?;
-        drop(spending);
+        let mut scratch = Scratch::default();
+        let held = runs(&extent.rows, &mut scratch, meter)?;
+        let sorted = records.sort(meter)?;
+        let (run, kept) = sorted.run(&held, first as u64, &mut earliest(fault), meter)?;
+        meter.release(Quantity::Memory, sorted.memory());
+        drop(sorted);
         let issued = self.issued();
         let identity = |&id: &u32| {
             let new = usize::try_from(id)
@@ -473,7 +577,10 @@ impl<'a> Instance<'a> {
                 |place| witnesses.get(place).copied().ok_or(fault),
             )
         };
-        let mut entries = Vec::with_capacity(kept.len());
+        let mut entries = room(kept.len(), meter)?;
+        let keys = bytes_of::<Digest>(arity).saturating_mul(kept.len() as u64);
+        meter.hold(Quantity::Memory, keys)?;
+        let numbers_held = bytes_of::<u64>(kept.capacity());
         for number in kept {
             let place = usize::try_from(number).ok();
             let number = place.and_then(|at| numbers.get(at)).ok_or(fault)?;
@@ -481,22 +588,27 @@ impl<'a> Instance<'a> {
             meter.reserve(2_u64.saturating_add(row.len() as u64))?;
             entries.push(Entry {
                 node,
-                key: row.iter().map(identity).collect::<Result<_, Halt>>()?,
+                key: listed(row.iter().map(identity))?.into(),
                 origin: Origin::Given(self.passes.given.saturating_add(*number)),
             });
         }
+        meter.release(Quantity::Memory, numbers_held);
+        scratch.end(meter);
         Ok((run, entries))
     }
 
     /// How each fact came to hold, in the order of their numbers. A fact
-    /// rests only on facts before it.
+    /// rests only on facts before it. The capacity of the list is held as
+    /// memory.
     ///
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
     pub fn grounds(&self, meter: &mut dyn Meter) -> Result<Vec<Ground<'_>>, Halt> {
-        let mut reader = self.reader(meter);
+        let mut reader = Reader::new(self.theory, meter);
         reader.meter.reserve(self.passes.state.facts.len() as u64)?;
+        let listed = bytes_of::<Ground<'_>>(self.passes.state.facts.len());
+        reader.meter.hold(Quantity::Memory, listed)?;
         let mut stating = Witnesses::new();
         let mut grounds = Vec::with_capacity(self.passes.state.facts.len());
         for entry in self.passes.state.facts.iter().flatten() {
@@ -520,37 +632,55 @@ impl<'a> Instance<'a> {
                 Origin::Given(number) => Ground::Given(*number),
             });
         }
+        forget(stating, reader.meter);
+        reader.end();
         Ok(grounds)
     }
 
     /// The rows of every signed relation that has one, each with the pass
-    /// that added it. The relations are in the order of their content.
+    /// that added it. The relations are in the order of their content. The
+    /// list and each table, at [`ChaseTable::memory`], are held as memory.
     ///
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
-    pub fn tables(&self, meter: &mut dyn Meter) -> Result<Box<[ChaseTable]>, Halt> {
-        let mut tables = Vec::new();
-        let mut account = spend(meter);
+    pub fn tables<'m>(&self, meter: &mut (dyn Meter + 'm)) -> Result<Box<[ChaseTable]>, Halt> {
+        let mut memory = Scratch::default();
+        let number = self.program.nodes.len();
+        // The tables move to a space of their own number.
+        memory.hold(bytes_of::<[ChaseTable; 2]>(number), meter)?;
+        let mut tables = Vec::with_capacity(number);
         for (&(sign, relation), extent) in self.program.nodes.iter().zip(&self.passes.state.extents)
         {
-            account(1)?;
-            let mut rows = Vec::new();
-            let mut read = |row: &[u32], fact: u64, account: &mut _| -> Result<(), Halt> {
-                step(account, 1_u64.saturating_add(row.len() as u64))?;
-                let values = row.iter().map(|&id| self.value(id));
-                let begun = self
-                    .passes
-                    .starts
-                    .partition_point(|&start| start as u64 <= fact);
-                rows.push(ChaseRow {
-                    values: values.collect::<Result<_, Halt>>()?,
-                    pass: u32::try_from(begun.saturating_sub(1)).unwrap_or(u32::MAX),
-                });
-                Ok(())
-            };
+            meter.reserve(1)?;
+            let number = extent.rows.runs().map(Run::len).sum::<u64>();
+            let number = usize::try_from(number).map_err(|_overflow| FAULT)?;
+            memory.hold(bytes_of::<ChaseRow>(number), meter)?;
+            let (mut rows, mut filled) = (Vec::with_capacity(number), false);
+            let mut read =
+                |row: &[u32], fact: u64, meter: &mut (dyn Meter + 'm)| -> Result<(), Halt> {
+                    let entries = 1_u64.saturating_add(row.len() as u64);
+                    meter.reserve(entries)?;
+                    if !filled {
+                        // The table of the first row is an entry of its own.
+                        meter.hold(Quantity::ProofBytes, proof_size(1, 0))?;
+                        filled = true;
+                    }
+                    meter.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
+                    memory.hold(bytes_of::<Value>(row.len()), meter)?;
+                    let values = listed(row.iter().map(|&id| self.value(id)))?;
+                    let begun = self
+                        .passes
+                        .starts
+                        .partition_point(|&start| start as u64 <= fact);
+                    rows.push(ChaseRow {
+                        values: values.into(),
+                        pass: u32::try_from(begun.saturating_sub(1)).unwrap_or(u32::MAX),
+                    });
+                    Ok(())
+                };
             for run in extent.rows.runs() {
-                run.each(&mut read, &mut account)?;
+                run.each(&mut read, meter)?;
             }
             if !rows.is_empty() {
                 tables.push(ChaseTable {
@@ -560,17 +690,10 @@ impl<'a> Instance<'a> {
                 });
             }
         }
-        Ok(tables.into())
+        let tables: Box<[ChaseTable]> = tables.into();
+        let rows = tables.iter().map(ChaseTable::memory).sum::<u64>();
+        let kept = bytes_of::<ChaseTable>(tables.len()).saturating_add(rows);
+        memory.keep(0, kept, meter);
+        Ok(tables)
     }
-}
-
-/// Spends steps on the account of an operator.
-fn step(account: &mut impl FnMut(u64) -> Result<(), Halt>, steps: u64) -> Result<(), Halt> {
-    account(steps)
-}
-
-/// A meter as the account that an operator of the relation store spends
-/// from. The account returns [`Halt::Stopped`] for a refused reservation.
-pub fn spend(meter: &mut dyn Meter) -> impl FnMut(u64) -> Result<(), Halt> {
-    move |steps| meter.reserve(steps).map_err(Halt::from)
 }

@@ -24,6 +24,7 @@ fn resource(steps: u64) -> ResourceEnvelope {
         steps,
         source_units: CAP,
         expanded_occurrences: CAP,
+        ..ResourceEnvelope::UNBOUNDED
     }
 }
 
@@ -215,7 +216,7 @@ impl Stream {
     pub(crate) fn new() -> Self {
         Self {
             state: Materialization::default(),
-            account: Ledger::new(CAP, &Cancellation::new()),
+            account: Ledger::new(CAP, entailkit::Amounts::UNBOUNDED, &Cancellation::new()),
         }
     }
 
@@ -259,7 +260,7 @@ impl Stream {
                 .cloned()
                 .collect();
             assert_eq!(table.rows.len(), 2);
-            let mut control = Ledger::new(CAP, &Cancellation::new());
+            let mut control = Ledger::new(CAP, entailkit::Amounts::UNBOUNDED, &Cancellation::new());
             assert!(matches!(
                 check_closure(&case.theory, root, &selected, &short, &mut control),
                 Err(entailkit_kernel::Refusal::Mismatch(

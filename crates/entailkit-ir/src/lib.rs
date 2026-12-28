@@ -27,10 +27,10 @@ mod theory;
 
 pub use compile::compile;
 pub use draft::{
-    Force, Literal, Premise, QueryRef, ScopeRef, Sign, SortRef, SymbolRef, TermRef, TheoryDraft,
-    TypeRef, VariableRef,
+    Force, Literal, Part, Premise, QueryRef, ScopeRef, Sign, SortRef, SymbolRef, TermRef,
+    TheoryDraft, TypeRef, VariableRef,
 };
-pub use error::{Fragment, TheoryError};
+pub use error::{Fragment, TheoryError, Unprepared};
 pub use theory::{
     Claim, Occurrence, OccurrenceId, Operand, Port, PreparedTheory, Query, Rule, ScopeId,
     SignedAtom, Site,

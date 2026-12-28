@@ -21,6 +21,7 @@ const WIDE: ResourceEnvelope = ResourceEnvelope {
     source_units: 1 << 40,
     expanded_occurrences: 1 << 40,
     steps: 1 << 60,
+    ..ResourceEnvelope::UNBOUNDED
 };
 
 /// What one attempt cost.

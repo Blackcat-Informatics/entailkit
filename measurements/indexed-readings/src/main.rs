@@ -119,11 +119,7 @@ impl Run {
 /// The reason the engine gives for refusing default negation.
 fn refusal() -> Result<String, String> {
     let engine = Engine::new(HostGrant {
-        resource: ResourceEnvelope {
-            source_units: u64::MAX,
-            expanded_occurrences: u64::MAX,
-            steps: u64::MAX,
-        },
+        resource: ResourceEnvelope::UNBOUNDED,
         scopes: ScopeGrant::Any,
     });
     let mut selection = Selection::signed_rules();

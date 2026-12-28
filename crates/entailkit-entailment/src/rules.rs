@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use entailkit_core::{Digest, Domain, KeyWriter};
+use entailkit_core::{Digest, Domain, KeySink, KeyWriter};
 
 /// The specification whose rule patterns and axiomatic triples the tables
 /// state.
@@ -152,7 +152,7 @@ pub(crate) enum Slot {
 }
 
 impl Slot {
-    fn write(self, key: &mut KeyWriter) {
+    fn write<S: KeySink>(self, key: &mut KeyWriter<S>) {
         match self {
             Self::Variable(variable) => key.uint(0).uint(u64::from(variable)),
             Self::Iri(name) => key.uint(1).text(name),
@@ -584,10 +584,11 @@ impl Profile {
     /// that do not run.
     ///
     /// It does not depend on a graph. Two versions of this package give one
-    /// identity to a profile exactly when these are equal.
+    /// identity to a profile exactly when these are equal. The report of a
+    /// stop names it, so it requests no memory.
     #[must_use]
     pub fn identity(self) -> Digest {
-        let mut key = KeyWriter::new(Domain::Regime, VERSION);
+        let mut key = KeyWriter::digesting(Domain::Regime, VERSION);
         key.text(SPECIFICATION).text(self.id());
         key.uint(self.clauses().count() as u64);
         for clause in self.clauses() {
@@ -617,7 +618,7 @@ impl Profile {
                 }
             }
         }
-        key.finish().digest()
+        key.sum()
     }
 
     /// Whether some rule of the profile creates a node. The closure of such

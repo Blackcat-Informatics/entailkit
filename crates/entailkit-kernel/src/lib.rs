@@ -54,7 +54,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::Digest;
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, gather_bytes};
 use entailkit_evidence::{
     Body, Charge, Chase, ChaseFault, Closure, Evidence, Meter, Mismatch, Stop, Uncertain,
     Unsupported,
@@ -141,6 +141,7 @@ impl From<TermError> for Refusal {
 /// Checks one piece of evidence against the admitted inputs.
 ///
 /// Every reservation of the check is attributed to [`Charge::Checking`].
+/// The judgment is held as memory at [`Judgment::memory`].
 ///
 /// # Errors
 ///
@@ -177,7 +178,9 @@ pub fn check(
         }
         Body::Chase(chase) => (chase::check(&mut reader, question, chase)?, None),
     };
-    Ok(Judgment::new(inputs, finding, height))
+    drop(reader);
+    let scopes = copied(inputs.premises, meter)?;
+    Ok(Judgment::new(inputs, scopes, finding, height))
 }
 
 /// Checks that a closure holds exactly the rows of a relation that follow
@@ -190,7 +193,9 @@ pub fn check(
 /// not follow, and no row is listed twice. The first part takes the steps
 /// of the check of an interpretation and the second those of the check of a
 /// derivation, with one step more for each conclusion, for each row and for
-/// each of their terms. Every reservation is attributed to [`Charge::Checking`].
+/// each of their terms. Every reservation is attributed to
+/// [`Charge::Checking`]. The statement is held as memory at
+/// [`Closed::memory`].
 ///
 /// # Errors
 ///
@@ -209,7 +214,9 @@ pub fn check_closure(
     meter: &mut dyn Meter,
 ) -> Result<Closed, Refusal> {
     let mut reader = Reader::open(theory, premises, closure.snapshot, meter)?;
-    closure::check(&mut reader, relation, premises, closure)
+    closure::check(&mut reader, relation, closure)?;
+    drop(reader);
+    Closed::new(theory, relation, premises, meter)
 }
 
 /// Checks a chase that is asked nothing, for the rows of a relation.
@@ -222,7 +229,8 @@ pub fn check_closure(
 /// a row that no step concludes and a trigger that did not fire are refused.
 /// Every other relation of the theory is closed with it, and one with no
 /// table has no row. Every reservation is attributed to
-/// [`Charge::Checking`].
+/// [`Charge::Checking`]. The statement is held as memory at
+/// [`Closed::memory`].
 ///
 /// # Errors
 ///
@@ -238,7 +246,15 @@ pub fn check_chase(
 ) -> Result<Closed, Refusal> {
     let mut reader = Reader::read(theory, premises, meter)?;
     chase::closed(&mut reader, None, chase)?;
-    Closed::new(theory, relation, premises)
+    drop(reader);
+    Closed::new(theory, relation, premises, meter)
+}
+
+/// Copies the selected scopes for what a check states, once the copy is
+/// held.
+fn copied(premises: &[ScopeId], meter: &mut dyn Meter) -> Result<Box<[ScopeId]>, Stop> {
+    meter.hold(Quantity::Memory, bytes_of::<ScopeId>(premises.len()))?;
+    Ok(premises.into())
 }
 
 /// The refusal of a theory for its existential rule at a position.
@@ -265,10 +281,23 @@ struct Ground {
 }
 
 /// The theory, the selected scopes and the meter of one check.
+///
+/// The check holds the memory of everything it builds, from the sizes of the
+/// theory and of the evidence it is given. A function of a check returns a
+/// value whose memory is held.
 struct Reader<'a> {
     theory: &'a PreparedTheory,
     scopes: BTreeSet<ScopeId>,
     meter: &'a mut dyn Meter,
+    memory: Scratch,
+}
+
+impl Drop for Reader<'_> {
+    fn drop(&mut self) {
+        // A sibling can reserve these bytes as soon as they are released.
+        drop(core::mem::take(&mut self.scopes));
+        self.rewind(0);
+    }
 }
 
 impl<'a> Reader<'a> {
@@ -309,20 +338,45 @@ impl<'a> Reader<'a> {
     ) -> Result<Self, Refusal> {
         meter.attribute(Charge::Checking);
         meter.reserve(premises.len() as u64)?;
+        let mut memory = Scratch::default();
+        memory.hold(gather_bytes::<ScopeId>(premises.len()), meter)?;
         Ok(Self {
             theory,
             scopes: premises.iter().copied().collect(),
             meter,
+            memory,
         })
     }
 }
 
 impl Reader<'_> {
+    /// Holds the memory of something the check builds.
+    fn hold(&mut self, bytes: u64) -> Result<(), Stop> {
+        self.memory.hold(bytes, self.meter)
+    }
+
+    /// Makes room in a list and holds it.
+    fn grow<T>(&mut self, list: &mut Vec<T>) -> Result<(), Stop> {
+        self.memory.grow(list, 1, self.meter)
+    }
+
+    /// The memory held so far, for a later [`Reader::rewind`].
+    const fn mark(&self) -> u64 {
+        self.memory.held()
+    }
+
+    /// Gives back everything held since a mark, when the values it is of
+    /// are dropped.
+    fn rewind(&mut self, mark: u64) {
+        self.memory.rewind(mark, self.meter);
+    }
+
     /// Reads the arguments of an atom that belongs to a declaration with
     /// `width` variables.
     fn pattern(&mut self, atom: &SignedAtom, width: u32) -> Result<Vec<Operand>, Refusal> {
         let arguments = self.theory.arguments(atom.term)?;
         self.meter.reserve(arguments.len() as u64)?;
+        self.hold(bytes_of::<Operand>(arguments.len()))?;
         let mut operands = Vec::with_capacity(arguments.len());
         for (position, &argument) in (0_u32..).zip(arguments) {
             let Some(operand) = self.theory.operand(argument, width)? else {
@@ -337,7 +391,10 @@ impl Reader<'_> {
     /// Reconstructs an atom of the theory under a substitution that gives
     /// one term for each variable of its declaration.
     fn instance(&mut self, atom: &SignedAtom, substitution: &[TermId]) -> Result<Ground, Refusal> {
+        let mark = self.mark();
         let operands = self.pattern(atom, count(substitution.len()))?;
+        let boxed = bytes_of::<TermId>(operands.len());
+        self.hold(boxed)?;
         let mut arguments = Vec::with_capacity(operands.len());
         for (position, operand) in (0_u32..).zip(operands) {
             let value = match operand {
@@ -353,6 +410,8 @@ impl Reader<'_> {
             };
             arguments.push(value);
         }
+        // The operands are dropped and the arguments stay.
+        self.rewind(mark.saturating_add(boxed));
         Ok(Ground {
             sign: atom.sign,
             relation: atom.relation,

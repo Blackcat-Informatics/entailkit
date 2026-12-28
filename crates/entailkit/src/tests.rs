@@ -11,9 +11,9 @@ use alloc::vec::Vec;
 use crate::{
     Bound, Cause, ClosureKey, ContractError, Descriptor, Digest, Engine, Envelopes,
     EpistemicEnvelope, Force, HandleError, HostGrant, Incompatibility, Kind, Literal, MAX_ORDER,
-    Negation, Port, PreparedTheory, QueryRef, Rejection, Request, RequestError, ResourceEnvelope,
-    ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft, TheoryError, TypeRef,
-    ValueEnvelope, VariableRef,
+    Negation, Port, PreparedTheory, Quantity, QueryRef, Rejection, Request, RequestError,
+    ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Status, TermRef, TheoryDraft,
+    TheoryError, TypeRef, ValueEnvelope, VariableRef,
 };
 
 mod answers;
@@ -27,7 +27,26 @@ const GRANTED: ResourceEnvelope = ResourceEnvelope {
     source_units: 256,
     expanded_occurrences: 256,
     steps: 1024,
+    ..ResourceEnvelope::UNBOUNDED
 };
+
+/// The ceilings with one of them in place: that of a quantity, or that of
+/// the steps.
+fn capping(
+    mut resource: ResourceEnvelope,
+    quantity: Option<Quantity>,
+    amount: u64,
+) -> ResourceEnvelope {
+    *match quantity {
+        None => &mut resource.steps,
+        Some(Quantity::Joins) => &mut resource.joins,
+        Some(Quantity::Facts) => &mut resource.facts,
+        Some(Quantity::TermBytes) => &mut resource.term_bytes,
+        Some(Quantity::ProofBytes) => &mut resource.proof_bytes,
+        Some(Quantity::Memory) => &mut resource.memory,
+    } = amount;
+    resource
+}
 
 /// One fault as a host reads it: kind, source path and cause.
 type Fault = (Kind, String, Cause);
@@ -626,6 +645,45 @@ fn the_snapshot_ignores_declaration_order_and_follows_a_changed_claim() {
     assert_ne!(snapshot, stated(&[], &scoped));
 }
 
+/// The least ceiling on term bytes at which a draft is admitted. Each
+/// refusal states the amount that would have been reached.
+fn least_term_bytes(draft: &TheoryDraft) -> u64 {
+    let mut term_bytes = 0;
+    while let Err(rejection) = prepare_within(
+        draft,
+        ResourceEnvelope {
+            term_bytes,
+            ..GRANTED
+        },
+    ) {
+        term_bytes = rejection.diagnostics()[0].bound().unwrap().observed;
+    }
+    term_bytes
+}
+
+/// A closure key can exceed the entire grant even for an empty draft.
+/// Preparation must refuse before copying that key into the contract.
+#[test]
+fn preparation_holds_the_keys_of_the_selected_closure() {
+    let draft = TheoryDraft::new();
+    let memory = 65_536;
+    let host = Engine::new(HostGrant {
+        resource: ResourceEnvelope { memory, ..GRANTED },
+        scopes: ScopeGrant::Any,
+    });
+    let mut selection = Selection::signed_rules();
+    assert!(host.prepare(&draft, &selection).is_ok());
+    selection.closure.insert(ClosureKey {
+        predicate: "p".repeat(65_536).into(),
+        context: "survey".into(),
+    });
+    let denied = host.prepare(&draft, &selection).unwrap_err();
+    let bound = denied.diagnostics()[0].bound().unwrap();
+    assert_eq!((bound.name, bound.limit), ("memory", memory));
+    assert!(bound.observed > memory);
+    assert!(engine().prepare(&draft, &selection).is_ok());
+}
+
 /// INVARIANT: a theory at a granted ceiling is admitted and one unit above
 /// it is refused with the ceiling and the size, for each ceiling.
 #[test]
@@ -636,7 +694,10 @@ fn a_theory_above_a_granted_ceiling_is_refused() {
         source_units: theory.source_units(),
         expanded_occurrences: theory.expanded_occurrences(),
         steps: least_steps(&order.draft, GRANTED),
+        term_bytes: least_term_bytes(&order.draft),
+        ..GRANTED
     };
+    assert!(exact.term_bytes >= theory.terms().bytes());
     assert!(prepare_within(&order.draft, exact).is_ok());
 
     let below = [
@@ -658,6 +719,13 @@ fn a_theory_above_a_granted_ceiling_is_refused() {
             "steps",
             ResourceEnvelope {
                 steps: exact.steps - 1,
+                ..exact
+            },
+        ),
+        (
+            "term_bytes",
+            ResourceEnvelope {
+                term_bytes: exact.term_bytes - 1,
                 ..exact
             },
         ),
@@ -1004,6 +1072,7 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
             "explain",
             "verify",
             "materialize",
+            "resume_materialization",
             "verify_closure"
         ]
     );

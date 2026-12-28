@@ -10,7 +10,7 @@ mod oracle;
 
 use std::io::{self, Write};
 
-use entailkit::{Closure, Evaluation, Interpretation, Side, Sign};
+use entailkit::{Amounts, Closure, Evaluation, Interpretation, Side, Sign};
 use entailkit_datalog::{Materialization, saturate};
 use entailkit_kernel::check_closure;
 use entailkit_session::{Cancellation, Ledger};
@@ -21,7 +21,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const CAP: u64 = 1 << 20;
 
 fn ledger(limit: u64) -> Ledger {
-    Ledger::new(limit, &Cancellation::new())
+    Ledger::new(limit, Amounts::UNBOUNDED, &Cancellation::new())
 }
 
 fn propose(case: &Case, account: &mut Ledger) -> Result<Closure> {

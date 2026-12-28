@@ -7,11 +7,16 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use entailkit_core::{Bound, Diagnostic, Kind, SourcePath};
+use entailkit_core::{Amounts, Bound, Diagnostic, Kind, Quantity, SourcePath};
 
 use crate::error::ContractError;
 
 /// Deterministic ceilings on the work of one operation.
+///
+/// An operation reserves each amount before it uses it. It stops at the
+/// first reservation that would pass a ceiling, and the stop names the
+/// ceiling. A ceiling that is not to bind is stated as `u64::MAX`, as
+/// [`ResourceEnvelope::UNBOUNDED`] does for all of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResourceEnvelope {
     /// The greatest size of a source. A source unit is one declaration (a
@@ -24,18 +29,61 @@ pub struct ResourceEnvelope {
     pub expanded_occurrences: u64,
     /// The most steps an operation may take. A step is one term node read
     /// or built, or one line of 64 bytes of stored rows read or written.
-    /// An operation reserves its steps before it takes them.
     pub steps: u64,
+    /// The most candidate rows an operation may compare, as
+    /// [`Quantity::Joins`] counts them. Like the steps, those of the
+    /// attempts it continues count.
+    pub joins: u64,
+    /// The most facts an operation may hold at one time, as
+    /// [`Quantity::Facts`] counts them.
+    pub facts: u64,
+    /// The greatest size of the terms an operation may state, as
+    /// [`Quantity::TermBytes`] counts it.
+    pub term_bytes: u64,
+    /// The greatest size of the evidence an operation may build, as
+    /// [`Quantity::ProofBytes`] counts it.
+    pub proof_bytes: u64,
+    /// The most memory an operation may hold at one time, in bytes, as
+    /// [`Quantity::Memory`] counts it.
+    pub memory: u64,
 }
 
 impl ResourceEnvelope {
+    /// No ceiling. A host that names some ceilings and leaves the rest open
+    /// takes the rest from here.
+    pub const UNBOUNDED: Self = Self {
+        source_units: u64::MAX,
+        expanded_occurrences: u64::MAX,
+        steps: u64::MAX,
+        joins: u64::MAX,
+        facts: u64::MAX,
+        term_bytes: u64::MAX,
+        proof_bytes: u64::MAX,
+        memory: u64::MAX,
+    };
+
+    /// The ceilings on the quantities that an account holds besides steps.
+    #[must_use]
+    pub const fn quantities(&self) -> Amounts {
+        Amounts::UNBOUNDED
+            .with(Quantity::Joins, self.joins)
+            .with(Quantity::Facts, self.facts)
+            .with(Quantity::TermBytes, self.term_bytes)
+            .with(Quantity::ProofBytes, self.proof_bytes)
+            .with(Quantity::Memory, self.memory)
+    }
+
     /// The ceilings with their names, in a fixed order.
-    fn ceilings(&self) -> [(&'static str, u64); 3] {
+    fn ceilings(&self) -> impl Iterator<Item = (&'static str, u64)> {
+        let quantities = self.quantities();
+        let measured = Quantity::ALL.into_iter();
         [
             ("source_units", self.source_units),
             ("expanded_occurrences", self.expanded_occurrences),
             ("steps", self.steps),
         ]
+        .into_iter()
+        .chain(measured.map(move |quantity| (quantity.name(), quantities.of(quantity))))
     }
 }
 
@@ -112,12 +160,23 @@ impl HostGrant {
     /// envelopes are within the grant. Every path starts at `envelopes`.
     #[must_use]
     pub fn check(&self, envelopes: &Envelopes) -> Vec<Diagnostic<ContractError>> {
+        self.check_parts(&envelopes.resource, &envelopes.epistemic, &envelopes.value)
+    }
+
+    /// Checks the envelopes of one attempt as [`HostGrant::check`] does,
+    /// each from where the caller has it.
+    #[must_use]
+    pub fn check_parts(
+        &self,
+        ceilings: &ResourceEnvelope,
+        epistemic: &EpistemicEnvelope,
+        value: &ValueEnvelope,
+    ) -> Vec<Diagnostic<ContractError>> {
         let root = SourcePath::root().field("envelopes");
         let mut diagnostics = Vec::new();
         let resource = root.clone().field("resource");
         let granted = self.resource.ceilings();
-        for ((name, limit), (_, observed)) in granted.into_iter().zip(envelopes.resource.ceilings())
-        {
+        for ((name, limit), (_, observed)) in granted.zip(ceilings.ceilings()) {
             if observed > limit {
                 diagnostics.push(
                     Diagnostic::new(
@@ -135,7 +194,7 @@ impl HostGrant {
         }
         if let ScopeGrant::Named(granted) = &self.scopes {
             let scopes = root.clone().field("epistemic").field("scopes");
-            for (position, scope) in (0_u32..).zip(&envelopes.epistemic.scopes) {
+            for (position, scope) in (0_u32..).zip(&epistemic.scopes) {
                 if !granted.contains(scope) {
                     diagnostics.push(Diagnostic::new(
                         Kind::Refused,
@@ -148,7 +207,7 @@ impl HostGrant {
             }
         }
         let constraints = root.field("value").field("hard_constraints");
-        for (position, _) in (0_u32..).zip(&envelopes.value.hard_constraints) {
+        for (position, _) in (0_u32..).zip(&value.hard_constraints) {
             diagnostics.push(Diagnostic::new(
                 Kind::Unsupported,
                 constraints.clone().index(position),
@@ -176,6 +235,11 @@ mod tests {
                 source_units: 10,
                 expanded_occurrences: 100,
                 steps: 1000,
+                joins: 1000,
+                facts: 1000,
+                term_bytes: 1000,
+                proof_bytes: 1000,
+                memory: 1000,
             },
             scopes: ScopeGrant::Named(BTreeSet::from(["survey".into()])),
         }
@@ -187,6 +251,11 @@ mod tests {
                 source_units: 10,
                 expanded_occurrences: 100,
                 steps: 1000,
+                joins: 1000,
+                facts: 1000,
+                term_bytes: 1000,
+                proof_bytes: 1000,
+                memory: 1000,
             },
             epistemic: EpistemicEnvelope {
                 scopes: BTreeSet::from(["survey".into()]),
@@ -201,6 +270,15 @@ mod tests {
     #[test]
     fn a_request_broader_than_the_grant_is_refused() {
         assert_eq!(grant().check(&within()), []);
+
+        let mut joined = within();
+        joined.resource.joins = 1001;
+        let diagnostics = grant().check(&joined);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(
+            diagnostics[0].path().to_string(),
+            "envelopes.resource.joins"
+        );
 
         let mut broader = within();
         broader.resource.expanded_occurrences = 101;

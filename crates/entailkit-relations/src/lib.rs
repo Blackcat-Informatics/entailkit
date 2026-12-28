@@ -26,11 +26,13 @@
 //! and names the rows that appeared and the rows that vanished.
 //!
 //! The package knows no rule and derives nothing. An operator over runs
-//! reports its work to the `spend` of its caller in steps. A step is one
-//! line of 64 bytes brought in, and [`lines`] counts the steps of a pass.
+//! reserves its work from the [`Account`](entailkit_core::Account) of its
+//! caller. A step is one line of 64 bytes brought in, and [`lines`] counts
+//! the steps of a pass. A row that a join finds or tests is one of
+//! [`Quantity::Joins`](entailkit_core::Quantity::Joins).
 //! The count follows the stored sizes, so it is the same on every target.
 //! An operator changes nothing it was given, and it returns the first
-//! error of `spend`.
+//! stop of the account.
 
 #![no_std]
 
@@ -55,5 +57,5 @@ pub use lines::lines;
 pub use pattern::Slot;
 pub use records::{Records, Sorted};
 pub use relation::{Key, Relation, key};
-pub use run::{Run, Seek};
+pub use run::{Run, Seek, seeking};
 pub use tiers::{Push, Tiers, merged};

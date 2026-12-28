@@ -12,6 +12,9 @@ use core::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use thin_rust_error::StructuredError;
 
+use crate::account::Account;
+use crate::memory::{bytes_of, grow, regrown};
+
 /// The next generation to issue. Generations only distinguish arenas within
 /// one process and never leave it.
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -182,6 +185,33 @@ impl<T> Arena<T> {
     #[must_use]
     pub const fn generation(&self) -> Generation {
         self.generation
+    }
+
+    /// The bytes the arena requests for its places. What its values box is
+    /// not part of it.
+    #[must_use]
+    pub const fn memory(&self) -> u64 {
+        bytes_of::<T>(self.items.capacity())
+    }
+
+    /// The most bytes that the arena requests beyond [`Arena::memory`] while
+    /// some more values are pushed.
+    #[must_use]
+    pub fn room(&self, more: usize) -> u64 {
+        regrown::<T>(self.items.capacity(), self.items.len().saturating_add(more))
+    }
+
+    /// Makes room for some more values, as [`grow`] does for a list.
+    ///
+    /// # Errors
+    ///
+    /// Returns the stop of the account.
+    pub fn grow<A: Account + ?Sized>(
+        &mut self,
+        more: usize,
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        grow(&mut self.items, more, account)
     }
 
     /// The number of values stored.

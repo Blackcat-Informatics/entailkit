@@ -45,7 +45,7 @@ impl<'a> Session<'a> {
             public: native.open()?,
             held: None,
             positive: Materialization::default(),
-            ledger: Ledger::new(CAP, &Cancellation::new()),
+            ledger: Ledger::new(CAP, entailkit::Amounts::UNBOUNDED, &Cancellation::new()),
         })
     }
 

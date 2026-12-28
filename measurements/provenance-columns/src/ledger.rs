@@ -4,6 +4,7 @@
 //! Full dependency recording: every way a rule body holds.
 
 use entailkit::ScopeId;
+use entailkit_core::Account;
 use entailkit_relations::{Solutions, lines};
 
 use crate::evaluate::State;
@@ -120,7 +121,7 @@ impl Ledger {
                 words.push(narrow(fact.ok_or("a premise without a number")?)?);
             }
         }
-        spend(lines(4 * words.len() as u64) - before)
+        spend.spend(lines(4 * words.len() as u64) - before)
     }
 
     /// Gives each fact its least height from the records and the claims of
@@ -216,7 +217,7 @@ impl Ledger {
                 log.conclusions.push(narrow(number)?);
             }
             let read = lines(4 * log.words.len() as u64);
-            spend(read + lines(4 * log.conclusions.len() as u64))?;
+            spend.spend(read + lines(4 * log.conclusions.len() as u64))?;
         }
         self.list(tally)
     }

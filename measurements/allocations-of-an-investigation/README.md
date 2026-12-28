@@ -102,3 +102,58 @@ The program takes no argument, reads no file and writes none. Cargo
 fetches `thin-rust-alloc-probe` and `thin-rust-error` from crates.io. It
 writes the build to the `target` directory of the package unless the
 host sets another.
+
+## Allocations during RDFS materialization
+
+Run this separate diagnostic from the repository root.
+
+```sh
+cargo run --locked --release --manifest-path measurements/allocations-of-an-investigation/Cargo.toml --example materialization
+```
+
+The input has three triples. An instance belongs to class C, C is a
+subclass of D, and D is a subclass of E. The host grants 16 MiB of
+counted memory and prepares the graph, the engine and the cancellation
+flag outside both windows.
+
+The first window covers a cold materialization through delivery. The
+second covers two calls. Stop the first at the step count for reading
+and search of the cold run. Require a lower bound at the start of
+evidence. Resume the continuation on the same slice and require the
+same checked triples, tally, snapshot and closure identity, with all
+the earlier steps carried and no repeated search. A failure in either
+window stops the program without reporting a comparison.
+
+Each call reports its own steps and the peak bytes of the
+[engine account](../../architecture/contracts/envelopes.md) beside the
+four allocator counts above. Both the cold window and the combined
+window start before the engine owns any storage for that run. Their
+working spans measure peaks above the starting level. The resume call
+can free storage from the prefix. Its span alone does not measure a
+peak above its starting level. Use the combined window for that
+comparison. The account includes control space and upper bounds for
+maps. Allocation measurements do not set or relax a ceiling.
+
+This small input is independent of the
+[store comparisons](../peaks-of-a-materialization/README.md). It gives
+no scale estimate or WebAssembly result.
+
+### Native diagnostic
+
+With the engine at `d7e3b02d783e430d21b1edcf63922f83a4191b17` and
+`rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on x86-64 Linux, the
+built example took about 13 ms including process startup. Allow for
+the build and the rest of the process separately.
+
+| Call | Steps | Account peak | Allocations | Requested bytes | Retained bytes | Working span |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold | 124,768 | 768,406 | 19,433 | 2,419,467 | 276,720 | 415,866 |
+| Prefix | 18,162 | 392,270 | 11,861 | 1,599,886 | 266,353 | 341,650 |
+| Resume | 108,455 | 768,406 | 8,216 | 883,142 | 10,367 | 149,537 |
+| Prefix and resume | 126,617 | 768,406 | 20,077 | 2,483,028 | 276,720 | 415,890 |
+
+Both complete windows retained the same number of bytes. The combined
+window requested 63,561 more bytes and spanned 24 more bytes than the
+cold window. Both working spans were below the account peak on this
+input. A single input cannot establish that the account bounds every
+allocation on every graph.

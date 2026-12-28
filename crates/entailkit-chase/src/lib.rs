@@ -46,11 +46,13 @@ mod triggers;
 
 use alloc::vec::Vec;
 
+use entailkit_core::{Quantity, Scratch, bytes_of};
 use entailkit_datalog::{Halt, Instance, Passes};
 use entailkit_evidence::{Charge, Chase, Meter, Mismatch, TerminationCertificate, Uncertain};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 
 pub use acyclicity::certify;
+pub use triggers::Firing;
 
 /// The passes of a chase so far.
 ///
@@ -60,9 +62,9 @@ pub use acyclicity::certify;
 /// work is reserved first: the entry of the claims of one stratum, a commit
 /// of the rules with no existential variable, the firing of every active
 /// trigger of a pass together, and the end of the chase. It holds no row of
-/// a firing without the others of its pass. Its rows are not readable: a
-/// caller keeps it to continue a stopped chase. It lives in one process and
-/// has no stored form.
+/// a firing without the others of its pass. A caller can inspect the
+/// [`State::record`] and continue a stopped chase. It lives in one process
+/// and has no stored form.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct State {
     /// Whether the theory was read whole and pass zero opened.
@@ -74,6 +76,28 @@ pub struct State {
 }
 
 impl State {
+    /// The fact record through the last whole step. The witness identities
+    /// in it correspond to [`State::witnesses`] in order.
+    #[must_use]
+    pub fn record(&self) -> entailkit_datalog::FactRecord<'_> {
+        self.passes.record()
+    }
+
+    /// The witnesses that entered with the rows of committed firings.
+    #[must_use]
+    pub fn witnesses(&self) -> &[entailkit_evidence::Witness] {
+        &self.fired.witnesses
+    }
+
+    /// The firing and head atom that gave the instance a row, or `None`
+    /// for a number it never received. The number is the one in
+    /// [`entailkit_datalog::Origin::Given`].
+    #[must_use]
+    pub fn firing(&self, number: usize) -> Option<(&Firing, u32)> {
+        let &(place, atom) = self.fired.heads.get(number)?;
+        Some((self.fired.triggers.get(place)?, atom))
+    }
+
     /// Whether a call read the whole theory and opened pass zero.
     ///
     /// A state that has not begun is bound to no theory and no scopes. A
@@ -82,6 +106,19 @@ impl State {
     #[must_use]
     pub const fn begun(&self) -> bool {
         self.begun
+    }
+
+    /// The facts of every pass so far.
+    #[must_use]
+    pub fn facts(&self) -> u64 {
+        self.passes.facts()
+    }
+
+    /// The bytes the state requests besides itself. A chase holds this
+    /// memory for as long as it holds the state.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        self.passes.memory().saturating_add(self.fired.memory())
     }
 }
 
@@ -128,10 +165,13 @@ pub fn chase(
     }
     meter.attribute(Charge::Reading);
     if !state.begun {
+        let part = state.memory();
         *state = State::default();
+        meter.release(Quantity::Memory, part);
     }
     let mut instance = Instance::open(theory, premises, &mut state.passes, meter)?;
-    let laws = triggers::laws(theory, &instance, meter)?;
+    let mut memory = Scratch::default();
+    let laws = triggers::laws(theory, &mut instance, &mut memory, meter)?;
     if !state.begun {
         state.begun = true;
         meter.applied();
@@ -144,6 +184,8 @@ pub fn chase(
             law.active(&mut instance, &mut active, meter)?;
         }
         if active.is_empty() {
+            let listed = bytes_of::<triggers::Trigger<'_>>(active.capacity());
+            meter.release(Quantity::Memory, listed);
             state.closed = true;
             meter.applied();
         } else {
@@ -153,5 +195,8 @@ pub fn chase(
     meter.attribute(Charge::Evidence);
     let question = question.map(|question| theory.terms().digest(question.goal));
     let question = question.transpose()?;
-    evidence::build(question, &instance, &state.fired, certificate, meter)
+    let chase = evidence::build(question, &instance, &state.fired, certificate, meter)?;
+    instance.end(meter);
+    memory.end(meter);
+    Ok(chase)
 }
