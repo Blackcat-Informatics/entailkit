@@ -27,9 +27,15 @@ fn identity_is_neither_numeric_promotion_nor_facet_equality() {
         read(D::Double, "1.0"),
     ];
     assert_eq!(
-        representatives(&values),
+        representatives(&values, || Ok::<_, ()>(())).unwrap(),
         [0, 1, 2, 0, 4, 5, 6, 7, 8, 9, 8, 11, 2]
     );
+    let mut left = 3_u8;
+    let interrupted = representatives(&values, || {
+        left = left.checked_sub(1).ok_or("cancelled")?;
+        Ok(())
+    });
+    assert_eq!(interrupted, Err("cancelled"));
     for (index, datatype) in [D::Decimal, D::Float, D::Double].into_iter().enumerate() {
         for (other, value) in values[..3].iter().enumerate() {
             assert_eq!(value.member(datatype), Some(index == other));
@@ -102,7 +108,11 @@ fn time_retains_offsets_and_months() {
     assert_eq!(Value::duration("PT.S"), Err(Unread::IllTyped));
     assert_eq!(Value::duration("P1DT"), Err(Unread::IllTyped));
     assert_eq!(
-        representatives(&[local, duration("P1M"), offset, duration("P30D"), instant]),
+        representatives(
+            &[local, duration("P1M"), offset, duration("P30D"), instant],
+            || Ok::<_, ()>(())
+        )
+        .unwrap(),
         [0, 1, 2, 3, 4]
     );
 }

@@ -151,7 +151,9 @@ impl<'a> Program<'a> {
     /// and before a fault in it is recorded. Those of the parts of a triple
     /// term come before them. D also reserves the cost of reading and
     /// grouping direct literal objects, the membership tests and each
-    /// membership and representative premise it stores.
+    /// membership and representative premise it stores. Each merge level
+    /// charges both index moves and both reads of the 64-byte blocks
+    /// of each spelling. Choosing the least term charges a pass over the keys.
     ///
     /// # Errors
     ///

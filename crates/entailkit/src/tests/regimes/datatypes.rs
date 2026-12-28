@@ -3,14 +3,18 @@
 
 //! Checked datatype consequences and their RDF projection.
 
+use alloc::format;
 use alloc::string::ToString as _;
 use alloc::vec::Vec;
+
+use entailkit_session::Ledger;
 
 use super::{
     Cancellation, Cause, Completeness, Engine, GRANT, GraphFault, Grounds, Input, Literal,
     Mismatch, Profile, Program, Regime, Rule, Term, Triple, Unverified, WIDE, capped, complete,
     fired, plain, quoting, withheld,
 };
+use crate::Amounts;
 use crate::entailment::{Boundary, Datatype as D};
 
 fn stated(datatype: D, lexical: &str) -> Triple<'_> {
@@ -193,4 +197,23 @@ fn distinct_values_keep_rows_and_steps_linear() {
         }
         previous = Some(steps);
     }
+}
+
+/// A common prefix must be paid for again during value comparisons.
+/// Subtract the ordinary graph read to isolate the datatype work.
+#[test]
+fn grouping_charges_repeated_reads_of_long_prefixes() {
+    let extra = |prefix: &str| {
+        let words: Vec<_> = (0..32).map(|i| format!("{prefix}{i:02}")).collect();
+        let graph: Vec<_> = words.iter().map(|word| stated(D::String, word)).collect();
+        let cost = |profile| {
+            let mut ledger = Ledger::new(WIDE.steps, Amounts::UNBOUNDED, &Cancellation::new());
+            Program::read(profile, &graph, &mut ledger).unwrap();
+            ledger.spend().reading
+        };
+        cost(Profile::D) - cost(Profile::Simple)
+    };
+    let prefix = "x".repeat(64 * 16);
+    // Each of five levels reads at least 16 pairs of 16-block prefixes.
+    assert!(extra(&prefix) >= extra("") + 5 * 16 * 2 * 16);
 }

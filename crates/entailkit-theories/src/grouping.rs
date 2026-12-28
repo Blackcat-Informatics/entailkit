@@ -14,43 +14,54 @@ use crate::Value;
 /// their terms differ. For `n` inputs the allocation, result included,
 /// is three arrays of `n` indices. The sort takes at most `n log₂ n`
 /// value comparisons. Finding the representatives adds none.
-#[must_use]
-pub fn representatives<'a>(values: &[impl Borrow<Value<'a>>]) -> Vec<usize> {
+/// The caller may interrupt the merge through `check` before each comparison.
+///
+/// # Errors
+///
+/// Returns the first error from `check` and discards the partial grouping.
+pub fn representatives<'a, E>(
+    values: &[impl Borrow<Value<'a>>],
+    mut check: impl FnMut() -> Result<(), E>,
+) -> Result<Vec<usize>, E> {
     group(values.len(), |i, j| {
-        values[i].borrow().cmp(values[j].borrow())
+        check()?;
+        Ok(values[i].borrow().cmp(values[j].borrow()))
     })
 }
 
-fn group(n: usize, mut compare: impl FnMut(usize, usize) -> Ordering) -> Vec<usize> {
+fn group<E>(
+    n: usize,
+    mut compare: impl FnMut(usize, usize) -> Result<Ordering, E>,
+) -> Result<Vec<usize>, E> {
     let mut first: Vec<_> = (0..n).collect();
     let mut order = first.clone();
     let mut scratch = alloc::vec![0; n];
-    merge(&mut order, &mut scratch, &mut first, &mut compare);
+    merge(&mut order, &mut scratch, &mut first, &mut compare)?;
     // Each link goes strictly left or points to itself. By the time a
     // link is followed its target already holds the first index.
     for index in 0..n {
         first[index] = first[first[index]];
     }
-    first
+    Ok(first)
 }
 
-fn merge(
+fn merge<E>(
     order: &mut [usize],
     scratch: &mut [usize],
     first: &mut [usize],
-    compare: &mut impl FnMut(usize, usize) -> Ordering,
-) {
+    compare: &mut impl FnMut(usize, usize) -> Result<Ordering, E>,
+) -> Result<(), E> {
     if order.len() < 2 {
-        return;
+        return Ok(());
     }
     let middle = order.len() / 2;
     let (left, right) = order.split_at_mut(middle);
-    merge(left, &mut scratch[..middle], first, compare);
-    merge(right, &mut scratch[middle..], first, compare);
+    merge(left, &mut scratch[..middle], first, compare)?;
+    merge(right, &mut scratch[middle..], first, compare)?;
     let (mut i, mut j) = (0, 0);
     for slot in scratch.iter_mut() {
         let take_left = match (left.get(i), right.get(j)) {
-            (Some(&a), Some(&b)) => match compare(a, b) {
+            (Some(&a), Some(&b)) => match compare(a, b)? {
                 Ordering::Less => true,
                 Ordering::Greater => false,
                 Ordering::Equal => {
@@ -72,6 +83,7 @@ fn merge(
         };
     }
     order.copy_from_slice(scratch);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -86,8 +98,9 @@ mod tests {
                 let mut comparisons = 0;
                 let first = group(n, |i, j| {
                     comparisons += 1;
-                    value(i).cmp(&value(j))
-                });
+                    Ok::<_, ()>(value(i).cmp(&value(j)))
+                })
+                .unwrap();
                 for (i, held) in first.into_iter().enumerate() {
                     assert_eq!(Some(held), (0..=i).find(|&j| value(j) == value(i)));
                 }

@@ -15,7 +15,8 @@ outside the supported fragment. `Value::member` checks a data value
 against a type. For example, decimal `1.0` belongs to the integer value
 space even though the spelling `1.0` is invalid for an integer.
 
-`representatives` returns the first input index of each value. The
+`representatives` returns the first input index of each value. An error from
+the check before a comparison stops the merge and returns no indices. The
 storage order respects [OWL 2 value identity](https://www.w3.org/TR/2012/REC-owl2-syntax-20121211/#Datatype_Maps).
 Different floating zeros and different time zone offsets remain distinct.
 The order has no meaning for facets or comparisons in queries.

@@ -93,21 +93,55 @@ impl<'a> Values<'a> {
         self.memory.end(meter);
     }
 
+    fn roots(&mut self, meter: &mut dyn Meter) -> Result<Vec<usize>, Fault> {
+        let n = self.entries.len();
+        // Each comparison consumes one input. Its spelling bounds the
+        // common prefix on both sides. Charge both reads and the moves
+        // into scratch and back at every level, even for unequal runs.
+        let levels = u64::from(n.next_power_of_two().ilog2());
+        for entry in &self.entries {
+            let blocks = (entry.literal.lexical.len() as u64).div_ceil(64);
+            let per_level = 4 + 2 * blocks;
+            meter.reserve(3_u64.saturating_add(levels.saturating_mul(per_level)))?;
+        }
+        let before = self.memory.held();
+        let indices = bytes_of::<usize>(n);
+        self.memory.hold(indices.saturating_mul(3), meter)?;
+        let mut first = representatives(&self.entries, || meter.reserve(0))?;
+        // The merge has dropped its order and scratch lists. Reuse one
+        // reservation for the least term in each class, in a single scan.
+        self.memory.rewind(before + 2 * indices, meter);
+        let mut least: Vec<_> = (0..n).collect();
+        let key = |i: usize| {
+            let literal = self.entries[i].literal;
+            (literal.datatype, literal.lexical)
+        };
+        for (i, &root) in first.iter().enumerate() {
+            let (datatype, lexical) = key(i);
+            let blocks = (datatype.len() as u64 + lexical.len() as u64).div_ceil(64);
+            meter.reserve(2 + 2 * blocks)?;
+            if root != i && (datatype, lexical) < key(least[root]) {
+                least[root] = i;
+            }
+        }
+        for root in &mut first {
+            *root = least[*root];
+        }
+        drop(least);
+        self.memory.rewind(before + indices, meter);
+        Ok(first)
+    }
+
     /// Lists the memberships and one representative edge per term.
     /// The reader reserves each premise before it enters the draft.
     pub(super) fn state(mut self, reader: &mut Reader<'a, '_>) -> Result<Boundary, Fault> {
-        let n = self.entries.len();
-        reader.meter.reserve((n as u64).saturating_mul(3))?;
-        let before = self.memory.held();
-        let indices = bytes_of::<usize>(n);
-        self.memory.hold(indices.saturating_mul(3), reader.meter)?;
-        // No two admitted terms have the same datatype and spelling.
-        // Sorting the terms once fixes the representative across input orders.
-        self.entries
-            .sort_unstable_by_key(|entry| (entry.literal.datatype, entry.literal.lexical));
-        let first = representatives(&self.entries);
-        // The merge has dropped its order and scratch lists.
-        self.memory.rewind(before + indices, reader.meter);
+        let result = self.premises(reader);
+        self.discard(reader.meter);
+        result
+    }
+
+    fn premises(&mut self, reader: &mut Reader<'a, '_>) -> Result<Boundary, Fault> {
+        let first = self.roots(reader.meter)?;
         for (i, (&root, entry)) in first.iter().zip(&self.entries).enumerate() {
             reader.meter.reserve(Datatype::ALL.len() as u64 + 1)?;
             for datatype in Datatype::ALL {
@@ -120,9 +154,6 @@ impl<'a> Values<'a> {
             let term = self.entries[root].term;
             reader.given(Relation::Representative, &[entry.term, term])?;
         }
-        drop(first);
-        let boundary = self.boundary;
-        self.discard(reader.meter);
-        Ok(boundary)
+        Ok(self.boundary)
     }
 }
