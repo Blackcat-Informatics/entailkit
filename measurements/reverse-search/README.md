@@ -126,12 +126,19 @@ Prepare an isolated directory with only the four registered inputs.
 The input directory goes first on the module search path. Supplying a
 whole checkout can resolve the release adapter to another module of
 the same name. The controls check all inputs against their digests.
-Run the internal commands here before the release comparison. Use new
-paths for the outputs.
+Run the internal commands here before the release comparison. Allow
+about three minutes and 20 MiB for logs and temporary inputs, excluding
+the build and interpreter. Export `TMPDIR` as a fresh directory on the
+repository data volume or the overflow volume. Keep both logs there,
+including any partial record of a stop. The temporary copies stay
+available until the shell exits, so use that shell for the report too.
+Keep the shell check for a missing or empty
+interpreter path. The frozen driver selects a native run for an empty path.
 
 ```sh
 set -eu
-JOINT=$(mktemp -d)
+JOINT=$(mktemp -d "${TMPDIR:?Set the output directory}/joint.XXXXXX")
+trap 'rm -f "$JOINT/case.json" "$JOINT/measure.py" "$JOINT/pilot.py" "$JOINT/qualify.py" && rmdir "$JOINT"' EXIT
 for input in case.json measure.py pilot.py qualify.py
 do
     cp "$RELATION/$input" "$JOINT/$input"
@@ -139,8 +146,8 @@ done
 cargo build --release --locked
 python3 -B controls.py "$JOINT" "$HISTORIES"
 python3 -B ../../tools/score.py check case.json
-python3 -B study.py local "$JOINT" "$HISTORIES" local.jsonl
-python3 -B study.py release "$JOINT" "$HISTORIES" outside.jsonl "$QUALIFICATION_PYTHON"
+python3 -B study.py local "$JOINT" "$HISTORIES" "$TMPDIR/local.jsonl"
+python3 -B study.py release "$JOINT" "$HISTORIES" "$TMPDIR/outside.jsonl" "${QUALIFICATION_PYTHON:?Set the isolated interpreter}"
 ```
 
 ## Results
