@@ -1,0 +1,836 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "join-plans",
+  "version": 1,
+  "operation": "Return every binding with every ordered premise occurrence of one body, before and after removing source B. Count one exact table per snapshot.",
+  "truth_contract": {
+    "body": "Finite positive conjunction over signed relations in a single reading. Signs are distinct predicates. No denial by absence. No implicit sharing. No closure."
+  },
+  "policies": {
+    "local": [
+      "body"
+    ]
+  },
+  "evidence_grade": "Each solution names its reading, substitution and input positions in body order. Replay every premise and require exact multiset equality to the independent oracle.",
+  "oracle": "Enumerate tuples of admitted occurrences by nested loops and unify terms independently. Also exhaust subsets of three binary relations on two values.",
+  "transfers": [],
+  "permissions": "Registered in-memory facts and local performance counters. No network or additional evidence.",
+  "splits": {
+    "tuning": [],
+    "evaluation": [
+      "uncle",
+      "shacl3",
+      "shacl4",
+      "clash",
+      "path-16-plain",
+      "path-16-signed",
+      "path-16-split",
+      "path-16-shared",
+      "path-128-plain",
+      "path-128-signed",
+      "path-128-split",
+      "path-128-shared",
+      "fan-16-plain",
+      "fan-16-signed",
+      "fan-16-split",
+      "fan-16-shared",
+      "fan-128-plain",
+      "fan-128-signed",
+      "fan-128-split",
+      "fan-128-shared",
+      "cycle-16-plain",
+      "cycle-16-signed",
+      "cycle-16-split",
+      "cycle-16-shared",
+      "cycle-128-plain",
+      "cycle-128-signed",
+      "cycle-128-split",
+      "cycle-128-shared",
+      "hub-16-plain",
+      "hub-16-signed",
+      "hub-16-split",
+      "hub-16-shared",
+      "hub-128-plain",
+      "hub-128-signed",
+      "hub-128-split",
+      "hub-128-shared",
+      "dense-8-plain",
+      "dense-8-signed",
+      "dense-8-split",
+      "dense-8-shared",
+      "dense-16-plain",
+      "dense-16-signed",
+      "dense-16-split",
+      "dense-16-shared"
+    ]
+  },
+  "costs": "Cold partition, choice, indexes, search, evidence, canonical ordering, verification and delivery. Median of three retired user instruction counts less median input-only load. Report peak resident bytes, partial tuples and payload, index payload and proof bytes.",
+  "stop_rules": "One worker. Enforce 1 GiB address space and 30 seconds per process. Count missing results as unfinished. Reject false answers, overrun, lost evidence, transfers and checker failures. No speed claim on unequal coverage.",
+  "proposals": {},
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "forward": "Forward indexed binary",
+    "reverse": "Reverse indexed binary",
+    "delayed": "Delay expansion with existence probes",
+    "trie": "Generic join in variable order",
+    "selector": "Trie for three-variable triangles, forward otherwise. All disabled denotes production batch."
+  },
+  "encodings": {
+    "signs": "An independent predicate per sign and partition per reading."
+  },
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "independent",
+      "reason": "Only one logic is eligible."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "Only one logic is eligible."
+    }
+  ],
+  "answers": [
+    "exact"
+  ],
+  "judgments": [
+    {
+      "id": "uncle-before",
+      "source": "uncle",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "uncle-after",
+      "source": "uncle",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "shacl3-before",
+      "source": "shacl3",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "shacl3-after",
+      "source": "shacl3",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "shacl4-before",
+      "source": "shacl4",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "shacl4-after",
+      "source": "shacl4",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "clash-before",
+      "source": "clash",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "clash-after",
+      "source": "clash",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-plain-before",
+      "source": "path-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-plain-after",
+      "source": "path-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-signed-before",
+      "source": "path-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-signed-after",
+      "source": "path-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-split-before",
+      "source": "path-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-split-after",
+      "source": "path-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-shared-before",
+      "source": "path-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-16-shared-after",
+      "source": "path-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-plain-before",
+      "source": "path-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-plain-after",
+      "source": "path-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-signed-before",
+      "source": "path-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-signed-after",
+      "source": "path-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-split-before",
+      "source": "path-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-split-after",
+      "source": "path-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-shared-before",
+      "source": "path-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "path-128-shared-after",
+      "source": "path-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-plain-before",
+      "source": "fan-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-plain-after",
+      "source": "fan-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-signed-before",
+      "source": "fan-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-signed-after",
+      "source": "fan-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-split-before",
+      "source": "fan-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-split-after",
+      "source": "fan-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-shared-before",
+      "source": "fan-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-16-shared-after",
+      "source": "fan-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-plain-before",
+      "source": "fan-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-plain-after",
+      "source": "fan-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-signed-before",
+      "source": "fan-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-signed-after",
+      "source": "fan-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-split-before",
+      "source": "fan-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-split-after",
+      "source": "fan-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-shared-before",
+      "source": "fan-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "fan-128-shared-after",
+      "source": "fan-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-plain-before",
+      "source": "cycle-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-plain-after",
+      "source": "cycle-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-signed-before",
+      "source": "cycle-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-signed-after",
+      "source": "cycle-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-split-before",
+      "source": "cycle-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-split-after",
+      "source": "cycle-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-shared-before",
+      "source": "cycle-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-16-shared-after",
+      "source": "cycle-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-plain-before",
+      "source": "cycle-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-plain-after",
+      "source": "cycle-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-signed-before",
+      "source": "cycle-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-signed-after",
+      "source": "cycle-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-split-before",
+      "source": "cycle-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-split-after",
+      "source": "cycle-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-shared-before",
+      "source": "cycle-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "cycle-128-shared-after",
+      "source": "cycle-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-plain-before",
+      "source": "hub-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-plain-after",
+      "source": "hub-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-signed-before",
+      "source": "hub-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-signed-after",
+      "source": "hub-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-split-before",
+      "source": "hub-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-split-after",
+      "source": "hub-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-shared-before",
+      "source": "hub-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-16-shared-after",
+      "source": "hub-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-plain-before",
+      "source": "hub-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-plain-after",
+      "source": "hub-128-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-signed-before",
+      "source": "hub-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-signed-after",
+      "source": "hub-128-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-split-before",
+      "source": "hub-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-split-after",
+      "source": "hub-128-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-shared-before",
+      "source": "hub-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "hub-128-shared-after",
+      "source": "hub-128-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-plain-before",
+      "source": "dense-8-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-plain-after",
+      "source": "dense-8-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-signed-before",
+      "source": "dense-8-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-signed-after",
+      "source": "dense-8-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-split-before",
+      "source": "dense-8-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-split-after",
+      "source": "dense-8-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-shared-before",
+      "source": "dense-8-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-8-shared-after",
+      "source": "dense-8-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-plain-before",
+      "source": "dense-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-plain-after",
+      "source": "dense-16-plain",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-signed-before",
+      "source": "dense-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-signed-after",
+      "source": "dense-16-signed",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-split-before",
+      "source": "dense-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-split-after",
+      "source": "dense-16-split",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-shared-before",
+      "source": "dense-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences before withdrawal",
+      "answer": "exact"
+    },
+    {
+      "id": "dense-16-shared-after",
+      "source": "dense-16-shared",
+      "contract": "body",
+      "kind": "decision",
+      "question": "All substitutions and premise occurrences after withdrawal",
+      "answer": "exact"
+    }
+  ],
+  "open": [],
+  "host": "Linux 7.3.8 x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, CPU 8 performance governor",
+  "versions": {
+    "entailkit": "e084d8cee21d907aabc9051085c8a34f907dabf3",
+    "purrdf": "a87fef1ca2fd3966a185527b006d527a03d31561",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release"
+  },
+  "grid": [
+    {
+      "ceiling": 1073741824,
+      "deadline": 30
+    }
+  ],
+  "operating_point": 1073741824,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "engineering": "Per case, sum work over both snapshots and take the larger partial peak. Delayed requires at most one tenth of batch peak on every cycle and 110% of batch work on every path. Also report against cheaper binary. Trie requires at most 120% of cheaper binary work on uncle and every diagonal path and cycle. Report each minimum and selection cost. No adoption."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "run_order": "Source order as listed. Repeat load, batch, forward, reverse, delayed, trie, selector and choice alone three times, rotating the starting mode once per repeat. Each process repeats the cold request 512 times for uncle and clash, 16 for SHACL and small generated bodies, twice otherwise. No discarded runs or retries.",
+  "tolerated_regressions": 0,
+  "outside_methods": [],
+  "notes": "Single-logic engineering comparison at one hard cap in address bytes. No engine-step grid, statistical arm score, elapsed-time claim, outside method or population inference. Sources share rules. Generic margins do not enter the deterministic thresholds.",
+  "generator": "Two edges for uncle. SHACL chains from a(2i) through bi and ci to a(2i+1), 0 <= i < 128. Clash uses disjoint(a,b), type(x,a), type(x,b). Generated path and cycle have edges (i,i),(i,i),(i,i) on xy,yz and zw or zx. Fan and hub replace y by 0. Dense uses all pairs on a triangle. Plain uses positive atoms. Others negate the second atom with positive distractors. Split assigns row ordinal i to reading i mod 4, advancing the second atom by one on odd i. Shared also admits the next reading and a second occurrence of each fourth first-edge row. Source B contains even first-edge rows, other rows and duplicate occurrences belong to A."
+}

@@ -20,7 +20,7 @@ the caller reports only what the proof checker accepts.
 The derived facts live in a `Materialization` that the caller keeps.
 
 - **Resumption** – The state changes only in whole steps whose work is
-  reserved before they are applied. An evaluation that stops at a step
+  reserved before they are applied. An evaluation that stops at a
   ceiling or on cancellation leaves a state that a later call continues,
   and the later call ends with the facts and the proposals of an
   uninterrupted one.
@@ -31,6 +31,9 @@ The derived facts live in a `Materialization` that the caller keeps.
   does, so a cycle of facts that rest on each other does not survive the
   loss of its only stated support. The facts then equal those of an
   evaluation from nothing.
+- **Memory** – `Materialization::memory` states the bytes that the facts and
+  their justifications request, from totals that each step keeps. After each
+  whole step the meter of the caller holds that amount for the state.
 
 The evaluator works by stratum and reads only the newest facts in each
 round. It names each constant by an id in the order of the digests, keeps
@@ -64,8 +67,10 @@ them under another selection.
 The crate checks no proof, and it covers no negation as failure and no
 aggregate. It refuses a question of a theory with an existential rule.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.

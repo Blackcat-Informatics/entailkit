@@ -11,10 +11,12 @@ use core::fmt;
 use entailkit_core::{Digest, Domain, KeyWriter};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{SymbolId, TermId};
+use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::certificate::TerminationCertificate;
 use crate::identity::{VERSION, at, content, set};
 use crate::mismatch::Mismatch;
+use crate::proof::proof_size;
 
 /// The field that opens the key of a chase about a question, and of one
 /// about none.
@@ -226,6 +228,32 @@ pub enum ChaseFault {
     },
 }
 
+impl StructuredError for ChaseFault {
+    thin_rust_error::error_visit! {
+        Question { expected, found } => "chase-question" {
+            "expected" => Value(question_value(expected.as_ref())),
+            "found" => Value(question_value(found.as_ref())),
+        },
+        Witness { witness } => "chase-witness" { "witness" => Unsigned(u128::from(*witness)) },
+        Twin { witness } => "chase-twin" { "witness" => Unsigned(u128::from(*witness)) },
+        Orphan { witness } => "chase-orphan" { "witness" => Unsigned(u128::from(*witness)) },
+        Kind { step } => "chase-kind" { "step" => Unsigned(u128::from(*step)) },
+        Created { step } => "chase-created" { "step" => Unsigned(u128::from(*step)) },
+        Atom { step } => "chase-atom" { "step" => Unsigned(u128::from(*step)) },
+        Unlisted { step } => "chase-unlisted" { "step" => Unsigned(u128::from(*step)) },
+        Again { step } => "chase-again" { "step" => Unsigned(u128::from(*step)) },
+        Pass { step } => "chase-pass" { "step" => Unsigned(u128::from(*step)) },
+        Satisfied { step } => "chase-satisfied" { "step" => Unsigned(u128::from(*step)) },
+        Active { rule } => "chase-active" { "rule" => Unsigned(u128::from(*rule)) },
+    }
+}
+
+fn question_value(question: Option<&Digest>) -> ErrorValue<'_> {
+    question.map_or(ErrorValue::Absent, |digest| {
+        ErrorValue::Bytes(digest.as_bytes())
+    })
+}
+
 impl fmt::Display for ChaseFault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -290,19 +318,33 @@ fn asked(question: Option<&Digest>, formatter: &mut fmt::Formatter<'_>) -> fmt::
 /// order. The identity of a constant is the digest of its term.
 ///
 /// The key is of a domain of its own, so no witness has the identity of a
-/// term.
+/// term. The digest requests no memory, however wide the frontier is.
 #[must_use]
 pub fn witness_identity(rule: &Digest, variable: u32, frontier: &[Digest]) -> Digest {
-    let mut key = KeyWriter::new(Domain::Witness, VERSION);
+    let mut key = KeyWriter::digesting(Domain::Witness, VERSION);
     key.digest(rule).uint(u64::from(variable));
     key.uint(frontier.len() as u64);
     for value in frontier {
         key.digest(value);
     }
-    key.finish().digest()
+    key.sum()
 }
 
 impl Chase {
+    /// The size of the chase, as
+    /// [`Quantity::ProofBytes`](entailkit_core::Quantity::ProofBytes) counts
+    /// it. It is the same on every target.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        proof_size(self.entries() as u64, self.digests())
+    }
+
+    /// The digests the chase holds: those of its question, its program and
+    /// its source.
+    pub(crate) fn digests(&self) -> u64 {
+        2 + u64::from(self.question.is_some())
+    }
+
     /// The number of entries a reader of the evidence reads: those of the
     /// certificate, one for each witness, step, table and row, and one for
     /// each value and position these name.

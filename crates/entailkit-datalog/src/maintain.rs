@@ -18,14 +18,16 @@ use alloc::collections::BTreeSet;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Charge, Mismatch};
+use entailkit_core::{Account, Quantity, Scratch, bytes_of, gather_bytes, grow};
+use entailkit_evidence::{Charge, Mismatch, Stop};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Batch, Change, Run, Weight, merged};
 
 use crate::Halt;
 use crate::commit;
 use crate::program::{Program, Reader};
-use crate::state::{Entry, Materialization, Origin, rests_on};
+use crate::rounds::{state_rows, stating};
+use crate::state::{Entry, Materialization, Origin, rests_on, selection};
 
 /// What a change of the stated rows does to the facts.
 struct Loss {
@@ -66,6 +68,12 @@ pub(crate) fn rebase(
         return Ok(());
     }
     reader.meter.attribute(Charge::Maintenance);
+    let mut scratch = Scratch::default();
+    let known = gather_bytes::<ScopeId>(state.selection.len());
+    let listed = bytes_of::<(Option<Batch>, Option<Change>, (usize, Run), u64)>;
+    scratch.hold(known + listed(program.nodes.len()), reader.meter)?;
+    let chosen = bytes_of::<ScopeId>(selected.len());
+    reader.meter.hold(Quantity::Memory, chosen)?;
     let held: BTreeSet<ScopeId> = state.selection.iter().copied().collect();
     let weight = |scope: ScopeId| {
         Weight::from(selected.contains(&scope)) - Weight::from(held.contains(&scope))
@@ -98,6 +106,8 @@ pub(crate) fn rebase(
             changes.push(None);
             continue;
         };
+        scratch.hold(batch.changing(), reader.meter)?;
+        stating(&extent.base, batch, reader.meter)?;
         let change = extent.base.change(batch).map_err(|_underflow| fault)?;
         if !(change.appeared.is_empty() && change.vanished.is_empty()) {
             let home = program.home.get(node).copied().unwrap_or(0);
@@ -106,18 +116,28 @@ pub(crate) fn rebase(
         changes.push(Some(change));
     }
     let moved = match lowest {
-        Some(lowest) => Some(plan(program, state, reader, &batches, &changes, lowest)?),
+        Some(lowest) => {
+            let read = (&batches[..], &changes[..]);
+            let moved = plan(program, state, reader, read, lowest, &mut scratch)?;
+            grow(&mut state.facts, moved.entries.len(), reader.meter)?;
+            Some(moved)
+        }
         None => None,
     };
-    for (batch, extent) in batches.iter().zip(&mut state.extents) {
+    for (batch, extent) in batches.into_iter().zip(&mut state.extents) {
         if let Some(batch) = batch {
-            extent.base.apply(batch).map_err(|_underflow| fault)?;
+            state_rows(&mut extent.base, batch, reader.meter).ok_or(fault)?;
         }
     }
     if let Some(moved) = moved {
-        install(state, moved);
+        let lost = moved.loss.lost.iter().sum();
+        install(state, moved, reader.meter);
+        reader.meter.release(Quantity::Facts, lost);
     }
-    state.selection = selected.iter().copied().collect();
+    let left = bytes_of::<ScopeId>(state.selection.capacity());
+    state.selection = selection(selected);
+    reader.meter.release(Quantity::Memory, left);
+    scratch.end(reader.meter);
     reader.meter.applied();
     Ok(())
 }
@@ -133,15 +153,15 @@ fn plan(
     program: &Program<'_>,
     state: &Materialization,
     reader: &mut Reader<'_, '_>,
-    batches: &[Option<Batch>],
-    changes: &[Option<Change>],
+    (batches, changes): (&[Option<Batch>], &[Option<Change>]),
     lowest: usize,
+    scratch: &mut Scratch,
 ) -> Result<Move, Halt> {
-    let loss = retract(state, changes);
-    let mut spend = reader.spend();
+    let account = &mut *reader.meter;
+    let loss = retract(state, changes, scratch, account)?;
     let mut first = state.facts.len() as u64;
     let mut entries = Vec::new();
-    let mut runs = Vec::new();
+    let mut runs = Vec::with_capacity(batches.len());
     let moves = batches.iter().zip(changes).zip(&state.extents).enumerate();
     for (node, ((batch, change), extent)) in moves {
         let (Some(batch), Some(change)) = (batch, change) else {
@@ -150,21 +170,24 @@ fn plan(
         if program.home.get(node).is_none_or(|&home| home < lowest) {
             continue;
         }
-        let (fresh, added) =
-            commit::stated(state, node, batch, &change.appeared, first, &mut spend)?;
+        let (fresh, added) = commit::stated(state, node, batch, &change.appeared, first, account)?;
         first = first.saturating_add(added.len() as u64);
+        grow(&mut entries, added.len(), account)?;
+        let listed = bytes_of::<Entry>(added.capacity());
         entries.extend(added);
+        account.release(Quantity::Memory, listed);
         let whole = loss.lost.get(node) == Some(&0);
         if whole && fresh.is_empty() && extent.rows.settled().is_empty() {
             continue;
         }
-        let mut sources: Vec<&Run> = extent.rows.runs().collect();
+        let mut sources = commit::runs(&extent.rows, scratch, account)?;
         sources.push(&fresh);
         let mut stays = |fact: u64| {
             let place = usize::try_from(fact).ok();
             place.and_then(|at| loss.gone.get(at)) != Some(&true)
         };
-        runs.push((node, merged(&sources, &mut stays, &mut spend)?));
+        runs.push((node, merged(&sources, &mut stays, account)?));
+        account.release(Quantity::Memory, fresh.memory());
     }
     Ok(Move {
         loss,
@@ -181,7 +204,18 @@ fn plan(
 /// order finds every fact that rests on a removed one. A fact that loses
 /// its justification and whose row a claim in force states becomes a
 /// stated fact and stays.
-fn retract(state: &Materialization, changes: &[Option<Change>]) -> Loss {
+///
+/// The record of the losses is held as memory in `scratch`.
+fn retract<A>(
+    state: &Materialization,
+    changes: &[Option<Change>],
+    scratch: &mut Scratch,
+    account: &mut A,
+) -> Result<Loss, Stop>
+where
+    A: Account<Stop = Stop> + ?Sized,
+{
+    scratch.hold(bytes_of::<bool>(state.facts.len()), account)?;
     let mut loss = Loss {
         gone: vec![false; state.facts.len()],
         restated: Vec::new(),
@@ -202,6 +236,7 @@ fn retract(state: &Materialization, changes: &[Option<Change>]) -> Loss {
             continue;
         }
         if stated {
+            scratch.grow(&mut loss.restated, 1, account)?;
             loss.restated.push(fact);
             continue;
         }
@@ -212,7 +247,7 @@ fn retract(state: &Materialization, changes: &[Option<Change>]) -> Loss {
             *count += 1;
         }
     }
-    loss
+    Ok(loss)
 }
 
 /// Whether a claim in force states the row of a fact once the batches are
@@ -229,21 +264,31 @@ fn stated(state: &Materialization, changes: &[Option<Change>], entry: &Entry) ->
 
 /// Applies a computed move, and takes the rounds back to the lowest
 /// changed stratum when they had reached it.
-fn install(state: &mut Materialization, moved: Move) {
+fn install<A: Account + ?Sized>(state: &mut Materialization, moved: Move, account: &mut A) {
+    let mut freed = 0_u64;
     for fact in moved.loss.restated {
         if let Some(Some(entry)) = state.facts.get_mut(fact) {
+            freed = freed.saturating_add(entry.origin.boxed());
             entry.origin = Origin::Stated;
         }
     }
     for (slot, gone) in state.facts.iter_mut().zip(moved.loss.gone) {
         if gone {
+            freed = freed.saturating_add(slot.as_ref().map_or(0, Entry::boxed));
             *slot = None;
         }
     }
-    state.facts.extend(moved.entries.into_iter().map(Some));
+    state.boxed = state.boxed.saturating_sub(freed);
+    account.release(Quantity::Memory, freed);
+    state.record(moved.entries, account);
+    debug_assert_eq!(
+        state.boxed,
+        state.facts.iter().flatten().map(Entry::boxed).sum::<u64>(),
+        "each fact adds what it boxes once"
+    );
     for (node, run) in moved.runs {
         if let Some(extent) = state.extents.get_mut(node) {
-            extent.rows.replace(run);
+            extent.rows.replace(run, account);
         }
     }
     if moved.lowest <= state.stratum {

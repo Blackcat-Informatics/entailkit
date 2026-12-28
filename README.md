@@ -70,7 +70,8 @@ graph under simple entailment, RDF or RDFS, or under exactly the six rules
 accepts a closure before it is returned, and the report states the count of
 each rule and the
 [boundary](architecture/calculi/datalog-and-chase.md#entailment-regimes)
-of the closure. The four rules of RDF and RDFS that conclude about a new
+of the closure. A stopped run exposes its [partial facts](architecture/calculi/datalog-and-chase.md#partial-results), and
+`Engine::resume_materialization` continues it. The four rules of RDF and RDFS that conclude about a new
 blank node run through the restricted chase. The datatype, OWL and RIF
 regimes are not provided.
 
@@ -90,9 +91,11 @@ follow from them.
 
 - **Rust first.** The engine is a Rust library. Other hosts call the same
   Rust code.
-- **Few dependencies.** The `entailkit` library depends on no package
-  outside this workspace. Describe the need and the alternatives when
-  proposing one.
+- **Few dependencies.** The `entailkit` library takes no third-party
+  package. Beside this workspace it may take first-party foundation
+  packages of `thin-rust`, from crates.io, and the build admits each one
+  by name. A package gains a dependency only when the pull request states
+  the need, the alternatives and the cost of writing the function here.
 - **Every target.** Every library compiles for `wasm32-unknown-unknown`
   and returns the same results there as on a native host. Native 64-bit
   hosts set the design point for performance and capacity.
@@ -245,6 +248,8 @@ The `entailkit` crate is the library. It is published together with the
 `entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
 `entailkit-chase`, `entailkit-rdf` and `entailkit-entailment` crates it
 depends on, at one version.
+Beside this workspace they take only first-party foundation packages of
+`thin-rust`, from crates.io.
 The npm and Python packages in `bindings/` register the names and have no
 engine behavior. The `entailkit` command in `crates/entailkit-cli` reports
 its version and its usage. GitHub releases carry it for Linux, macOS and

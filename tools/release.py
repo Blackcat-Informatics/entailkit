@@ -45,6 +45,17 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def local(source):
+    """Tell whether an entry of a dependency table names a path, as a workspace package does."""
+    return isinstance(source, dict) and "path" in source
+
+
+def registry_packages(workspace):
+    """Return the names the workspace takes from crates.io."""
+    return {name for name, source in workspace.get("dependencies", {}).items()
+            if not local(source)}
+
+
 def release(root=Path(".")):
     """Return the one version that every package manifest states."""
     def manifest(path):
@@ -90,29 +101,77 @@ def libraries(root=Path(".")):
     def manifest(path):
         return tomllib.loads((root / path).read_text(encoding="utf-8"))
 
-    workspace = manifest("Cargo.toml")["workspace"]
+    cargo = manifest("Cargo.toml")
+    require(not cargo.get("patch") and not cargo.get("replace"),
+            "The workspace must not override package sources with patch or replace")
+    workspace = cargo["workspace"]
     version = workspace["package"]["version"]
+    external = registry_packages(workspace)
     paths = {}
     for member in workspace["members"]:
         package = manifest(f"{member}/Cargo.toml")
         crate = package["package"]
         require(crate["version"] == {"workspace": True},
                 f"{crate['name']} must inherit the release version")
+        for name, source in dependencies(package):
+            require(source == {"workspace": True},
+                    f"{crate['name']} must take {name} from the workspace table")
+        for features in package.get("features", {}).values():
+            for feature in features:
+                dependency, slash, _ = feature.partition("/")
+                require(not slash or dependency.removesuffix("?") not in external,
+                        f"{crate['name']} must not enable the foundation feature {feature}")
         if crate["publish"] is False:
             continue
         require(crate["publish"] == {"workspace": True},
                 f"{crate['name']} must inherit the registry")
-        for name, source in dependencies(package):
-            require(source == {"workspace": True},
-                    f"{crate['name']} must take {name} from the workspace table")
         paths[member] = crate["name"]
     require(NAME in paths.values(), f"The workspace must publish {NAME}")
     for name, source in workspace.get("dependencies", {}).items():
+        if not local(source):
+            # A registry package comes from crates.io, and the release publishes none of it.
+            # A library is `no_std`, so the table states the package by its version without
+            # default features, and no library enables a feature of it.
+            require(name.startswith("thin-rust-"),
+                    f"{name} is outside the thin-rust foundation packages")
+            require(isinstance(source, dict)
+                    and set(source) == {"version", "default-features"}
+                    and isinstance(source["version"], str) and source["version"]
+                    and source["default-features"] is False,
+                    f"{name} must state a registry version without default features")
+            continue
+        require(set(source) == {"path", "version"},
+                f"{name} must state only its workspace path and release version")
         require(paths.get(source.get("path")) == name,
                 f"{name} must be a published package of this workspace")
         require(source.get("version") == version,
                 f"{name} must state the release version {version}")
     return sorted(paths.values())
+
+
+def admitted(root=Path(".")):
+    """Require the allow list of `deny.toml` to equal the workspace packages joined with the
+    registry packages of the workspace table.
+
+    An unexpected name is an admission that nothing uses, which `cargo deny` passes. A
+    missing name includes the case of an emptied or removed list. `cargo deny` denies a
+    package outside the list only when the list has entries, so such a list turns the
+    admission off.
+    """
+    def manifest(path):
+        return tomllib.loads((root / path).read_text(encoding="utf-8"))
+
+    workspace = manifest("Cargo.toml")["workspace"]
+    members = {manifest(f"{member}/Cargo.toml")["package"]["name"]
+               for member in workspace["members"]}
+    allowed = manifest("deny.toml").get("bans", {}).get("allow", [])
+    require(all(isinstance(name, str) for name in allowed),
+            "deny.toml must allow each package by its name alone")
+    expected = members | registry_packages(workspace)
+    missing, unexpected = sorted(expected - set(allowed)), sorted(set(allowed) - expected)
+    require(not missing and not unexpected,
+            "deny.toml must allow the workspace packages and the registry packages of the "
+            f"workspace table only: missing {missing}, unexpected {unexpected}")
 
 
 def expected(version, crates):
@@ -321,7 +380,7 @@ def listing(names):
 
 
 def check_source(version, env, git=git, gh=gh):
-    """Allow publication only from the release tag of a commit on main that passed CI."""
+    """Require a release tag on main whose latest push passed CI and both Rust builds."""
     tag = f"v{version}"
     require(env.get("GITHUB_REPOSITORY") == REPOSITORY
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
@@ -333,10 +392,18 @@ def check_source(version, env, git=git, gh=gh):
             f"Commit {sha} is not on main; a release tag must name a commit on main")
     # A pull request can change the workflow that checks it, so only a push to main counts.
     runs = json.loads(gh("run", "list", "--repo", REPOSITORY, "--workflow", CI, "--commit", sha,
-                         "--limit", "100", "--json", "conclusion,event,headBranch,number"))
+                         "--limit", "100", "--json", "conclusion,databaseId,event,headBranch,number"))
     pushes = [run for run in runs if (run["event"], run["headBranch"]) == ("push", "main")]
     latest = max(pushes, key=lambda run: run["number"], default={"conclusion": "absent"})
     require(latest["conclusion"] == "success", f"{CI} has not passed on main for {sha}")
+    # A document change can pass the required summary without building either target.
+    jobs = json.loads(gh("run", "view", str(latest["databaseId"]), "--repo", REPOSITORY,
+                         "--json", "jobs"))["jobs"]
+    for name in ("Portable checks and release tests", "Build with the minimum supported Rust version"):
+        results = [job["conclusion"] for job in jobs if job["name"] == name]
+        require(results == ["success"],
+                f"{name} did not pass exactly once for {sha} on main. "
+                "Tag a commit whose push to main ran and passed both Rust builds.")
 
 
 def main():
@@ -358,6 +425,7 @@ def main():
     args = parser.parse_args()
     version = release()
     crates = libraries()
+    admitted()
     if args.publish:
         check_source(version, os.environ)
     wanted = expected(version, crates)

@@ -17,6 +17,7 @@ categories = ["algorithms", "no-std"]
 [dependencies]
 entailkit-core = { workspace = true }
 entailkit-terms = { workspace = true }
+thin-rust-error = { workspace = true }
 
 [lints]
 workspace = true

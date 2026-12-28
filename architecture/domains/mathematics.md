@@ -14,7 +14,7 @@ The mathematical evaluator receives the same proof, envelope, continuation and e
 | Analysis | Symbolic derivatives, primitives with derivative checks, definite integrals with domain conditions, convergence witnesses and certified enclosures. |
 | Geometry and topology | Coordinate charts, metrics, differential forms, chain complexes, homology, cohomology, adjoints and Hodge decompositions. |
 | Probability and statistics | Measures, conditioning, independence, estimators and uncertainty. Keep sample, population, fit specification, coefficient target, diagnostic and inference separate. |
-| Interpreted artifacts | Lift admitted R expressions, ONNX graphs and proof structures as data. Preserve response roles and residual requests. Qualification of structure does not execute an arbitrary source program. |
+| Interpreted artifacts | Evaluate the typed structures that Isotrip lifts from admitted R expressions, ONNX graphs and proof artifacts. Check that each lifted structure has the same meaning as its source, including response roles and residual requests. Evaluation does not execute an arbitrary source program. The [split of exchange and evaluation](../extraction/isotrip.md#structural-exchange-and-evaluation) governs. |
 
 Retain the bounded `math-exact-decimal-v1` contract. Test seven divided by two, a nonterminating decimal, duplicate bindings and an omitted dimension. Never round an exact result implicitly. Widen through distinct versions for units, frames and symbolic constraints. Keep lexical identity separate from numeric equality.
 

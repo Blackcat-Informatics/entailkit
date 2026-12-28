@@ -17,24 +17,27 @@ use entailkit_session::Ledger;
 use super::{GRANTED, Order};
 use crate::engine::{Delivery, Settled, accept, report};
 use crate::{
-    Body, Cancellation, Completeness, Derivation, Engine, Envelopes, EpistemicEnvelope, Evaluation,
-    Evidence, Finding, Force, HostGrant, Information, Input, Interpretation, Literal, Mismatch,
-    PreparedTheory, Preservation, Query, QueryRef, Report, Request, ResourceEnvelope, ScopeGrant,
-    ScopeRef, Selection, Sign, SourceRef, Step, Stop, Table, Term, TermId, TermRef, TypeRef,
-    Unsupported, Unverified, ValueEnvelope, VariableRef,
+    Amounts, Body, Cancellation, Completeness, Derivation, Engine, Envelopes, EpistemicEnvelope,
+    Evaluation, Evidence, Finding, Force, HostGrant, Information, Input, Interpretation, Literal,
+    Mismatch, PreparedTheory, Preservation, Query, QueryRef, Report, Request, ResourceEnvelope,
+    ScopeGrant, ScopeRef, Selection, Sign, SourceRef, Step, Stop, Table, Term, TermId, TermRef,
+    TypeRef, Unsupported, Unverified, ValueEnvelope, VariableRef,
 };
 
 mod budget;
 mod chase;
 mod existential;
 mod explain;
+mod limits;
 mod recursion;
+mod selections;
 
 /// The ceilings of the host that runs the generated theories.
 const WIDE: ResourceEnvelope = ResourceEnvelope {
     source_units: 4096,
     expanded_occurrences: 4096,
     steps: 1 << 20,
+    ..ResourceEnvelope::UNBOUNDED
 };
 
 fn engine() -> Engine {
@@ -70,7 +73,11 @@ fn capped(request: &Request, steps: u64) -> Request {
 
 /// The theory a draft states under the host that runs these tests.
 fn prepared(order: &Order) -> PreparedTheory {
-    engine()
+    prepared_by(&engine(), order)
+}
+
+fn prepared_by(engine: &Engine, order: &Order) -> PreparedTheory {
+    engine
         .prepare(&order.draft, &Selection::signed_rules())
         .unwrap()
 }
@@ -490,7 +497,7 @@ fn a_derivation_answers_only_the_comparison_it_concludes() {
         question: forged,
         premises: other.premises(),
     };
-    let mut ledger = Ledger::new(GRANTED.steps, &Cancellation::new());
+    let mut ledger = Ledger::new(GRANTED.steps, Amounts::UNBOUNDED, &Cancellation::new());
     let refusal = check(&inputs, &stated, &mut ledger).unwrap_err();
     assert_eq!(refusal, Refusal::Mismatch(Mismatch::Question));
 }
@@ -1181,7 +1188,7 @@ fn a_proposal_the_checker_refuses_is_not_reported_and_decides_nothing() {
     let converse = Body::Derivation(Derivation {
         steps: [Step::Claim(0)].into(),
     });
-    let mut ledger = Ledger::new(GRANTED.steps, &Cancellation::new());
+    let mut ledger = Ledger::new(GRANTED.steps, Amounts::UNBOUNDED, &Cancellation::new());
     let silent = report(settle(&inputs, Vec::new(), &mut ledger), None);
     assert_eq!(silent.evaluation, Evaluation::Completed);
     assert_eq!(silent.information, Information::Undetermined);

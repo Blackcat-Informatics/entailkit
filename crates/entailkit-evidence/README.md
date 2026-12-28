@@ -23,12 +23,15 @@ conclude the rows. Every field is public and the crate checks nothing: holding a
 piece of evidence proves nothing.
 
 The crate also names the first obligation a checker finds unmet, the
-reasons an operation stops, the meter an operation reserves its steps on,
+reasons an operation stops, the meter an operation reserves its steps on
+and holds its other quantities in, the size of each piece of evidence,
 and the values of the independent fields of a result: information,
 evaluation, completeness and preservation. It runs no search and no check.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.

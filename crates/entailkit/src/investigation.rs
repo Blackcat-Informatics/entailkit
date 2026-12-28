@@ -9,20 +9,25 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use entailkit_contract::EpistemicEnvelope;
-use entailkit_core::{Bound, Diagnostic, Digest, Generation, Kind, SourcePath};
+use entailkit_core::{
+    Bound, Diagnostic, Digest, Generation, Kind, Quantity, Segment, SourcePath, bytes_of, grow,
+    map_bytes,
+};
 use entailkit_datalog::{Halt, Proofs};
-use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop, Work};
+use entailkit_evidence::{Evaluation, Evidence, Information, Meter, Spend, Stop};
 use entailkit_ir::{PreparedTheory, ScopeId};
 use entailkit_kernel::{Judgment, Refusal, check};
-use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger};
+use entailkit_session::{Balance, Budget, Cancellation, Lease, Ledger, Retained};
+use thin_rust_error::{ErrorValue, StructuredError};
 
-use crate::engine::{Delivery, Engine, conclude, inputs, invalid, run};
+use crate::engine::{Delivery, Engine, Settled, Used, conclude, inputs, invalid, premises, run};
+use crate::held::Held;
 use crate::rejection::{Cause, Rejection};
 use crate::report::{Checked, Continuation, Obligations, Report, Unverified};
-use crate::request::{AdmittedRequest, Request, RequestError};
+use crate::request::{Asked, Request, RequestError};
 
 /// Where in an investigation a continuation comes from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Origin {
     investigation: Generation,
     /// The position of the receipt of the attempt.
@@ -30,6 +35,17 @@ pub(crate) struct Origin {
     /// Where the facts of the continuation stand, or `None` when it holds
     /// nothing.
     place: Option<Place>,
+    /// The memory of the continuation, on the budget of the investigation.
+    retained: Retained,
+}
+
+impl Origin {
+    pub(crate) fn try_clone(&self) -> Result<Self, Stop> {
+        Ok(Self {
+            retained: self.retained.try_clone()?,
+            ..*self
+        })
+    }
 }
 
 /// A point of a route: the state after so many of its steps outside
@@ -85,8 +101,9 @@ struct Progress {
 /// One question, the budget its attempts share and the receipt of each.
 ///
 /// The request an investigation is opened with sets its three limits, and
-/// they stay independent. Its step ceiling is the aggregate that every
-/// attempt, branch and check draws on. Its epistemic envelope is the
+/// they stay independent. Its ceilings on steps, joins and memory are the
+/// aggregate that every attempt, branch and check draws on, and its other
+/// ceilings hold for each of them. Its epistemic envelope is the
 /// permission boundary: an attempt selects scopes inside it, however many
 /// steps are left. Its value envelope and its contract hold for every
 /// attempt. An attempt states only which scopes it reads and how many
@@ -112,6 +129,8 @@ pub struct Investigation<'a> {
     budget: Budget,
     receipts: Vec<Receipt>,
     routes: Vec<Route>,
+    /// The memory of the receipts and the routes, as [`Records`] bounds it.
+    records: Retained,
 }
 
 /// An admitted attempt that holds its lease and has not run.
@@ -121,11 +140,12 @@ pub struct Investigation<'a> {
 #[derive(Debug)]
 pub struct Branch {
     investigation: Generation,
-    lease: Lease,
-    admitted: AdmittedRequest,
+    asked: Asked,
     selection: EpistemicEnvelope,
     continuation: Option<Continuation>,
     proofs: Proofs,
+    // Release the copied selection and premises before their lease.
+    lease: Lease,
 }
 
 impl Branch {
@@ -157,8 +177,9 @@ impl Branch {
 /// Why no attempt was admitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Denial {
-    /// The budget does not hold the steps asked for, the steps do not cover
-    /// the admission, or the host cancelled. Nothing was decided.
+    /// The budget lacks steps or memory for the lease or its admission,
+    /// or the host cancelled. Nothing was decided. [`Stop::quantity`]
+    /// identifies a quantity other than steps.
     Stopped(Stop),
     /// The continuation or the selected scopes do not belong to the
     /// investigation.
@@ -176,7 +197,7 @@ impl fmt::Display for Denial {
 
 /// An attempt that was not admitted, with the continuation it was asked
 /// for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Refused {
     /// Why no attempt was admitted.
     pub denial: Denial,
@@ -191,6 +212,24 @@ impl fmt::Display for Refused {
 }
 
 impl core::error::Error for Refused {}
+
+impl StructuredError for Denial {
+    thin_rust_error::error_visit! {
+        Stopped(stop) => "denial-stopped" { "cause" => Cause(stop) },
+        Rejected(rejection) => "denial-rejected" { "cause" => Cause(rejection) },
+    }
+}
+
+impl StructuredError for Refused {
+    thin_rust_error::error_visit! {
+        @record self { denial, continuation } => "refused" {
+            "cause" => Cause(&self.denial),
+            "continuation" => Value(
+                self.continuation.as_ref().map_or(ErrorValue::Absent, |c| ErrorValue::Record(c))
+            ),
+        }
+    }
+}
 
 /// What one attempt was given, what it spent and what came of it.
 ///
@@ -251,7 +290,7 @@ pub struct Receipt {
 }
 
 /// The result of one attempt of an investigation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     /// The report of the attempt. It decides nothing when the attempt
     /// stopped.
@@ -273,6 +312,8 @@ pub struct Outcome {
 pub enum Measure {
     /// Nothing counts the quantity. It is not known to be zero.
     NotCounted,
+    /// The amount, in bytes, as the account counts it.
+    Counted(u64),
 }
 
 /// The aggregate account of an investigation.
@@ -292,9 +333,15 @@ pub struct Statement {
     /// The number of attempts that did no new useful work, first attempts
     /// included.
     pub idle: usize,
-    /// The greatest memory in use at one time.
+    /// The greatest memory held at one time by the attempts, the checks,
+    /// the branches, the continuations and the records of the
+    /// investigation together, with the control space of each. The prepared
+    /// theory and the evidence that was delivered belong to the host and are
+    /// not part of it.
     pub peak_memory: Measure,
-    /// The memory that facts and continuations hold.
+    /// The memory held now by every continuation that the investigation
+    /// returned and that still exists, each clone and each branch included,
+    /// and by its records.
     pub retained_state: Measure,
 }
 
@@ -310,21 +357,25 @@ impl<'a> Investigation<'a> {
     /// # Errors
     ///
     /// Returns the [`Rejection`] of [`Engine::admit`], or one with
-    /// [`RequestError::Unfunded`] when the ceiling does not cover the
-    /// admission and a typed stop.
+    /// [`RequestError::Unfunded`] when the ceiling on steps does not cover
+    /// the admission and a typed stop, or that on memory does not cover the
+    /// control space.
     pub fn open(
         engine: &'a Engine,
         theory: &'a PreparedTheory,
         request: Request,
     ) -> Result<Self, Rejection> {
-        engine.admit(theory, &request)?;
+        let resource = request.envelopes.resource;
+        engine.vet(theory, &request, (resource, &request.envelopes.epistemic))?;
         let price = admission(&request, &request.envelopes.epistemic);
-        let budget = Budget::open(request.envelopes.resource.steps, price).map_err(unfunded)?;
+        let budget =
+            Budget::open(resource.steps, resource.quantities(), price).map_err(unfunded)?;
         Ok(Self {
             engine,
             theory,
             request,
             id: Generation::fresh(),
+            records: budget.retain(0).map_err(unfunded)?,
             budget,
             receipts: Vec::new(),
             routes: Vec::new(),
@@ -339,8 +390,9 @@ impl<'a> Investigation<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`Refused`] with a stop when the steps are not there or do
-    /// not cover the admission, and with a rejection for a scope outside
+    /// Returns [`Refused`] with a stop on cancellation or insufficient
+    /// steps or memory for the lease or its admission. [`Stop::quantity`]
+    /// identifies a quantity other than steps. Returns a rejection for a scope outside
     /// the investigation and for the faults of [`Engine::admit`]. A refused
     /// lease of the budget holds no step. A rejected attempt is charged its
     /// admission and the delivery of the rejection.
@@ -406,36 +458,34 @@ impl<'a> Investigation<'a> {
         }
         let Branch {
             mut lease,
-            admitted,
+            asked,
             selection,
             continuation,
             proofs,
             ..
         } = branch;
-        let (carried, state, origin) = match continuation {
-            Some(held) => (held.work, Some(held.state), held.origin),
-            None => (Work::default(), None, None),
-        };
-        let delivery = Delivery::Priced;
-        let ran = run(self.theory, &admitted, state, proofs, delivery, &mut lease);
+        let carried = continuation.as_ref().map(Continuation::carried);
+        let names = selection.scopes.iter().map(AsRef::as_ref);
+        let (state, origin) = continuation.map_or_else(
+            || (Held::new(self.theory, names), None),
+            |held| (held.state, held.origin),
+        );
+        let parent = origin.as_ref().map(|origin| origin.attempt);
+        let place = origin.as_ref().and_then(|origin| origin.place);
+        if let Some(origin) = origin {
+            lease.take_over(origin.retained);
+        }
+        let paid = (Ok(()), Delivery::Priced);
+        let ran = run(self.theory, &asked, state, proofs, paid, &mut lease);
         lease.end(matches!(ran.halt, Some(Halt::Stopped(_))));
 
         let stands = matches!(ran.halt, None | Some(Halt::Stopped(_)));
-        let checked = if stands {
-            ran.settled.checked.as_slice()
-        } else {
-            &[]
-        };
+        let settled = stands.then_some(&ran.settled);
+        let checked = settled.map_or(&[][..], |settled| &settled.checked);
         let evidence: Vec<Digest> = checked.iter().map(|checked| checked.identity).collect();
-        let obligations = if stands {
-            ran.settled.obligations()
-        } else {
-            Obligations::OPEN
-        };
-        let parent = origin.as_ref().map(|origin| origin.attempt);
+        let obligations = settled.map_or(Obligations::OPEN, Settled::obligations);
         let ledger = lease.ledger();
-        let place = origin.and_then(|origin| origin.place);
-        let (route, start) = self.route(place, &admitted.premises);
+        let (route, start) = self.route(place, &asked.premises);
         let start = Start {
             place,
             route,
@@ -443,16 +493,20 @@ impl<'a> Investigation<'a> {
             proofs,
         };
         let progress = self.progress(&start, &selection, &evidence, ledger);
-        let next = Origin {
-            investigation: self.id,
-            attempt: self.receipts.len(),
-            place: progress.place,
-        };
-
         let spent = lease.spend();
-        let (mut report, surviving) = conclude(self.theory, &admitted, carried, ran, spent);
+        let used = Used {
+            carried: carried.unwrap_or_default(),
+            spend: spent,
+            peak: lease.ledger().levels().peak(),
+        };
+        let (mut report, surviving) = conclude(self.theory, &asked, &used, ran);
         if let Some(held) = &mut report.continuation {
-            held.origin = Some(next);
+            held.origin = Some(Origin {
+                investigation: self.id,
+                attempt: self.receipts.len(),
+                place: progress.place,
+                retained: lease.hand_over(held.memory()),
+            });
         }
         let receipt = Receipt {
             parent,
@@ -465,6 +519,8 @@ impl<'a> Investigation<'a> {
             information: report.information,
             evidence,
         };
+        let records = Records::of(&receipt.selection);
+        lease.hand_over_to(&mut self.records, records.kept);
         self.receipts.push(receipt.clone());
         Ok(Outcome {
             report,
@@ -482,8 +538,9 @@ impl<'a> Investigation<'a> {
     /// Returns [`Unverified::Input`] for a scope outside the investigation
     /// and for the faults of [`Engine::admit`], [`Unverified::Mismatch`]
     /// with the first obligation the evidence fails, and
-    /// [`Unverified::Stopped`] when the steps are not there or the check
-    /// passes them. A check that stopped neither accepts nor refutes the
+    /// [`Unverified::Stopped`] on cancellation or an exhausted ceiling,
+    /// including memory. [`Stop::quantity`] identifies a quantity other than
+    /// steps. A check that stopped neither accepts nor refutes the
     /// evidence.
     pub fn verify(
         &self,
@@ -492,13 +549,13 @@ impl<'a> Investigation<'a> {
         steps: u64,
         cancellation: &Cancellation,
     ) -> Result<Judgment, Unverified> {
-        let (mut lease, admitted) =
-            self.admit(None, selection, steps, cancellation)
-                .map_err(|denial| match denial {
-                    Denial::Stopped(stop) => Unverified::Stopped(stop),
-                    Denial::Rejected(rejection) => Unverified::Input(rejection),
-                })?;
-        let found = check(&inputs(self.theory, &admitted), evidence, &mut lease);
+        let (mut lease, asked) = self
+            .admit(None, selection, (steps, 0), cancellation)
+            .map_err(|denial| match denial {
+                Denial::Stopped(stop) => Unverified::Stopped(stop),
+                Denial::Rejected(rejection) => Unverified::Input(rejection),
+            })?;
+        let found = check(&inputs(self.theory, &asked), evidence, &mut lease);
         lease.end(matches!(found, Err(Refusal::Stopped(_))));
         Ok(found?)
     }
@@ -515,15 +572,16 @@ impl<'a> Investigation<'a> {
     pub fn statement(&self) -> Statement {
         let receipts = self.receipts.iter();
         let idle = |receipt: &&Receipt| !receipt.useful;
+        let balance = self.budget.balance();
         Statement {
-            balance: self.budget.balance(),
+            balance,
             replayed: receipts
                 .clone()
                 .map(|receipt| receipt.replayed)
                 .fold(0, u64::saturating_add),
             idle: receipts.filter(idle).count(),
-            peak_memory: Measure::NotCounted,
-            retained_state: Measure::NotCounted,
+            peak_memory: Measure::Counted(balance.peak_memory),
+            retained_state: Measure::Counted(balance.retained),
         }
     }
 
@@ -534,11 +592,13 @@ impl<'a> Investigation<'a> {
         steps: u64,
         cancellation: &Cancellation,
     ) -> Result<Branch, Box<Refused>> {
-        match self.admit(continuation.as_ref(), selection, steps, cancellation) {
-            Ok((lease, admitted)) => Ok(Branch {
+        let records = Records::of(selection);
+        let asks = (steps, records.kept.saturating_add(records.delivered));
+        match self.admit(continuation.as_ref(), selection, asks, cancellation) {
+            Ok((lease, asked)) => Ok(Branch {
                 investigation: self.id,
                 lease,
-                admitted,
+                asked,
                 selection: selection.clone(),
                 continuation,
                 proofs: Proofs::Kept,
@@ -552,73 +612,115 @@ impl<'a> Investigation<'a> {
 
     /// Takes a lease, pays the admission from it and checks what the
     /// attempt asks for against the investigation and then as
-    /// [`Engine::admit`] does. A denial states its end from the lease.
+    /// [`Engine::admit`] does. The lease then holds `records` bytes for the
+    /// copies that the caller makes, and the premises are listed. A denial
+    /// states its end from the lease.
     fn admit(
         &self,
         continuation: Option<&Continuation>,
         selection: &EpistemicEnvelope,
-        steps: u64,
+        (steps, records): (u64, u64),
         cancellation: &Cancellation,
-    ) -> Result<(Lease, AdmittedRequest), Denial> {
-        let carried = continuation.map_or(Work::default(), |held| held.work);
+    ) -> Result<(Lease, Asked), Denial> {
+        let own = continuation.filter(|held| {
+            held.origin
+                .as_ref()
+                .is_some_and(|origin| origin.investigation == self.id)
+        });
+        let carried = own.map(Continuation::carried);
         let mut lease = self
             .budget
-            .grant(steps, carried, cancellation)
+            .grant(steps, carried.unwrap_or_default(), cancellation)
             .map_err(Denial::Stopped)?;
-        if let Err(stop) = lease.reserve(admission(&self.request, selection)) {
-            lease.end(true);
-            return Err(Denial::Stopped(stop));
-        }
-        let mut faults = self.outside(selection);
-        faults.extend(continuation.and_then(|held| self.foreign(held, selection)));
-        let admitted = if faults.is_empty() {
-            let mut request = self.request.clone();
-            request.envelopes.epistemic = selection.clone();
-            request.envelopes.resource.steps = lease.ledger().ceiling();
-            self.engine.admit(self.theory, &request)
-        } else {
-            Err(Rejection::new(faults))
-        };
+        let admitted = self.admitted(continuation, selection, &mut lease);
+        let admitted = admitted.and_then(|mut asked| {
+            let held = lease.hold(Quantity::Memory, records);
+            let listed = held.and_then(|()| premises(self.theory, selection, &mut lease));
+            asked.premises = listed.map_err(Denial::Stopped)?;
+            Ok(asked)
+        });
         match admitted {
-            Ok(admitted) => Ok((lease, admitted)),
-            Err(rejection) => {
-                lease.end(false);
-                Err(Denial::Rejected(rejection))
+            Ok(asked) => Ok((lease, asked)),
+            Err(denial) => {
+                lease.end(matches!(denial, Denial::Stopped(_)));
+                Err(denial)
             }
         }
     }
 
+    /// Pays the admission and checks what an attempt asks for. The
+    /// diagnostics of a refusal are held before they copy a name.
+    fn admitted(
+        &self,
+        continuation: Option<&Continuation>,
+        selection: &EpistemicEnvelope,
+        lease: &mut Lease,
+    ) -> Result<Asked, Denial> {
+        lease
+            .reserve(admission(&self.request, selection))
+            .map_err(Denial::Stopped)?;
+        let faults = self
+            .outside(continuation, selection, lease)
+            .map_err(Denial::Stopped)?;
+        if !faults.is_empty() {
+            return Err(Denial::Rejected(Rejection::new(faults)));
+        }
+        // Every selected scope is one of the opening request, so the scope of
+        // the question is the one name that a fault can copy.
+        let scope = &self.request.scope;
+        if !selection.scopes.contains(scope) {
+            let copied = refusal(scope).saturating_add(bytes_of::<Diagnostic<Cause>>(4));
+            let held = lease.hold(Quantity::Memory, copied);
+            held.map_err(Denial::Stopped)?;
+        }
+        let mut resource = self.request.envelopes.resource;
+        resource.steps = lease.ledger().ceiling();
+        let asked = (self.engine).vet(self.theory, &self.request, (resource, selection));
+        asked.map(|(asked, _)| asked).map_err(Denial::Rejected)
+    }
+
     /// One refusal for each selected scope that the investigation was not
-    /// opened with.
-    fn outside(&self, selection: &EpistemicEnvelope) -> Vec<Diagnostic<Cause>> {
+    /// opened with, and one for a foreign continuation.
+    fn outside(
+        &self,
+        continuation: Option<&Continuation>,
+        selection: &EpistemicEnvelope,
+        lease: &mut Lease,
+    ) -> Result<Vec<Diagnostic<Cause>>, Stop> {
         let permitted = &self.request.envelopes.epistemic.scopes;
-        let path = SourcePath::root()
-            .field("envelopes")
-            .field("epistemic")
-            .field("scopes");
-        (0_u32..)
-            .zip(&selection.scopes)
-            .filter(|(_, scope)| !permitted.contains(*scope))
-            .map(|(position, scope)| {
-                let scope = scope.clone();
-                let cause = Cause::Request(RequestError::OutsideInvestigation { scope });
-                Diagnostic::new(Kind::Refused, path.clone().index(position), cause)
-            })
-            .collect()
+        let meter: &mut dyn Meter = lease;
+        let mut faults = Vec::new();
+        for (position, scope) in (0_u32..).zip(&selection.scopes) {
+            if permitted.contains(scope) {
+                continue;
+            }
+            meter.hold(Quantity::Memory, refusal(scope))?;
+            grow(&mut faults, 1, meter)?;
+            let scope = scope.clone();
+            let cause = Cause::Request(RequestError::OutsideInvestigation { scope });
+            let path = SourcePath::root()
+                .field("envelopes")
+                .field("epistemic")
+                .field("scopes")
+                .index(position);
+            faults.push(Diagnostic::new(Kind::Refused, path, cause));
+        }
+        if let Some(error) = continuation.and_then(|held| self.foreign(held, selection)) {
+            meter.hold(Quantity::Memory, bytes_of::<Segment>(4))?;
+            grow(&mut faults, 1, meter)?;
+            faults.push(invalid(SourcePath::root().field("continuation"), error));
+        }
+        Ok(faults)
     }
 
     /// Why a continuation does not belong to the investigation.
-    fn foreign(
-        &self,
-        held: &Continuation,
-        selection: &EpistemicEnvelope,
-    ) -> Option<Diagnostic<Cause>> {
+    fn foreign(&self, held: &Continuation, selection: &EpistemicEnvelope) -> Option<RequestError> {
         let query = self.theory.query(self.request.question).ok()?;
         let question = self.theory.terms().digest(query.goal).ok();
         let expected = self.theory.snapshot();
-        let selected = selection.scopes.iter();
         // A scope the theory does not declare is a fault of its own.
-        let selected: Option<Vec<ScopeId>> = selected.map(|name| self.theory.scope(name)).collect();
+        let mut names = selection.scopes.iter();
+        let declared = names.all(|name| self.theory.scope(name).is_some());
         let accounted = held.origin.as_ref().map(|origin| origin.investigation);
         let error = if held.snapshot != expected {
             RequestError::StaleSnapshot {
@@ -629,12 +731,16 @@ impl<'a> Investigation<'a> {
             RequestError::Continuation
         } else if accounted != Some(self.id) {
             RequestError::Unaccounted
-        } else if selected.is_some_and(|premises| !held.state.continues(&premises)) {
+        } else if declared
+            && !held
+                .state
+                .continues(selection.scopes.iter().map(AsRef::as_ref))
+        {
             RequestError::ChasedSelection
         } else {
             return None;
         };
-        Some(invalid(SourcePath::root().field("continuation"), error))
+        Some(error)
     }
 
     /// The route of an attempt from a place under a selection, and where on
@@ -732,6 +838,40 @@ impl<'a> Investigation<'a> {
     }
 }
 
+/// The memory of what the investigation and the outcome keep of one attempt
+/// that ran. It is held with the lease, before the selection is copied.
+struct Records {
+    /// The receipt and the route in the lists of the investigation.
+    kept: u64,
+    /// The copy of the receipt in the outcome.
+    delivered: u64,
+}
+
+impl Records {
+    /// A list that doubles, from four places on, takes at most four places
+    /// for each entry with the space it leaves. An attempt delivers at most
+    /// one piece of evidence for each side and one interpretation.
+    fn of(selection: &EpistemicEnvelope) -> Self {
+        let scopes = selection.scopes.len();
+        let names = selection.scopes.iter();
+        let text = names.fold(0, |sum: u64, name| sum.saturating_add(name.len() as u64));
+        let receipt = text
+            .saturating_add(map_bytes::<Box<str>>(scopes))
+            .saturating_add(bytes_of::<Digest>(3));
+        let places = bytes_of::<(Receipt, Route)>(4);
+        let route = bytes_of::<ScopeId>(scopes);
+        Self {
+            kept: receipt.saturating_add(places).saturating_add(route),
+            delivered: receipt,
+        }
+    }
+}
+
+/// The most bytes that a refusal which names a scope boxes.
+fn refusal(scope: &str) -> u64 {
+    bytes_of::<Segment>(8).saturating_add(scope.len() as u64)
+}
+
 /// The steps that checking a request under a selection of scopes takes.
 fn admission(request: &Request, selection: &EpistemicEnvelope) -> u64 {
     let contract = request.contract.negation.len() + request.contract.closure.len();
@@ -742,10 +882,11 @@ fn admission(request: &Request, selection: &EpistemicEnvelope) -> u64 {
 
 /// The rejection of a ceiling that cannot open an investigation.
 fn unfunded(stop: Stop) -> Rejection {
+    let ceiling = stop.quantity().map_or("steps", Quantity::name);
     let path = SourcePath::root()
         .field("envelopes")
         .field("resource")
-        .field("steps");
+        .field(ceiling);
     let cause = Cause::Request(RequestError::Unfunded);
     let fault = Diagnostic::new(Kind::LimitExceeded, path, cause);
     let bound: Option<Bound> = match stop {

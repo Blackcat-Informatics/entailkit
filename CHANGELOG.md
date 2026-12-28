@@ -5,6 +5,12 @@
 
 ## 0.1.2
 
+- Every public error of the libraries reports a stable code for its
+  variant and its fields as typed values through `StructuredError` of
+  `thin-rust-error`, a first-party foundation package of `thin-rust`
+  from crates.io, so a host reads a failure without its message. The
+  [structured error schema](architecture/contracts/structured-errors.md)
+  lists each code with its fields.
 - RDF `Literal` equality ignores ASCII case in language tags. `"x"@en` and
   `"x"@EN` name one constant and join in rules. A triple stated with both
   spellings counts once. The output uses the lexicographically least tag
@@ -20,6 +26,37 @@
   the labels of the graph, and on no order. It differs from every label of
   the graph. The output is a `Triples` value that owns its labels, and a
   `Certificate` holds the closure or the chase as its `Grounds`.
+- `Engine::resume_materialization` continues a materialization that
+  stopped. A stopped `Materialized` holds a `MaterializationContinuation`,
+  and the resumed run ends with the triples, the counts and the identities
+  of a run that was never interrupted. A continuation of another graph or
+  another profile is refused as `RequestError::OtherGraph` or
+  `RequestError::OtherProfile` and returned, also for a run that stopped
+  before it admitted its graph. It borrows the triples of its graph, so a
+  stop reads none of them. `Run::carried` states the steps of the runs
+  before.
+- `Materialized::partial` and `Report::partial` expose the supported
+  rows of a stopped materialization or chase. `PartialFacts` borrows
+  the continuation. It distinguishes a lower bound from withheld rows.
+  A stop while checking that a graph matches the continuation withholds
+  all rows. A partial result establishes no absence.
+- `ResourceEnvelope` has five new fields: `joins`, `facts`, `term_bytes`,
+  `proof_bytes` and `memory`. A host that writes the structure out must name
+  them. `ResourceEnvelope::UNBOUNDED`
+  supplies the ceilings that are not to bind. A stop at one names the
+  ceiling, and `Stop::quantity` gives it as a `Quantity`. `Attempt::peak`
+  and `Run::peak` state the greatest amount of each that the work held, and
+  `Balance::joins` states the joins of an investigation. A `Meter` that a
+  caller implements also implements `hold` and `release`. `Evidence::bytes`,
+  `Closure::bytes`, `Chase::bytes` and `TermStore::bytes` give the sizes
+  that the ceilings on term bytes and proof bytes bound. The ceiling on
+  memory also covers the admission of a theory, the checker and the
+  delivery of a result, and `Engine::verify` and `Engine::verify_closure`
+  stop at it.
+- The ceiling on memory of an investigation holds for its attempts, its
+  branches and its continuations together. `Statement::peak_memory` and
+  `Statement::retained_state` are `Measure::Counted`, and `Balance` states
+  `memory`, `peak_memory` and `retained`.
 
 ## 0.1.1
 

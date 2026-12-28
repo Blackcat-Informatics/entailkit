@@ -13,10 +13,10 @@ use entailkit_evidence::Meter;
 use entailkit_session::Ledger;
 
 use super::{ledger, stated};
-use crate::{Cancellation, Charge, Mismatch, Stop};
+use crate::{Amounts, Cancellation, Charge, Mismatch, Quantity, Stop};
 
 fn held(steps: u64) -> Ledger {
-    let mut ledger = Ledger::new(steps, &Cancellation::new());
+    let mut ledger = Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
     ledger.attribute(Charge::Search);
     ledger
 }
@@ -29,19 +29,31 @@ fn held(steps: u64) -> Ledger {
 fn a_buffer_as_wide_as_a_rule_is_reserved_before_it_is_taken() {
     let (theory, _) = stated(&["p x > r x y"], &["p a"], &[]);
     let mut passes = Passes::default();
-    let mut instance = Instance::open(&theory, &[], &mut passes, &mut ledger()).unwrap();
+    let mut meter = ledger();
+    let mut instance = Instance::open(&theory, &[], &mut passes, &mut meter).unwrap();
     let atom = &theory.rules()[0].body[0];
     let width = 1 << 10;
 
     let refused = instance.pattern(atom, width, &mut held(width as u64 - 1));
     assert!(matches!(refused, Err(Halt::Stopped(_))));
-    assert!(instance.pattern(atom, width, &mut ledger()).is_ok());
+    // An invalid width fails after the reader has taken the account.
+    // Its temporary slots leave with it, and the instance still owns
+    // every byte that it held on entry.
+    let before = meter.levels().held();
+    assert!(instance.pattern(atom, 0, &mut meter).is_err());
+    assert_eq!(meter.levels().held(), before);
+    assert!(instance.pattern(atom, width, &mut meter).is_ok());
 
     let refused = instance.matches(&[], width, &mut held(width as u64));
     assert!(matches!(refused, Err(Halt::Stopped(_))));
     let found = instance.matches(&[], width, &mut held(width as u64 + 1));
     let ways = found.unwrap();
     assert_eq!((ways.len(), ways[0].len()), (1, 1));
+    instance.end(&mut meter);
+    assert_eq!(
+        meter.levels().held().of(Quantity::Memory),
+        entailkit_session::CONTROL + passes.memory()
+    );
 }
 
 /// A meter that refuses nothing and keeps the size of each reservation.
@@ -53,6 +65,12 @@ impl Meter for Log {
         self.0.push(steps);
         Ok(())
     }
+
+    fn hold(&mut self, _: Quantity, _: u64) -> Result<(), Stop> {
+        Ok(())
+    }
+
+    fn release(&mut self, _: Quantity, _: u64) {}
 }
 
 /// INVARIANT: a chase reserves the width of a rule for each buffer of that

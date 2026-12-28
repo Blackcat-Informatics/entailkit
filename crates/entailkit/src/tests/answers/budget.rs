@@ -8,6 +8,9 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use entailkit_core::Quantity;
+use entailkit_session::CONTROL;
+
 use super::super::{fault, faults};
 use super::recursion::{BACK, FACTS, FAR, LINE, RULES, line, place};
 use super::{Relation, WIDE, asked, capped, chosen, engine, generated, investigate};
@@ -111,7 +114,16 @@ pub(super) fn answer(report: &Report) -> Report {
     Report {
         attempt: None,
         continuation: None,
-        ..report.clone()
+        input: report.input.clone(),
+        evaluation: report.evaluation,
+        completeness: report.completeness,
+        preservation: report.preservation,
+        information: report.information,
+        proof: report.proof.clone(),
+        counterproof: report.counterproof.clone(),
+        countermodel: report.countermodel.clone(),
+        closure: report.closure.clone(),
+        identities: report.identities,
     }
 }
 
@@ -157,9 +169,19 @@ fn two_branches_compete_for_the_last_lease_and_neither_decides_by_exhaustion() {
         assert!(stopped);
         assert_eq!(refused.continuation.as_ref(), Some(&held));
     };
-    let winner = tight.extend(held.clone(), &both, 15, &never).unwrap();
-    refused(tight.extend(held.clone(), &both, 15, &never).unwrap_err());
-    refused(tight.extend(held.clone(), &both, 1, &never).unwrap_err());
+    let winner = tight
+        .extend(held.try_clone().unwrap(), &both, 15, &never)
+        .unwrap();
+    refused(
+        tight
+            .extend(held.try_clone().unwrap(), &both, 15, &never)
+            .unwrap_err(),
+    );
+    refused(
+        tight
+            .extend(held.try_clone().unwrap(), &both, 1, &never)
+            .unwrap_err(),
+    );
     let balance = tight.statement().balance;
     assert_eq!((balance.remaining, balance.refused), (0, 2));
     assert_eq!(balance.spent.stop, 1);
@@ -239,8 +261,134 @@ fn small_extensions_end_as_an_uninterrupted_attempt_and_state_their_replay() {
     let (alone, end) = spent(single.receipts());
     assert!(statement.replayed > 0);
     assert_eq!(total - ends, alone - end + statement.replayed);
-    let unmeasured = (statement.peak_memory, statement.retained_state);
-    assert_eq!(unmeasured, (Measure::NotCounted, Measure::NotCounted));
+}
+
+/// The peak memory and the retained state of a statement.
+fn memory(investigation: &Investigation<'_>) -> (u64, u64) {
+    let statement = investigation.statement();
+    let measures = (statement.peak_memory, statement.retained_state);
+    let (Measure::Counted(peak), Measure::Counted(retained)) = measures else {
+        panic!("the statement counts both");
+    };
+    (peak, retained)
+}
+
+/// INVARIANT: the retained state is the memory of every continuation that
+/// exists and of the records, whoever holds it. A clone adds its facts, a
+/// dropped one takes them away, a branch holds what it was made from until
+/// it ends, and an attempt replaces the facts it took over by those it
+/// leaves. When no continuation is left the records are, which only grow.
+/// The peak covers competing branches together and never falls. A
+/// statement that summed the attempts would not see the clones, and one
+/// that took the greatest attempt would not see the branches beside it.
+#[test]
+fn a_statement_counts_every_continuation_while_it_exists() {
+    let (theory, request) = signed();
+    let engine = engine();
+    let mut investigation = open(&engine, &theory, &request);
+    assert_eq!(memory(&investigation), (CONTROL, 0));
+    let (survey, never) = (scopes(&["survey"]), Cancellation::new());
+    let first = attempt(&mut investigation, None, &["survey"], 1 << 16);
+    let (peak, one) = memory(&investigation);
+    assert!(peak >= CONTROL + first.report.attempt.unwrap().peak.of(Quantity::Memory));
+    let held = first.report.continuation.unwrap();
+    let facts = held.memory();
+    let records = one - facts;
+    assert!(facts > 0 && records > 0);
+
+    let clones: Vec<_> = (0..3).map(|_| held.try_clone().unwrap()).collect();
+    assert_eq!(memory(&investigation).1, records + 4 * facts);
+    let live = |investigation: &Investigation<'_>| investigation.statement().balance.memory;
+    assert_eq!(live(&investigation), CONTROL + records + 4 * facts);
+    let mut branches: Vec<_> = clones
+        .into_iter()
+        .map(|clone| investigation.extend(clone, &survey, 1 << 16, &never))
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(memory(&investigation).1, records + 4 * facts);
+    // Each branch also holds its copies of the selection.
+    let copies = live(&investigation) - (4 * CONTROL + records + 4 * facts);
+    assert!(copies > 0 && copies % 3 == 0);
+    drop(branches.pop());
+    let back = branches.pop().unwrap().release().unwrap();
+    let one = copies / 3;
+    assert_eq!(
+        live(&investigation),
+        2 * CONTROL + records + 3 * facts + one
+    );
+
+    let ran = investigation.run(branches.pop().unwrap()).unwrap();
+    let (most, retained) = memory(&investigation);
+    let beside = CONTROL + records + 2 * facts;
+    let alone = ran.report.attempt.unwrap().peak.of(Quantity::Memory);
+    assert!(most >= beside + alone && most > peak);
+    let left = ran.report.continuation.unwrap();
+    let later = retained - 2 * facts - left.memory();
+    assert!(later > records);
+    drop((held, back, left));
+    assert_eq!(memory(&investigation), (most, later));
+    assert_eq!(live(&investigation), CONTROL + later);
+}
+
+/// BOUNDARY: the memory ceiling of an investigation holds for everything it
+/// keeps together. At the peak it states, the same calls end in the same
+/// answer. One byte below, an attempt stops, decides nothing, and is
+/// answered once a clone that competes with it is dropped. A ceiling that
+/// held for each attempt alone would let every attempt here end.
+#[test]
+fn the_memory_ceiling_holds_for_attempts_and_continuations_together() {
+    let (theory, request) = signed();
+    let engine = engine();
+    let both = ["survey", "audit"];
+    let under = |ceiling: u64| {
+        let mut request = request.clone();
+        request.envelopes.resource.memory = ceiling;
+        let mut investigation = open(&engine, &theory, &request);
+        let first = attempt(&mut investigation, None, &["survey"], 1 << 16);
+        let held = first.report.continuation.unwrap();
+        let competing: Vec<_> = (0..8).map(|_| held.try_clone().unwrap()).collect();
+        let outcome = attempt(&mut investigation, Some(held), &both, 1 << 16);
+        let peak = memory(&investigation).0;
+        (investigation, competing, outcome, peak)
+    };
+    let (_, _, whole, peak) = under(u64::MAX);
+    assert_eq!(whole.report.information, Information::Both);
+    let (_, _, exact, same) = under(peak);
+    assert_eq!(answer(&exact.report), answer(&whole.report));
+    assert_eq!(same, peak);
+
+    let (mut investigation, competing, stopped, most) = under(peak - 1);
+    let Evaluation::Stopped(stop) = stopped.report.evaluation else {
+        panic!("the ceiling holds for the clones too");
+    };
+    assert_eq!(stop.quantity(), Some(Quantity::Memory));
+    assert_eq!(stopped.report.information, Information::Undetermined);
+    assert!(most < peak);
+    let guard = &competing[0];
+    let balance = investigation.statement().balance;
+    let room = (peak - 1 - balance.memory) / guard.memory();
+    let copies: Vec<_> = (0..room).map(|_| guard.try_clone().unwrap()).collect();
+    let full = investigation.statement().balance;
+    let stop = guard.try_clone().unwrap_err();
+    assert_eq!(stop.quantity(), Some(Quantity::Memory));
+    assert_eq!(investigation.statement().balance, full);
+    assert!(full.peak_memory < peak);
+    drop(copies);
+    drop(competing);
+    let done = attempt(
+        &mut investigation,
+        stopped.report.continuation,
+        &both,
+        1 << 16,
+    );
+    assert_eq!(answer(&done.report), answer(&whole.report));
+
+    let mut request = request.clone();
+    request.envelopes.resource.memory = CONTROL - 1;
+    let rejection = Investigation::open(&engine, &theory, request).unwrap_err();
+    let cause = Cause::Request(RequestError::Unfunded);
+    let expected = fault(Kind::LimitExceeded, "envelopes.resource.memory", cause);
+    assert_eq!(faults(&rejection), [expected]);
 }
 
 /// INVARIANT: an extension that adds nothing is charged and is recorded as
@@ -257,16 +405,30 @@ fn an_extension_that_adds_nothing_is_charged_and_recorded_as_idle() {
     let mut investigation = open(&engine, &theory, &request);
     let whole = attempt(&mut investigation, None, &["survey"], 1 << 16);
     assert!(whole.receipt.useful);
-    let held = whole.report.continuation.clone();
+    let held = whole
+        .report
+        .continuation
+        .as_ref()
+        .map(|held| held.try_clone().unwrap());
 
-    let again = attempt(&mut investigation, held.clone(), &["survey"], 1 << 16);
+    let again = attempt(
+        &mut investigation,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &["survey"],
+        1 << 16,
+    );
     assert_eq!(answer(&again.report), answer(&whole.report));
     let spent = again.receipt.spent;
     assert!(!again.receipt.useful && spent.checking > 0);
     let replayed = spent.total() - spent.admission - 1;
     assert_eq!(again.receipt.replayed, replayed);
 
-    let short = attempt(&mut investigation, held.clone(), &["survey"], 10);
+    let short = attempt(
+        &mut investigation,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &["survey"],
+        10,
+    );
     assert!(!short.receipt.useful && short.receipt.spent.reading > 0);
     let both = ["survey", "audit"];
     let moved = attempt(&mut investigation, held, &both, 1 << 16);
@@ -299,11 +461,29 @@ fn work_that_a_sibling_or_an_earlier_first_attempt_paid_for_is_replayed() {
     assert_eq!(second.parent, None);
 
     let held = first.report.continuation;
-    let short = attempt(&mut twice, held.clone(), &both, 400).receipt;
+    let short = attempt(
+        &mut twice,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &both,
+        400,
+    )
+    .receipt;
     assert!(short.useful && short.replayed == short.spent.reading);
-    let shorter = attempt(&mut twice, held.clone(), &both, 300).receipt;
+    let shorter = attempt(
+        &mut twice,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &both,
+        300,
+    )
+    .receipt;
     assert_eq!(shorter.replayed, body(shorter.spent));
-    let again = attempt(&mut twice, held.clone(), &both, 400).receipt;
+    let again = attempt(
+        &mut twice,
+        held.as_ref().map(|c| c.try_clone().unwrap()),
+        &both,
+        400,
+    )
+    .receipt;
     assert_eq!((again.useful, again.replayed), (false, body(again.spent)));
     let further = attempt(&mut twice, held, &both, 1 << 16);
     assert_eq!(further.report.information, Information::Both);
@@ -458,9 +638,8 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
     let mut aside = 3 + 1;
     for (continuation, selection, kind, path, error) in cases {
         let before = home.statement().balance.spent;
-        let denied = home
-            .extend(continuation.clone(), selection, 1 << 16, &never)
-            .unwrap_err();
+        let copy = continuation.try_clone().unwrap();
+        let denied = home.extend(copy, selection, 1 << 16, &never).unwrap_err();
         assert_eq!(
             rejected(&denied),
             [fault(kind, path, Cause::Request(error))]
@@ -476,6 +655,46 @@ fn a_leaked_scope_and_a_continuation_from_elsewhere_are_refused_and_charged() {
         conserved(&home, aside);
     }
     assert_eq!(home.receipts().len(), 1);
+}
+
+/// BOUNDARY: the scope faults fill the list. Reporting a foreign
+/// continuation as well must reserve the larger list while the first is
+/// still held. A stop during this move returns the continuation unchanged.
+#[test]
+fn a_foreign_continuation_needs_room_beside_the_scope_faults() {
+    let (theory, mut request) = signed();
+    let engine = engine();
+    let foreign = investigate(&theory, &request).continuation.unwrap();
+    let outside = scopes(&["one", "two", "three", "four"]);
+    let never = Cancellation::new();
+    let reject = |home: &Investigation<'_>| {
+        let denied = home
+            .extend(foreign.try_clone().unwrap(), &outside, 16, &never)
+            .unwrap_err();
+        assert_eq!(denied.continuation.as_ref(), Some(&foreign));
+        denied.denial
+    };
+    let whole = open(&engine, &theory, &request);
+    let Denial::Rejected(reason) = reject(&whole) else {
+        panic!("all five faults fit");
+    };
+    assert_eq!(reason.diagnostics().len(), 5);
+    let peak = memory(&whole).0;
+    // The foreign facts do not belong to the receiving budget. Its
+    // grant covers the diagnostics alone.
+    assert!(foreign.memory() + CONTROL > peak);
+    request.envelopes.resource.memory = peak;
+    let exact = open(&engine, &theory, &request);
+    assert_eq!(reject(&exact), Denial::Rejected(reason));
+    request.envelopes.resource.memory = peak - 1;
+    let tight = open(&engine, &theory, &request);
+    let scopes = tight.begin(&outside, 16, &never).unwrap_err();
+    assert_eq!(rejected(&scopes).len(), 4);
+    let Denial::Stopped(Stop::BudgetExhausted(bound)) = reject(&tight) else {
+        panic!("the last fault would pass the ceiling");
+    };
+    assert_eq!((bound.name, bound.observed), ("memory", peak));
+    assert_eq!(tight.statement().balance.memory, CONTROL);
 }
 
 /// INVARIANT: the limits of an opening request are checked apart. A hard

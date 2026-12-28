@@ -32,14 +32,18 @@ a rule body holds in the rows. It is the one form of evidence about a
 theory with an existential rule.
 
 The check covers atoms whose arguments are constants or rule variables. It
-reserves every step on the
-meter of its caller before it takes it.
+reserves every step, every row it compares and the memory of its tables on
+the meter of its caller before it takes them. It sizes its tables from the
+evidence and the theory it is given, and trusts no size that a search
+states. A check that stops neither accepts nor refutes the evidence.
 
 The crate links no evaluator, planner or host service, and it calls
 nothing that produced the evidence it checks.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.

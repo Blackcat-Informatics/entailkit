@@ -66,6 +66,6 @@ mod rules;
 
 pub use entailkit_rdf::{Direction, Literal, Term, Triple};
 pub use output::Triples;
-pub use program::{GraphFault, Program, Unread};
+pub use program::{GraphFault, Program, Unread, same_graph};
 pub use results::{Fired, Results, Tally, Withheld};
 pub use rules::{Profile, Rule, SPECIFICATION};

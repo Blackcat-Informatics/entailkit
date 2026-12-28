@@ -6,8 +6,10 @@
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
+import tomllib
 import unittest
 import urllib.error
 
@@ -37,6 +39,13 @@ FILES = {
     "CITATION.cff": 'cff-version: 1.2.0\nversion: "1.2.3"\n',
     "CHANGELOG.md": "# Changelog\n\n## 1.2.3\n\n## 1.2.2\n",
 }
+# The workspace packages of `FILES` and the registry package that `admit` adds to them.
+ADMITTED = ["entailkit", "entailkit-cli", "entailkit-core", "thin-rust-error"]
+
+
+def allowing(names):
+    """Return the text of a `deny.toml` that allows these packages and no other."""
+    return "[bans]\nallow = [" + ", ".join(f'"{name}"' for name in names) + "]\n"
 
 
 class ReleaseIdentity(unittest.TestCase):
@@ -93,6 +102,9 @@ class ReleaseIdentity(unittest.TestCase):
             ("Cargo.toml", FILES["Cargo.toml"].replace('core", version = "1.2.3"',
                                                        'core", version = "1.2.2"'),
              "state the release version 1.2.3"),
+            ("Cargo.toml", FILES["Cargo.toml"].replace('core", version',
+                                                       'core", git = "https://example.org", version'),
+             "only its workspace path and release version"),
             (core, FILES[core].replace("publish.workspace = true", "publish = false"),
              "published package of this workspace"),
             (core, FILES[core].replace("version.workspace = true", 'version = "1.2.3"'),
@@ -110,6 +122,86 @@ class ReleaseIdentity(unittest.TestCase):
                     release.libraries(self.root)
                 finally:
                     self.write(name, FILES[name])
+
+    def test_a_registry_package_is_taken_without_default_features_and_not_published(self):
+        cargo = FILES["Cargo.toml"] + (
+            'thin-rust-error = { version = "0.1", default-features = false }\n')
+        library = FILES["crates/entailkit/Cargo.toml"] + "thin-rust-error = { workspace = true }\n"
+        self.write("Cargo.toml", cargo)
+        self.write("crates/entailkit/Cargo.toml", library)
+        # The registry receives none of it from this workspace.
+        self.assertEqual(release.libraries(self.root), ["entailkit", "entailkit-core"])
+        for text in (cargo.replace(", default-features = false", ""),
+                     cargo.replace("default-features = false", "default-features = true"),
+                     cargo.replace("false }", 'false, git = "https://example.org" }'),
+                     cargo.replace("false }", 'false, registry = "other" }'),
+                     cargo.replace("false }", 'false, features = ["std"] }')):
+            with self.subTest(text=text.splitlines()[-1]), \
+                    self.assertRaisesRegex(SystemExit, "version without default features"):
+                self.write("Cargo.toml", text)
+                release.libraries(self.root)
+
+    def test_the_registry_package_cannot_be_redirected_or_gain_a_forwarded_feature(self):
+        cargo = FILES["Cargo.toml"] + (
+            'thin-rust-error = { version = "0.1", default-features = false }\n')
+        member = "crates/entailkit/Cargo.toml"
+        library = FILES[member] + 'thin-rust-error = { workspace = true }\n'
+        self.write(member, library)
+        for override in ('[patch.crates-io]\nthin-rust-error = { path = "local" }\n',
+                         '[replace]\n"thin-rust-error:0.1.0" = { path = "local" }\n'):
+            self.write("Cargo.toml", cargo + override)
+            with self.subTest(override=override), self.assertRaisesRegex(SystemExit, "override"):
+                release.libraries(self.root)
+        self.write("Cargo.toml", cargo)
+        self.write(member, library + '[features]\ndefault = ["thin-rust-error/std"]\n')
+        with self.assertRaisesRegex(SystemExit, "thin-rust-error/std"):
+            release.libraries(self.root)
+
+    def test_matching_tables_cannot_admit_a_third_party_package(self):
+        self.write("Cargo.toml", FILES["Cargo.toml"] + (
+            'outside = { version = "0.1", default-features = false }\n'))
+        self.write("deny.toml", allowing([*ADMITTED[:-1], "outside"]))
+        release.admitted(self.root)
+        with self.assertRaisesRegex(SystemExit, "outside the thin-rust foundation"):
+            release.libraries(self.root)
+
+    def test_sources_are_restricted_to_the_default_registry(self):
+        path = Path(__file__).resolve().parents[1] / "deny.toml"
+        policy = tomllib.loads(path.read_text(encoding="utf-8"))
+        sources = policy["sources"]
+        self.assertEqual(sources["unknown-registry"], "deny")
+        self.assertEqual(sources["unknown-git"], "deny")
+        self.assertFalse(sources.get("allow-git"))
+        self.assertFalse(sources.get("allow-org"))
+        self.assertNotIn("allow-registry", sources)
+        self.assertNotIn("thin-rust-alloc-probe", policy["bans"]["allow"])
+
+    def admit(self, policy):
+        """Write a workspace that takes one registry package, with this `deny.toml`."""
+        self.write("Cargo.toml", FILES["Cargo.toml"] + (
+            'thin-rust-error = { version = "0.1", default-features = false }\n'))
+        self.write("deny.toml", policy)
+
+    def test_deny_toml_allows_no_name_that_the_workspace_does_not_take(self):
+        self.admit(allowing(ADMITTED))
+        release.admitted(self.root)
+        # `cargo deny` passes a name that nothing takes, so a name allowed in advance admits it.
+        self.admit(allowing([*ADMITTED, "thin-rust-args"]))
+        with self.assertRaisesRegex(SystemExit, r"unexpected \['thin-rust-args'\]"):
+            release.admitted(self.root)
+
+    def test_deny_toml_allows_every_name_that_the_workspace_takes(self):
+        # `cargo deny` denies a package outside the list only when the list has entries, so an
+        # emptied or a removed list turns the admission off.
+        for label, policy, missing in (
+            ("emptied", allowing([]), ADMITTED),
+            ("removed", "[bans]\n", ADMITTED),
+            ("without the registry package", allowing(ADMITTED[:-1]), ["thin-rust-error"]),
+        ):
+            with self.subTest(label), \
+                    self.assertRaisesRegex(SystemExit, re.escape(f"missing {missing}")):
+                self.admit(policy)
+                release.admitted(self.root)
 
     def test_no_pending_crate_prints_no_line(self):
         # The workflow reads the lines into an array and publishes when it is not empty.
@@ -137,7 +229,12 @@ class ReleaseIdentity(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(SystemExit, "v1.2.3 tag"):
                 release.check_source("1.2.3", env | change)
 
-    def check_source(self, runs=(), ancestor=0, **change):
+    builds = (
+        {"name": "Portable checks and release tests", "conclusion": "success"},
+        {"name": "Build with the minimum supported Rust version", "conclusion": "success"},
+    )
+
+    def check_source(self, runs=(), ancestor=0, jobs=builds, **change):
         """Check a tagged commit against stand-ins for Git and for the CI runs of GitHub."""
         env = {
             "GITHUB_REPOSITORY": release.REPOSITORY,
@@ -153,8 +250,13 @@ class ReleaseIdentity(unittest.TestCase):
             return subprocess.CompletedProcess(command, ancestor, "")
 
         def gh(*arguments):
+            if arguments[:2] == ("run", "view"):
+                self.assertEqual(arguments[2:], ("712", "--repo", release.REPOSITORY,
+                                                 "--json", "jobs"))
+                return json.dumps({"jobs": jobs})
             self.assertEqual(arguments[:2], ("run", "list"))
             options = dict(zip(arguments[2::2], arguments[3::2]))
+            self.assertIn("databaseId", options["--json"].split(","))
             self.assertEqual(
                 (options["--repo"], options["--workflow"], options["--commit"]),
                 (release.REPOSITORY, "rust.yml", "abc"))
@@ -163,7 +265,8 @@ class ReleaseIdentity(unittest.TestCase):
         release.check_source("1.2.3", env | change, git, gh)
 
     def test_publication_needs_the_dispatched_commit_of_this_repository_on_main(self):
-        passed = [{"conclusion": "success", "event": "push", "headBranch": "main", "number": 1}]
+        passed = [{"conclusion": "success", "event": "push", "headBranch": "main",
+                   "number": 1, "databaseId": 712}]
         self.check_source(passed)
         for change, reason in (
             ({"GITHUB_REPOSITORY": "other/entailkit"}, "tag in " + release.REPOSITORY),
@@ -176,7 +279,7 @@ class ReleaseIdentity(unittest.TestCase):
     def test_publication_needs_a_successful_ci_run_of_the_push_to_main(self):
         def run(conclusion, event="push", branch="main", number=1):
             return {"conclusion": conclusion, "event": event, "headBranch": branch,
-                    "number": number}
+                    "number": number, "databaseId": 710 + number}
 
         self.check_source([run("failure", "pull_request", "topic", 3), run("failure"),
                            run("success", number=2)])
@@ -191,6 +294,18 @@ class ReleaseIdentity(unittest.TestCase):
         ):
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "has not passed"):
                 self.check_source(runs)
+
+    def test_a_successful_summary_cannot_release_a_commit_without_both_builds(self):
+        push = {"conclusion": "success", "event": "push", "headBranch": "main",
+                "number": 2, "databaseId": 712}
+        summary = {"name": "check", "conclusion": "success"}
+        portable, minimum = self.builds
+        skipped = {"conclusion": "skipped"}
+        for builds in ([portable | skipped, minimum | skipped], [portable, minimum | skipped],
+                       [portable | skipped, minimum], [minimum], [portable],
+                       [portable, minimum, minimum]):
+            with self.subTest(builds=builds), self.assertRaisesRegex(SystemExit, "Tag a commit"):
+                self.check_source([push], jobs=[summary, *builds])
 
 
 class GitHub:

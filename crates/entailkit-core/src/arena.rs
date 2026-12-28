@@ -10,6 +10,11 @@ use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
+use thin_rust_error::StructuredError;
+
+use crate::account::Account;
+use crate::memory::{bytes_of, grow, regrown};
+
 /// The next generation to issue. Generations only distinguish arenas within
 /// one process and never leave it.
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -128,6 +133,37 @@ impl fmt::Display for HandleError {
 
 impl core::error::Error for HandleError {}
 
+impl StructuredError for HandleError {
+    thin_rust_error::error_visit! {
+        ForeignGeneration { expected, found } => "handle-foreign-generation" {
+            "expected" => Record(expected),
+            "found" => Record(found),
+        },
+        OutOfRange { index, length } => "handle-out-of-range" {
+            "index" => Unsigned(u128::from(*index)),
+            "length" => Unsigned(u128::from(*length)),
+        },
+        Full => "handle-full" {},
+    }
+}
+
+impl StructuredError for Generation {
+    thin_rust_error::error_visit! {
+        @tuple self (value) => "generation" {
+            "value" => Unsigned(u128::from(*value)),
+        }
+    }
+}
+
+impl<T> StructuredError for Handle<T> {
+    thin_rust_error::error_visit! {
+        @record self { index, generation, marker } => "handle" {
+            "index" => Unsigned(u128::from(self.index)),
+            "generation" => Record(&self.generation),
+        }
+    }
+}
+
 /// An append-only store of values named by [`Handle`]s.
 #[derive(Debug)]
 pub struct Arena<T> {
@@ -149,6 +185,33 @@ impl<T> Arena<T> {
     #[must_use]
     pub const fn generation(&self) -> Generation {
         self.generation
+    }
+
+    /// The bytes the arena requests for its places. What its values box is
+    /// not part of it.
+    #[must_use]
+    pub const fn memory(&self) -> u64 {
+        bytes_of::<T>(self.items.capacity())
+    }
+
+    /// The most bytes that the arena requests beyond [`Arena::memory`] while
+    /// some more values are pushed.
+    #[must_use]
+    pub fn room(&self, more: usize) -> u64 {
+        regrown::<T>(self.items.capacity(), self.items.len().saturating_add(more))
+    }
+
+    /// Makes room for some more values, as [`grow`] does for a list.
+    ///
+    /// # Errors
+    ///
+    /// Returns the stop of the account.
+    pub fn grow<A: Account + ?Sized>(
+        &mut self,
+        more: usize,
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        grow(&mut self.items, more, account)
     }
 
     /// The number of values stored.

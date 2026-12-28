@@ -26,5 +26,5 @@ mod store;
 mod types;
 
 pub use error::TermError;
-pub use store::{SymbolId, Term, TermId, TermStore, VariableId};
+pub use store::{Addition, SymbolId, Term, TermId, TermStore, VariableId};
 pub use types::{MAX_ORDER, SortId, Type, TypeId};

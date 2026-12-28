@@ -25,6 +25,6 @@ A finite table of sampled functions proves neither of those conditions on its ow
 
 Use the pinned BFO 2020 selection and check each sentence against its supplied interpretation. Require an independent argument for entailed or refuted answers. Establish contingency by witnesses on both sides. Check the signature and preservation claim independently.
 
-Quantify over a fourth-order variable, apply it to an admitted third-order argument and verify a beta-converted instance. Reject a fifth-order binder, variable capture, a missing axiom and an incomplete full-domain certificate. Compare tiny full domains by exhaustive enumeration. See the [research register](../research/bibliography.md).
+Quantify over a fourth-order variable, apply it to an admitted third-order argument and verify a beta-converted instance. Read a genuine predicate variable from typed RDF, check its derivation, and export the exact theory with the obligations that remain open. Reject a fifth-order binder, variable capture, a missing axiom and an incomplete full-domain certificate. Compare tiny full domains by exhaustive enumeration. See the [research register](../research/bibliography.md).
 
 [Architecture index](../README.md)

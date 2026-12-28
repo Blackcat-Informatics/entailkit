@@ -8,6 +8,8 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::slice::Iter;
 
+use entailkit_core::{Account, Quantity, bytes_of, grow};
+
 use crate::lines::{Reader, line, lines};
 
 /// The values of a full block.
@@ -31,21 +33,22 @@ enum Block {
 }
 
 impl Block {
-    /// The block of some values at the narrowest width that holds the
-    /// greatest of them.
-    fn pack(values: &[u64]) -> Self {
-        let most = values.iter().fold(0, |most, &value| most.max(value));
-        if u8::try_from(most).is_ok() {
-            let narrow = |&value| u8::try_from(value).unwrap_or(u8::MAX);
-            Self::One(values.iter().map(narrow).collect())
-        } else if u16::try_from(most).is_ok() {
-            let narrow = |&value| u16::try_from(value).unwrap_or(u16::MAX);
-            Self::Two(values.iter().map(narrow).collect())
-        } else if u32::try_from(most).is_ok() {
-            let narrow = |&value| u32::try_from(value).unwrap_or(u32::MAX);
-            Self::Four(values.iter().map(narrow).collect())
-        } else {
-            Self::Eight(values.into())
+    /// The block of some values at a width that holds the greatest of them.
+    fn pack(values: &[u64], width: u64) -> Self {
+        match width {
+            1 => {
+                let narrow = |&value| u8::try_from(value).unwrap_or(u8::MAX);
+                Self::One(values.iter().map(narrow).collect())
+            }
+            2 => {
+                let narrow = |&value| u16::try_from(value).unwrap_or(u16::MAX);
+                Self::Two(values.iter().map(narrow).collect())
+            }
+            4 => {
+                let narrow = |&value| u32::try_from(value).unwrap_or(u32::MAX);
+                Self::Four(values.iter().map(narrow).collect())
+            }
+            _ => Self::Eight(values.into()),
         }
     }
 
@@ -84,6 +87,21 @@ impl Block {
             Self::Four(values) => Piece::Four(part(values, from, to).iter()),
             Self::Eight(values) => Piece::Eight(part(values, from, to).iter()),
         }
+    }
+}
+
+/// The bytes of one value at the narrowest width that holds the greatest of
+/// some values.
+fn width(values: &[u64]) -> u64 {
+    let most = values.iter().fold(0, |most, &value| most.max(value));
+    if u8::try_from(most).is_ok() {
+        1
+    } else if u16::try_from(most).is_ok() {
+        2
+    } else if u32::try_from(most).is_ok() {
+        4
+    } else {
+        8
     }
 }
 
@@ -138,6 +156,8 @@ fn spot(block: usize, offset: usize, width: u64) -> u64 {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Column {
     blocks: Vec<Block>,
+    /// The bytes that the values of the blocks take.
+    packed: u64,
     len: u64,
 }
 
@@ -146,6 +166,11 @@ impl Column {
     pub(crate) fn bytes(&self) -> u64 {
         let blocks = self.blocks.iter();
         blocks.fold(0, |sum, block| sum + HEADER + block.bytes())
+    }
+
+    /// The bytes the column requests besides itself. It reads no block.
+    pub(crate) const fn memory(&self) -> u64 {
+        bytes_of::<Block>(self.blocks.capacity()).saturating_add(self.packed)
     }
 
     /// The steps of a pass in order over every value.
@@ -269,44 +294,57 @@ pub(crate) struct Builder {
     blocks: Vec<Block>,
     pending: Vec<u64>,
     len: u64,
+    /// The bytes that the values of those blocks take.
+    packed: u64,
 }
 
 impl Builder {
     /// Appends a value. A block that fills is stored, and storing it
-    /// spends the lines of its values.
-    pub(crate) fn push<E>(
+    /// spends the lines of its values. The values that wait and the stored
+    /// blocks are held as memory before they are.
+    pub(crate) fn push<A: Account + ?Sized>(
         &mut self,
         value: u64,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<(), E> {
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        grow(&mut self.pending, 1, account)?;
         self.pending.push(value);
         if self.pending.len() == BLOCK {
-            self.seal(spend)?;
+            self.seal(account)?;
         }
         Ok(())
     }
 
     /// Stores the values that wait for a block.
-    fn seal<E>(&mut self, spend: &mut impl FnMut(u64) -> Result<(), E>) -> Result<(), E> {
+    fn seal<A: Account + ?Sized>(&mut self, account: &mut A) -> Result<(), A::Stop> {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let block = Block::pack(&self.pending);
-        spend(lines(block.bytes()))?;
+        let width = width(&self.pending);
+        let bytes = width * self.pending.len() as u64;
+        account.spend(lines(bytes))?;
+        account.hold(Quantity::Memory, bytes)?;
+        grow(&mut self.blocks, 1, account)?;
         self.len += self.pending.len() as u64;
+        let block = Block::pack(&self.pending, width);
+        self.packed += block.bytes();
         self.blocks.push(block);
         self.pending.clear();
         Ok(())
     }
 
-    /// The column of the values appended.
-    pub(crate) fn finish<E>(
+    /// The column of the values appended. It stays held as memory at
+    /// [`Column::memory`].
+    pub(crate) fn finish<A: Account + ?Sized>(
         mut self,
-        spend: &mut impl FnMut(u64) -> Result<(), E>,
-    ) -> Result<Column, E> {
-        self.seal(spend)?;
+        account: &mut A,
+    ) -> Result<Column, A::Stop> {
+        self.seal(account)?;
+        let waited = bytes_of::<u64>(self.pending.capacity());
+        account.release(Quantity::Memory, waited);
         Ok(Column {
             blocks: self.blocks,
+            packed: self.packed,
             len: self.len,
         })
     }

@@ -7,7 +7,8 @@
 //! those the relation does not hold as one run. The rows of that run are
 //! numbered as facts in row order. Every function here reads the state
 //! and changes nothing: the caller installs what it returns once the
-//! whole step is paid for.
+//! whole step is paid for. What a function returns is held as memory when it
+//! returns.
 //!
 //! One row can have several candidates. The candidate kept is the least:
 //! by the order of the rules, then by the place of the literal that reads
@@ -16,8 +17,8 @@
 
 use alloc::vec::Vec;
 
-use entailkit_core::Digest;
-use entailkit_evidence::Mismatch;
+use entailkit_core::{Account, Digest, Quantity, Scratch, bytes_of};
+use entailkit_evidence::{Mismatch, Stop};
 use entailkit_ir::PreparedTheory;
 use entailkit_relations::{Batch, Key, Probe, Push, Records, Run, Slot, Solutions, Tiers, merged};
 
@@ -60,13 +61,26 @@ pub(crate) enum Taken {
 
 impl Taken {
     /// Applies the change to the runs it was planned on.
-    pub(crate) fn install(self, tiers: &mut Tiers) {
+    pub(crate) fn install<A: Account + ?Sized>(self, tiers: &mut Tiers, account: &mut A) {
         match self {
-            Self::Pushed(push) => tiers.install(push),
-            Self::Replaced(run) => tiers.replace(run),
+            Self::Pushed(push) => tiers.install(push, account),
+            Self::Replaced(run) => tiers.replace(run, account),
             Self::Kept => {}
         }
     }
+}
+
+/// The runs of a relation that have rows, in a list with room for one more.
+pub(crate) fn runs<'a, A: Account + ?Sized>(
+    tiers: &'a Tiers,
+    scratch: &mut Scratch,
+    account: &mut A,
+) -> Result<Vec<&'a Run>, A::Stop> {
+    let most = tiers.settled().len().saturating_add(2);
+    scratch.hold(bytes_of::<&Run>(most), account)?;
+    let mut runs = Vec::with_capacity(most);
+    runs.extend(tiers.runs());
+    Ok(runs)
 }
 
 /// Plans how the runs of a relation take the run of a commit.
@@ -74,24 +88,29 @@ impl Taken {
 /// While the stratum grows, the run is pushed and becomes the newest run.
 /// At the last commit of the stratum the runs of the relation become one
 /// run, which later strata and the proposals read in one pass.
-pub(crate) fn take<E>(
+pub(crate) fn take<A: Account + ?Sized>(
     tiers: &Tiers,
     run: Run,
     grows: bool,
-    spend: &mut impl FnMut(u64) -> Result<(), E>,
-) -> Result<Taken, E> {
+    account: &mut A,
+) -> Result<Taken, A::Stop> {
     if grows {
-        return Ok(Taken::Pushed(tiers.push(run, spend)?));
+        return Ok(Taken::Pushed(tiers.push(run, account)?));
     }
-    let mut runs: Vec<&Run> = tiers.runs().collect();
-    if run.is_empty() && runs.len() < 2 {
+    let held = tiers.runs().count();
+    if run.is_empty() && held < 2 {
         return Ok(Taken::Kept);
     }
-    if runs.is_empty() {
+    if held == 0 {
         return Ok(Taken::Replaced(run));
     }
+    let mut scratch = Scratch::default();
+    let mut runs = runs(tiers, &mut scratch, account)?;
     runs.push(&run);
-    Ok(Taken::Replaced(merged(&runs, &mut |_| true, spend)?))
+    let whole = merged(&runs, &mut |_| true, account)?;
+    account.release(Quantity::Memory, run.memory());
+    scratch.end(account);
+    Ok(Taken::Replaced(whole))
 }
 
 /// The stated facts a batch adds to one relation: the run of the rows in
@@ -100,16 +119,16 @@ pub(crate) fn take<E>(
 ///
 /// The step spends one step for each term it gives an id, the work of the
 /// sort and of the run, and two steps for each fact.
-pub(crate) fn stated<S>(
+pub(crate) fn stated<A>(
     state: &Materialization,
     node: usize,
     batch: &Batch,
     appeared: &[Key],
     first: u64,
-    spend: &mut S,
+    account: &mut A,
 ) -> Result<(Run, Vec<Entry>), Halt>
 where
-    S: FnMut(u64) -> Result<(), Halt>,
+    A: Account<Stop = Stop> + ?Sized,
 {
     let fault = Halt::Failed(Mismatch::Foreign);
     let extent = state.extents.get(node).ok_or(fault)?;
@@ -117,23 +136,29 @@ where
     let Some(arity) = appeared.first().and_then(row).map(<[_]>::len) else {
         return Ok((Run::default(), Vec::new()));
     };
+    let mut scratch = Scratch::default();
+    scratch.hold(bytes_of::<u32>(arity), account)?;
     let mut records = Records::new(arity);
     let mut ids = Vec::with_capacity(arity);
     for key in appeared {
         let row = row(key).filter(|row| row.len() == arity).ok_or(fault)?;
-        spend(arity as u64)?;
+        account.spend(arity as u64)?;
         ids.clear();
         for &term in row {
             ids.push(state.dictionary.id(term).ok_or(fault)?);
         }
-        records.push(&ids, spend)?;
+        records.push(&ids, account)?;
     }
-    let held: Vec<&Run> = extent.rows.runs().collect();
-    let sorted = records.sort(spend)?;
-    let mut only = |group: &[u64], _: &mut S| group.first().copied().ok_or(fault);
-    let (run, kept) = sorted.run(&held, first, &mut only, spend)?;
-    spend(2 * kept.len() as u64)?;
-    let mut entries = Vec::with_capacity(kept.len());
+    let held = runs(&extent.rows, &mut scratch, account)?;
+    let sorted = records.sort(account)?;
+    let (run, kept) = sorted.run(&held, first, &mut earliest(fault), account)?;
+    account.release(Quantity::Memory, sorted.memory());
+    drop(sorted);
+    account.spend(2 * kept.len() as u64)?;
+    let mut entries = room(kept.len(), account)?;
+    let keys = bytes_of::<Digest>(arity).saturating_mul(kept.len() as u64);
+    account.hold(Quantity::Memory, keys)?;
+    let listed = bytes_of::<u64>(kept.capacity());
     for number in kept {
         let place = usize::try_from(number).ok();
         let key = place.and_then(|at| appeared.get(at)).ok_or(fault)?;
@@ -143,7 +168,30 @@ where
             origin: Origin::Stated,
         });
     }
+    account.release(Quantity::Memory, listed);
+    scratch.end(account);
     Ok((run, entries))
+}
+
+/// Keeps the first candidate of each new row, and holds the fact before its
+/// row is written.
+pub(crate) fn earliest<A>(fault: Halt) -> impl FnMut(&[u64], &mut A) -> Result<u64, Halt>
+where
+    A: Account<Stop = Stop> + ?Sized,
+{
+    move |group, account| {
+        account.hold(Quantity::Facts, 1)?;
+        group.first().copied().ok_or(fault)
+    }
+}
+
+/// A list with room for some facts. The memory of the list is held.
+pub(crate) fn room<A: Account + ?Sized>(
+    facts: usize,
+    account: &mut A,
+) -> Result<Vec<Entry>, A::Stop> {
+    account.hold(Quantity::Memory, bytes_of::<Entry>(facts))?;
+    Ok(Vec::with_capacity(facts))
 }
 
 /// The facts one commit adds to one relation: the run of the rows its
@@ -152,28 +200,36 @@ where
 ///
 /// The applications are those of the commit in order. Each adds the head
 /// of each of its solutions as a candidate.
-pub(crate) fn concluded<S>(
+pub(crate) fn concluded<A>(
     theory: &PreparedTheory,
     state: &Materialization,
     node: usize,
     parts: &[Part<'_>],
     first: u64,
-    spend: &mut S,
+    account: &mut A,
 ) -> Result<(Run, Vec<Entry>), Halt>
 where
-    S: FnMut(u64) -> Result<(), Halt>,
+    A: Account<Stop = Stop> + ?Sized,
 {
     let fault = Halt::Failed(Mismatch::Length);
-    let parts: Vec<&Part<'_>> = parts.iter().filter(|part| part.plan.head == node).collect();
-    let Some(arity) = parts.first().map(|part| part.head.len()) else {
+    let about = parts.iter().filter(|part| part.plan.head == node);
+    let Some(arity) = about.clone().next().map(|part| part.head.len()) else {
         return Ok((Run::default(), Vec::new()));
     };
+    let mut scratch = Scratch::default();
+    let count = about.clone().count();
+    let widest = about.clone().map(|part| part.plan.rest.len()).max();
+    scratch.hold(bytes_of::<(&Part<'_>, u64, Probe<'_>)>(count), account)?;
+    // The values of a candidate and those of the least one so far.
+    scratch.hold(bytes_of::<[u32; 2]>(widest.unwrap_or(0)), account)?;
+    let mut parts: Vec<&Part<'_>> = Vec::with_capacity(count);
+    parts.extend(about);
     let extent = state.extents.get(node).ok_or(fault)?;
     let mut records = Records::new(arity);
     let mut ends = Vec::with_capacity(parts.len());
     for part in &parts {
         let end = records.len().saturating_add(part.solutions.len() as u64);
-        records.extend(&part.solutions, part.head, spend)?;
+        records.extend(&part.solutions, part.head, account)?;
         if records.len() != end {
             return Err(fault);
         }
@@ -185,18 +241,26 @@ where
         ends,
         probes,
     };
-    let held: Vec<&Run> = extent.rows.runs().collect();
-    let sorted = records.sort(spend)?;
-    let mut least = |group: &[u64], spend: &mut S| candidates.least(group, spend);
-    let (run, kept) = sorted.run(&held, first, &mut least, spend)?;
-    let mut entries = Vec::with_capacity(kept.len());
+    let held = runs(&extent.rows, &mut scratch, account)?;
+    let sorted = records.sort(account)?;
+    let mut least = |group: &[u64], account: &mut A| {
+        account.hold(Quantity::Facts, 1)?;
+        candidates.least(group, account)
+    };
+    let (run, kept) = sorted.run(&held, first, &mut least, account)?;
+    account.release(Quantity::Memory, sorted.memory());
+    drop(sorted);
+    let mut entries = room(kept.len(), account)?;
+    let listed = bytes_of::<u64>(kept.capacity());
     let mut kept = kept.into_iter();
-    let mut record = |row: &[u32], _: u64, spend: &mut S| -> Result<(), Halt> {
+    let mut record = |row: &[u32], _: u64, account: &mut A| -> Result<(), Halt> {
         let number = kept.next().ok_or(fault)?;
-        entries.push(candidates.entry(theory, state, row, number, spend)?);
+        entries.push(candidates.entry(theory, state, row, number, account)?);
         Ok(())
     };
-    run.each(&mut record, spend)?;
+    run.each(&mut record, account)?;
+    account.release(Quantity::Memory, listed);
+    scratch.end(account);
     Ok((run, entries))
 }
 
@@ -231,9 +295,9 @@ impl Candidates<'_> {
     /// the body first names them, which is the order of the rows the body
     /// literals read. Solutions that are in the order of their rows need
     /// no comparison: the first candidate is the least.
-    fn least<S>(&mut self, group: &[u64], spend: &mut S) -> Result<u64, Halt>
+    fn least<A>(&mut self, group: &[u64], account: &mut A) -> Result<u64, Halt>
     where
-        S: FnMut(u64) -> Result<(), Halt>,
+        A: Account<Stop = Stop> + ?Sized,
     {
         let fault = Halt::Failed(Mismatch::Length);
         let &first = group.first().ok_or(fault)?;
@@ -250,7 +314,7 @@ impl Candidates<'_> {
         for &number in group.iter().take(rivals) {
             let mut values = Vec::with_capacity(held.plan.rest.len());
             for &variable in &held.plan.rest {
-                let value = probe.value(variable, number.saturating_sub(start), spend)?;
+                let value = probe.value(variable, number.saturating_sub(start), account)?;
                 values.push(value.ok_or(fault)?);
             }
             if least.as_ref().is_none_or(|(best, _)| values < *best) {
@@ -266,34 +330,38 @@ impl Candidates<'_> {
     /// gives a value and one for each digest of its key, besides the reads
     /// of the solution for the variables the row does not hold and for
     /// the facts the body literals read.
-    fn entry<S>(
+    fn entry<A>(
         &mut self,
         theory: &PreparedTheory,
         state: &Materialization,
         row: &[u32],
         number: u64,
-        spend: &mut S,
+        account: &mut A,
     ) -> Result<Entry, Halt>
     where
-        S: FnMut(u64) -> Result<(), Halt>,
+        A: Account<Stop = Stop> + ?Sized,
     {
         let fault = Halt::Failed(Mismatch::Length);
         let (part, at) = self.place(number).ok_or(fault)?;
         let plan = self.parts.get(part).ok_or(fault)?.plan;
         let probe = self.probes.get_mut(part).ok_or(fault)?;
         let parts = (plan.width as u64).saturating_add(row.len() as u64);
-        spend(parts.saturating_add(4))?;
+        account.spend(parts.saturating_add(4))?;
+        let boxed = bytes_of::<u32>(plan.width)
+            + bytes_of::<usize>(plan.body.len())
+            + bytes_of::<Digest>(plan.pattern.len());
+        account.hold(Quantity::Memory, boxed)?;
         let mut substitution = Vec::with_capacity(plan.width);
         for (variable, position) in (0_u32..).zip(&plan.held) {
             let id = match position.and_then(|position| row.get(position)) {
                 Some(&id) => id,
-                None => probe.value(variable, at, spend)?.ok_or(fault)?,
+                None => probe.value(variable, at, account)?.ok_or(fault)?,
             };
             substitution.push(id);
         }
         let mut premises = Vec::with_capacity(plan.body.len());
         for literal in 0..plan.body.len() {
-            let fact = probe.fact(literal, at, spend)?;
+            let fact = probe.fact(literal, at, account)?;
             let fact = fact.and_then(|fact| usize::try_from(fact).ok());
             premises.push(fact.ok_or(fault)?);
         }

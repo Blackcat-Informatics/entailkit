@@ -8,50 +8,132 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
+use entailkit_core::{Amounts, Digest, Quantity, Sha256, bytes_of};
 use entailkit_datalog::{Halt, Materialization};
-use entailkit_evidence::{Aside, Body, Charge, Meter, TerminationCertificate, Unsupported};
+use entailkit_evidence::{
+    Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported, proof_size,
+};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
-use entailkit_kernel::{Inputs, check_termination};
+use entailkit_kernel::{Inputs, Refusal, check_termination};
 
 use crate::engine::halt;
 
-/// The facts of the attempts on one question so far.
+/// The facts of the attempts on one question, or of the runs of one
+/// materialization, so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Held {
-    /// The facts the question depends on, in a theory with no existential
-    /// rule.
+    /// The facts the question or the output depends on, in a theory with no
+    /// existential rule.
     Facts(Materialization),
     /// The chase of a theory with an existential rule.
-    Chase(Box<Chased>),
+    Chase {
+        /// The [`selection`] of the first attempt. Every later one has it.
+        selection: Digest,
+        /// The chase, once an attempt held its memory. An attempt that stops
+        /// before leaves nothing.
+        chased: Option<Box<Chased>>,
+    },
+}
+
+/// What an evaluation reads and changes.
+pub(crate) enum Open<'a> {
+    Facts(&'a mut Materialization),
+    Chase(&'a mut Chased),
+}
+
+/// Scope names in selection order. Lengths separate adjacent names, and
+/// declaration order and local handles leave the digest unchanged.
+fn selection<'a>(names: impl Iterator<Item = &'a str>) -> Digest {
+    let mut sum = Sha256::new();
+    for name in names {
+        sum.update(&(name.len() as u64).to_le_bytes());
+        sum.update(name.as_bytes());
+    }
+    sum.finish()
 }
 
 impl Held {
-    /// What the first attempt on a question starts from.
-    pub(crate) fn new(theory: &PreparedTheory, premises: &[ScopeId]) -> Self {
-        if theory.existential_rule().is_none() {
-            return Self::Facts(Materialization::default());
+    /// What the first attempt or the first run starts from. It requests no
+    /// memory.
+    pub(crate) fn new<'a>(theory: &PreparedTheory, names: impl Iterator<Item = &'a str>) -> Self {
+        match theory.existential_rule() {
+            None => Self::Facts(Materialization::default()),
+            Some(_) => Self::Chase {
+                selection: selection(names),
+                chased: None,
+            },
         }
-        Self::Chase(Box::new(Chased {
-            selection: premises.into(),
-            certificate: None,
-            state: State::default(),
-        }))
+    }
+
+    /// What an evaluation continues from. The memory of a chase that is not
+    /// open is held before it is opened, and a refusal leaves it as it was.
+    pub(crate) fn open(&mut self, meter: &mut dyn Meter) -> Result<Open<'_>, Stop> {
+        match self {
+            Self::Facts(facts) => Ok(Open::Facts(facts)),
+            Self::Chase { chased, .. } => {
+                if chased.is_none() {
+                    meter.hold(Quantity::Memory, bytes_of::<Chased>(1))?;
+                }
+                Ok(Open::Chase(chased.get_or_insert_default()))
+            }
+        }
+    }
+
+    /// An interrupted opening has no step to continue. Drop the box and
+    /// any dictionary and relations it acquired before the handover.
+    pub(crate) fn discard_unopened(&mut self) {
+        if let Self::Chase { chased, .. } = self
+            && chased.as_ref().is_some_and(|held| !held.state.begun())
+        {
+            *chased = None;
+        }
+    }
+
+    /// The facts held.
+    pub(crate) fn facts(&self) -> u64 {
+        match self {
+            Self::Facts(facts) => facts.facts(),
+            Self::Chase { chased, .. } => chased.as_ref().map_or(0, |chased| chased.state.facts()),
+        }
+    }
+
+    /// The memory of what is held, as [`Quantity::Memory`] counts it: the
+    /// facts, and for a chase its certificate.
+    pub(crate) fn memory(&self) -> u64 {
+        match self {
+            Self::Facts(facts) => facts.memory(),
+            Self::Chase { chased, .. } => chased.as_ref().map_or(0, |chased| chased.memory()),
+        }
+    }
+
+    /// What an attempt that takes this over holds from its start.
+    pub(crate) fn amounts(&self) -> Amounts {
+        Amounts::default()
+            .with(Quantity::Facts, self.facts())
+            .with(Quantity::Memory, self.memory())
     }
 
     /// Whether an attempt over some scopes continues it. Facts are
     /// maintained under another selection and a chase is not.
-    pub(crate) fn continues(&self, premises: &[ScopeId]) -> bool {
+    pub(crate) fn continues<'a>(&self, names: impl Iterator<Item = &'a str>) -> bool {
         match self {
             Self::Facts(_) => true,
-            Self::Chase(chased) => *chased.selection == *premises,
+            Self::Chase {
+                selection: held, ..
+            } => *held == selection(names),
         }
     }
 }
 
+/// Checks that what an attempt holds from its start is within its ceilings.
+pub(crate) fn opened(meter: &mut dyn Meter) -> Result<(), Stop> {
+    let mut quantities = Quantity::ALL.into_iter();
+    quantities.try_for_each(|quantity| meter.hold(quantity, 0))
+}
+
 /// A chase over one selection of scopes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Chased {
-    selection: Box<[ScopeId]>,
     /// The certificate the checker accepted. It is present exactly when the
     /// state has begun.
     pub(crate) certificate: Option<TerminationCertificate>,
@@ -59,41 +141,72 @@ pub(crate) struct Chased {
 }
 
 impl Chased {
-    /// Chases the whole theory of a question. No pass runs before the
-    /// checker accepts the certificate that the chase ends.
-    ///
-    /// An attempt that continues a chase checks the held certificate again.
-    /// That is part of what every such attempt reads, so it is charged to
-    /// [`Charge::Reading`].
-    pub(crate) fn close(
+    fn memory(&self) -> u64 {
+        let certificate = self.certificate.as_ref();
+        bytes_of::<Self>(1)
+            + certificate.map_or(0, TerminationCertificate::memory)
+            + self.state.memory()
+    }
+
+    /// Chases the whole theory of a question.
+    pub(crate) fn answer(
         &mut self,
         inputs: &Inputs<'_>,
         meter: &mut dyn Meter,
     ) -> Result<Vec<Body>, Halt> {
-        let (theory, premises) = (inputs.theory, inputs.premises);
-        ground(theory, &inputs.question, meter)?;
+        ground(inputs.theory, &inputs.question, meter)?;
+        // The evidence names its snapshot beside the chase.
+        meter.hold(Quantity::ProofBytes, proof_size(0, 1))?;
+        meter.hold(Quantity::Memory, bytes_of::<Body>(1) + bytes_of::<Chase>(1))?;
+        let question = Some(&inputs.question);
+        let chase = self.close(inputs.theory, question, inputs.premises, meter)?;
+        Ok(vec![Body::Chase(Box::new(chase))])
+    }
+
+    /// Chases a whole theory, for a question or for its rows. No pass runs
+    /// before the checker accepts the certificate that the chase ends.
+    ///
+    /// The first check of the certificate is charged to
+    /// [`Charge::Checking`] for a question. For the rows it is part of the
+    /// reading. An attempt that continues a chase checks the held certificate again.
+    /// That is part of what every such attempt reads, so it is charged to
+    /// [`Charge::Reading`].
+    ///
+    /// The chase is held as memory at [`Chase::memory`].
+    pub(crate) fn close(
+        &mut self,
+        theory: &PreparedTheory,
+        question: Option<&Query>,
+        premises: &[ScopeId],
+        meter: &mut dyn Meter,
+    ) -> Result<Chase, Halt> {
+        let read = |held: &TerminationCertificate, meter: &mut dyn Meter| -> Result<_, Refusal> {
+            check_termination(theory, premises, held, &mut Aside::new(meter))
+        };
         let certificate = if let Some(held) = &self.certificate {
-            check_termination(theory, premises, held, &mut Aside::new(meter)).map_err(halt)?;
+            read(held, meter).map_err(halt)?;
             held
         } else {
             let found = certify(theory, premises, meter)?;
-            check_termination(theory, premises, &found, meter).map_err(halt)?;
+            let checked = match question {
+                Some(_) => check_termination(theory, premises, &found, meter),
+                None => read(&found, meter),
+            };
+            checked.map_err(halt)?;
             self.certificate.insert(found)
         };
-        let chase = chase(
-            theory,
-            Some(&inputs.question),
-            premises,
-            certificate,
-            &mut self.state,
-            meter,
-        );
+        let state = &mut self.state;
+        let chase = chase(theory, question, premises, certificate, state, meter);
         // The certificate, the reading of the theory and the opening of pass
         // zero are one step, so what each attempt repeats is accounted for.
-        if !self.state.begun() {
-            self.certificate = None;
+        if !self.state.begun()
+            && let Some(dropped) = self.certificate.take()
+        {
+            let bytes = dropped.memory();
+            drop(dropped);
+            meter.release(Quantity::Memory, bytes);
         }
-        Ok(vec![Body::Chase(Box::new(chase?))])
+        chase
     }
 }
 

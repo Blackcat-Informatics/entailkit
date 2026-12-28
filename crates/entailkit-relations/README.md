@@ -38,13 +38,20 @@ counts of a relation, a batch names the rows that appeared and the rows
 that vanished, and a batch that withdraws more than is held changes
 nothing.
 
-The crate knows no rule and derives nothing. An operator over runs
-reports its work to its caller in steps, where a step is one line of 64
-bytes of memory brought in. The count follows the stored sizes and not
-the machine, so it is the same on every target.
+The crate knows no rule and derives nothing. An operator over runs takes
+the account of its caller. It spends steps there, where a step is one line
+of 64 bytes of memory brought in, and holds each candidate row it compares
+as a join. The count follows the stored sizes and not
+the machine, so it is the same on every target. An operator also holds the
+memory of each list before the list grows, and returns a value whose memory
+is held. The caller gives that back when it drops the value. An operator
+that is refused changes no value of the caller, so a merge that is
+interrupted leaves its runs as they were.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.

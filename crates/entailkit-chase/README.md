@@ -25,14 +25,17 @@ The limits are part of the contract:
 - A chase that stops proposes nothing. Its `State`, which the caller keeps,
   changes only in whole steps, and a later call over the same theory and
   scopes continues from it and ends with the proposal of an uninterrupted
-  chase. A state is not maintained when the scopes change.
+  chase. A state is not maintained when the scopes change. `State::memory`
+  states the bytes it requests, which the meter of the caller holds.
 - A certification that stops keeps nothing, and a later call starts it
   again.
 - A certificate argues from the rules alone. It names the snapshot and the
   selected scopes of its chase, and the checker refuses it for others.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [chase](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/calculi/datalog-and-chase.md)
 in the architecture book for the design.

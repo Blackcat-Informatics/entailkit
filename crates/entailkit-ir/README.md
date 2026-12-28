@@ -15,13 +15,17 @@ immutable prepared theory with an occurrence table and a snapshot identity,
 or the diagnostics of its faults, each with the path of the part at fault.
 The ceilings bound the size of the draft, the steps of admission and the
 term occurrences recorded, and each is checked before the work it bounds.
+The caller's account holds the size of each name, type and term and the
+memory of each list before it is stored, and a refusal of that account is reported apart from a fault.
 The size of a draft counts its declarations, the entries of the lists they
 hold and the bytes of its names. A diagnostic takes steps, and nothing is
 lowered or reported after the step ceiling is passed. A rule set can read
 its own conclusions. The crate plans no execution.
 
-The crate is `no_std`, depends on no package outside the EntailKit
-workspace and compiles for `wasm32-unknown-unknown`.
+The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
+the EntailKit workspace it takes only first-party foundation packages of
+`thin-rust`, from crates.io. Its public errors report their codes and
+fields through `StructuredError`.
 
 Read the [architecture book](https://github.com/Blackcat-Informatics/entailkit/blob/main/architecture/README.md) for the
 intended design.
