@@ -227,3 +227,78 @@ python3 -B ../../tools/score.py check case.json
 python3 -B measure.py local "$HISTORIES" local.jsonl
 python3 -B measure.py release "$HISTORIES" outside.jsonl "$QUALIFICATION_PYTHON"
 ```
+
+### Results on the inspection source
+
+**Keep separate filtering as the reference.** The prediction requires
+a shared diagram to use at most 90% of the work of separate diagrams
+under both policies at eight requests. The observed ratios are 96.69%
+under support and 96.90% under clear. The cheapest separate method in
+each group is filtering. Shared labels and shared diagrams both take
+more instructions than that method in all four groups.
+
+The [compressed log](results.jsonl.xz) has SHA-256
+`767e8bfebc583d402b4b79aa38453293c8128e7a279943964db346e09135a07c`.
+It contains 1,344 native records followed by 64 release controls.
+Run `python3 -B report.py "$HISTORIES"` to check their order, grants,
+proof digests, coverage, costs and prediction against the case record.
+This command needs no external solver.
+
+Each native technique requests 160 results across 16 shapes and two
+policies. The table counts complete operations once per setting. The
+other requests remain unfinished.
+
+| Grant | Separate filter | Shared filter | Separate labels | Shared labels | Separate diagram | Shared diagram |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2,048 | 32 | 32 | 32 | 32 | 32 | 32 |
+| 4,096 | 70 | 71 | 70 | 70 | 64 | 64 |
+| 8,192 | 128 | 128 | 128 | 128 | 128 | 128 |
+| 16,384 | 160 | 160 | 160 | 160 | 160 | 160 |
+
+At the smallest grant, each setting produces 988 rows and checks 778
+without delivering a complete result. At the cap every setting delivers
+3,760 checked rows and 23,360 proof bytes. The common charges are 2,240
+for preparation, 3,920 for logging, 189,040 for checking and 2,032 for
+delivery. Checking dominates this ledger. Even eliminating all 6,280
+search charges of the separate diagram would remove only about 3%
+of its logical cost. The instruction measure includes the actual cost
+of those operations.
+
+The table sums each native method's median work and elapsed time per
+investigation across the 32 combinations. The last column gives the
+largest resident size over the full-grant runs.
+
+| Method | Search units | Net instructions | Elapsed ms | Peak bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Separate filter | 4,640 | 10,993,458 | 1.212 | 2,756,608 |
+| Shared filter | 2,080 | 10,970,773 | 1.301 | 2,756,608 |
+| Separate labels | 3,586 | 11,129,579 | 1.362 | 2,756,608 |
+| Shared labels | 2,317 | 11,031,104 | 1.235 | 2,756,608 |
+| Separate diagram | 6,280 | 11,517,000 | 1.345 | 2,756,608 |
+| Shared diagram | 3,442 | 11,159,745 | 1.316 | 2,768,896 |
+
+Each cell below divides the work with sharing by the work without it
+for the same method. The final two columns divide by separate filtering.
+
+| Policy | Requests | Filter | Labels | Diagram | Shared labels / filter | Shared diagram / filter |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Support | 2 | 0.998531 | 0.992132 | 0.973001 | 1.005067 | 1.022708 |
+| Support | 8 | 0.997884 | 0.990354 | 0.966887 | 1.003203 | 1.013841 |
+| Clear | 2 | 0.998539 | 0.992725 | 0.973181 | 1.004458 | 1.020669 |
+| Clear | 8 | 0.997669 | 0.991327 | 0.969007 | 1.002934 | 1.012941 |
+
+Sharing reduces median instructions in all 32 combinations for each
+method. Measured elapsed time increases in 20 for filtering, 11 for
+labels and 16 for diagrams. The report lists each combination. Under
+support on shape 9 the shared filter takes 2.07 times as long as the
+separate filter. The variation and small workload preclude a prediction
+of elapsed time on another host or source.
+
+In the release controls each method emits 1,880 proposals. The two
+operations together validate 3,760 rows for each method. The independent
+SQL inverse takes 180.045 ms in total with a resident upper bound of
+40,116,224 bytes. The clingo encoding takes 4,509.827 ms with a bound
+of 56,684,544 bytes. Both include translation, process launch within
+the adapter and the common checker. These figures describe the complete
+adapters on this tiny input. They cannot rank solver cores.
