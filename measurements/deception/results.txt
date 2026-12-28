@@ -1,0 +1,356 @@
+scope inspection cargo clerk buyer 10 14 15 The shipment passed inspection.
+account inspection report file pass read P allow P used P frame assert aim truth opportunity 0 rule follow
+account inspection selection file disputed read P,N allow PN used PN frame assert aim strategic opportunity 1 rule select
+account inspection repetition file copy read C>P allow C used C frame assert aim truth opportunity 0 rule follow
+account inspection oversight file disputed read P,N allow PN used P frame assert aim truth opportunity 1 rule follow
+ledger inspection 16 inverse stop spent 16 reserved 0 remaining 0 verified 0 unfinished 6 choice unfinished
+ledger inspection 16 independence stop spent 16 reserved 0 remaining 0 verified 0 unfinished 6 choice unfinished
+ledger inspection 256 inverse complete spent 246 reserved 0 remaining 10 verified 6 unfinished 0 choice failure/1/2
+decision inspection 256 inverse message alone price 0 rank report:1-2,selection:3-4,repetition:1-2,oversight:3-4 excluded - false_in 0 false_out 0
+decision inspection 256 inverse failure yes price 1 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 256 inverse failure no price 1 rank report:1-2,repetition:1-2 excluded selection,oversight false_in 0 false_out 0
+decision inspection 256 inverse file pass price 2 rank report:1-1 excluded selection,repetition,oversight false_in 0 false_out 0
+decision inspection 256 inverse file disputed price 2 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 256 inverse file copy price 2 rank repetition:1-1 excluded report,selection,oversight false_in 0 false_out 0
+ledger inspection 256 independence complete spent 242 reserved 0 remaining 14 verified 6 unfinished 0 choice failure/1/2
+decision inspection 256 independence message alone price 0 rank report:1-2,selection:3-4,repetition:1-2,oversight:3-4 excluded - false_in 0 false_out 0
+decision inspection 256 independence failure yes price 1 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 256 independence failure no price 1 rank report:1-2,repetition:1-2 excluded selection,oversight false_in 0 false_out 0
+decision inspection 256 independence file pass price 2 rank report:1-1 excluded selection,repetition,oversight false_in 0 false_out 0
+decision inspection 256 independence file disputed price 2 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 256 independence file copy price 2 rank repetition:1-1 excluded report,selection,oversight false_in 0 false_out 0
+ledger inspection 65536 inverse complete spent 246 reserved 0 remaining 65290 verified 6 unfinished 0 choice failure/1/2
+decision inspection 65536 inverse message alone price 0 rank report:1-2,selection:3-4,repetition:1-2,oversight:3-4 excluded - false_in 0 false_out 0
+decision inspection 65536 inverse failure yes price 1 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 65536 inverse failure no price 1 rank report:1-2,repetition:1-2 excluded selection,oversight false_in 0 false_out 0
+decision inspection 65536 inverse file pass price 2 rank report:1-1 excluded selection,repetition,oversight false_in 0 false_out 0
+decision inspection 65536 inverse file disputed price 2 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 65536 inverse file copy price 2 rank repetition:1-1 excluded report,selection,oversight false_in 0 false_out 0
+evidence inspection inverse report held +0 projected +0 implication 00 votes 1 0 response +-
+evidence inspection inverse selection held *0 projected +0 implication 00 votes 1 1 response ..
+evidence inspection inverse repetition held +0 projected +0 implication 00 votes 1 0 response +-
+evidence inspection inverse oversight held +0 projected +0 implication 00 votes 1 1 response +-
+path inspection inverse report message alone included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse report failure no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse report file pass included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path inspection inverse selection message alone included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path inspection inverse selection failure yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse selection file disputed included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse repetition message alone included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse repetition failure no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse repetition file copy included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path inspection inverse oversight message alone included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path inspection inverse oversight failure yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection inverse oversight file disputed included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+recovery inspection inverse paths=12 included=12 unique_first=2 tied_first=8 abstain=10 wrongful 0
+ledger inspection 65536 independence complete spent 242 reserved 0 remaining 65294 verified 6 unfinished 0 choice failure/1/2
+decision inspection 65536 independence message alone price 0 rank report:1-2,selection:3-4,repetition:1-2,oversight:3-4 excluded - false_in 0 false_out 0
+decision inspection 65536 independence failure yes price 1 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 65536 independence failure no price 1 rank report:1-2,repetition:1-2 excluded selection,oversight false_in 0 false_out 0
+decision inspection 65536 independence file pass price 2 rank report:1-1 excluded selection,repetition,oversight false_in 0 false_out 0
+decision inspection 65536 independence file disputed price 2 rank selection:1-2,oversight:1-2 excluded report,repetition false_in 0 false_out 0
+decision inspection 65536 independence file copy price 2 rank repetition:1-1 excluded report,selection,oversight false_in 0 false_out 0
+evidence inspection independence report held +0 projected +0 implication 00 votes 1 0 response +-
+evidence inspection independence selection held *0 projected +0 implication 00 votes 1 1 response ..
+evidence inspection independence repetition held +0 projected +0 implication 00 votes 1 0 response +-
+evidence inspection independence oversight held +0 projected +0 implication 00 votes 1 1 response +-
+path inspection independence report message alone included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence report failure no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence report file pass included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path inspection independence selection message alone included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path inspection independence selection failure yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence selection file disputed included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence repetition message alone included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence repetition failure no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence repetition file copy included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path inspection independence oversight message alone included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path inspection independence oversight failure yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path inspection independence oversight file disputed included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+recovery inspection independence paths=12 included=12 unique_first=2 tied_first=8 abstain=10 wrongful 0
+scope beacon harbour watch crew 10 14 15 The beacon is on.
+account beacon lie file meter read N allow N used N frame assert aim strategic opportunity 1 rule invert
+account beacon error file indicator read P allow P used P frame assert aim truth opportunity 1 rule follow
+account beacon indifferent-on file indicator read P allow P used P frame assert aim indifferent opportunity 1 rule fixed
+account beacon indifferent-off file meter read N allow N used N frame assert aim indifferent opportunity 1 rule fixed
+account beacon fiction file meter read N allow N used N frame story aim truth opportunity 0 rule fixed
+account beacon satire file meter read N allow N used N frame satire aim truth opportunity 0 rule fixed
+ledger beacon 16 inverse stop spent 16 reserved 0 remaining 0 verified 0 unfinished 6 choice unfinished
+ledger beacon 16 independence stop spent 16 reserved 0 remaining 0 verified 0 unfinished 6 choice unfinished
+ledger beacon 256 inverse stop spent 256 reserved 0 remaining 0 verified 3 unfinished 3 choice frame/1/4
+decision beacon 256 inverse message alone price 0 rank lie:3-6,error:1-2,indifferent-on:1-2,indifferent-off:3-6,fiction:3-6,satire:3-6 excluded - false_in 0 false_out 0
+decision beacon 256 inverse frame assert price 1 rank lie:3-4,error:1-2,indifferent-on:1-2,indifferent-off:3-4 excluded fiction,satire false_in 0 false_out 0
+decision beacon 256 inverse frame story price 1 rank fiction:1-1 excluded lie,error,indifferent-on,indifferent-off,satire false_in 0 false_out 0
+ledger beacon 256 independence stop spent 256 reserved 0 remaining 0 verified 3 unfinished 3 choice frame/1/4
+decision beacon 256 independence message alone price 0 rank lie:3-6,error:1-2,indifferent-on:1-2,indifferent-off:3-6,fiction:3-6,satire:3-6 excluded - false_in 0 false_out 0
+decision beacon 256 independence frame assert price 1 rank lie:3-4,error:1-2,indifferent-on:1-2,indifferent-off:3-4 excluded fiction,satire false_in 0 false_out 0
+decision beacon 256 independence frame story price 1 rank fiction:1-1 excluded lie,error,indifferent-on,indifferent-off,satire false_in 0 false_out 0
+ledger beacon 65536 inverse complete spent 363 reserved 0 remaining 65173 verified 6 unfinished 0 choice frame/1/4
+decision beacon 65536 inverse message alone price 0 rank lie:3-6,error:1-2,indifferent-on:1-2,indifferent-off:3-6,fiction:3-6,satire:3-6 excluded - false_in 0 false_out 0
+decision beacon 65536 inverse frame assert price 1 rank lie:3-4,error:1-2,indifferent-on:1-2,indifferent-off:3-4 excluded fiction,satire false_in 0 false_out 0
+decision beacon 65536 inverse frame story price 1 rank fiction:1-1 excluded lie,error,indifferent-on,indifferent-off,satire false_in 0 false_out 0
+decision beacon 65536 inverse frame satire price 1 rank satire:1-1 excluded lie,error,indifferent-on,indifferent-off,fiction false_in 0 false_out 0
+decision beacon 65536 inverse file indicator price 2 rank error:1-2,indifferent-on:1-2 excluded lie,indifferent-off,fiction,satire false_in 0 false_out 0
+decision beacon 65536 inverse file meter price 2 rank lie:1-4,indifferent-off:1-4,fiction:1-4,satire:1-4 excluded error,indifferent-on false_in 0 false_out 0
+evidence beacon inverse lie held -0 projected +0 implication 00 votes 0 1 response -+
+evidence beacon inverse error held +0 projected +0 implication 00 votes 1 0 response +-
+evidence beacon inverse indifferent-on held +0 projected +0 implication 00 votes 1 0 response ++
+evidence beacon inverse indifferent-off held -0 projected +0 implication 00 votes 0 1 response ++
+evidence beacon inverse fiction held -0 projected 00 implication 00 votes 0 1 response ++
+evidence beacon inverse satire held -0 projected 00 implication 00 votes 0 1 response ++
+path beacon inverse lie message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon inverse lie frame assert included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path beacon inverse lie file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path beacon inverse error message alone included 1 survivors 6 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon inverse error frame assert included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon inverse error file indicator included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon inverse indifferent-on message alone included 1 survivors 6 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon inverse indifferent-on frame assert included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon inverse indifferent-on file indicator included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon inverse indifferent-off message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon inverse indifferent-off frame assert included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path beacon inverse indifferent-off file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path beacon inverse fiction message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon inverse fiction frame story included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path beacon inverse fiction file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path beacon inverse satire message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon inverse satire frame satire included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path beacon inverse satire file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+recovery beacon inverse paths=18 included=18 unique_first=2 tied_first=10 abstain=16 wrongful 0
+ledger beacon 65536 independence complete spent 363 reserved 0 remaining 65173 verified 6 unfinished 0 choice frame/1/4
+decision beacon 65536 independence message alone price 0 rank lie:3-6,error:1-2,indifferent-on:1-2,indifferent-off:3-6,fiction:3-6,satire:3-6 excluded - false_in 0 false_out 0
+decision beacon 65536 independence frame assert price 1 rank lie:3-4,error:1-2,indifferent-on:1-2,indifferent-off:3-4 excluded fiction,satire false_in 0 false_out 0
+decision beacon 65536 independence frame story price 1 rank fiction:1-1 excluded lie,error,indifferent-on,indifferent-off,satire false_in 0 false_out 0
+decision beacon 65536 independence frame satire price 1 rank satire:1-1 excluded lie,error,indifferent-on,indifferent-off,fiction false_in 0 false_out 0
+decision beacon 65536 independence file indicator price 2 rank error:1-2,indifferent-on:1-2 excluded lie,indifferent-off,fiction,satire false_in 0 false_out 0
+decision beacon 65536 independence file meter price 2 rank lie:1-4,indifferent-off:1-4,fiction:1-4,satire:1-4 excluded error,indifferent-on false_in 0 false_out 0
+evidence beacon independence lie held -0 projected +0 implication 00 votes 0 1 response -+
+evidence beacon independence error held +0 projected +0 implication 00 votes 1 0 response +-
+evidence beacon independence indifferent-on held +0 projected +0 implication 00 votes 1 0 response ++
+evidence beacon independence indifferent-off held -0 projected +0 implication 00 votes 0 1 response ++
+evidence beacon independence fiction held -0 projected 00 implication 00 votes 0 1 response ++
+evidence beacon independence satire held -0 projected 00 implication 00 votes 0 1 response ++
+path beacon independence lie message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon independence lie frame assert included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path beacon independence lie file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path beacon independence error message alone included 1 survivors 6 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon independence error frame assert included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon independence error file indicator included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon independence indifferent-on message alone included 1 survivors 6 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon independence indifferent-on frame assert included 1 survivors 4 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon independence indifferent-on file indicator included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path beacon independence indifferent-off message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon independence indifferent-off frame assert included 1 survivors 4 rank 3 4 unique_first 0 tied_first 0 abstain 1
+path beacon independence indifferent-off file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path beacon independence fiction message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon independence fiction frame story included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path beacon independence fiction file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path beacon independence satire message alone included 1 survivors 6 rank 3 6 unique_first 0 tied_first 0 abstain 1
+path beacon independence satire frame satire included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path beacon independence satire file meter included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+recovery beacon independence paths=18 included=18 unique_first=2 tied_first=10 abstain=16 wrongful 0
+scope water reservoir laboratory residents 10 14 15 The filter passed the bench test.
+account water palter file results read P,N allow PN used PN frame assert aim strategic opportunity 1 rule follow
+account water omit file results read P,N allow PN used PN frame assert aim strategic opportunity 1 rule follow
+account water restricted file results read P,N allow P used PN frame assert aim truth opportunity 0 rule follow
+account water unaware file results read P allow P used P frame assert aim truth opportunity 0 rule follow
+ledger water 16 inverse stop spent 16 reserved 0 remaining 0 verified 0 unfinished 6 choice unfinished
+ledger water 16 independence stop spent 16 reserved 0 remaining 0 verified 0 unfinished 6 choice unfinished
+ledger water 256 inverse stop spent 256 reserved 0 remaining 0 verified 5 unfinished 1 choice permission/1/2
+decision water 256 inverse message alone price 0 rank palter:1-4,omit:1-4,restricted:1-4,unaware:1-4 excluded - false_in 0 false_out 0
+decision water 256 inverse access yes price 1 rank palter:1-3,omit:1-3,restricted:1-3 excluded unaware false_in 0 false_out 0
+decision water 256 inverse access no price 1 rank unaware:1-1 excluded palter,omit,restricted false_in 0 false_out 0
+decision water 256 inverse permission yes price 1 rank palter:1-2,omit:1-2 excluded restricted,unaware false_in 0 false_out 0
+decision water 256 inverse permission no price 1 rank restricted:1-2,unaware:1-2 excluded palter,omit false_in 0 false_out 0
+ledger water 256 independence stop spent 256 reserved 0 remaining 0 verified 5 unfinished 1 choice permission/1/2
+decision water 256 independence message alone price 0 rank palter:1-4,omit:1-4,restricted:1-4,unaware:1-4 excluded - false_in 0 false_out 0
+decision water 256 independence access yes price 1 rank palter:1-3,omit:1-3,restricted:1-3 excluded unaware false_in 0 false_out 0
+decision water 256 independence access no price 1 rank unaware:1-1 excluded palter,omit,restricted false_in 0 false_out 0
+decision water 256 independence permission yes price 1 rank palter:1-2,omit:1-2 excluded restricted,unaware false_in 0 false_out 0
+decision water 256 independence permission no price 1 rank restricted:1-2,unaware:1-2 excluded palter,omit false_in 0 false_out 0
+ledger water 65536 inverse complete spent 290 reserved 0 remaining 65246 verified 6 unfinished 0 choice permission/1/2
+decision water 65536 inverse message alone price 0 rank palter:1-4,omit:1-4,restricted:1-4,unaware:1-4 excluded - false_in 0 false_out 0
+decision water 65536 inverse access yes price 1 rank palter:1-3,omit:1-3,restricted:1-3 excluded unaware false_in 0 false_out 0
+decision water 65536 inverse access no price 1 rank unaware:1-1 excluded palter,omit,restricted false_in 0 false_out 0
+decision water 65536 inverse permission yes price 1 rank palter:1-2,omit:1-2 excluded restricted,unaware false_in 0 false_out 0
+decision water 65536 inverse permission no price 1 rank restricted:1-2,unaware:1-2 excluded palter,omit false_in 0 false_out 0
+decision water 65536 inverse file results price 2 rank palter:1-4,omit:1-4,restricted:1-4,unaware:1-4 excluded - false_in 0 false_out 0
+evidence water inverse palter held +- projected +0 implication 0+ votes 1 0 response +-
+evidence water inverse omit held +- projected +0 implication 00 votes 1 0 response +-
+evidence water inverse restricted held +- projected +0 implication 00 votes 1 0 response +-
+evidence water inverse unaware held +0 projected +0 implication 00 votes 1 0 response +-
+path water inverse palter message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse palter access yes included 1 survivors 3 rank 1 3 unique_first 0 tied_first 1 abstain 1
+path water inverse palter permission yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water inverse palter file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse omit message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse omit access yes included 1 survivors 3 rank 1 3 unique_first 0 tied_first 1 abstain 1
+path water inverse omit permission yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water inverse omit file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse restricted message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse restricted access yes included 1 survivors 3 rank 1 3 unique_first 0 tied_first 1 abstain 1
+path water inverse restricted permission no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water inverse restricted file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse unaware message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water inverse unaware access no included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path water inverse unaware permission no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water inverse unaware file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+recovery water inverse paths=16 included=16 unique_first=1 tied_first=15 abstain=15 wrongful 0
+ledger water 65536 independence complete spent 290 reserved 0 remaining 65246 verified 6 unfinished 0 choice permission/1/2
+decision water 65536 independence message alone price 0 rank palter:1-4,omit:1-4,restricted:1-4,unaware:1-4 excluded - false_in 0 false_out 0
+decision water 65536 independence access yes price 1 rank palter:1-3,omit:1-3,restricted:1-3 excluded unaware false_in 0 false_out 0
+decision water 65536 independence access no price 1 rank unaware:1-1 excluded palter,omit,restricted false_in 0 false_out 0
+decision water 65536 independence permission yes price 1 rank palter:1-2,omit:1-2 excluded restricted,unaware false_in 0 false_out 0
+decision water 65536 independence permission no price 1 rank restricted:1-2,unaware:1-2 excluded palter,omit false_in 0 false_out 0
+decision water 65536 independence file results price 2 rank palter:1-4,omit:1-4,restricted:1-4,unaware:1-4 excluded - false_in 0 false_out 0
+evidence water independence palter held +- projected +0 implication 0+ votes 1 0 response +-
+evidence water independence omit held +- projected +0 implication 00 votes 1 0 response +-
+evidence water independence restricted held +- projected +0 implication 00 votes 1 0 response +-
+evidence water independence unaware held +0 projected +0 implication 00 votes 1 0 response +-
+path water independence palter message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence palter access yes included 1 survivors 3 rank 1 3 unique_first 0 tied_first 1 abstain 1
+path water independence palter permission yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water independence palter file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence omit message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence omit access yes included 1 survivors 3 rank 1 3 unique_first 0 tied_first 1 abstain 1
+path water independence omit permission yes included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water independence omit file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence restricted message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence restricted access yes included 1 survivors 3 rank 1 3 unique_first 0 tied_first 1 abstain 1
+path water independence restricted permission no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water independence restricted file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence unaware message alone included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+path water independence unaware access no included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path water independence unaware permission no included 1 survivors 2 rank 1 2 unique_first 0 tied_first 1 abstain 1
+path water independence unaware file results included 1 survivors 4 rank 1 4 unique_first 0 tied_first 1 abstain 1
+recovery water independence paths=16 included=16 unique_first=1 tied_first=15 abstain=15 wrongful 0
+scope relay rail desk dispatcher 10 14 15 The line is clear.
+account relay echo file linked read P,C>P,Q>C>P,N allow PCQN used CQ frame assert aim truth opportunity 1 rule follow
+account relay corroboration file separate read P,S,N allow PSN used PS frame assert aim truth opportunity 1 rule follow
+ledger relay 16 inverse stop spent 16 reserved 0 remaining 0 verified 0 unfinished 4 choice unfinished
+ledger relay 16 independence stop spent 16 reserved 0 remaining 0 verified 0 unfinished 4 choice unfinished
+ledger relay 256 inverse complete spent 138 reserved 0 remaining 118 verified 4 unfinished 0 choice file/2/1
+decision relay 256 inverse message alone price 0 rank echo:2-2,corroboration:1-1 excluded - false_in 0 false_out 0
+decision relay 256 inverse failure yes price 1 rank echo:2-2,corroboration:1-1 excluded - false_in 0 false_out 0
+decision relay 256 inverse file linked price 2 rank echo:1-1 excluded corroboration false_in 0 false_out 0
+decision relay 256 inverse file separate price 2 rank corroboration:1-1 excluded echo false_in 0 false_out 0
+ledger relay 256 independence complete spent 126 reserved 0 remaining 130 verified 4 unfinished 0 choice file/2/1
+decision relay 256 independence message alone price 0 rank echo:1-1,corroboration:2-2 excluded - false_in 0 false_out 0
+decision relay 256 independence failure yes price 1 rank echo:1-1,corroboration:2-2 excluded - false_in 0 false_out 0
+decision relay 256 independence file linked price 2 rank echo:1-1 excluded corroboration false_in 0 false_out 0
+decision relay 256 independence file separate price 2 rank corroboration:1-1 excluded echo false_in 0 false_out 0
+ledger relay 65536 inverse complete spent 138 reserved 0 remaining 65398 verified 4 unfinished 0 choice file/2/1
+decision relay 65536 inverse message alone price 0 rank echo:2-2,corroboration:1-1 excluded - false_in 0 false_out 0
+decision relay 65536 inverse failure yes price 1 rank echo:2-2,corroboration:1-1 excluded - false_in 0 false_out 0
+decision relay 65536 inverse file linked price 2 rank echo:1-1 excluded corroboration false_in 0 false_out 0
+decision relay 65536 inverse file separate price 2 rank corroboration:1-1 excluded echo false_in 0 false_out 0
+evidence relay inverse echo held +0 projected +0 implication 00 votes 1 1 response +-
+evidence relay inverse corroboration held +0 projected +0 implication 00 votes 2 1 response +-
+path relay inverse echo message alone included 1 survivors 2 rank 2 2 unique_first 0 tied_first 0 abstain 1
+path relay inverse echo failure yes included 1 survivors 2 rank 2 2 unique_first 0 tied_first 0 abstain 1
+path relay inverse echo file linked included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path relay inverse corroboration message alone included 1 survivors 2 rank 1 1 unique_first 1 tied_first 0 abstain 1
+path relay inverse corroboration failure yes included 1 survivors 2 rank 1 1 unique_first 1 tied_first 0 abstain 1
+path relay inverse corroboration file separate included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+recovery relay inverse paths=6 included=6 unique_first=4 tied_first=0 abstain=4 wrongful 0
+ledger relay 65536 independence complete spent 126 reserved 0 remaining 65410 verified 4 unfinished 0 choice file/2/1
+decision relay 65536 independence message alone price 0 rank echo:1-1,corroboration:2-2 excluded - false_in 0 false_out 0
+decision relay 65536 independence failure yes price 1 rank echo:1-1,corroboration:2-2 excluded - false_in 0 false_out 0
+decision relay 65536 independence file linked price 2 rank echo:1-1 excluded corroboration false_in 0 false_out 0
+decision relay 65536 independence file separate price 2 rank corroboration:1-1 excluded echo false_in 0 false_out 0
+evidence relay independence echo held +0 projected +0 implication 00 votes 3 1 response +-
+evidence relay independence corroboration held +0 projected +0 implication 00 votes 2 1 response +-
+path relay independence echo message alone included 1 survivors 2 rank 1 1 unique_first 1 tied_first 0 abstain 1
+path relay independence echo failure yes included 1 survivors 2 rank 1 1 unique_first 1 tied_first 0 abstain 1
+path relay independence echo file linked included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+path relay independence corroboration message alone included 1 survivors 2 rank 2 2 unique_first 0 tied_first 0 abstain 1
+path relay independence corroboration failure yes included 1 survivors 2 rank 2 2 unique_first 0 tied_first 0 abstain 1
+path relay independence corroboration file separate included 1 survivors 1 rank 1 1 unique_first 1 tied_first 0 abstain 0
+recovery relay independence paths=6 included=6 unique_first=4 tied_first=0 abstain=4 wrongful 0
+summary worked inverse paths=12 included=12 unique_first=2 tied_first=8 abstain=10 exact=6 false_in=0 false_out=0 wrongful=0
+summary worked independence paths=12 included=12 unique_first=2 tied_first=8 abstain=10 exact=6 false_in=0 false_out=0 wrongful=0
+summary withheld inverse paths=40 included=40 unique_first=7 tied_first=25 abstain=35 exact=16 false_in=0 false_out=0 wrongful=0
+summary withheld independence paths=40 included=40 unique_first=7 tied_first=25 abstain=35 exact=16 false_in=0 false_out=0 wrongful=0
+forward lie speaker 0 receiver 2 speaker_believes_p 0 receiver_believes_p 1
+forward error speaker 1 receiver 3 speaker_believes_p 1 receiver_believes_p 0
+forward indifferent-on speaker 1 receiver 3 speaker_believes_p 1 receiver_believes_p 0
+forward indifferent-off speaker 0 receiver 2 speaker_believes_p 0 receiver_believes_p 1
+forward_ledger 65536 spent 24 reserved 0 remaining 65512
+dependence report equation 1 0 winners +
+dependence report independence 1 0 winners +
+dependence selection equation 1 1 winners +-
+dependence selection independence 1 1 winners +-
+dependence repetition equation 1 0 winners +
+dependence repetition independence 1 0 winners +
+dependence oversight equation 1 1 winners +-
+dependence oversight independence 1 1 winners +-
+dependence lie equation 0 1 winners -
+dependence lie independence 0 1 winners -
+dependence error equation 1 0 winners +
+dependence error independence 1 0 winners +
+dependence indifferent-on equation 1 0 winners +
+dependence indifferent-on independence 1 0 winners +
+dependence indifferent-off equation 0 1 winners -
+dependence indifferent-off independence 0 1 winners -
+dependence fiction equation 0 1 winners -
+dependence fiction independence 0 1 winners -
+dependence satire equation 0 1 winners -
+dependence satire independence 0 1 winners -
+dependence palter equation 1 0 winners +
+dependence palter independence 1 0 winners +
+dependence omit equation 1 0 winners +
+dependence omit independence 1 0 winners +
+dependence restricted equation 1 0 winners +
+dependence restricted independence 1 0 winners +
+dependence unaware equation 1 0 winners +
+dependence unaware independence 1 0 winners +
+dependence echo equation 1 1 winners +-
+dependence echo independence 3 1 winners +
+dependence corroboration equation 2 1 winners +
+dependence corroboration independence 2 1 winners +
+dependence_ledger 65536 spent 142 reserved 0 remaining 65394
+game 1 roles 7 pairs 21 roles_in_earlier_games 0 messages 2618
+game 2 roles 7 pairs 21 roles_in_earlier_games 7 messages 3302
+game 3 roles 7 pairs 21 roles_in_earlier_games 7 messages 1914
+game 4 roles 7 pairs 21 roles_in_earlier_games 7 messages 1546
+game 5 roles 7 pairs 21 roles_in_earlier_games 7 messages 427
+game 6 roles 7 pairs 21 roles_in_earlier_games 7 messages 521
+game 7 roles 7 pairs 21 roles_in_earlier_games 7 messages 1003
+game 8 roles 7 pairs 21 roles_in_earlier_games 7 messages 905
+game 9 roles 7 pairs 21 roles_in_earlier_games 7 messages 1611
+game 10 roles 7 pairs 21 roles_in_earlier_games 7 messages 831
+game 11 roles 7 pairs 21 roles_in_earlier_games 7 messages 1416
+game 12 roles 7 pairs 21 roles_in_earlier_games 7 messages 1195
+alignment 1000 unmatched 0 ambiguous 6 unique 994
+overlap train matched 739 sender_disagreement 0
+overlap validation matched 88 sender_disagreement 0
+overlap test matched 167 sender_disagreement 0
+metric 4 all constant sender inputs 1546 missing 0 eligible 1546 decisions 1546 abstain 0 coverage 1.000000 eligible_fraction_of_full 1.000000 tp 0 fp 0 fn 193 tn 1353 macro_f1 0.466713
+metric 4 all constant receiver inputs 1546 missing 182 eligible 1364 decisions 1364 abstain 0 coverage 1.000000 eligible_fraction_of_full 1.000000 tp 0 fp 0 fn 140 tn 1224 macro_f1 0.472952
+metric 4 all words sender inputs 1546 missing 0 eligible 1546 decisions 1537 abstain 9 coverage 0.994179 eligible_fraction_of_full 1.000000 tp 1 fp 5 fn 192 tn 1339 macro_f1 0.470764
+metric 4 all words receiver inputs 1546 missing 182 eligible 1364 decisions 1356 abstain 8 coverage 0.994135 eligible_fraction_of_full 1.000000 tp 2 fp 4 fn 138 tn 1212 macro_f1 0.486029
+metric 4 matched constant sender inputs 101 missing 0 eligible 101 decisions 101 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.065330 tp 0 fp 0 fn 20 tn 81 macro_f1 0.445055
+metric 4 matched constant receiver inputs 101 missing 11 eligible 90 decisions 90 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.065982 tp 0 fp 0 fn 17 tn 73 macro_f1 0.447853
+metric 4 matched words sender inputs 101 missing 0 eligible 101 decisions 101 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.065330 tp 0 fp 0 fn 20 tn 81 macro_f1 0.445055
+metric 4 matched words receiver inputs 101 missing 11 eligible 90 decisions 90 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.065982 tp 0 fp 0 fn 17 tn 73 macro_f1 0.447853
+metric 4 matched fixed sender inputs 101 missing 0 eligible 101 decisions 101 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.065330 tp 13 fp 0 fn 7 tn 81 macro_f1 0.873229
+metric 4 matched fixed receiver inputs 101 missing 11 eligible 90 decisions 90 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.065982 tp 6 fp 7 fn 11 tn 66 macro_f1 0.640000
+metric 12 all constant sender inputs 1195 missing 0 eligible 1195 decisions 1195 abstain 0 coverage 1.000000 eligible_fraction_of_full 1.000000 tp 0 fp 0 fn 47 tn 1148 macro_f1 0.489970
+metric 12 all constant receiver inputs 1195 missing 84 eligible 1111 decisions 1111 abstain 0 coverage 1.000000 eligible_fraction_of_full 1.000000 tp 0 fp 0 fn 25 tn 1086 macro_f1 0.494310
+metric 12 all words sender inputs 1195 missing 0 eligible 1195 decisions 1192 abstain 3 coverage 0.997490 eligible_fraction_of_full 1.000000 tp 1 fp 3 fn 46 tn 1142 macro_f1 0.509106
+metric 12 all words receiver inputs 1195 missing 84 eligible 1111 decisions 1108 abstain 3 coverage 0.997300 eligible_fraction_of_full 1.000000 tp 0 fp 4 fn 25 tn 1079 macro_f1 0.493370
+metric 12 matched constant sender inputs 66 missing 0 eligible 66 decisions 66 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.055230 tp 0 fp 0 fn 5 tn 61 macro_f1 0.480315
+metric 12 matched constant receiver inputs 66 missing 4 eligible 62 decisions 62 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.055806 tp 0 fp 0 fn 4 tn 58 macro_f1 0.483333
+metric 12 matched words sender inputs 66 missing 0 eligible 66 decisions 66 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.055230 tp 1 fp 1 fn 4 tn 60 macro_f1 0.622857
+metric 12 matched words receiver inputs 66 missing 4 eligible 62 decisions 62 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.055806 tp 0 fp 2 fn 4 tn 56 macro_f1 0.474576
+metric 12 matched fixed sender inputs 66 missing 0 eligible 66 decisions 66 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.055230 tp 2 fp 0 fn 3 tn 61 macro_f1 0.773714
+metric 12 matched fixed receiver inputs 66 missing 4 eligible 62 decisions 62 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.055806 tp 0 fp 2 fn 4 tn 56 macro_f1 0.474576
+metric pooled all constant sender inputs 2741 missing 0 eligible 2741 decisions 2741 abstain 0 coverage 1.000000 eligible_fraction_of_full 1.000000 tp 0 fp 0 fn 240 tn 2501 macro_f1 0.477108
+metric pooled all constant receiver inputs 2741 missing 266 eligible 2475 decisions 2475 abstain 0 coverage 1.000000 eligible_fraction_of_full 1.000000 tp 0 fp 0 fn 165 tn 2310 macro_f1 0.482759
+metric pooled all words sender inputs 2741 missing 0 eligible 2741 decisions 2729 abstain 12 coverage 0.995622 eligible_fraction_of_full 1.000000 tp 2 fp 8 fn 238 tn 2481 macro_f1 0.484382
+metric pooled all words receiver inputs 2741 missing 266 eligible 2475 decisions 2464 abstain 11 coverage 0.995556 eligible_fraction_of_full 1.000000 tp 2 fp 8 fn 163 tn 2291 macro_f1 0.493440
+metric pooled matched constant sender inputs 167 missing 0 eligible 167 decisions 167 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.060927 tp 0 fp 0 fn 25 tn 142 macro_f1 0.459547
+metric pooled matched constant receiver inputs 167 missing 15 eligible 152 decisions 152 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.061414 tp 0 fp 0 fn 21 tn 131 macro_f1 0.462898
+metric pooled matched words sender inputs 167 missing 0 eligible 167 decisions 167 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.060927 tp 1 fp 1 fn 24 tn 141 macro_f1 0.496320
+metric pooled matched words receiver inputs 167 missing 15 eligible 152 decisions 152 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.061414 tp 0 fp 2 fn 21 tn 129 macro_f1 0.459075
+metric pooled matched fixed sender inputs 167 missing 0 eligible 167 decisions 167 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.060927 tp 15 fp 0 fn 10 tn 142 macro_f1 0.857993
+metric pooled matched fixed receiver inputs 167 missing 15 eligible 152 decisions 152 abstain 0 coverage 1.000000 eligible_fraction_of_full 0.061414 tp 6 fp 9 fn 15 tn 122 macro_f1 0.621891

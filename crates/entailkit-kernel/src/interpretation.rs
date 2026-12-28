@@ -24,10 +24,10 @@ use crate::judgment::Finding;
 use crate::{Reader, Refusal, count};
 
 /// The rows of one signed relation.
-type Rows<'a> = BTreeSet<&'a [TermId]>;
+pub(crate) type Rows<'a> = BTreeSet<&'a [TermId]>;
 
 /// The tables of an interpretation by signed relation.
-type Tables<'a> = BTreeMap<(Sign, SymbolId), Rows<'a>>;
+pub(crate) type Tables<'a> = BTreeMap<(Sign, SymbolId), Rows<'a>>;
 
 /// Checks that an interpretation satisfies the selected premises and the
 /// rules, and returns the signs the question fails with.
@@ -36,6 +36,27 @@ pub(crate) fn check(
     question: &Query,
     interpretation: &Interpretation,
 ) -> Result<Finding, Refusal> {
+    let tables = satisfied(reader, interpretation)?;
+    let goal = reader.goal(question)?;
+    let fails = |sign| {
+        tables
+            .get(&(sign, question.relation))
+            .is_some_and(|rows| !rows.contains(&*goal))
+    };
+    let (positive, negative) = (fails(Sign::Positive), fails(Sign::Negative));
+    if positive || negative {
+        Ok(Finding::Fails { positive, negative })
+    } else {
+        Err(Mismatch::Holds.into())
+    }
+}
+
+/// Checks that an interpretation satisfies the selected premises and the
+/// rules, and returns its tables.
+pub(crate) fn satisfied<'a>(
+    reader: &mut Reader<'_>,
+    interpretation: &'a Interpretation,
+) -> Result<Tables<'a>, Refusal> {
     let mut tables = Tables::new();
     for (position, table) in interpretation.tables.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -58,23 +79,12 @@ pub(crate) fn check(
             law.closed(reader.meter)?;
         }
     }
-    let goal = reader.goal(question)?;
-    let fails = |sign| {
-        tables
-            .get(&(sign, question.relation))
-            .is_some_and(|rows| !rows.contains(&*goal))
-    };
-    let (positive, negative) = (fails(Sign::Positive), fails(Sign::Negative));
-    if positive || negative {
-        Ok(Finding::Fails { positive, negative })
-    } else {
-        Err(Mismatch::Holds.into())
-    }
+    Ok(tables)
 }
 
 /// The types of the operands of the relation a table names: the argument
 /// types of the type of its symbol, which ends in the type of propositions.
-fn signature(
+pub(crate) fn signature(
     reader: &mut Reader<'_>,
     table: u32,
     relation: SymbolId,
@@ -97,7 +107,7 @@ fn signature(
 
 /// Checks that a row gives each operand of its relation a constant of the
 /// type of that operand.
-fn well_formed(
+pub(crate) fn well_formed(
     theory: &PreparedTheory,
     table: u32,
     row: u32,
@@ -178,7 +188,8 @@ impl<'a> Law<'a> {
         rule: u32,
         law: &Rule,
     ) -> Result<Option<Self>, Refusal> {
-        let Some(holds) = tables.get(&(law.head.sign, law.head.relation)) else {
+        let head = crate::head(law, rule)?;
+        let Some(holds) = tables.get(&(head.sign, head.relation)) else {
             return Ok(None);
         };
         let width = count(law.variables.len());
@@ -195,7 +206,7 @@ impl<'a> Law<'a> {
             rule,
             variables: law.variables.len(),
             body,
-            head: reader.pattern(&law.head, width)?,
+            head: reader.pattern(head, width)?,
             holds,
         }))
     }
@@ -242,19 +253,7 @@ impl<'a> Law<'a> {
         for operand in &self.head {
             arguments.push(match *operand {
                 Operand::Constant(term) => term,
-                Operand::Variable(variable) => {
-                    let value = usize::try_from(variable)
-                        .ok()
-                        .and_then(|at| binding.get(at))
-                        .copied()
-                        .flatten();
-                    let Some(value) = value else {
-                        let rule = self.rule;
-                        let part = Unsupported::Variable { rule, variable };
-                        return Err(Mismatch::Unsupported(part).into());
-                    };
-                    value
-                }
+                Operand::Variable(variable) => value(self.rule, variable, binding)?,
             });
         }
         if self.holds.contains(arguments.as_slice()) {
@@ -265,11 +264,27 @@ impl<'a> Law<'a> {
     }
 }
 
+/// The value a binding gives a variable of the head of a rule.
+///
+/// Admission lets a head use a universal variable only when the body does,
+/// and every way the body holds binds the variables of the body. The refusal
+/// is a guard that no admitted theory reaches.
+pub(crate) fn value(
+    rule: u32,
+    variable: u32,
+    binding: &[Option<TermId>],
+) -> Result<TermId, Refusal> {
+    let place = usize::try_from(variable).ok();
+    let value = place.and_then(|at| binding.get(at)).copied().flatten();
+    let part = Unsupported::Variable { rule, variable };
+    value.ok_or_else(|| Mismatch::Unsupported(part).into())
+}
+
 /// Extends a binding so that a body literal reads as a row of its
 /// relation, and records the variables it binds. Returns whether the
 /// literal can read as the row. A row has one entry for each operand of the
 /// literal, because both have the operands of the relation.
-fn matches(
+pub(crate) fn matches(
     pattern: &[Operand],
     row: &[TermId],
     binding: &mut [Option<TermId>],

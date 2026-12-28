@@ -26,6 +26,14 @@ pub enum Finding {
         /// The question does not follow as opposed.
         negative: bool,
     },
+    /// Both sides are settled by a completed chase. The question follows
+    /// with a sign exactly when the chase holds it with that sign.
+    Decided {
+        /// The question follows as supported.
+        supported: bool,
+        /// The question follows as opposed.
+        opposed: bool,
+    },
 }
 
 /// A checked statement about one question of one theory under the scopes
@@ -38,16 +46,18 @@ pub struct Judgment {
     question: TermId,
     scopes: Box<[ScopeId]>,
     finding: Finding,
+    height: Option<u32>,
 }
 
 impl Judgment {
     /// The judgment of a check that discharged every obligation.
-    pub(crate) fn new(inputs: &Inputs<'_>, finding: Finding) -> Self {
+    pub(crate) fn new(inputs: &Inputs<'_>, finding: Finding, height: Option<u32>) -> Self {
         Self {
             snapshot: inputs.theory.snapshot(),
             question: inputs.question.goal,
             scopes: inputs.premises.into(),
             finding,
+            height,
         }
     }
 
@@ -75,6 +85,16 @@ impl Judgment {
         self.finding
     }
 
+    /// The least height of a derivation of the question with the sign of
+    /// the finding, or `None` when the evidence does not establish it. A
+    /// derivation alone shows that the question follows and leaves open
+    /// whether a lower one exists. An
+    /// [`Explanation`](entailkit_evidence::Explanation) establishes both.
+    #[must_use]
+    pub const fn height(&self) -> Option<u32> {
+        self.height
+    }
+
     /// Whether the question follows as supported, or `None` when the
     /// evidence does not settle that side.
     #[must_use]
@@ -82,6 +102,7 @@ impl Judgment {
         match self.finding {
             Finding::Holds(Sign::Positive) => Some(true),
             Finding::Fails { positive: true, .. } => Some(false),
+            Finding::Decided { supported, .. } => Some(supported),
             _ => None,
         }
     }
@@ -93,6 +114,7 @@ impl Judgment {
         match self.finding {
             Finding::Holds(Sign::Negative) => Some(true),
             Finding::Fails { negative: true, .. } => Some(false),
+            Finding::Decided { opposed, .. } => Some(opposed),
             _ => None,
         }
     }

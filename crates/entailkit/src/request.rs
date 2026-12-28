@@ -33,6 +33,9 @@ pub enum RequestError {
     /// The continuation was returned for another prepared theory or
     /// another question.
     Continuation,
+    /// The continuation holds a chase over other scopes than the request
+    /// selects. A chase is not maintained when the scopes change.
+    ChasedSelection,
     /// A scope is named that the theory does not declare.
     UnknownScope {
         /// The name of the scope.
@@ -97,6 +100,9 @@ impl fmt::Display for RequestError {
             Self::Continuation => {
                 formatter.write_str("the continuation is of another prepared theory or question")
             }
+            Self::ChasedSelection => {
+                formatter.write_str("the continuation is of a chase over other scopes")
+            }
             Self::StaleSnapshot { expected, found } => write!(
                 formatter,
                 "the continuation is of snapshot {found} and the theory has snapshot {expected}"
@@ -120,6 +126,7 @@ impl StructuredError for RequestError {
     thin_rust_error::error_visit! {
         Question(error) => "request-question" { "cause" => Cause(error) },
         Continuation => "request-continuation" {},
+        ChasedSelection => "request-chased-selection" {},
         UnknownScope { scope } => "request-unknown-scope" {
             "scope" => Identifier(scope),
         },

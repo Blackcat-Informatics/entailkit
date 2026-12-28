@@ -117,10 +117,16 @@ def libraries(root=Path(".")):
             # A registry package comes from crates.io, and the release publishes none of it.
             # A library is `no_std`, so the table states the package by its version without
             # default features, and no library enables a feature of it.
-            require(set(source) == {"version", "default-features"}
+            require(name.startswith("thin-rust-"),
+                    f"{name} is outside the thin-rust foundation packages")
+            require(isinstance(source, dict)
+                    and set(source) == {"version", "default-features"}
+                    and isinstance(source["version"], str) and source["version"]
                     and source["default-features"] is False,
                     f"{name} must state a registry version without default features")
             continue
+        require(set(source) == {"path", "version"},
+                f"{name} must state only its workspace path and release version")
         require(paths.get(source.get("path")) == name,
                 f"{name} must be a published package of this workspace")
         require(source.get("version") == version,
@@ -361,7 +367,7 @@ def listing(names):
 
 
 def check_source(version, env, git=git, gh=gh):
-    """Allow publication only from the release tag of a commit on main that passed CI."""
+    """Require a release tag on main whose latest push passed CI and both Rust builds."""
     tag = f"v{version}"
     require(env.get("GITHUB_REPOSITORY") == REPOSITORY
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
@@ -373,10 +379,18 @@ def check_source(version, env, git=git, gh=gh):
             f"Commit {sha} is not on main; a release tag must name a commit on main")
     # A pull request can change the workflow that checks it, so only a push to main counts.
     runs = json.loads(gh("run", "list", "--repo", REPOSITORY, "--workflow", CI, "--commit", sha,
-                         "--limit", "100", "--json", "conclusion,event,headBranch,number"))
+                         "--limit", "100", "--json", "conclusion,databaseId,event,headBranch,number"))
     pushes = [run for run in runs if (run["event"], run["headBranch"]) == ("push", "main")]
     latest = max(pushes, key=lambda run: run["number"], default={"conclusion": "absent"})
     require(latest["conclusion"] == "success", f"{CI} has not passed on main for {sha}")
+    # A document change can pass the required summary without building either target.
+    jobs = json.loads(gh("run", "view", str(latest["databaseId"]), "--repo", REPOSITORY,
+                         "--json", "jobs"))["jobs"]
+    for name in ("Portable checks and release tests", "Build with the minimum supported Rust version"):
+        results = [job["conclusion"] for job in jobs if job["name"] == name]
+        require(results == ["success"],
+                f"{name} did not pass exactly once for {sha} on main. "
+                "Tag a commit whose push to main ran and passed both Rust builds.")
 
 
 def main():

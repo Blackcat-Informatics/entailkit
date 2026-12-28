@@ -19,9 +19,10 @@ permitted action, with the evidence needed to challenge each result.
 **EntailKit is in early development.** The `entailkit` library admits a
 native typed theory of signed rules and scoped claims, and admits a
 request against it. It checks sorts, arities, variable binding, the order
-of each type in use and the semantic selection. A rule set can read its
-own conclusions. Each admitted theory has a snapshot identity that does
-not depend on the order of declaration.
+of each type in use and the semantic selection. A rule head is one atom, a
+conjunction of atoms or a conjunction with existential variables. A rule
+set can read its own conclusions. Each admitted theory has a snapshot
+identity that does not depend on the order of declaration.
 
 The library answers a question about one atom over constants.
 `Engine::investigate` reports whether the scopes that a request reads
@@ -33,14 +34,27 @@ cancelled reports the stop and decides nothing. `Engine::resume`
 continues it from the continuation its report carries and ends as an
 attempt that was never interrupted. A resumed request that selects other
 scopes withdraws the claims of the scopes that left, and every fact that
-rested only on them goes. An `Investigation` runs several attempts and
+rested only on them goes. `Engine::explain` answers with a derivation of
+least height, and the checker establishes that none is lower. An
+`Investigation` runs several attempts and
 branches on one question under one step ceiling and states what each spent
 and what remains. `Engine::verify` checks evidence that a caller
-presents. A question that depends on an atom with an
-applied operand, or on a rule whose body does not bind every variable of
-the rule, is reported as unsupported. A report carries the content
-identity of each piece of evidence it holds, and an answer does not depend
-on the order in which a theory is declared.
+presents. A question that depends on an atom with an applied operand, or
+on a rule whose body does not bind every universal variable of the rule,
+is reported as unsupported. A report carries the content identity of each
+piece of evidence it holds, and an answer does not depend on the order in
+which a theory is declared.
+
+A theory with an existential rule is answered by a restricted chase of the
+whole theory. The chase runs only when a checked certificate shows that it
+ends, under one of three criteria, and other theories are refused before the first
+pass. The checker accepts the whole closure or none of it, and only an
+accepted closure says that an atom does not follow. A stopped chase is
+resumed from its last whole step over the scopes it began with. No
+explanation of least height covers a chase. The
+[restricted chase](architecture/calculi/datalog-and-chase.md#the-restricted-chase)
+states the schedule, the binding of the evidence to its theory, scopes and
+question, and the bounds.
 
 The `entailkit-rdf` package reads a borrowed RDF 1.2 graph into the same
 typed theory. The caller binds each predicate to a relation and names the
@@ -48,14 +62,23 @@ predicates that reify and that annotate a scope. A triple term that is
 reified and not asserted stays unasserted, and a predicate with no binding
 or with two bindings is rejected with the position of its triple. A theory
 read from a graph and the same theory stated natively have one snapshot
-identity and answer alike. The library does not depend on this package. No
-parser and no query language exist.
+identity and answer alike. No parser and no query language exist.
+
+`Engine::materialize` returns every triple that follows from an RDF 1.2
+graph under simple entailment, RDF or RDFS, or under exactly the six rules
+`rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11`. The checker
+accepts a closure before it is returned, and the report states the count of
+each rule and the
+[boundary](architecture/calculi/datalog-and-chase.md#entailment-regimes)
+of the closure. The four rules of RDF and RDFS that conclude about a new
+blank node run through the restricted chase. The datatype, OWL and RIF
+regimes are not provided.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
-`terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`
-and `datalog` packages that the library is built from and the `rdf`
-package.
+`terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`,
+`datalog`, `chase`, `rdf` and `entailment` packages that the library is built
+from.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.
@@ -95,7 +118,7 @@ engine. Start with these documents.
 | What does a caller ask for and receive? | [Investigation API](architecture/contracts/investigation-api.md) and [results and alternatives](architecture/contracts/results-and-alternatives.md) |
 | What bounds an investigation? | [Resource, epistemic and value envelopes](architecture/contracts/envelopes.md) |
 | How is a result trusted? | [Proof and evidence](architecture/contracts/proof-and-evidence.md) |
-| Which logics are planned? | [Logic catalog](architecture/contracts/logic-catalog.json) and the calculi listed in the [index](architecture/README.md#calculi) |
+| Which logics are planned or limited? | [Logic catalog](architecture/contracts/logic-catalog.json) and the calculi listed in the [index](architecture/README.md#calculi) |
 | What does the Rust interface look like? | [Rust library contract](architecture/interfaces/rust.md) |
 | How is it made fast? | [Optimization strategy](architecture/execution/optimization-strategy.md) and [audited primitives](architecture/execution/audited-primitives.md) |
 | In what order is it built? | [Delivery sequence](architecture/migration/delivery-sequence.md) |
@@ -221,8 +244,9 @@ The `entailkit` names on crates.io, npm and PyPI belong to this project.
 The `entailkit` crate is the library. It is published together with the
 `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
 `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
-`entailkit-session`, `entailkit-relations` and `entailkit-datalog` crates
-it depends on and with the `entailkit-rdf` crate, at one version.
+`entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
+`entailkit-chase`, `entailkit-rdf` and `entailkit-entailment` crates it
+depends on, at one version.
 Beside this workspace they take only first-party foundation packages of
 `thin-rust`, from crates.io.
 The npm and Python packages in `bindings/` register the names and have no

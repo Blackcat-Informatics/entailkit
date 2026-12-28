@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   packages:
+    timeout-minutes: 2
     permissions:
       actions: read
       contents: read
@@ -96,6 +97,7 @@ jobs:
           if-no-files-found: error
 
   binaries:
+    timeout-minutes: 1
     strategy:
       fail-fast: false
       matrix:
@@ -139,6 +141,7 @@ jobs:
 
   # The `release` artifact is the one set of files that every later job uploads.
   attest:
+    timeout-minutes: 7
     needs: [packages, binaries]
     permissions:
       contents: read
@@ -196,7 +199,11 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  # Each registry can take ten minutes to list an upload. Allow that
+  # verification window in addition to packaging and publishing. The
+  # crates.io check reads a separate index entry for each library.
   crates-io:
+    timeout-minutes: 15
     if: inputs.publish && (inputs.target == 'all' || inputs.target == 'rust')
     needs: attest
     environment: release
@@ -240,6 +247,7 @@ jobs:
         run: python3 -B tools/release.py --verify rust
 
   npm:
+    timeout-minutes: 14
     if: inputs.publish && (inputs.target == 'all' || inputs.target == 'npm')
     needs: attest
     environment: release
@@ -274,6 +282,7 @@ jobs:
         run: python3 -B tools/release.py --verify npm
 
   pypi:
+    timeout-minutes: 13
     if: inputs.publish && (inputs.target == 'all' || inputs.target == 'pypi')
     needs: attest
     environment: release
@@ -311,6 +320,7 @@ jobs:
   # Last, so that a permanent release never announces a package that a registry refused.
   # A needed job that ended as cancelled stops this job too, whatever ended it.
   github:
+    timeout-minutes: 1
     if: >-
       !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') &&
       inputs.publish && (inputs.target == 'all' || inputs.target == 'github')

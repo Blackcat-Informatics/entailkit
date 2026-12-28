@@ -5,8 +5,9 @@
 
 This crate is one layer of [EntailKit](https://github.com/Blackcat-Informatics/entailkit#readme),
 a Rust logic engine in early development. The
-[`entailkit`](https://crates.io/crates/entailkit) library does not depend
-on it: a program that states its theory natively links no RDF code.
+[`entailkit`](https://crates.io/crates/entailkit) library takes its terms
+and triples for the operation that materializes a graph. A theory stated
+natively needs none of it.
 
 It provides a view of an RDF 1.2 graph and reads that view into the typed
 theory the engine prepares. A caller holds the graph as triples over terms

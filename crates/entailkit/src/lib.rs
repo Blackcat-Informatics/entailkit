@@ -21,10 +21,25 @@
 //! rule sets included, whose atoms apply a relation to constants and rule
 //! variables.
 //!
+//! A theory with an existential rule is answered by a restricted chase of
+//! the whole theory. The attempt runs only with a
+//! [`TerminationCertificate`] that the checker accepted, under one
+//! [`Criterion`] of three, and refuses other theories as [`Unsupported::Uncertified`].
+//! Its evidence is a [`Chase`]: every row with the steps that conclude it,
+//! in which each [`Witness`] is a value of its own kind and no term. No
+//! explanation covers a chase.
+//!
 //! The report of an attempt that ran to its end or stopped holds a
 //! [`Continuation`]. [`Engine::resume`] continues a stopped attempt from
 //! it under a higher ceiling, and maintains a completed one when the
-//! request selects other scopes.
+//! request selects other scopes. A chase is resumed over the scopes it began
+//! with and is not maintained.
+//!
+//! [`Engine::explain`] answers as either of them does with an
+//! [`Explanation`] in place of each derivation: a derivation of least
+//! height that the checker accepts only when the levels it carries exclude
+//! every lower one. [`Judgment::height`] states the height. The answer does
+//! not depend on the attempts before it.
 //!
 //! An [`Investigation`] governs several attempts on one question under one
 //! step ceiling. It leases steps to each [`Branch`] before the attempt
@@ -38,6 +53,12 @@
 //! so the same declarations stated in two orders give a completed attempt
 //! the same evidence under the same identities. An attempt that stops
 //! decides nothing in either order, and the work it reports can differ.
+//!
+//! [`Engine::materialize`] returns every triple that follows from an RDF
+//! 1.2 graph under a [`Regime`], with a [`MaterializationReport`] that
+//! states the rules that ran, the count of each and what the output leaves
+//! out. [`Engine::verify_closure`] checks its [`Certificate`] again. The
+//! [`entailment`] module holds the regimes and the terms of a graph.
 //!
 //! [`Engine::discover`] lists the operations and semantic alternatives
 //! with the status of each.
@@ -53,7 +74,9 @@
 extern crate alloc;
 
 mod engine;
+mod held;
 mod investigation;
+mod materialize;
 mod rejection;
 mod report;
 mod request;
@@ -63,6 +86,9 @@ mod tests;
 pub use engine::Engine;
 pub use investigation::{
     Branch, Denial, Investigation, Measure, Outcome, Receipt, Refused, Statement,
+};
+pub use materialize::{
+    Certificate, Grounds, MaterializationReport, Materialized, Regime, Run, Unfinished,
 };
 pub use rejection::{Cause, Rejection};
 pub use report::{
@@ -80,16 +106,27 @@ pub use entailkit_core::{
     Bound, Diagnostic, Digest, Generation, Handle, HandleError, Kind, Segment, SourcePath,
     SourceRef,
 };
+/// The entailment regimes and the RDF 1.2 terms that a materialization
+/// reads and returns.
+pub mod entailment {
+    pub use entailkit_entailment::{
+        Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION, Tally, Term, Triple,
+        Triples, Withheld,
+    };
+}
 pub use entailkit_evidence::{
-    Body, Charge, Completeness, Derivation, Evaluation, Evidence, Information, Interpretation,
-    Mismatch, Preservation, Spend, Step, Stop, Table, Unsupported, Work,
+    Argument, Block, BlockStep, Body, Charge, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
+    Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, Information,
+    Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach, SCHEDULE, Spend,
+    Step, Stop, Support, Table, TerminationCertificate, Uncertain, Unsupported, Value, Witness,
+    Work,
 };
 pub use entailkit_ir::{
-    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, PreparedTheory,
-    Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef, SymbolRef, TermRef,
-    TheoryDraft, TheoryError, TypeRef, VariableRef,
+    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,
+    PreparedTheory, Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef,
+    SymbolRef, TermRef, TheoryDraft, TheoryError, TypeRef, VariableRef,
 };
-pub use entailkit_kernel::{Finding, Judgment};
+pub use entailkit_kernel::{Closed, Finding, Judgment};
 pub use entailkit_session::{Balance, Cancellation};
 pub use entailkit_terms::{
     MAX_ORDER, SortId, SymbolId, Term, TermError, TermId, TermStore, Type, TypeId, VariableId,

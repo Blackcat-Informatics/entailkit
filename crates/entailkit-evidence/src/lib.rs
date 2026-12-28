@@ -4,10 +4,17 @@
 //! Evidence, failed obligations and the vocabulary of results.
 //!
 //! [`Evidence`] is a proposal. A [`Derivation`] proposes that a literal
-//! follows, and an [`Interpretation`] proposes that one does not. Every
+//! follows, an [`Explanation`] also proposes that no derivation of the
+//! literal is lower, and an [`Interpretation`] proposes that a literal does
+//! not follow. Every
 //! field is public and nothing here checks one: a checker reconstructs the
 //! judgment from the admitted inputs and names the first obligation that
 //! fails as a [`Mismatch`].
+//! A [`Closure`] proposes both about every row of its relations at once.
+//! A [`TerminationCertificate`] proposes that a chase of the rules of a
+//! theory ends under one [`SCHEDULE`], whatever the claims, and a [`Chase`]
+//! proposes the rows of a model that such a chase reaches, with the steps
+//! that conclude them.
 //! [`Evidence::identity`] identifies what a piece of evidence states by the
 //! content of the theory, with no handle and no position.
 //!
@@ -21,13 +28,22 @@
 
 extern crate alloc;
 
+mod certificate;
+mod chase;
 mod identity;
 mod mismatch;
 mod proof;
 mod result;
 mod work;
 
+pub use certificate::{
+    Argument, Block, BlockStep, Criterion, Placeholder, Position, Rank, Reach, SCHEDULE, Support,
+    TerminationCertificate, Uncertain, source_identity,
+};
+pub use chase::{
+    Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
+};
 pub use mismatch::Mismatch;
-pub use proof::{Body, Derivation, Evidence, Interpretation, Step, Table};
+pub use proof::{Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table};
 pub use result::{Completeness, Evaluation, Information, Preservation, Unsupported};
-pub use work::{Charge, Meter, Spend, Stop, Work};
+pub use work::{Aside, Charge, Meter, Spend, Stop, Work};

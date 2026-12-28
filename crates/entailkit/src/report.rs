@@ -7,13 +7,13 @@ use core::fmt;
 
 use entailkit_contract::ResourceEnvelope;
 use entailkit_core::{Digest, Generation};
-use entailkit_datalog::Materialization;
 use entailkit_evidence::{
     Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
 };
 use entailkit_kernel::{Judgment, Refusal};
 use thin_rust_error::StructuredError;
 
+use crate::held::Held;
 use crate::investigation::Origin;
 use crate::rejection::Rejection;
 
@@ -68,6 +68,8 @@ pub struct Identities {
     pub counterproof: Option<Digest>,
     /// The identity of the countermodel.
     pub countermodel: Option<Digest>,
+    /// The identity of the closure.
+    pub closure: Option<Digest>,
 }
 
 /// What a later attempt continues from: the facts an attempt derived for
@@ -77,7 +79,9 @@ pub struct Identities {
 /// request for the same question and with the prepared theory whose
 /// attempt returned it. The facts name the terms of that prepared theory,
 /// so a continuation does not pass to another preparation of the same
-/// theory, which has the same snapshot. A continuation is a value of one
+/// theory, which has the same snapshot. For a theory with an existential
+/// rule the facts are the passes of a chase over the selected scopes, held
+/// with the certificate that it ends. A continuation is a value of one
 /// process and has no stored form. Holding one proves nothing: a resumed
 /// attempt checks every piece of evidence it reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,10 +91,20 @@ pub struct Continuation {
     pub(crate) snapshot: Digest,
     pub(crate) question: Digest,
     pub(crate) work: Work,
-    pub(crate) state: Materialization,
+    pub(crate) state: Held,
     /// The attempt of an investigation that returned it, or `None` when no
     /// investigation accounts for its work.
     pub(crate) origin: Option<Origin>,
+}
+
+impl StructuredError for Continuation {
+    thin_rust_error::error_visit! {
+        @record self { preparation, snapshot, question, work, state, origin } => "continuation" {
+            "snapshot" => Bytes(self.snapshot.as_bytes()),
+            "question" => Bytes(self.question.as_bytes()),
+            "steps" => Unsigned(u128::from(self.work.steps)),
+        }
+    }
 }
 
 impl Continuation {
@@ -207,22 +221,32 @@ pub struct Report {
     /// The identities and the work of the attempt, or `None` when no
     /// attempt ran.
     pub attempt: Option<Attempt>,
-    /// A derivation of the question.
+    /// A derivation of the question, or an
+    /// [`Explanation`](entailkit_evidence::Explanation) when the attempt
+    /// was asked for one.
     pub proof: Option<Evidence>,
-    /// A derivation of the opposite of the question.
+    /// A derivation of the opposite of the question, or an
+    /// [`Explanation`](entailkit_evidence::Explanation) when the attempt
+    /// was asked for one.
     pub counterproof: Option<Evidence>,
     /// An interpretation in which the selected premises and the rules hold
     /// and the question does not hold with some sign. It shows that the
     /// question does not follow with that sign. It does not show that the
     /// opposite follows.
     pub countermodel: Option<Evidence>,
+    /// The completed chase of a theory with an existential rule, which
+    /// settles both sides of the question. It holds every row that the
+    /// chase derived with the steps that conclude it, and it takes the place
+    /// of the proof, the counterproof and the countermodel.
+    pub closure: Option<Evidence>,
     /// The content identity of each piece of evidence.
     pub identities: Identities,
     /// What a later attempt continues from. It is present when the attempt
     /// ran to its end and when it stopped, and when a resumed request was
     /// refused, which returns the continuation it was given. It is absent
     /// for a first request that was refused, for a question that is not
-    /// supported and for a fault of the engine.
+    /// supported, an uncertified theory included, and for a fault of the
+    /// engine.
     pub continuation: Option<Continuation>,
 }
 
@@ -240,6 +264,7 @@ impl Report {
             proof: None,
             counterproof: None,
             countermodel: None,
+            closure: None,
             identities: Identities::default(),
             continuation,
         }

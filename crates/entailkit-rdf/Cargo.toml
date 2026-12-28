@@ -19,8 +19,5 @@ entailkit-core = { workspace = true }
 entailkit-ir = { workspace = true }
 thin-rust-error = { workspace = true }
 
-[dev-dependencies]
-entailkit = { workspace = true }
-
 [lints]
 workspace = true

@@ -9,59 +9,93 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Body, Derivation, Interpretation, Mismatch, Step, Table};
+use entailkit_evidence::{Body, Closure, Derivation, Interpretation, Mismatch, Step, Table};
 use entailkit_ir::ScopeId;
 use entailkit_relations::{Relation, Run, Seek, Weight};
 use entailkit_terms::TermId;
 
-use crate::Halt;
+use crate::heights;
 use crate::program::{Program, Reader};
 use crate::state::{Entry, Materialization, Origin, rests_on};
+use crate::{Halt, Proofs};
 
 /// For each relation read so far, the first claim in force that states
 /// each of its rows.
-type Witnesses = BTreeMap<usize, Relation<u32>>;
+pub(crate) type Witnesses = BTreeMap<usize, Relation<u32>>;
 
-/// Proposes a derivation for each sign the question follows with, positive
-/// first, and then one interpretation when it does not follow with some
-/// sign.
+/// Proposes the derivation asked for, for each sign the question follows
+/// with, positive first, and then one interpretation when it does not
+/// follow with some sign.
 pub(crate) fn propose(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
+    goal: &[TermId],
+    proofs: Proofs,
 ) -> Result<Vec<Body>, Halt> {
     let mut proposals = Vec::new();
+    let mut lowest = Vec::new();
     let mut open = Vec::new();
-    reader.meter.reserve(program.goal.len() as u64)?;
+    reader.meter.reserve(goal.len() as u64)?;
     let id = |&term: &TermId| state.dictionary.id(term);
-    let goal: Option<Vec<u32>> = program.goal.iter().map(id).collect();
+    let goal: Option<Vec<u32>> = goal.iter().map(id).collect();
     for &side in &program.sides {
         let fact = match &goal {
             Some(goal) => find(state, reader, side, goal)?,
             None => None,
         };
-        match fact {
-            Some(fact) => {
-                let steps = derivation(program, state, reader, selected, fact)?;
+        match (fact, proofs) {
+            (Some(fact), Proofs::Kept) => {
+                let steps = derivation(program, state, reader, selected, vec![fact])?;
                 proposals.push(Body::Derivation(steps));
             }
-            None => open.push(side),
+            (Some(_), Proofs::LeastHeight) => lowest.push(side),
+            (None, _) => open.push(side),
         }
     }
+    if let (false, Some(goal)) = (lowest.is_empty(), &goal) {
+        let found = heights::explain(program, state, reader, selected, &lowest, goal)?;
+        proposals.extend(found.into_iter().map(Body::Explanation));
+    }
     if !open.is_empty() {
-        let tables = interpretation(program, state, reader, open)?;
+        let reached = reached(program, reader, open)?;
+        let tables = interpretation(program, state, reader, &reached)?;
         proposals.push(Body::Interpretation(tables));
     }
     Ok(proposals)
 }
 
+/// Proposes every row of the relations that the support of the root
+/// relation depends on, with one derivation that concludes each of them.
+/// Finding those facts takes a step for each recorded fact.
+pub(crate) fn closure(
+    program: &Program<'_>,
+    state: &Materialization,
+    reader: &mut Reader<'_, '_>,
+    selected: &BTreeSet<ScopeId>,
+) -> Result<Closure, Halt> {
+    let [support, _] = program.sides;
+    let reached = reached(program, reader, vec![support])?;
+    let interpretation = interpretation(program, state, reader, &reached)?;
+    reader.meter.reserve(state.facts.len() as u64)?;
+    let held = |entry: &Entry| reached.get(entry.node) == Some(&true);
+    let facts = state.facts.iter().enumerate();
+    let facts = facts.filter(|(_, entry)| entry.as_ref().is_some_and(held));
+    let facts = facts.map(|(fact, _)| fact).collect();
+    Ok(Closure {
+        snapshot: reader.theory.snapshot(),
+        interpretation,
+        derivation: derivation(program, state, reader, selected, facts)?,
+    })
+}
+
 /// The fact of a row of one relation, or `None` when the relation does not
 /// hold the row. A term that has no id is in no row, so a question about
 /// such a term follows with no sign.
-fn find(
+pub(crate) fn find(
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     side: usize,
     row: &[u32],
 ) -> Result<Option<usize>, Halt> {
@@ -81,18 +115,18 @@ fn find(
     Ok(None)
 }
 
-/// The derivation of one fact: the facts it rests on in the order they
-/// were recorded, renumbered from zero.
-fn derivation(
+/// The derivation of some facts: those facts and every fact they rest on
+/// in the order they were recorded, renumbered from zero. The derivation of
+/// one fact ends with it.
+pub(crate) fn derivation(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
-    target: usize,
+    mut pending: Vec<usize>,
 ) -> Result<Derivation, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
-    let mut needed = BTreeSet::from([target]);
-    let mut pending = vec![target];
+    let mut needed: BTreeSet<usize> = pending.iter().copied().collect();
     while let Some(fact) = pending.pop() {
         let entry = state.facts.get(fact).and_then(Option::as_ref);
         let premises = entry.map_or(&[][..], rests_on);
@@ -125,9 +159,11 @@ fn derivation(
                 let copied = (substitution.len() as u64).saturating_add(premises.len() as u64);
                 reader.meter.reserve(copied.saturating_add(1))?;
                 let earlier = |premise: &usize| places.get(premise).copied();
+                let constant = |&id: &u32| state.dictionary.constant(id);
+                let terms: Option<_> = substitution.iter().map(constant).collect();
                 Step::Rule {
                     rule: *rule,
-                    substitution: substitution.clone(),
+                    substitution: terms.ok_or(fault)?,
                     premises: premises.iter().filter_map(earlier).collect(),
                 }
             }
@@ -135,6 +171,8 @@ fn derivation(
                 reader.meter.reserve(1)?;
                 Step::Claim(witness(program, reader, selected, &mut witnesses, entry)?)
             }
+            // A derivation has no step for a row that rests on nothing here.
+            Origin::Given(_) => return Err(fault),
         });
     }
     Ok(Derivation {
@@ -144,9 +182,9 @@ fn derivation(
 
 /// The position of the first claim in force that states the row of a
 /// stated fact.
-fn witness(
+pub(crate) fn witness(
     program: &Program<'_>,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
     witnesses: &mut Witnesses,
     entry: &Entry,
@@ -166,30 +204,19 @@ fn witness(
     stated.ok_or(Halt::Failed(Mismatch::Foreign))
 }
 
-/// The rows of every signed relation that some open sign of the question
-/// depends on.
+/// The rows of every marked signed relation.
 fn interpretation(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
-    mut pending: Vec<usize>,
+    reader: &mut Reader<'_, '_>,
+    reached: &[bool],
 ) -> Result<Interpretation, Halt> {
-    let mut reached = vec![false; program.nodes.len()];
-    while let Some(node) = pending.pop() {
-        reader.meter.reserve(1)?;
-        if let Some(flag) = reached.get_mut(node)
-            && !*flag
-        {
-            *flag = true;
-            pending.extend(program.reads.get(node).into_iter().flatten());
-        }
-    }
     let mut tables = Vec::new();
     for ((&(sign, relation), extent), _) in program
         .nodes
         .iter()
         .zip(&state.extents)
-        .zip(&reached)
+        .zip(reached)
         .filter(|(_, flag)| **flag)
     {
         reader.meter.reserve(1)?;
@@ -204,6 +231,26 @@ fn interpretation(
     Ok(Interpretation {
         tables: tables.into(),
     })
+}
+
+/// Marks each signed relation that some relation of a list depends on, and
+/// those of the list.
+pub(crate) fn reached(
+    program: &Program<'_>,
+    reader: &mut Reader<'_, '_>,
+    mut pending: Vec<usize>,
+) -> Result<Vec<bool>, Halt> {
+    let mut reached = vec![false; program.nodes.len()];
+    while let Some(node) = pending.pop() {
+        reader.meter.reserve(1)?;
+        if let Some(flag) = reached.get_mut(node)
+            && !*flag
+        {
+            *flag = true;
+            pending.extend(program.reads.get(node).into_iter().flatten());
+        }
+    }
+    Ok(reached)
 }
 
 /// The rows of a run as terms, in order. A row costs a step and one more

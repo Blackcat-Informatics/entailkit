@@ -75,9 +75,10 @@ must compile on every target.
   refuses every other package and every Git source. A package gains a
   dependency only when the pull request states the need, the
   alternatives and the cost of writing the function here.
-- Prefer, in order, the Rust core and allocation libraries, code in this
-  workspace, and the low-level primitives of PurRDF. Reach for an
-  ecosystem crate last.
+- Prefer, in order, the Rust core and allocation libraries and code in
+  this workspace. Reach for an ecosystem crate last.
+- The engine stands below PurRDF, Isotrip and GMEOW and takes no crate of
+  theirs. A function it needs from them is written here.
 - Subsume a small or substandard dependency instead of keeping it.
 - A dependency must compile for `wasm32-unknown-unknown` and bring no
   second version of any crate. The build denies duplicate versions and

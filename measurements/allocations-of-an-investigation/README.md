@@ -8,8 +8,7 @@ allocator to prepare a small theory and to answer one question on it?
 
 It is a package outside the workspace. No gate, hook or routine test
 builds it. The counts it prints are a measurement, and no test asserts
-them. The counting allocator is a dependency of this package alone: no
-library and no routine test links it. The
+them. Only measurement packages link the counting allocator. The
 [measurement protocol](../../architecture/qualification/benchmarks.md)
 asks for allocations, retained bytes and peak bytes beside the counts of
 work, and this package reads them.
@@ -95,6 +94,6 @@ of the investigation and the steps of work it reports. The others give
 the four quantities for `prepare`, for `investigate` and for both.
 
 The program takes no argument, reads no file and writes none. Cargo
-fetches `thin-rust-alloc-probe` from crates.io for the first build. It
+fetches `thin-rust-alloc-probe` and `thin-rust-error` from crates.io. It
 writes the build to the `target` directory of the package unless the
 host sets another.

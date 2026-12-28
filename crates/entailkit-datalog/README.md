@@ -46,8 +46,23 @@ One row can follow in several ways. The derivation kept is the least: by
 the order of the rules, then by the place of the literal that reads the
 newest facts, then by the rows the body literals read in body order.
 
-The crate checks no proof, and it covers no negation as failure, no
-aggregate and no existential rule.
+The caller can ask for derivations of least height in place of those the
+state kept. The call then evaluates the relations the question depends on
+again as one stratum, whose commits add the facts of each height in turn,
+up to the height of the question. The state keeps nothing of it. The same
+order breaks ties, and the claims in force are its only input, so the
+derivation does not depend on earlier calls.
+
+An `Instance` runs the same rounds over a whole theory for
+[`entailkit-chase`](https://crates.io/crates/entailkit-chase). It closes
+the rows under the rules with no existential variable, finds the ways a
+body holds that read a row of the last pass, and takes rows from its caller
+as the start of the next pass. Its `Passes` live with the caller and change
+only in whole steps, as a `Materialization` does. No instance maintains
+them under another selection.
+
+The crate checks no proof, and it covers no negation as failure and no
+aggregate. It refuses a question of a theory with an existential rule.
 
 The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
 the EntailKit workspace it takes only first-party foundation packages of

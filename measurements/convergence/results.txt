@@ -1,0 +1,592 @@
+graph path-3 edges=2 reached_bytes=8 pending_bytes=8
+minimum tested=68 n=3 edges=[(0, 1), (1, 2)] edit=seed target=2 early=neither settled=supported
+snapshot 2385ac1d31080ba279b2ba75ad77a6cb01859e50c080a9df0061f6e958f0b661
+round edit=initial i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=initial seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=2 reads=2 repeat_reads=0
+closure edit=initial rows=0x0 reach=neither visible=neither read=57 maintain=0 search=34 log=30 check=47 proof_bytes=320 cumulative=168
+round edit=seed i=1 reached=0x3 pending=0x2 projected=neither
+round edit=seed i=2 reached=0x7 pending=0x4 projected=supported
+round edit=seed i=3 reached=0x7 pending=0x0 projected=supported
+delta edit=seed seed=true opposition=false block=false first=1 early=neither pending=0x2 reject=true settled=supported visible=supported rounds=3 first_reads=2 reads=6 repeat_reads=4
+control truncated=refused check=55
+closure edit=seed rows=0x7 reach=supported visible=supported read=28 maintain=25 search=114 log=62 check=115 proof_bytes=616 cumulative=512
+round edit=oppose i=1 reached=0x7 pending=0x0 projected=both
+delta edit=oppose seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=2 reads=2 repeat_reads=0
+closure edit=oppose rows=0x7 reach=both visible=both read=31 maintain=38 search=1 log=63 check=116 proof_bytes=616 cumulative=761
+round edit=block i=1 reached=0x7 pending=0x0 projected=both
+delta edit=block seed=true opposition=true block=true first=1 early=both pending=0x0 reject=false settled=both visible=opposed rounds=1 first_reads=2 reads=2 repeat_reads=0
+closure edit=block rows=0x7 reach=both visible=opposed read=32 maintain=0 search=0 log=63 check=116 proof_bytes=616 cumulative=972
+round edit=unblock i=1 reached=0x7 pending=0x0 projected=both
+delta edit=unblock seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=2 reads=2 repeat_reads=0
+closure edit=unblock rows=0x7 reach=both visible=both read=32 maintain=0 search=0 log=63 check=116 proof_bytes=616 cumulative=1183
+round edit=withdraw i=1 reached=0x0 pending=0x0 projected=opposed
+delta edit=withdraw seed=false opposition=true block=false first=1 early=opposed pending=0x0 reject=false settled=opposed visible=opposed rounds=1 first_reads=2 reads=2 repeat_reads=0
+closure edit=withdraw rows=0x0 reach=opposed visible=opposed read=30 maintain=32 search=4 log=34 check=48 proof_bytes=320 cumulative=1331
+round edit=retract i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=retract seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=2 reads=2 repeat_reads=0
+closure edit=retract rows=0x0 reach=neither visible=neither read=27 maintain=28 search=1 log=34 check=47 proof_bytes=320 cumulative=1468
+grid steps=256 spend=251 complete=false support=Open opposition=Open
+grid steps=512 spend=316 complete=true support=Holds opposition=Fails
+grid steps=1024 spend=316 complete=true support=Holds opposition=Fails
+grid steps=2048 spend=316 complete=true support=Holds opposition=Fails
+grid steps=4096 spend=316 complete=true support=Holds opposition=Fails
+grid steps=8192 spend=316 complete=true support=Holds opposition=Fails
+grid steps=16384 spend=316 complete=true support=Holds opposition=Fails
+grid steps=32768 spend=316 complete=true support=Holds opposition=Fails
+grid steps=65536 spend=316 complete=true support=Holds opposition=Fails
+grid steps=131072 spend=316 complete=true support=Holds opposition=Fails
+grid steps=262144 spend=316 complete=true support=Holds opposition=Fails
+grid steps=524288 spend=316 complete=true support=Holds opposition=Fails
+grid steps=1048576 spend=316 complete=true support=Holds opposition=Fails
+grid steps=2097152 spend=316 complete=true support=Holds opposition=Fails
+grid steps=4194304 spend=316 complete=true support=Holds opposition=Fails
+trace interrupted=false cap=4194304 open=5
+attempt edit=initial end=complete lease=4194298 admit=3 read=58 maintain=0 search=34 log=17 check=32 output=10 stop=0 replay=0 useful=true cumulative=159 reserved=1 left=4194144 support=Fails opposition=Fails
+attempt edit=seed end=complete lease=4194144 admit=4 read=29 maintain=25 search=114 log=40 check=39 output=15 stop=0 replay=29 useful=true cumulative=425 reserved=1 left=4193878 support=Holds opposition=Fails
+attempt edit=oppose end=complete lease=4193878 admit=5 read=32 maintain=38 search=1 log=45 check=36 output=15 stop=0 replay=32 useful=true cumulative=597 reserved=1 left=4193706 support=Holds opposition=Holds
+attempt edit=block end=complete lease=4193706 admit=5 read=33 maintain=0 search=0 log=45 check=36 output=15 stop=0 replay=128 useful=false cumulative=731 reserved=1 left=4193572 support=Holds opposition=Holds
+attempt edit=unblock end=complete lease=4193572 admit=5 read=33 maintain=0 search=0 log=45 check=36 output=15 stop=0 replay=128 useful=false cumulative=865 reserved=1 left=4193438 support=Holds opposition=Holds
+attempt edit=withdraw end=complete lease=4193438 admit=4 read=31 maintain=32 search=4 log=22 check=36 output=10 stop=0 replay=31 useful=true cumulative=1004 reserved=1 left=4193299 support=Fails opposition=Holds
+attempt edit=retract end=complete lease=4193299 admit=3 read=28 maintain=28 search=1 log=17 check=32 output=10 stop=0 replay=57 useful=false cumulative=1123 reserved=1 left=4193180 support=Fails opposition=Fails
+total interrupted=false attempts=7 spend=1123 replay=405 idle=3 native_peak=NotCounted native_retained=NotCounted
+trace interrupted=true cap=4194304 open=5
+attempt edit=initial end=cancelled lease=4194298 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=9 reserved=1 left=4194294 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=13 reserved=1 left=4194290 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=17 reserved=1 left=4194286 support=Open opposition=Open
+attempt edit=initial end=complete lease=4194286 admit=3 read=58 maintain=0 search=34 log=17 check=32 output=10 stop=0 replay=0 useful=true cumulative=171 reserved=1 left=4194132 support=Fails opposition=Fails
+attempt edit=seed end=cancelled lease=4194132 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=176 reserved=1 left=4194127 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=181 reserved=1 left=4194122 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=186 reserved=1 left=4194117 support=Open opposition=Open
+attempt edit=seed end=complete lease=4194117 admit=4 read=29 maintain=25 search=114 log=40 check=39 output=15 stop=0 replay=29 useful=true cumulative=452 reserved=1 left=4193851 support=Holds opposition=Fails
+attempt edit=oppose end=cancelled lease=4193851 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=458 reserved=1 left=4193845 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=464 reserved=1 left=4193839 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=470 reserved=1 left=4193833 support=Open opposition=Open
+attempt edit=oppose end=complete lease=4193833 admit=5 read=32 maintain=38 search=1 log=45 check=36 output=15 stop=0 replay=32 useful=true cumulative=642 reserved=1 left=4193661 support=Holds opposition=Holds
+attempt edit=block end=cancelled lease=4193661 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=648 reserved=1 left=4193655 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=654 reserved=1 left=4193649 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=660 reserved=1 left=4193643 support=Open opposition=Open
+attempt edit=block end=complete lease=4193643 admit=5 read=33 maintain=0 search=0 log=45 check=36 output=15 stop=0 replay=128 useful=false cumulative=794 reserved=1 left=4193509 support=Holds opposition=Holds
+attempt edit=unblock end=cancelled lease=4193509 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=800 reserved=1 left=4193503 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=806 reserved=1 left=4193497 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=812 reserved=1 left=4193491 support=Open opposition=Open
+attempt edit=unblock end=complete lease=4193491 admit=5 read=33 maintain=0 search=0 log=45 check=36 output=15 stop=0 replay=128 useful=false cumulative=946 reserved=1 left=4193357 support=Holds opposition=Holds
+attempt edit=withdraw end=cancelled lease=4193357 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=951 reserved=1 left=4193352 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=956 reserved=1 left=4193347 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=961 reserved=1 left=4193342 support=Open opposition=Open
+attempt edit=withdraw end=complete lease=4193342 admit=4 read=31 maintain=32 search=4 log=22 check=36 output=10 stop=0 replay=31 useful=true cumulative=1100 reserved=1 left=4193203 support=Fails opposition=Holds
+attempt edit=retract end=cancelled lease=4193203 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1104 reserved=1 left=4193199 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1108 reserved=1 left=4193195 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1112 reserved=1 left=4193191 support=Open opposition=Open
+attempt edit=retract end=complete lease=4193191 admit=3 read=28 maintain=28 search=1 log=17 check=32 output=10 stop=0 replay=57 useful=false cumulative=1231 reserved=1 left=4193072 support=Fails opposition=Fails
+total interrupted=true attempts=28 spend=1231 replay=405 idle=24 native_peak=NotCounted native_retained=NotCounted
+settled edit=initial seed=false opposition=false block=false reach=neither visible=neither
+settled edit=seed seed=true opposition=false block=false reach=supported visible=supported
+settled edit=oppose seed=true opposition=true block=false reach=both visible=both
+settled edit=block seed=true opposition=true block=true reach=both visible=opposed
+settled edit=unblock seed=true opposition=true block=false reach=both visible=both
+settled edit=withdraw seed=false opposition=true block=false reach=opposed visible=opposed
+settled edit=retract seed=false opposition=false block=false reach=neither visible=neither
+peak process_bytes=4120576
+graph cycle-3 edges=3 reached_bytes=8 pending_bytes=8
+snapshot 85268796bb6e277a0979fe7c9551b4b48a3a086428c4d1dca659b233d98941b5
+round edit=initial i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=initial seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=3 reads=3 repeat_reads=0
+closure edit=initial rows=0x0 reach=neither visible=neither read=63 maintain=0 search=44 log=41 check=62 proof_bytes=408 cumulative=210
+round edit=seed i=1 reached=0x3 pending=0x2 projected=neither
+round edit=seed i=2 reached=0x7 pending=0x4 projected=supported
+round edit=seed i=3 reached=0x7 pending=0x0 projected=supported
+delta edit=seed seed=true opposition=false block=false first=1 early=neither pending=0x2 reject=true settled=supported visible=supported rounds=3 first_reads=3 reads=9 repeat_reads=6
+closure edit=seed rows=0x7 reach=supported visible=supported read=29 maintain=29 search=124 log=73 check=141 proof_bytes=704 cumulative=606
+round edit=oppose i=1 reached=0x7 pending=0x0 projected=both
+delta edit=oppose seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=3 reads=3 repeat_reads=0
+closure edit=oppose rows=0x7 reach=both visible=both read=32 maintain=42 search=1 log=74 check=142 proof_bytes=704 cumulative=897
+round edit=block i=1 reached=0x7 pending=0x0 projected=both
+delta edit=block seed=true opposition=true block=true first=1 early=both pending=0x0 reject=false settled=both visible=opposed rounds=1 first_reads=3 reads=3 repeat_reads=0
+closure edit=block rows=0x7 reach=both visible=opposed read=33 maintain=0 search=0 log=74 check=142 proof_bytes=704 cumulative=1146
+round edit=unblock i=1 reached=0x7 pending=0x0 projected=both
+delta edit=unblock seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=3 reads=3 repeat_reads=0
+closure edit=unblock rows=0x7 reach=both visible=both read=33 maintain=0 search=0 log=74 check=142 proof_bytes=704 cumulative=1395
+round edit=withdraw i=1 reached=0x0 pending=0x0 projected=opposed
+delta edit=withdraw seed=false opposition=true block=false first=1 early=opposed pending=0x0 reject=false settled=opposed visible=opposed rounds=1 first_reads=3 reads=3 repeat_reads=0
+closure edit=withdraw rows=0x0 reach=opposed visible=opposed read=31 maintain=36 search=4 log=45 check=63 proof_bytes=408 cumulative=1574
+round edit=retract i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=retract seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=3 reads=3 repeat_reads=0
+closure edit=retract rows=0x0 reach=neither visible=neither read=28 maintain=32 search=1 log=45 check=62 proof_bytes=408 cumulative=1742
+grid steps=256 spend=255 complete=false support=Open opposition=Open
+grid steps=512 spend=348 complete=true support=Holds opposition=Fails
+grid steps=1024 spend=348 complete=true support=Holds opposition=Fails
+grid steps=2048 spend=348 complete=true support=Holds opposition=Fails
+grid steps=4096 spend=348 complete=true support=Holds opposition=Fails
+grid steps=8192 spend=348 complete=true support=Holds opposition=Fails
+grid steps=16384 spend=348 complete=true support=Holds opposition=Fails
+grid steps=32768 spend=348 complete=true support=Holds opposition=Fails
+grid steps=65536 spend=348 complete=true support=Holds opposition=Fails
+grid steps=131072 spend=348 complete=true support=Holds opposition=Fails
+grid steps=262144 spend=348 complete=true support=Holds opposition=Fails
+grid steps=524288 spend=348 complete=true support=Holds opposition=Fails
+grid steps=1048576 spend=348 complete=true support=Holds opposition=Fails
+grid steps=2097152 spend=348 complete=true support=Holds opposition=Fails
+grid steps=4194304 spend=348 complete=true support=Holds opposition=Fails
+trace interrupted=false cap=4194304 open=5
+attempt edit=initial end=complete lease=4194298 admit=3 read=64 maintain=0 search=44 log=20 check=38 output=13 stop=0 replay=0 useful=true cumulative=187 reserved=1 left=4194116 support=Fails opposition=Fails
+attempt edit=seed end=complete lease=4194116 admit=4 read=30 maintain=29 search=124 log=45 check=40 output=15 stop=0 replay=30 useful=true cumulative=474 reserved=1 left=4193829 support=Holds opposition=Fails
+attempt edit=oppose end=complete lease=4193829 admit=5 read=33 maintain=42 search=1 log=50 check=36 output=15 stop=0 replay=33 useful=true cumulative=656 reserved=1 left=4193647 support=Holds opposition=Holds
+attempt edit=block end=complete lease=4193647 admit=5 read=34 maintain=0 search=0 log=50 check=36 output=15 stop=0 replay=134 useful=false cumulative=796 reserved=1 left=4193507 support=Holds opposition=Holds
+attempt edit=unblock end=complete lease=4193507 admit=5 read=34 maintain=0 search=0 log=50 check=36 output=15 stop=0 replay=134 useful=false cumulative=936 reserved=1 left=4193367 support=Holds opposition=Holds
+attempt edit=withdraw end=complete lease=4193367 admit=4 read=32 maintain=36 search=4 log=25 check=42 output=13 stop=0 replay=32 useful=true cumulative=1092 reserved=1 left=4193211 support=Fails opposition=Holds
+attempt edit=retract end=complete lease=4193211 admit=3 read=29 maintain=32 search=1 log=20 check=38 output=13 stop=0 replay=62 useful=false cumulative=1228 reserved=1 left=4193075 support=Fails opposition=Fails
+total interrupted=false attempts=7 spend=1228 replay=425 idle=3 native_peak=NotCounted native_retained=NotCounted
+trace interrupted=true cap=4194304 open=5
+attempt edit=initial end=cancelled lease=4194298 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=9 reserved=1 left=4194294 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=13 reserved=1 left=4194290 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=17 reserved=1 left=4194286 support=Open opposition=Open
+attempt edit=initial end=complete lease=4194286 admit=3 read=64 maintain=0 search=44 log=20 check=38 output=13 stop=0 replay=0 useful=true cumulative=199 reserved=1 left=4194104 support=Fails opposition=Fails
+attempt edit=seed end=cancelled lease=4194104 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=204 reserved=1 left=4194099 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=209 reserved=1 left=4194094 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=214 reserved=1 left=4194089 support=Open opposition=Open
+attempt edit=seed end=complete lease=4194089 admit=4 read=30 maintain=29 search=124 log=45 check=40 output=15 stop=0 replay=30 useful=true cumulative=501 reserved=1 left=4193802 support=Holds opposition=Fails
+attempt edit=oppose end=cancelled lease=4193802 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=507 reserved=1 left=4193796 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=513 reserved=1 left=4193790 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=519 reserved=1 left=4193784 support=Open opposition=Open
+attempt edit=oppose end=complete lease=4193784 admit=5 read=33 maintain=42 search=1 log=50 check=36 output=15 stop=0 replay=33 useful=true cumulative=701 reserved=1 left=4193602 support=Holds opposition=Holds
+attempt edit=block end=cancelled lease=4193602 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=707 reserved=1 left=4193596 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=713 reserved=1 left=4193590 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=719 reserved=1 left=4193584 support=Open opposition=Open
+attempt edit=block end=complete lease=4193584 admit=5 read=34 maintain=0 search=0 log=50 check=36 output=15 stop=0 replay=134 useful=false cumulative=859 reserved=1 left=4193444 support=Holds opposition=Holds
+attempt edit=unblock end=cancelled lease=4193444 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=865 reserved=1 left=4193438 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=871 reserved=1 left=4193432 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=877 reserved=1 left=4193426 support=Open opposition=Open
+attempt edit=unblock end=complete lease=4193426 admit=5 read=34 maintain=0 search=0 log=50 check=36 output=15 stop=0 replay=134 useful=false cumulative=1017 reserved=1 left=4193286 support=Holds opposition=Holds
+attempt edit=withdraw end=cancelled lease=4193286 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1022 reserved=1 left=4193281 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1027 reserved=1 left=4193276 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1032 reserved=1 left=4193271 support=Open opposition=Open
+attempt edit=withdraw end=complete lease=4193271 admit=4 read=32 maintain=36 search=4 log=25 check=42 output=13 stop=0 replay=32 useful=true cumulative=1188 reserved=1 left=4193115 support=Fails opposition=Holds
+attempt edit=retract end=cancelled lease=4193115 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1192 reserved=1 left=4193111 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1196 reserved=1 left=4193107 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1200 reserved=1 left=4193103 support=Open opposition=Open
+attempt edit=retract end=complete lease=4193103 admit=3 read=29 maintain=32 search=1 log=20 check=38 output=13 stop=0 replay=62 useful=false cumulative=1336 reserved=1 left=4192967 support=Fails opposition=Fails
+total interrupted=true attempts=28 spend=1336 replay=425 idle=24 native_peak=NotCounted native_retained=NotCounted
+settled edit=initial seed=false opposition=false block=false reach=neither visible=neither
+settled edit=seed seed=true opposition=false block=false reach=supported visible=supported
+settled edit=oppose seed=true opposition=true block=false reach=both visible=both
+settled edit=block seed=true opposition=true block=true reach=both visible=opposed
+settled edit=unblock seed=true opposition=true block=false reach=both visible=both
+settled edit=withdraw seed=false opposition=true block=false reach=opposed visible=opposed
+settled edit=retract seed=false opposition=false block=false reach=neither visible=neither
+peak process_bytes=3993600
+graph path-8 edges=7 reached_bytes=8 pending_bytes=8
+snapshot 74b13c17b9638f9ad06733591252e23734804f20d3e12481605f861032683f7f
+round edit=initial i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=initial seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=7 reads=7 repeat_reads=0
+closure edit=initial rows=0x0 reach=neither visible=neither read=124 maintain=0 search=88 log=85 check=122 proof_bytes=760 cumulative=419
+round edit=seed i=1 reached=0x3 pending=0x2 projected=neither
+round edit=seed i=2 reached=0x7 pending=0x4 projected=neither
+round edit=seed i=3 reached=0xf pending=0x8 projected=neither
+round edit=seed i=4 reached=0x1f pending=0x10 projected=neither
+round edit=seed i=5 reached=0x3f pending=0x20 projected=neither
+round edit=seed i=6 reached=0x7f pending=0x40 projected=neither
+round edit=seed i=7 reached=0xff pending=0x80 projected=supported
+round edit=seed i=8 reached=0xff pending=0x0 projected=supported
+delta edit=seed seed=true opposition=false block=false first=1 early=neither pending=0x2 reject=true settled=supported visible=supported rounds=8 first_reads=7 reads=56 repeat_reads=49
+closure edit=seed rows=0xff reach=supported visible=supported read=33 maintain=45 search=348 log=172 check=435 proof_bytes=1616 cumulative=1452
+round edit=oppose i=1 reached=0xff pending=0x0 projected=both
+delta edit=oppose seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=7 reads=7 repeat_reads=0
+closure edit=oppose rows=0xff reach=both visible=both read=36 maintain=83 search=1 log=173 check=436 proof_bytes=1616 cumulative=2181
+round edit=block i=1 reached=0xff pending=0x0 projected=both
+delta edit=block seed=true opposition=true block=true first=1 early=both pending=0x0 reject=false settled=both visible=opposed rounds=1 first_reads=7 reads=7 repeat_reads=0
+closure edit=block rows=0xff reach=both visible=opposed read=37 maintain=0 search=0 log=173 check=436 proof_bytes=1616 cumulative=2827
+round edit=unblock i=1 reached=0xff pending=0x0 projected=both
+delta edit=unblock seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=7 reads=7 repeat_reads=0
+closure edit=unblock rows=0xff reach=both visible=both read=37 maintain=0 search=0 log=173 check=436 proof_bytes=1616 cumulative=3473
+round edit=withdraw i=1 reached=0x0 pending=0x0 projected=opposed
+delta edit=withdraw seed=false opposition=true block=false first=1 early=opposed pending=0x0 reject=false settled=opposed visible=opposed rounds=1 first_reads=7 reads=7 repeat_reads=0
+closure edit=withdraw rows=0x0 reach=opposed visible=opposed read=35 maintain=77 search=4 log=94 check=123 proof_bytes=760 cumulative=3806
+round edit=retract i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=retract seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=7 reads=7 repeat_reads=0
+closure edit=retract rows=0x0 reach=neither visible=neither read=32 maintain=63 search=1 log=94 check=122 proof_bytes=760 cumulative=4118
+grid steps=256 spend=255 complete=false support=Open opposition=Open
+grid steps=512 spend=507 complete=false support=Open opposition=Open
+grid steps=1024 spend=841 complete=true support=Holds opposition=Fails
+grid steps=2048 spend=841 complete=true support=Holds opposition=Fails
+grid steps=4096 spend=841 complete=true support=Holds opposition=Fails
+grid steps=8192 spend=841 complete=true support=Holds opposition=Fails
+grid steps=16384 spend=841 complete=true support=Holds opposition=Fails
+grid steps=32768 spend=841 complete=true support=Holds opposition=Fails
+grid steps=65536 spend=841 complete=true support=Holds opposition=Fails
+grid steps=131072 spend=841 complete=true support=Holds opposition=Fails
+grid steps=262144 spend=841 complete=true support=Holds opposition=Fails
+grid steps=524288 spend=841 complete=true support=Holds opposition=Fails
+grid steps=1048576 spend=841 complete=true support=Holds opposition=Fails
+grid steps=2097152 spend=841 complete=true support=Holds opposition=Fails
+grid steps=4194304 spend=841 complete=true support=Holds opposition=Fails
+trace interrupted=false cap=4194304 open=5
+attempt edit=initial end=complete lease=4194298 admit=3 read=125 maintain=0 search=88 log=32 check=62 output=25 stop=0 replay=0 useful=true cumulative=340 reserved=1 left=4193963 support=Fails opposition=Fails
+attempt edit=seed end=complete lease=4193963 admit=4 read=34 maintain=45 search=348 log=115 check=104 output=45 stop=0 replay=34 useful=true cumulative=1035 reserved=1 left=4193268 support=Holds opposition=Fails
+attempt edit=oppose end=complete lease=4193268 admit=5 read=37 maintain=83 search=1 log=120 check=96 output=45 stop=0 replay=37 useful=true cumulative=1422 reserved=1 left=4192881 support=Holds opposition=Holds
+attempt edit=block end=complete lease=4192881 admit=5 read=38 maintain=0 search=0 log=120 check=96 output=45 stop=0 replay=298 useful=false cumulative=1726 reserved=1 left=4192577 support=Holds opposition=Holds
+attempt edit=unblock end=complete lease=4192577 admit=5 read=38 maintain=0 search=0 log=120 check=96 output=45 stop=0 replay=298 useful=false cumulative=2030 reserved=1 left=4192273 support=Holds opposition=Holds
+attempt edit=withdraw end=complete lease=4192273 admit=4 read=36 maintain=77 search=4 log=37 check=66 output=25 stop=0 replay=36 useful=true cumulative=2279 reserved=1 left=4192024 support=Fails opposition=Holds
+attempt edit=retract end=complete lease=4192024 admit=3 read=33 maintain=63 search=1 log=32 check=62 output=25 stop=0 replay=97 useful=false cumulative=2498 reserved=1 left=4191805 support=Fails opposition=Fails
+total interrupted=false attempts=7 spend=2498 replay=800 idle=3 native_peak=NotCounted native_retained=NotCounted
+trace interrupted=true cap=4194304 open=5
+attempt edit=initial end=cancelled lease=4194298 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=9 reserved=1 left=4194294 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=13 reserved=1 left=4194290 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=17 reserved=1 left=4194286 support=Open opposition=Open
+attempt edit=initial end=complete lease=4194286 admit=3 read=125 maintain=0 search=88 log=32 check=62 output=25 stop=0 replay=0 useful=true cumulative=352 reserved=1 left=4193951 support=Fails opposition=Fails
+attempt edit=seed end=cancelled lease=4193951 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=357 reserved=1 left=4193946 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=362 reserved=1 left=4193941 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=367 reserved=1 left=4193936 support=Open opposition=Open
+attempt edit=seed end=complete lease=4193936 admit=4 read=34 maintain=45 search=348 log=115 check=104 output=45 stop=0 replay=34 useful=true cumulative=1062 reserved=1 left=4193241 support=Holds opposition=Fails
+attempt edit=oppose end=cancelled lease=4193241 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1068 reserved=1 left=4193235 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1074 reserved=1 left=4193229 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1080 reserved=1 left=4193223 support=Open opposition=Open
+attempt edit=oppose end=complete lease=4193223 admit=5 read=37 maintain=83 search=1 log=120 check=96 output=45 stop=0 replay=37 useful=true cumulative=1467 reserved=1 left=4192836 support=Holds opposition=Holds
+attempt edit=block end=cancelled lease=4192836 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1473 reserved=1 left=4192830 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1479 reserved=1 left=4192824 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1485 reserved=1 left=4192818 support=Open opposition=Open
+attempt edit=block end=complete lease=4192818 admit=5 read=38 maintain=0 search=0 log=120 check=96 output=45 stop=0 replay=298 useful=false cumulative=1789 reserved=1 left=4192514 support=Holds opposition=Holds
+attempt edit=unblock end=cancelled lease=4192514 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1795 reserved=1 left=4192508 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1801 reserved=1 left=4192502 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1807 reserved=1 left=4192496 support=Open opposition=Open
+attempt edit=unblock end=complete lease=4192496 admit=5 read=38 maintain=0 search=0 log=120 check=96 output=45 stop=0 replay=298 useful=false cumulative=2111 reserved=1 left=4192192 support=Holds opposition=Holds
+attempt edit=withdraw end=cancelled lease=4192192 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2116 reserved=1 left=4192187 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2121 reserved=1 left=4192182 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2126 reserved=1 left=4192177 support=Open opposition=Open
+attempt edit=withdraw end=complete lease=4192177 admit=4 read=36 maintain=77 search=4 log=37 check=66 output=25 stop=0 replay=36 useful=true cumulative=2375 reserved=1 left=4191928 support=Fails opposition=Holds
+attempt edit=retract end=cancelled lease=4191928 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2379 reserved=1 left=4191924 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2383 reserved=1 left=4191920 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2387 reserved=1 left=4191916 support=Open opposition=Open
+attempt edit=retract end=complete lease=4191916 admit=3 read=33 maintain=63 search=1 log=32 check=62 output=25 stop=0 replay=97 useful=false cumulative=2606 reserved=1 left=4191697 support=Fails opposition=Fails
+total interrupted=true attempts=28 spend=2606 replay=800 idle=24 native_peak=NotCounted native_retained=NotCounted
+settled edit=initial seed=false opposition=false block=false reach=neither visible=neither
+settled edit=seed seed=true opposition=false block=false reach=supported visible=supported
+settled edit=oppose seed=true opposition=true block=false reach=both visible=both
+settled edit=block seed=true opposition=true block=true reach=both visible=opposed
+settled edit=unblock seed=true opposition=true block=false reach=both visible=both
+settled edit=withdraw seed=false opposition=true block=false reach=opposed visible=opposed
+settled edit=retract seed=false opposition=false block=false reach=neither visible=neither
+peak process_bytes=4132864
+graph cycle-8 edges=8 reached_bytes=8 pending_bytes=8
+snapshot f30ddfedaa3fe679e062302f7cbdac69a68ab3b9e330ce118f443ef161459691
+round edit=initial i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=initial seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=8 reads=8 repeat_reads=0
+closure edit=initial rows=0x0 reach=neither visible=neither read=130 maintain=0 search=98 log=96 check=137 proof_bytes=848 cumulative=461
+round edit=seed i=1 reached=0x3 pending=0x2 projected=neither
+round edit=seed i=2 reached=0x7 pending=0x4 projected=neither
+round edit=seed i=3 reached=0xf pending=0x8 projected=neither
+round edit=seed i=4 reached=0x1f pending=0x10 projected=neither
+round edit=seed i=5 reached=0x3f pending=0x20 projected=neither
+round edit=seed i=6 reached=0x7f pending=0x40 projected=neither
+round edit=seed i=7 reached=0xff pending=0x80 projected=supported
+round edit=seed i=8 reached=0xff pending=0x0 projected=supported
+delta edit=seed seed=true opposition=false block=false first=1 early=neither pending=0x2 reject=true settled=supported visible=supported rounds=8 first_reads=8 reads=64 repeat_reads=56
+closure edit=seed rows=0xff reach=supported visible=supported read=34 maintain=49 search=358 log=183 check=476 proof_bytes=1704 cumulative=1561
+round edit=oppose i=1 reached=0xff pending=0x0 projected=both
+delta edit=oppose seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=8 reads=8 repeat_reads=0
+closure edit=oppose rows=0xff reach=both visible=both read=37 maintain=87 search=1 log=184 check=477 proof_bytes=1704 cumulative=2347
+round edit=block i=1 reached=0xff pending=0x0 projected=both
+delta edit=block seed=true opposition=true block=true first=1 early=both pending=0x0 reject=false settled=both visible=opposed rounds=1 first_reads=8 reads=8 repeat_reads=0
+closure edit=block rows=0xff reach=both visible=opposed read=38 maintain=0 search=0 log=184 check=477 proof_bytes=1704 cumulative=3046
+round edit=unblock i=1 reached=0xff pending=0x0 projected=both
+delta edit=unblock seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=8 reads=8 repeat_reads=0
+closure edit=unblock rows=0xff reach=both visible=both read=38 maintain=0 search=0 log=184 check=477 proof_bytes=1704 cumulative=3745
+round edit=withdraw i=1 reached=0x0 pending=0x0 projected=opposed
+delta edit=withdraw seed=false opposition=true block=false first=1 early=opposed pending=0x0 reject=false settled=opposed visible=opposed rounds=1 first_reads=8 reads=8 repeat_reads=0
+closure edit=withdraw rows=0x0 reach=opposed visible=opposed read=36 maintain=81 search=4 log=105 check=138 proof_bytes=848 cumulative=4109
+round edit=retract i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=retract seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=8 reads=8 repeat_reads=0
+closure edit=retract rows=0x0 reach=neither visible=neither read=33 maintain=67 search=1 log=105 check=137 proof_bytes=848 cumulative=4452
+grid steps=256 spend=251 complete=false support=Open opposition=Open
+grid steps=512 spend=508 complete=false support=Open opposition=Open
+grid steps=1024 spend=873 complete=true support=Holds opposition=Fails
+grid steps=2048 spend=873 complete=true support=Holds opposition=Fails
+grid steps=4096 spend=873 complete=true support=Holds opposition=Fails
+grid steps=8192 spend=873 complete=true support=Holds opposition=Fails
+grid steps=16384 spend=873 complete=true support=Holds opposition=Fails
+grid steps=32768 spend=873 complete=true support=Holds opposition=Fails
+grid steps=65536 spend=873 complete=true support=Holds opposition=Fails
+grid steps=131072 spend=873 complete=true support=Holds opposition=Fails
+grid steps=262144 spend=873 complete=true support=Holds opposition=Fails
+grid steps=524288 spend=873 complete=true support=Holds opposition=Fails
+grid steps=1048576 spend=873 complete=true support=Holds opposition=Fails
+grid steps=2097152 spend=873 complete=true support=Holds opposition=Fails
+grid steps=4194304 spend=873 complete=true support=Holds opposition=Fails
+trace interrupted=false cap=4194304 open=5
+attempt edit=initial end=complete lease=4194298 admit=3 read=131 maintain=0 search=98 log=35 check=68 output=28 stop=0 replay=0 useful=true cumulative=368 reserved=1 left=4193935 support=Fails opposition=Fails
+attempt edit=seed end=complete lease=4193935 admit=4 read=35 maintain=49 search=358 log=120 check=105 output=45 stop=0 replay=35 useful=true cumulative=1084 reserved=1 left=4193219 support=Holds opposition=Fails
+attempt edit=oppose end=complete lease=4193219 admit=5 read=38 maintain=87 search=1 log=125 check=96 output=45 stop=0 replay=38 useful=true cumulative=1481 reserved=1 left=4192822 support=Holds opposition=Holds
+attempt edit=block end=complete lease=4192822 admit=5 read=39 maintain=0 search=0 log=125 check=96 output=45 stop=0 replay=304 useful=false cumulative=1791 reserved=1 left=4192512 support=Holds opposition=Holds
+attempt edit=unblock end=complete lease=4192512 admit=5 read=39 maintain=0 search=0 log=125 check=96 output=45 stop=0 replay=304 useful=false cumulative=2101 reserved=1 left=4192202 support=Holds opposition=Holds
+attempt edit=withdraw end=complete lease=4192202 admit=4 read=37 maintain=81 search=4 log=40 check=72 output=28 stop=0 replay=37 useful=true cumulative=2367 reserved=1 left=4191936 support=Fails opposition=Holds
+attempt edit=retract end=complete lease=4191936 admit=3 read=34 maintain=67 search=1 log=35 check=68 output=28 stop=0 replay=102 useful=false cumulative=2603 reserved=1 left=4191700 support=Fails opposition=Fails
+total interrupted=false attempts=7 spend=2603 replay=820 idle=3 native_peak=NotCounted native_retained=NotCounted
+trace interrupted=true cap=4194304 open=5
+attempt edit=initial end=cancelled lease=4194298 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=9 reserved=1 left=4194294 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=13 reserved=1 left=4194290 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=17 reserved=1 left=4194286 support=Open opposition=Open
+attempt edit=initial end=complete lease=4194286 admit=3 read=131 maintain=0 search=98 log=35 check=68 output=28 stop=0 replay=0 useful=true cumulative=380 reserved=1 left=4193923 support=Fails opposition=Fails
+attempt edit=seed end=cancelled lease=4193923 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=385 reserved=1 left=4193918 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=390 reserved=1 left=4193913 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=395 reserved=1 left=4193908 support=Open opposition=Open
+attempt edit=seed end=complete lease=4193908 admit=4 read=35 maintain=49 search=358 log=120 check=105 output=45 stop=0 replay=35 useful=true cumulative=1111 reserved=1 left=4193192 support=Holds opposition=Fails
+attempt edit=oppose end=cancelled lease=4193192 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1117 reserved=1 left=4193186 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1123 reserved=1 left=4193180 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1129 reserved=1 left=4193174 support=Open opposition=Open
+attempt edit=oppose end=complete lease=4193174 admit=5 read=38 maintain=87 search=1 log=125 check=96 output=45 stop=0 replay=38 useful=true cumulative=1526 reserved=1 left=4192777 support=Holds opposition=Holds
+attempt edit=block end=cancelled lease=4192777 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1532 reserved=1 left=4192771 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1538 reserved=1 left=4192765 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1544 reserved=1 left=4192759 support=Open opposition=Open
+attempt edit=block end=complete lease=4192759 admit=5 read=39 maintain=0 search=0 log=125 check=96 output=45 stop=0 replay=304 useful=false cumulative=1854 reserved=1 left=4192449 support=Holds opposition=Holds
+attempt edit=unblock end=cancelled lease=4192449 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1860 reserved=1 left=4192443 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1866 reserved=1 left=4192437 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1872 reserved=1 left=4192431 support=Open opposition=Open
+attempt edit=unblock end=complete lease=4192431 admit=5 read=39 maintain=0 search=0 log=125 check=96 output=45 stop=0 replay=304 useful=false cumulative=2182 reserved=1 left=4192121 support=Holds opposition=Holds
+attempt edit=withdraw end=cancelled lease=4192121 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2187 reserved=1 left=4192116 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2192 reserved=1 left=4192111 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2197 reserved=1 left=4192106 support=Open opposition=Open
+attempt edit=withdraw end=complete lease=4192106 admit=4 read=37 maintain=81 search=4 log=40 check=72 output=28 stop=0 replay=37 useful=true cumulative=2463 reserved=1 left=4191840 support=Fails opposition=Holds
+attempt edit=retract end=cancelled lease=4191840 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2467 reserved=1 left=4191836 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2471 reserved=1 left=4191832 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=2475 reserved=1 left=4191828 support=Open opposition=Open
+attempt edit=retract end=complete lease=4191828 admit=3 read=34 maintain=67 search=1 log=35 check=68 output=28 stop=0 replay=102 useful=false cumulative=2711 reserved=1 left=4191592 support=Fails opposition=Fails
+total interrupted=true attempts=28 spend=2711 replay=820 idle=24 native_peak=NotCounted native_retained=NotCounted
+settled edit=initial seed=false opposition=false block=false reach=neither visible=neither
+settled edit=seed seed=true opposition=false block=false reach=supported visible=supported
+settled edit=oppose seed=true opposition=true block=false reach=both visible=both
+settled edit=block seed=true opposition=true block=true reach=both visible=opposed
+settled edit=unblock seed=true opposition=true block=false reach=both visible=both
+settled edit=withdraw seed=false opposition=true block=false reach=opposed visible=opposed
+settled edit=retract seed=false opposition=false block=false reach=neither visible=neither
+peak process_bytes=4165632
+graph path-32 edges=31 reached_bytes=8 pending_bytes=8
+snapshot de3967327c4a175bf49978c33bfaedd854cb4baf604b8948f99022e820bf5ad7
+round edit=initial i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=initial seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=31 reads=31 repeat_reads=0
+closure edit=initial rows=0x0 reach=neither visible=neither read=479 maintain=0 search=352 log=349 check=482 proof_bytes=2872 cumulative=1662
+round edit=seed i=1 reached=0x3 pending=0x2 projected=neither
+round edit=seed i=2 reached=0x7 pending=0x4 projected=neither
+round edit=seed i=3 reached=0xf pending=0x8 projected=neither
+round edit=seed i=4 reached=0x1f pending=0x10 projected=neither
+round edit=seed i=5 reached=0x3f pending=0x20 projected=neither
+round edit=seed i=6 reached=0x7f pending=0x40 projected=neither
+round edit=seed i=7 reached=0xff pending=0x80 projected=neither
+round edit=seed i=8 reached=0x1ff pending=0x100 projected=neither
+round edit=seed i=9 reached=0x3ff pending=0x200 projected=neither
+round edit=seed i=10 reached=0x7ff pending=0x400 projected=neither
+round edit=seed i=11 reached=0xfff pending=0x800 projected=neither
+round edit=seed i=12 reached=0x1fff pending=0x1000 projected=neither
+round edit=seed i=13 reached=0x3fff pending=0x2000 projected=neither
+round edit=seed i=14 reached=0x7fff pending=0x4000 projected=neither
+round edit=seed i=15 reached=0xffff pending=0x8000 projected=neither
+round edit=seed i=16 reached=0x1ffff pending=0x10000 projected=neither
+round edit=seed i=17 reached=0x3ffff pending=0x20000 projected=neither
+round edit=seed i=18 reached=0x7ffff pending=0x40000 projected=neither
+round edit=seed i=19 reached=0xfffff pending=0x80000 projected=neither
+round edit=seed i=20 reached=0x1fffff pending=0x100000 projected=neither
+round edit=seed i=21 reached=0x3fffff pending=0x200000 projected=neither
+round edit=seed i=22 reached=0x7fffff pending=0x400000 projected=neither
+round edit=seed i=23 reached=0xffffff pending=0x800000 projected=neither
+round edit=seed i=24 reached=0x1ffffff pending=0x1000000 projected=neither
+round edit=seed i=25 reached=0x3ffffff pending=0x2000000 projected=neither
+round edit=seed i=26 reached=0x7ffffff pending=0x4000000 projected=neither
+round edit=seed i=27 reached=0xfffffff pending=0x8000000 projected=neither
+round edit=seed i=28 reached=0x1fffffff pending=0x10000000 projected=neither
+round edit=seed i=29 reached=0x3fffffff pending=0x20000000 projected=neither
+round edit=seed i=30 reached=0x7fffffff pending=0x40000000 projected=neither
+round edit=seed i=31 reached=0xffffffff pending=0x80000000 projected=supported
+round edit=seed i=32 reached=0xffffffff pending=0x0 projected=supported
+delta edit=seed seed=true opposition=false block=false first=1 early=neither pending=0x2 reject=true settled=supported visible=supported rounds=32 first_reads=31 reads=992 repeat_reads=961
+closure edit=seed rows=0xffffffff reach=supported visible=supported read=57 maintain=141 search=1493 log=700 check=4059 proof_bytes=6416 cumulative=8112
+round edit=oppose i=1 reached=0xffffffff pending=0x0 projected=both
+delta edit=oppose seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=31 reads=31 repeat_reads=0
+closure edit=oppose rows=0xffffffff reach=both visible=both read=60 maintain=299 search=1 log=701 check=4060 proof_bytes=6416 cumulative=13233
+round edit=block i=1 reached=0xffffffff pending=0x0 projected=both
+delta edit=block seed=true opposition=true block=true first=1 early=both pending=0x0 reject=false settled=both visible=opposed rounds=1 first_reads=31 reads=31 repeat_reads=0
+closure edit=block rows=0xffffffff reach=both visible=opposed read=61 maintain=0 search=0 log=701 check=4060 proof_bytes=6416 cumulative=18055
+round edit=unblock i=1 reached=0xffffffff pending=0x0 projected=both
+delta edit=unblock seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=31 reads=31 repeat_reads=0
+closure edit=unblock rows=0xffffffff reach=both visible=both read=61 maintain=0 search=0 log=701 check=4060 proof_bytes=6416 cumulative=22877
+round edit=withdraw i=1 reached=0x0 pending=0x0 projected=opposed
+delta edit=withdraw seed=false opposition=true block=false first=1 early=opposed pending=0x0 reject=false settled=opposed visible=opposed rounds=1 first_reads=31 reads=31 repeat_reads=0
+closure edit=withdraw rows=0x0 reach=opposed visible=opposed read=59 maintain=293 search=4 log=382 check=483 proof_bytes=2872 cumulative=24098
+round edit=retract i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=retract seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=31 reads=31 repeat_reads=0
+closure edit=retract rows=0x0 reach=neither visible=neither read=56 maintain=231 search=1 log=382 check=482 proof_bytes=2872 cumulative=25250
+grid steps=256 spend=255 complete=false support=Open opposition=Open
+grid steps=512 spend=511 complete=false support=Open opposition=Open
+grid steps=1024 spend=1018 complete=false support=Open opposition=Open
+grid steps=2048 spend=2047 complete=false support=Open opposition=Open
+grid steps=4096 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=8192 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=16384 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=32768 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=65536 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=131072 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=262144 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=524288 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=1048576 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=2097152 spend=3421 complete=true support=Holds opposition=Fails
+grid steps=4194304 spend=3421 complete=true support=Holds opposition=Fails
+trace interrupted=false cap=4194304 open=5
+attempt edit=initial end=complete lease=4194298 admit=3 read=480 maintain=0 search=352 log=104 check=206 output=97 stop=0 replay=0 useful=true cumulative=1247 reserved=1 left=4193056 support=Fails opposition=Fails
+attempt edit=seed end=complete lease=4193056 admit=4 read=58 maintain=141 search=1493 log=475 check=416 output=189 stop=0 replay=58 useful=true cumulative=4023 reserved=1 left=4190280 support=Holds opposition=Fails
+attempt edit=oppose end=complete lease=4190280 admit=5 read=61 maintain=299 search=1 log=480 check=384 output=189 stop=0 replay=61 useful=true cumulative=5442 reserved=1 left=4188861 support=Holds opposition=Holds
+attempt edit=block end=complete lease=4188861 admit=5 read=62 maintain=0 search=0 log=480 check=384 output=189 stop=0 replay=1114 useful=false cumulative=6562 reserved=1 left=4187741 support=Holds opposition=Holds
+attempt edit=unblock end=complete lease=4187741 admit=5 read=62 maintain=0 search=0 log=480 check=384 output=189 stop=0 replay=1114 useful=false cumulative=7682 reserved=1 left=4186621 support=Holds opposition=Holds
+attempt edit=withdraw end=complete lease=4186621 admit=4 read=60 maintain=293 search=4 log=109 check=210 output=97 stop=0 replay=60 useful=true cumulative=8459 reserved=1 left=4185844 support=Fails opposition=Holds
+attempt edit=retract end=complete lease=4185844 admit=3 read=57 maintain=231 search=1 log=104 check=206 output=97 stop=0 replay=289 useful=false cumulative=9158 reserved=1 left=4185145 support=Fails opposition=Fails
+total interrupted=false attempts=7 spend=9158 replay=2696 idle=3 native_peak=NotCounted native_retained=NotCounted
+trace interrupted=true cap=4194304 open=5
+attempt edit=initial end=cancelled lease=4194298 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=9 reserved=1 left=4194294 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=13 reserved=1 left=4194290 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=17 reserved=1 left=4194286 support=Open opposition=Open
+attempt edit=initial end=complete lease=4194286 admit=3 read=480 maintain=0 search=352 log=104 check=206 output=97 stop=0 replay=0 useful=true cumulative=1259 reserved=1 left=4193044 support=Fails opposition=Fails
+attempt edit=seed end=cancelled lease=4193044 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1264 reserved=1 left=4193039 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1269 reserved=1 left=4193034 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1274 reserved=1 left=4193029 support=Open opposition=Open
+attempt edit=seed end=complete lease=4193029 admit=4 read=58 maintain=141 search=1493 log=475 check=416 output=189 stop=0 replay=58 useful=true cumulative=4050 reserved=1 left=4190253 support=Holds opposition=Fails
+attempt edit=oppose end=cancelled lease=4190253 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=4056 reserved=1 left=4190247 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=4062 reserved=1 left=4190241 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=4068 reserved=1 left=4190235 support=Open opposition=Open
+attempt edit=oppose end=complete lease=4190235 admit=5 read=61 maintain=299 search=1 log=480 check=384 output=189 stop=0 replay=61 useful=true cumulative=5487 reserved=1 left=4188816 support=Holds opposition=Holds
+attempt edit=block end=cancelled lease=4188816 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=5493 reserved=1 left=4188810 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=5499 reserved=1 left=4188804 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=5505 reserved=1 left=4188798 support=Open opposition=Open
+attempt edit=block end=complete lease=4188798 admit=5 read=62 maintain=0 search=0 log=480 check=384 output=189 stop=0 replay=1114 useful=false cumulative=6625 reserved=1 left=4187678 support=Holds opposition=Holds
+attempt edit=unblock end=cancelled lease=4187678 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=6631 reserved=1 left=4187672 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=6637 reserved=1 left=4187666 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=6643 reserved=1 left=4187660 support=Open opposition=Open
+attempt edit=unblock end=complete lease=4187660 admit=5 read=62 maintain=0 search=0 log=480 check=384 output=189 stop=0 replay=1114 useful=false cumulative=7763 reserved=1 left=4186540 support=Holds opposition=Holds
+attempt edit=withdraw end=cancelled lease=4186540 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=7768 reserved=1 left=4186535 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=7773 reserved=1 left=4186530 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=7778 reserved=1 left=4186525 support=Open opposition=Open
+attempt edit=withdraw end=complete lease=4186525 admit=4 read=60 maintain=293 search=4 log=109 check=210 output=97 stop=0 replay=60 useful=true cumulative=8555 reserved=1 left=4185748 support=Fails opposition=Holds
+attempt edit=retract end=cancelled lease=4185748 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=8559 reserved=1 left=4185744 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=8563 reserved=1 left=4185740 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=8567 reserved=1 left=4185736 support=Open opposition=Open
+attempt edit=retract end=complete lease=4185736 admit=3 read=57 maintain=231 search=1 log=104 check=206 output=97 stop=0 replay=289 useful=false cumulative=9266 reserved=1 left=4185037 support=Fails opposition=Fails
+total interrupted=true attempts=28 spend=9266 replay=2696 idle=24 native_peak=NotCounted native_retained=NotCounted
+settled edit=initial seed=false opposition=false block=false reach=neither visible=neither
+settled edit=seed seed=true opposition=false block=false reach=supported visible=supported
+settled edit=oppose seed=true opposition=true block=false reach=both visible=both
+settled edit=block seed=true opposition=true block=true reach=both visible=opposed
+settled edit=unblock seed=true opposition=true block=false reach=both visible=both
+settled edit=withdraw seed=false opposition=true block=false reach=opposed visible=opposed
+settled edit=retract seed=false opposition=false block=false reach=neither visible=neither
+peak process_bytes=4255744
+graph cycle-32 edges=32 reached_bytes=8 pending_bytes=8
+snapshot 40f3026b9dd475d4b20561f7196e84a199686c17a85c28135491d45bcbdc1037
+round edit=initial i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=initial seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=32 reads=32 repeat_reads=0
+closure edit=initial rows=0x0 reach=neither visible=neither read=485 maintain=0 search=362 log=360 check=497 proof_bytes=2960 cumulative=1704
+round edit=seed i=1 reached=0x3 pending=0x2 projected=neither
+round edit=seed i=2 reached=0x7 pending=0x4 projected=neither
+round edit=seed i=3 reached=0xf pending=0x8 projected=neither
+round edit=seed i=4 reached=0x1f pending=0x10 projected=neither
+round edit=seed i=5 reached=0x3f pending=0x20 projected=neither
+round edit=seed i=6 reached=0x7f pending=0x40 projected=neither
+round edit=seed i=7 reached=0xff pending=0x80 projected=neither
+round edit=seed i=8 reached=0x1ff pending=0x100 projected=neither
+round edit=seed i=9 reached=0x3ff pending=0x200 projected=neither
+round edit=seed i=10 reached=0x7ff pending=0x400 projected=neither
+round edit=seed i=11 reached=0xfff pending=0x800 projected=neither
+round edit=seed i=12 reached=0x1fff pending=0x1000 projected=neither
+round edit=seed i=13 reached=0x3fff pending=0x2000 projected=neither
+round edit=seed i=14 reached=0x7fff pending=0x4000 projected=neither
+round edit=seed i=15 reached=0xffff pending=0x8000 projected=neither
+round edit=seed i=16 reached=0x1ffff pending=0x10000 projected=neither
+round edit=seed i=17 reached=0x3ffff pending=0x20000 projected=neither
+round edit=seed i=18 reached=0x7ffff pending=0x40000 projected=neither
+round edit=seed i=19 reached=0xfffff pending=0x80000 projected=neither
+round edit=seed i=20 reached=0x1fffff pending=0x100000 projected=neither
+round edit=seed i=21 reached=0x3fffff pending=0x200000 projected=neither
+round edit=seed i=22 reached=0x7fffff pending=0x400000 projected=neither
+round edit=seed i=23 reached=0xffffff pending=0x800000 projected=neither
+round edit=seed i=24 reached=0x1ffffff pending=0x1000000 projected=neither
+round edit=seed i=25 reached=0x3ffffff pending=0x2000000 projected=neither
+round edit=seed i=26 reached=0x7ffffff pending=0x4000000 projected=neither
+round edit=seed i=27 reached=0xfffffff pending=0x8000000 projected=neither
+round edit=seed i=28 reached=0x1fffffff pending=0x10000000 projected=neither
+round edit=seed i=29 reached=0x3fffffff pending=0x20000000 projected=neither
+round edit=seed i=30 reached=0x7fffffff pending=0x40000000 projected=neither
+round edit=seed i=31 reached=0xffffffff pending=0x80000000 projected=supported
+round edit=seed i=32 reached=0xffffffff pending=0x0 projected=supported
+delta edit=seed seed=true opposition=false block=false first=1 early=neither pending=0x2 reject=true settled=supported visible=supported rounds=32 first_reads=32 reads=1024 repeat_reads=992
+closure edit=seed rows=0xffffffff reach=supported visible=supported read=58 maintain=145 search=1503 log=711 check=4172 proof_bytes=6504 cumulative=8293
+round edit=oppose i=1 reached=0xffffffff pending=0x0 projected=both
+delta edit=oppose seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=32 reads=32 repeat_reads=0
+closure edit=oppose rows=0xffffffff reach=both visible=both read=61 maintain=303 search=1 log=712 check=4173 proof_bytes=6504 cumulative=13543
+round edit=block i=1 reached=0xffffffff pending=0x0 projected=both
+delta edit=block seed=true opposition=true block=true first=1 early=both pending=0x0 reject=false settled=both visible=opposed rounds=1 first_reads=32 reads=32 repeat_reads=0
+closure edit=block rows=0xffffffff reach=both visible=opposed read=62 maintain=0 search=0 log=712 check=4173 proof_bytes=6504 cumulative=18490
+round edit=unblock i=1 reached=0xffffffff pending=0x0 projected=both
+delta edit=unblock seed=true opposition=true block=false first=1 early=both pending=0x0 reject=false settled=both visible=both rounds=1 first_reads=32 reads=32 repeat_reads=0
+closure edit=unblock rows=0xffffffff reach=both visible=both read=62 maintain=0 search=0 log=712 check=4173 proof_bytes=6504 cumulative=23437
+round edit=withdraw i=1 reached=0x0 pending=0x0 projected=opposed
+delta edit=withdraw seed=false opposition=true block=false first=1 early=opposed pending=0x0 reject=false settled=opposed visible=opposed rounds=1 first_reads=32 reads=32 repeat_reads=0
+closure edit=withdraw rows=0x0 reach=opposed visible=opposed read=60 maintain=297 search=4 log=393 check=498 proof_bytes=2960 cumulative=24689
+round edit=retract i=1 reached=0x0 pending=0x0 projected=neither
+delta edit=retract seed=false opposition=false block=false first=1 early=neither pending=0x0 reject=false settled=neither visible=neither rounds=1 first_reads=32 reads=32 repeat_reads=0
+closure edit=retract rows=0x0 reach=neither visible=neither read=57 maintain=235 search=1 log=393 check=497 proof_bytes=2960 cumulative=25872
+grid steps=256 spend=255 complete=false support=Open opposition=Open
+grid steps=512 spend=510 complete=false support=Open opposition=Open
+grid steps=1024 spend=1016 complete=false support=Open opposition=Open
+grid steps=2048 spend=2044 complete=false support=Open opposition=Open
+grid steps=4096 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=8192 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=16384 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=32768 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=65536 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=131072 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=262144 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=524288 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=1048576 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=2097152 spend=3453 complete=true support=Holds opposition=Fails
+grid steps=4194304 spend=3453 complete=true support=Holds opposition=Fails
+trace interrupted=false cap=4194304 open=5
+attempt edit=initial end=complete lease=4194298 admit=3 read=486 maintain=0 search=362 log=107 check=212 output=100 stop=0 replay=0 useful=true cumulative=1275 reserved=1 left=4193028 support=Fails opposition=Fails
+attempt edit=seed end=complete lease=4193028 admit=4 read=59 maintain=145 search=1503 log=480 check=417 output=189 stop=0 replay=59 useful=true cumulative=4072 reserved=1 left=4190231 support=Holds opposition=Fails
+attempt edit=oppose end=complete lease=4190231 admit=5 read=62 maintain=303 search=1 log=485 check=384 output=189 stop=0 replay=62 useful=true cumulative=5501 reserved=1 left=4188802 support=Holds opposition=Holds
+attempt edit=block end=complete lease=4188802 admit=5 read=63 maintain=0 search=0 log=485 check=384 output=189 stop=0 replay=1120 useful=false cumulative=6627 reserved=1 left=4187676 support=Holds opposition=Holds
+attempt edit=unblock end=complete lease=4187676 admit=5 read=63 maintain=0 search=0 log=485 check=384 output=189 stop=0 replay=1120 useful=false cumulative=7753 reserved=1 left=4186550 support=Holds opposition=Holds
+attempt edit=withdraw end=complete lease=4186550 admit=4 read=61 maintain=297 search=4 log=112 check=216 output=100 stop=0 replay=61 useful=true cumulative=8547 reserved=1 left=4185756 support=Fails opposition=Holds
+attempt edit=retract end=complete lease=4185756 admit=3 read=58 maintain=235 search=1 log=107 check=212 output=100 stop=0 replay=294 useful=false cumulative=9263 reserved=1 left=4185040 support=Fails opposition=Fails
+total interrupted=false attempts=7 spend=9263 replay=2716 idle=3 native_peak=NotCounted native_retained=NotCounted
+trace interrupted=true cap=4194304 open=5
+attempt edit=initial end=cancelled lease=4194298 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=9 reserved=1 left=4194294 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=13 reserved=1 left=4194290 support=Open opposition=Open
+attempt edit=initial end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=17 reserved=1 left=4194286 support=Open opposition=Open
+attempt edit=initial end=complete lease=4194286 admit=3 read=486 maintain=0 search=362 log=107 check=212 output=100 stop=0 replay=0 useful=true cumulative=1287 reserved=1 left=4193016 support=Fails opposition=Fails
+attempt edit=seed end=cancelled lease=4193016 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1292 reserved=1 left=4193011 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1297 reserved=1 left=4193006 support=Open opposition=Open
+attempt edit=seed end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=1302 reserved=1 left=4193001 support=Open opposition=Open
+attempt edit=seed end=complete lease=4193001 admit=4 read=59 maintain=145 search=1503 log=480 check=417 output=189 stop=0 replay=59 useful=true cumulative=4099 reserved=1 left=4190204 support=Holds opposition=Fails
+attempt edit=oppose end=cancelled lease=4190204 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=4105 reserved=1 left=4190198 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=4111 reserved=1 left=4190192 support=Open opposition=Open
+attempt edit=oppose end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=4117 reserved=1 left=4190186 support=Open opposition=Open
+attempt edit=oppose end=complete lease=4190186 admit=5 read=62 maintain=303 search=1 log=485 check=384 output=189 stop=0 replay=62 useful=true cumulative=5546 reserved=1 left=4188757 support=Holds opposition=Holds
+attempt edit=block end=cancelled lease=4188757 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=5552 reserved=1 left=4188751 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=5558 reserved=1 left=4188745 support=Open opposition=Open
+attempt edit=block end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=5564 reserved=1 left=4188739 support=Open opposition=Open
+attempt edit=block end=complete lease=4188739 admit=5 read=63 maintain=0 search=0 log=485 check=384 output=189 stop=0 replay=1120 useful=false cumulative=6690 reserved=1 left=4187613 support=Holds opposition=Holds
+attempt edit=unblock end=cancelled lease=4187613 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=6696 reserved=1 left=4187607 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=6702 reserved=1 left=4187601 support=Open opposition=Open
+attempt edit=unblock end=limit lease=6 admit=5 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=6708 reserved=1 left=4187595 support=Open opposition=Open
+attempt edit=unblock end=complete lease=4187595 admit=5 read=63 maintain=0 search=0 log=485 check=384 output=189 stop=0 replay=1120 useful=false cumulative=7834 reserved=1 left=4186469 support=Holds opposition=Holds
+attempt edit=withdraw end=cancelled lease=4186469 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=7839 reserved=1 left=4186464 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=7844 reserved=1 left=4186459 support=Open opposition=Open
+attempt edit=withdraw end=limit lease=5 admit=4 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=7849 reserved=1 left=4186454 support=Open opposition=Open
+attempt edit=withdraw end=complete lease=4186454 admit=4 read=61 maintain=297 search=4 log=112 check=216 output=100 stop=0 replay=61 useful=true cumulative=8643 reserved=1 left=4185660 support=Fails opposition=Holds
+attempt edit=retract end=cancelled lease=4185660 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=8647 reserved=1 left=4185656 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=8651 reserved=1 left=4185652 support=Open opposition=Open
+attempt edit=retract end=limit lease=4 admit=3 read=0 maintain=0 search=0 log=0 check=0 output=0 stop=1 replay=0 useful=false cumulative=8655 reserved=1 left=4185648 support=Open opposition=Open
+attempt edit=retract end=complete lease=4185648 admit=3 read=58 maintain=235 search=1 log=107 check=212 output=100 stop=0 replay=294 useful=false cumulative=9371 reserved=1 left=4184932 support=Fails opposition=Fails
+total interrupted=true attempts=28 spend=9371 replay=2716 idle=24 native_peak=NotCounted native_retained=NotCounted
+settled edit=initial seed=false opposition=false block=false reach=neither visible=neither
+settled edit=seed seed=true opposition=false block=false reach=supported visible=supported
+settled edit=oppose seed=true opposition=true block=false reach=both visible=both
+settled edit=block seed=true opposition=true block=true reach=both visible=opposed
+settled edit=unblock seed=true opposition=true block=false reach=both visible=both
+settled edit=withdraw seed=false opposition=true block=false reach=opposed visible=opposed
+settled edit=retract seed=false opposition=false block=false reach=neither visible=neither
+peak process_bytes=4272128

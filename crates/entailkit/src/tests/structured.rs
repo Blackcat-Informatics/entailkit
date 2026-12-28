@@ -14,13 +14,16 @@ use core::fmt::Write;
 
 use entailkit_core::Arena;
 use entailkit_datalog::Halt;
+use entailkit_entailment::{GraphFault, Unread};
 use entailkit_kernel::Refusal;
+use entailkit_rdf::GraphError;
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::{
-    Bound, Cause, ContractError, Diagnostic, Digest, Fragment, HandleError, Incompatibility, Kind,
-    Mismatch, Models, Negation, Rejection, RequestError, SourcePath, Stop, Syntax, TermError,
-    TermStore, TheoryError, Unsupported, Unverified,
+    Bound, Cancellation, Cause, ChaseFault, ContractError, Denial, Diagnostic, Digest, Fragment,
+    HandleError, Incompatibility, Kind, Mismatch, Models, Negation, Refused, Rejection,
+    RequestError, SourcePath, Stop, Syntax, TermError, TermStore, TheoryError, Uncertain,
+    Unsupported, Unverified,
 };
 
 /// A visit written out: the code, then each field as `name=kind:value`. A
@@ -128,7 +131,7 @@ const STEPS: Bound = Bound {
 const STEPS_READ: &str = "bound name=code:steps limit=unsigned:8 observed=unsigned:9";
 
 /// The nested values whose fields a constant fixes.
-const NESTED: [(&dyn StructuredError, &str); 5] = [
+const NESTED: &[(&dyn StructuredError, &str)] = &[
     (&STEPS, STEPS_READ),
     (
         &Syntax::SignedRules.descriptor(),
@@ -152,10 +155,18 @@ const NESTED: [(&dyn StructuredError, &str); 5] = [
         },
         "unsupported-variable rule=unsigned:2 variable=unsigned:3",
     ),
+    (
+        &Unsupported::Existential { rule: 2 },
+        "unsupported-existential rule=unsigned:2",
+    ),
+    (
+        &Unsupported::Uncertified { rule: 2 },
+        "unsupported-uncertified rule=unsigned:2",
+    ),
 ];
 
 /// The layers whose fields a constant fixes.
-const LAYERS: [(&dyn StructuredError, &str); 10] = [
+const LAYERS: &[(&dyn StructuredError, &str)] = &[
     (
         &Cause::Theory(TheoryError::NotProposition),
         "cause-theory cause=cause:(theory-not-proposition)",
@@ -167,6 +178,10 @@ const LAYERS: [(&dyn StructuredError, &str); 10] = [
     (
         &Cause::Request(RequestError::Continuation),
         "cause-request cause=cause:(request-continuation)",
+    ),
+    (
+        &Cause::Graph(GraphFault::Subject),
+        "cause-graph cause=cause:(graph-fault-subject)",
     ),
     (
         &Unverified::Mismatch(Mismatch::Holds),
@@ -202,7 +217,7 @@ const LAYERS: [(&dyn StructuredError, &str); 10] = [
 ];
 
 /// The handle, term and theory errors whose fields a constant fixes.
-const TERMS: [(&dyn StructuredError, &str); 13] = [
+const TERMS: &[(&dyn StructuredError, &str)] = &[
     (
         &HandleError::OutOfRange {
             index: 7,
@@ -247,6 +262,12 @@ const TERMS: [(&dyn StructuredError, &str); 13] = [
         &TheoryError::NegationNotSelected,
         "theory-negation-not-selected",
     ),
+    (&TheoryError::DisjunctiveHead, "theory-disjunctive-head"),
+    (&TheoryError::EmptyHead, "theory-empty-head"),
+    (
+        &TheoryError::NegationAsFailure,
+        "theory-negation-as-failure",
+    ),
     (
         &TheoryError::OutsideFragment(Fragment::VariableHead),
         "theory-outside-fragment fragment=code:variable-head",
@@ -255,7 +276,7 @@ const TERMS: [(&dyn StructuredError, &str); 13] = [
 ];
 
 /// The contract and request errors whose fields a constant fixes.
-const REQUESTS: [(&dyn StructuredError, &str); 9] = [
+const REQUESTS: &[(&dyn StructuredError, &str)] = &[
     (
         &ContractError::Incompatible(Incompatibility::FailureWithoutClosure),
         "contract-incompatible incompatibility=code:failure-without-closure",
@@ -277,13 +298,14 @@ const REQUESTS: [(&dyn StructuredError, &str); 9] = [
         "request-question cause=cause:(handle-full)",
     ),
     (&RequestError::Continuation, "request-continuation"),
+    (&RequestError::ChasedSelection, "request-chased-selection"),
     (&RequestError::CeilingReached, "request-ceiling-reached"),
     (&RequestError::Unaccounted, "request-unaccounted"),
     (&RequestError::Unfunded, "request-unfunded"),
 ];
 
 /// The stops and the failed checks whose fields a constant fixes.
-const CHECKS: [(&dyn StructuredError, &str); 26] = [
+const CHECKS: &[(&dyn StructuredError, &str)] = &[
     (
         &Stop::BudgetExhausted(STEPS),
         "stop-budget-exhausted bound=record:(bound name=code:steps limit=unsigned:8 \
@@ -362,6 +384,29 @@ const CHECKS: [(&dyn StructuredError, &str); 26] = [
     ),
     (&Mismatch::Conclusion, "mismatch-conclusion"),
     (
+        &Mismatch::Identity { step: 4 },
+        "mismatch-identity step=unsigned:4",
+    ),
+    (
+        &Mismatch::Levels {
+            expected: 2,
+            found: 1,
+        },
+        "mismatch-levels expected=unsigned:2 found=unsigned:1",
+    ),
+    (
+        &Mismatch::Base { claim: 5 },
+        "mismatch-base claim=unsigned:5",
+    ),
+    (
+        &Mismatch::Level { rule: 6 },
+        "mismatch-level rule=unsigned:6",
+    ),
+    (
+        &Mismatch::Lower { height: 3 },
+        "mismatch-lower height=unsigned:3",
+    ),
+    (
         &Mismatch::Table { table: 5 },
         "mismatch-table table=unsigned:5",
     ),
@@ -395,6 +440,23 @@ const CHECKS: [(&dyn StructuredError, &str); 26] = [
     ),
     (&Mismatch::Law { rule: 2 }, "mismatch-law rule=unsigned:2"),
     (&Mismatch::Holds, "mismatch-holds"),
+    (&Mismatch::Uncovered, "mismatch-uncovered"),
+    (
+        &Mismatch::Repeated { table: 4, row: 3 },
+        "mismatch-repeated table=unsigned:4 row=unsigned:3",
+    ),
+    (
+        &Mismatch::Unfounded { table: 3, row: 7 },
+        "mismatch-unfounded table=unsigned:3 row=unsigned:7",
+    ),
+    (
+        &Mismatch::Termination(Uncertain::Schedule),
+        "mismatch-termination cause=cause:(uncertain-schedule)",
+    ),
+    (
+        &Mismatch::Chase(ChaseFault::Active { rule: 1 }),
+        "mismatch-chase cause=cause:(chase-active rule=unsigned:1)",
+    ),
 ];
 
 /// INVARIANT: a nested value reads as its documented record. A handle reads
@@ -423,7 +485,7 @@ fn a_nested_value_reads_as_its_documented_record() {
         read(&atom)
     );
     assert_eq!(read(&operand), expected);
-    assert_reads(&NESTED);
+    assert_reads(NESTED);
 }
 
 /// INVARIANT: every registered alternative reads with a documented facet
@@ -503,7 +565,7 @@ fn a_diagnostic_reads_as_its_kind_path_bound_and_cause() {
     let expected =
         format!("unverified-input cause=cause:(rejection diagnostics=[cause:({bounded_read})])");
     assert_eq!(read(&input), expected);
-    assert_reads(&LAYERS);
+    assert_reads(LAYERS);
 }
 
 /// INVARIANT: each handle, term and theory error reads with its documented
@@ -538,7 +600,7 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
     );
     assert_eq!(read(&ill_sorted), expected);
 
-    let named: [(&dyn StructuredError, &str); 6] = [
+    assert_reads(&[
         (
             &TermError::ConflictingSymbol { name: "lt".into() },
             "term-conflicting-symbol name=identifier:lt",
@@ -567,9 +629,26 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
             &TheoryError::RepeatedVariable { name: "v".into() },
             "theory-repeated-variable name=identifier:v",
         ),
-    ];
-    assert_reads(&named);
-    assert_reads(&TERMS);
+        (
+            &TheoryError::UnboundHeadVariable { name: "v".into() },
+            "theory-unbound-head-variable name=identifier:v",
+        ),
+        (
+            &TheoryError::ExistentialInBody { name: "v".into() },
+            "theory-existential-in-body name=identifier:v",
+        ),
+        (
+            &TheoryError::ExistentialNotInHead { name: "v".into() },
+            "theory-existential-not-in-head name=identifier:v",
+        ),
+        (
+            &TheoryError::ForbiddenHead {
+                relation: "lt".into(),
+            },
+            "theory-forbidden-head relation=identifier:lt",
+        ),
+    ]);
+    assert_reads(TERMS);
 }
 
 /// INVARIANT: each contract and request error reads with its documented
@@ -587,7 +666,19 @@ fn each_contract_and_request_error_reads_with_its_documented_fields() {
         bytes(&requested)
     );
     assert_eq!(read(&mismatch), expected);
-    let named: [(&dyn StructuredError, &str); 3] = [
+    let stale = RequestError::StaleSnapshot {
+        expected: prepared,
+        found: requested,
+    };
+    assert_eq!(
+        read(&stale),
+        format!(
+            "request-stale-snapshot expected={} found={}",
+            bytes(&prepared),
+            bytes(&requested)
+        )
+    );
+    assert_reads(&[
         (
             &ContractError::ScopeNotGranted {
                 scope: "audit".into(),
@@ -606,9 +697,14 @@ fn each_contract_and_request_error_reads_with_its_documented_fields() {
             },
             "request-scope-not-selected scope=identifier:audit",
         ),
-    ];
-    assert_reads(&named);
-    assert_reads(&REQUESTS);
+        (
+            &RequestError::OutsideInvestigation {
+                scope: "audit".into(),
+            },
+            "request-outside-investigation scope=identifier:audit",
+        ),
+    ]);
+    assert_reads(REQUESTS);
 }
 
 /// INVARIANT: each stop and each failed check reads with its documented
@@ -623,5 +719,217 @@ fn each_stop_and_failed_check_reads_with_its_documented_fields() {
         bytes(&found)
     );
     assert_eq!(read(&snapshot), read_snapshot);
-    assert_reads(&CHECKS);
+    assert_reads(CHECKS);
+}
+
+/// A refused branch exposes the denial and the identity and work of any
+/// continuation that it returns.
+#[test]
+fn a_refused_branch_preserves_the_reason_and_the_returned_continuation() {
+    let rejection = Rejection::new(vec![Diagnostic::new(
+        Kind::Refused,
+        SourcePath::root(),
+        Cause::Request(RequestError::Unfunded),
+    )]);
+    let mut refused = Refused {
+        denial: Denial::Rejected(rejection),
+        continuation: None,
+    };
+    assert_eq!(
+        read(&refused),
+        "refused cause=cause:(denial-rejected cause=cause:(rejection \
+        diagnostics=[cause:(diagnostic kind=code:refused path=[] bound=absent \
+        cause=cause:(cause-request cause=cause:(request-unfunded)))])) continuation=absent"
+    );
+
+    let case = super::ordered();
+    let theory = case.order.prepare().unwrap();
+    let request = super::request(case.query);
+    let report = super::engine().investigate(&theory, &request, &Cancellation::new());
+    let held = report.continuation.unwrap();
+    let expected = format!(
+        "refused cause=cause:(denial-stopped cause=cause:(stop-cancelled)) \
+            continuation=record:(continuation snapshot={} question={} steps=unsigned:{})",
+        bytes(&held.snapshot()),
+        bytes(&held.question()),
+        held.work().steps
+    );
+    refused.denial = Denial::Stopped(Stop::Cancelled);
+    refused.continuation = Some(held);
+    assert_eq!(read(&refused), expected);
+}
+
+/// A host can distinguish graph binding errors from faults in a graph
+/// given to a regime and follow the diagnostics of an unread graph.
+#[test]
+fn graph_readers_name_the_fault_and_preserve_its_causes() {
+    let faults = Unread::Faults(vec![Diagnostic::new(
+        Kind::InvalidInput,
+        SourcePath::root()
+            .field("triples")
+            .index(2)
+            .field("subject"),
+        GraphFault::Subject,
+    )]);
+    assert_reads(&[
+        (&GraphError::Unbound, "graph-unbound"),
+        (&GraphError::Ambiguous, "graph-ambiguous"),
+        (&GraphError::Term, "graph-term"),
+        (&GraphError::NotTripleTerm, "graph-not-triple-term"),
+        (&GraphError::UnboundScope, "graph-unbound-scope"),
+        (&GraphError::AmbiguousScope, "graph-ambiguous-scope"),
+        (&GraphError::NotReifier, "graph-not-reifier"),
+        (
+            &GraphError::Draft(HandleError::Full),
+            "graph-draft cause=cause:(handle-full)",
+        ),
+        (
+            &GraphFault::Full(HandleError::Full),
+            "graph-fault-full cause=cause:(handle-full)",
+        ),
+        (
+            &Unread::Stopped(Stop::Cancelled),
+            "unread-stopped cause=cause:(stop-cancelled)",
+        ),
+        (
+            &faults,
+            "unread-faults diagnostics=[cause:(diagnostic kind=code:invalid-input \
+            path=[code:triples unsigned:2 code:subject] bound=absent cause=cause:(graph-fault-subject))]",
+        ),
+    ]);
+}
+
+/// A failed termination certificate identifies the obligation it failed
+/// and distinguishes the positions, rules and identities involved.
+#[test]
+fn a_termination_fault_identifies_the_failed_obligation() {
+    let (expected, found) = (Digest::of(b"expected"), Digest::of(b"found"));
+    let identities = format!("expected={} found={}", bytes(&expected), bytes(&found));
+    assert_reads(&[
+        (
+            &Uncertain::Law {
+                expected: 1,
+                found: 2,
+            },
+            "uncertain-law expected=unsigned:1 found=unsigned:2",
+        ),
+        (
+            &Uncertain::Program { expected, found },
+            &format!("uncertain-program {identities}"),
+        ),
+        (&Uncertain::Schedule, "uncertain-schedule"),
+        (
+            &Uncertain::Source { expected, found },
+            &format!("uncertain-source {identities}"),
+        ),
+        (
+            &Uncertain::Position { entry: 3 },
+            "uncertain-position entry=unsigned:3",
+        ),
+        (
+            &Uncertain::Unranked { rule: 2 },
+            "uncertain-unranked rule=unsigned:2",
+        ),
+        (
+            &Uncertain::Order { rule: 1 },
+            "uncertain-order rule=unsigned:1",
+        ),
+        (
+            &Uncertain::Flow {
+                written: 2,
+                read: 3,
+            },
+            "uncertain-flow written=unsigned:2 read=unsigned:3",
+        ),
+        (
+            &Uncertain::Unreached {
+                rule: 1,
+                variable: 2,
+            },
+            "uncertain-unreached rule=unsigned:1 variable=unsigned:2",
+        ),
+        (
+            &Uncertain::Reach { entry: 5 },
+            "uncertain-reach entry=unsigned:5",
+        ),
+        (
+            &Uncertain::Escape { entry: 2, rule: 1 },
+            "uncertain-escape entry=unsigned:2 rule=unsigned:1",
+        ),
+        (
+            &Uncertain::Precedence { entry: 1, rule: 2 },
+            "uncertain-precedence entry=unsigned:1 rule=unsigned:2",
+        ),
+        (
+            &Uncertain::Block { entry: 7 },
+            "uncertain-block entry=unsigned:7",
+        ),
+        (
+            &Uncertain::Replay { entry: 1, step: 4 },
+            "uncertain-replay entry=unsigned:1 step=unsigned:4",
+        ),
+        (
+            &Uncertain::Open { entry: 8 },
+            "uncertain-open entry=unsigned:8",
+        ),
+    ]);
+}
+
+/// A failed chase distinguishes an absent question from a question with a
+/// digest and identifies the witness, step or rule of every other fault.
+#[test]
+fn a_chase_fault_names_its_question_or_position() {
+    let digest = Digest::of(b"question");
+    let question = bytes(&digest);
+    assert_reads(&[
+        (
+            &ChaseFault::Question {
+                expected: None,
+                found: Some(digest),
+            },
+            &format!("chase-question expected=absent found={question}"),
+        ),
+        (
+            &ChaseFault::Question {
+                expected: Some(digest),
+                found: None,
+            },
+            &format!("chase-question expected={question} found=absent"),
+        ),
+        (
+            &ChaseFault::Witness { witness: 1 },
+            "chase-witness witness=unsigned:1",
+        ),
+        (
+            &ChaseFault::Twin { witness: 2 },
+            "chase-twin witness=unsigned:2",
+        ),
+        (
+            &ChaseFault::Orphan { witness: 3 },
+            "chase-orphan witness=unsigned:3",
+        ),
+        (&ChaseFault::Kind { step: 4 }, "chase-kind step=unsigned:4"),
+        (
+            &ChaseFault::Created { step: 5 },
+            "chase-created step=unsigned:5",
+        ),
+        (&ChaseFault::Atom { step: 6 }, "chase-atom step=unsigned:6"),
+        (
+            &ChaseFault::Unlisted { step: 7 },
+            "chase-unlisted step=unsigned:7",
+        ),
+        (
+            &ChaseFault::Again { step: 8 },
+            "chase-again step=unsigned:8",
+        ),
+        (&ChaseFault::Pass { step: 9 }, "chase-pass step=unsigned:9"),
+        (
+            &ChaseFault::Satisfied { step: 10 },
+            "chase-satisfied step=unsigned:10",
+        ),
+        (
+            &ChaseFault::Active { rule: 11 },
+            "chase-active rule=unsigned:11",
+        ),
+    ]);
 }

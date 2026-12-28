@@ -179,6 +179,11 @@
       "package": "entailkit-chase",
       "stage": "B",
       "dependencies": [
+        "core",
+        "terms",
+        "ir",
+        "evidence",
+        "relations",
         "datalog"
       ],
       "goal": "Existential triggers, witnesses and termination analysis",
@@ -423,6 +428,11 @@
       "stage": "C",
       "dependencies": [
         "rdf",
+        "core",
+        "terms",
+        "ir",
+        "evidence",
+        "datalog",
         "chase",
         "theories"
       ],
@@ -502,6 +512,8 @@
         "kernel",
         "session",
         "datalog",
+        "chase",
+        "entailment",
         "investigation"
       ],
       "goal": "Public entry points, strategy registration and result views",

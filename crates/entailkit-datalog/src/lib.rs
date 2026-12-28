@@ -10,7 +10,9 @@
 //! conclusions is evaluated to its least model. The function proposes a
 //! derivation for each sign the question follows with and one
 //! interpretation for the signs it does not follow with. It decides
-//! nothing: a caller reports only what a checker accepts.
+//! nothing: a caller reports only what a checker accepts. [`saturate`]
+//! runs the same evaluation and proposes every row of one relation with one
+//! derivation for all of them.
 //!
 //! The derived facts live in a [`Materialization`] the caller keeps. A
 //! stopped evaluation continues from it, and a completed one is maintained
@@ -30,6 +32,18 @@
 //! literal that reads the newest facts, then by the rows the body literals
 //! read in body order.
 //!
+//! A caller asks with [`Proofs`] for the derivations the state kept or for
+//! derivations of least height. The state keeps no height. Least heights are
+//! computed for the call that asks: the relations the question depends on
+//! are evaluated again as one stratum, whose commits add the facts of each
+//! height in turn, up to the height of the question.
+//!
+//! An [`Instance`] runs the same rounds over a whole theory for a chase. It
+//! closes the rows under the rules with no existential variable, finds the
+//! ways a body holds, and takes rows that a caller gives as the start of the
+//! next pass. It covers no existential rule itself. Its rows live in
+//! [`Passes`] that the caller keeps, and a stopped run continues from them.
+//!
 //! A step of work is a term, a claim or a rule read, a part of a fact
 //! built, or a line of 64 bytes of a run, of solutions or of candidate
 //! rows read or written.
@@ -39,6 +53,8 @@
 extern crate alloc;
 
 mod commit;
+mod heights;
+mod instance;
 mod maintain;
 mod program;
 mod propose;
@@ -48,11 +64,12 @@ mod state;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
-use entailkit_evidence::{Body, Charge, Meter, Mismatch, Stop, Unsupported};
+use entailkit_evidence::{Body, Charge, Closure, Meter, Mismatch, Stop, Unsupported};
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
-use entailkit_terms::TermError;
+use entailkit_terms::{SymbolId, TermError};
 use thin_rust_error::StructuredError;
 
+pub use instance::{Ground, Instance, Passes, Pattern, spend};
 pub use state::Materialization;
 
 /// Why an evaluation proposes nothing.
@@ -96,12 +113,34 @@ impl From<TermError> for Halt {
     }
 }
 
+/// Which derivation of a sign that the question follows with is proposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proofs {
+    /// The derivation that the state kept. It can differ with the calls
+    /// that filled the state, and a lower one can exist.
+    Kept,
+    /// A derivation of least height, as an
+    /// [`Explanation`](entailkit_evidence::Explanation) with the evidence
+    /// that none is lower.
+    ///
+    /// Each fact of the derivation has a derivation of least height. A
+    /// claim in force that states the fact comes before every rule, and the
+    /// least such claim by identity is taken. Of the rule applications that
+    /// conclude the fact at its least height, the one taken is the least by
+    /// the identity of the rule, then by the place of the last body literal
+    /// that reads a fact of the height below, then by the rows the body
+    /// literals read, compared in body order by the digests of their terms.
+    /// The explanation therefore follows the theory, the question and the
+    /// selected scopes, and not the calls that filled the state.
+    LeastHeight,
+}
+
 /// Proposes evidence about a question from the asserted claims of the
 /// selected scopes.
 ///
-/// The proposals are a derivation for each sign the question follows with,
-/// positive first, and then one interpretation when it does not follow
-/// with some sign. The interpretation holds every row of every signed
+/// The proposals are the derivation that `proofs` asks for, for each sign
+/// the question follows with, positive first, and then one interpretation
+/// when it does not follow with some sign. The interpretation holds every row of every signed
 /// relation that an open sign of the question depends on.
 ///
 /// `state` holds the facts derived so far and the call continues from
@@ -119,7 +158,10 @@ impl From<TermError> for Halt {
 /// rule and every claim of the theory, reads the rules the question
 /// depends on and reserves that reading, so a call that continues
 /// consumes that work again. The proposals are no part of the state: the
-/// call that returns them builds them in full.
+/// call that returns them builds them in full. That holds for the least
+/// heights too: every call that asks for them evaluates the relations the
+/// question depends on again, from the claims in force up to the height of
+/// the question, and keeps none of it.
 ///
 /// The call attributes its reservations: the theory, the constants and
 /// the selected scopes to [`Charge::Reading`], a change of the selection
@@ -137,7 +179,8 @@ impl From<TermError> for Halt {
 /// Returns [`Halt::Stopped`] when the meter refuses a reservation;
 /// [`Halt::Unsupported`] when a rule or a claim in force that the question
 /// depends on has an argument that is neither a constant nor a rule
-/// variable, or a rule whose body does not bind one of its variables; and
+/// variable, or a rule whose body does not bind one of its variables, or
+/// when any rule of the theory has an existential variable; and
 /// [`Halt::Failed`] for a question of another theory and for a state that
 /// was filled for other relations than those of the question. A call that
 /// fails can leave the state part way through a step, so a caller does
@@ -147,26 +190,72 @@ pub fn evaluate(
     question: &Query,
     premises: &[ScopeId],
     state: &mut Materialization,
+    proofs: Proofs,
     meter: &mut dyn Meter,
 ) -> Result<Vec<Body>, Halt> {
     let mut reader = program::Reader { theory, meter };
     reader.meter.attribute(Charge::Reading);
-    let program = reader.program(question)?;
+    let goal = reader.goal(question)?;
+    let program = reader.program(question.relation)?;
+    let selected = complete(&program, premises, state, &mut reader)?;
+    reader.meter.attribute(Charge::Evidence);
+    propose::propose(&program, state, &mut reader, &selected, &goal, proofs)
+}
+
+/// Proposes the closure of the selected scopes for one relation: every row
+/// that supports it.
+///
+/// The proposal holds a table for the relation and for every signed
+/// relation its rules depend on, and one derivation that concludes every
+/// row of those tables. The evaluation, its state, its charges and its
+/// stops are those of [`evaluate`] for a question about the relation, and a
+/// state passes from one function to the other.
+///
+/// # Errors
+///
+/// Returns the [`Halt`] that [`evaluate`] returns, and
+/// [`Halt::Failed`] for a relation of another theory.
+pub fn saturate(
+    theory: &PreparedTheory,
+    relation: SymbolId,
+    premises: &[ScopeId],
+    state: &mut Materialization,
+    meter: &mut dyn Meter,
+) -> Result<Closure, Halt> {
+    theory.terms().symbol_type(relation)?;
+    let mut reader = program::Reader { theory, meter };
+    reader.meter.attribute(Charge::Reading);
+    let program = reader.program(relation)?;
+    let selected = complete(&program, premises, state, &mut reader)?;
+    reader.meter.attribute(Charge::Evidence);
+    propose::closure(&program, state, &mut reader, &selected)
+}
+
+/// Takes a state to the least model of a program under the selected scopes,
+/// and returns the selection.
+fn complete(
+    program: &program::Program<'_>,
+    premises: &[ScopeId],
+    state: &mut Materialization,
+    reader: &mut program::Reader<'_, '_>,
+) -> Result<BTreeSet<ScopeId>, Halt> {
     reader.meter.reserve(premises.len() as u64)?;
     let selected: BTreeSet<ScopeId> = premises.iter().copied().collect();
     if state.is_empty() {
-        let dictionary = reader.constants(&program)?;
+        let dictionary = reader.constants(program, Vec::new())?;
         state.begin(&program.nodes, &selected, dictionary);
         reader.meter.applied();
     } else if state.nodes == program.nodes {
-        maintain::rebase(&program, state, &mut reader, &selected)?;
+        maintain::rebase(program, state, reader, &selected)?;
     } else {
         return Err(Halt::Failed(Mismatch::Foreign));
     }
     reader.meter.attribute(Charge::Reading);
-    let lowered = rounds::lower(&program, state, &mut reader)?;
+    let mut lowered = Vec::with_capacity(program.strata.len());
+    for stratum in &program.strata {
+        lowered.push(rounds::lower(&stratum.plans, &state.dictionary, reader)?);
+    }
     reader.meter.attribute(Charge::Search);
-    rounds::run(&program, &lowered, state, &mut reader, &selected)?;
-    reader.meter.attribute(Charge::Evidence);
-    propose::propose(&program, state, &mut reader, &selected)
+    rounds::run(program, &lowered, state, reader, &selected)?;
+    Ok(selected)
 }

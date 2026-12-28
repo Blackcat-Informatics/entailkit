@@ -2,15 +2,148 @@
 
 Use one arbitrary-arity relational evaluator for rules, RDF regimes, supported validation inference and canonical forward programs. Compile argument types, equality policy, declared modes, indexes, never-derive guards and annotation algebra once. Select positive least-model, stratified negation, closed aggregates or a separate well-founded interpretation.
 
+## Rules and admission
+
+A rule holds for all values of its universal variables. Its body is a conjunction of positive atoms, and a literal over a signed relation is a positive atom. Its head is one atom, a conjunction of atoms, or a conjunction with existentially quantified variables. A conjunction with no existential variable means one rule for each of its atoms, and admission lowers it to those rules. An existential head is one rule, because its atoms hold of the same witnesses.
+
+A never-derive declaration names a relation that no rule may conclude, with either sign. A claim about the relation stays admissible. The declarations are part of the identity of the theory.
+
+Admission refuses each of these by name:
+
+| Refusal | Clause |
+|---|---|
+| `DisjunctiveHead` | The head is a disjunction |
+| `EmptyHead` | The head states no atom, so the clause is a denial or says nothing |
+| `NegationAsFailure` | The body negates an atom as failure |
+| `UnboundHeadVariable` | A head variable is neither in the body nor existential |
+| `ExistentialInBody` | The body uses an existential variable |
+| `ExistentialNotInHead` | The head does not use an existential variable |
+| `ForbiddenHead` | The head concludes a relation that is declared never derived |
+
+A theory with an existential rule is evaluated by [the restricted chase](#the-restricted-chase) and by nothing else. An explanation of least height and a closure of one relation are not defined for it, and the checker refuses every derivation, explanation and interpretation about it.
+
 ## Saturation
 
 Compute strongly connected components. For each stratum, seed base facts, evaluate delta variants, consolidate candidates and commit the deterministic set of new derivations. Charge enumeration and memory independently of committed derivations. Negated reads and complete-group aggregates require completed dependencies. Reject an unstratified request under a stratified contract. Track complete provenance or disclose omitted evidence.
 
-Use the restricted chase with Datalog-first scheduling. Saturate ordinary consequences before testing existential triggers against the closed snapshot. Examine all deltas since the previous witness pass. Mint a stable witness only for a still-unsatisfied obligation. Record source rule, frontier, origin, equality dependencies and blocking reason. Resume before advancing a stratum.
+`Engine::investigate` evaluates positive rules to their least model over the claims of the selected scopes. The kernel replays each derivation, and it accepts an absence only from an interpretation of the relations the question depends on that holds each of their selected claims and is closed under each of their rules. The logic `datalog.positive` is limited in the [logic catalog](../contracts/logic-catalog.json). It has these bounds:
+
+- A question is one atom over constants. No operation returns the bindings of an open question.
+- Each operand of a rule atom is a constant or a rule variable, and each operand of a claim is a constant. The body of a rule binds every universal variable of the rule.
+- A stopped attempt returns no unchecked fact. `Investigation` delivers the evidence that the kernel checked before the stop, and the other side of the question stays open.
+
+## The restricted chase
+
+`Engine::investigate` answers a question of a theory with an existential rule by a chase of the whole theory from the claims of the selected scopes. The chase runs only with a [termination certificate](#certification) that the kernel accepted. The logic `chase.restricted` is limited in the [logic catalog](../contracts/logic-catalog.json). It has these bounds:
+
+- A theory is refused unless one of [three termination criteria](#certification) covers its rules. The third is the criterion defined here.
+- No operation maintains a chase when the selected scopes or the claims change.
+- `Engine::explain` reports a theory with an existential rule as unsupported.
+- The kernel accepts a model of the claims and the rules that sound firings reach. It does not check that the rows are exactly those of the schedule.
+- `Engine::investigate` returns no chase as RDF. A witness is a value with its identity in the evidence. [A materialization](#entailment-regimes) returns the witnesses of its own rules as blank nodes.
+- The speed of the chase and of the certification is not measured.
+
+**Schedule.** The schedule is named `datalog-first/snapshot/v1`. Pass zero closes the claims under the rules with no existential variable. The chase then tests every trigger against that closed instance. All active triggers fire together, their head atoms start the next pass, and the pass closes the rows again under the rules with no existential variable. The chase ends with the first pass that leaves no trigger active.
+
+**Triggers.** The frontier of an existential rule is the list of the universal variables that its head uses. A trigger is a rule with a value for each frontier variable under which its body holds. It is active when no values of the existential variables make every head atom a row. A head that is satisfied in part fires whole. Two ways in which a body holds with one frontier are one trigger.
+
+**Witnesses.** A trigger that fires creates one witness for each existential variable. The identity of a witness is a digest of the identity of the rule, the ordinal of the variable and the identities of the frontier values in the order of the variables. A witness is a value of its own kind. It is no term of the theory, so no name of a constant can equal it.
+
+**Order.** The rows and the witnesses do not depend on the order of the rules, the claims or the triggers, and they do not depend on the question. The closure under the rules with no existential variable is a least model, which is one set in every order. Whether a trigger is active is a function of that set, and no trigger of a pass sees a row that another trigger of the pass adds. The rows of a pass are therefore a function of the rows of the pass before it.
+
+**Cost of the snapshot.** Two triggers of one pass can each create a witness where a chase that applies one trigger after another creates one. For `C(x) → ∃y R(x,y)` and `C(x) → ∃y R(x,y) ∧ D(y)`, the snapshot creates two witnesses for each member of `C`. A sequential chase that takes the second rule first creates one. The two results answer every question over constants alike, because each maps into the other with every constant kept.
+
+**Evaluation.** The rounds of the Datalog evaluator close each pass. They read the rows that the last pass gave as the newest facts, so no pass repeats the joins of an earlier one. A trigger is tested only when its body reads a row of the last pass: an earlier trigger was satisfied or has fired, and no row is removed.
+
+**Answers.** An atom of the question that is a row follows. An atom that is no row does not follow once the kernel has accepted the whole chase. A run that stops at its ceiling or on cancellation reports the stop and an undetermined answer. It returns no rows and no absence, and it carries a continuation.
+
+**Never derived.** Admission refuses a rule with a head atom over a relation that the theory declares never derived, inside a conjunction and under an existential included. The rows of such a relation are its claims. No firing adds one.
+
+**Binding and replay.** The certificate names the program, the schedule and the source: the snapshot of the theory with the selected scopes. The evidence also names the question, or none when a materialization runs the chase. The evidence of a chase does not pass to another theory, selection or question. `Engine::verify` and `Investigation::verify` replay evidence that a caller holds from the prepared theory, the question and the selected scopes. The kernel checks the certificate against the rules and then the rows and the firings against the claims, the rules and the certificate. It runs neither the chase nor the certification. The evidence of a resumed chase is that of an uninterrupted one and replays alike. Evidence names the terms and the positions of one prepared theory in one process and has no stored form.
+
+**Stopping and resuming.** `Engine::resume` and `Investigation::extend` continue a chase from the continuation of an earlier attempt. The state of a chase changes only in whole steps whose work is reserved first:
+
+- The opening. The theory is certified, the kernel accepts the certificate, the theory is read and pass zero opens. An attempt that stops before all of this is done keeps none of it.
+- An entry of claims. In pass zero the asserted claims of the selected scopes become rows, for the relations of one stratum together, before the first commit of that stratum.
+- A commit. One round of the rules with no existential variable adds its rows.
+- A firing of a pass. The witnesses and the head atoms of all active triggers open the next pass together. An attempt that stops before all of them are reserved keeps none of them, and the next attempt tests the triggers of the pass again.
+- The end. The last pass is found to leave no trigger active.
+
+A resumed chase repeats no whole step. It ends with the rows, the passes, the witnesses, the evidence and the evidence identity of an uninterrupted chase, wherever the attempts before it stopped. The work after the last whole step is taken again. An attempt that stops in the certification is stopped and refuses nothing: the search keeps no part of its result, and the next attempt starts it again.
+
+The continuation holds the accepted certificate and the state of the chase. The kernel checks that certificate again in each resumed attempt, before any pass and as part of the [reading](../contracts/envelopes.md#implemented-step-account) that every attempt pays. A certificate that fails ends the attempt as a failure that names the first obligation at fault. The attempt that completes the chase builds the evidence and has the kernel check all of it.
+
+A continuation is bound to the prepared theory, the question and the scopes its chase began with. A request that names another is refused, and the continuation comes back unchanged. A chase over other scopes starts from nothing. When a claim leaves, a trigger that it satisfied can become active and a witness can lose its trigger, and no operation here maintains either.
+
+## Entailment regimes
+
+`Engine::materialize` returns the closure of an RDF 1.2 graph under simple entailment, RDF or RDFS. The `entailment` package states the graph, the axioms and the rules as one theory over a ternary relation of subject, predicate and object, because the rules of RDFS quantify over predicates. Each term is one constant named by its content, a blank node, a literal and a triple term included. A theory with no existential rule is saturated by the evaluator that answers every other question. A theory with one is closed by [the restricted chase](#the-restricted-chase), and by nothing else, once the kernel has accepted its termination certificate.
+
+| Profile | Rules that run | Axioms | Rules of the regime that do not run |
+|---|---|---|---|
+| Simple | None | None | None |
+| RDF | `rdfD1`, `rdfD1a`, `rdfD2` | RDF | None |
+| RDFS | `rdfD1`, `rdfD1a`, `rdfD2`, `rdfs1` to `rdfs14a` | RDF and RDFS | None |
+| RDFS, six rules | `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9`, `rdfs11` | None | Every other rule of RDFS |
+
+The rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
+
+**New blank nodes.** Four rules create a node. Relations beside that of the triples name what each node is for, and no output holds a row of them:
+
+| Rule | Clause that creates the node | Clause that uses it |
+|---|---|---|
+| `rdfD1` | `literal(l,d) → ∃n literal-node(l,n) ∧ t(n, rdf:type, d)` | `t(x,a,l) ∧ literal-node(l,n) → t(x,a,n)` |
+| `rdfD1a` | `→ ∃n datatype-node(d,n) ∧ t(n, rdf:type, d)` for each recognized datatype `d` | None |
+| `rdfs14` | `triple-term(l) → ∃n triple-term-node(l,n) ∧ t(n, rdf:type, rdfs:Proposition)` | `t(x,a,l) ∧ triple-term-node(l,n) → t(x,a,n)` |
+| `rdfs14a` | `→ ∃n proposition-node(n) ∧ t(n, rdf:type, rdfs:Proposition)` | None |
+
+The program states `literal` for each literal of a recognized datatype that is an object of a triple of the graph, and `triple-term` for each triple term that is. Both relations are declared never derived, so [weak acyclicity](#certification) certifies the rules of both regimes for every graph. A term has one node, whatever the number of its triples. A rule with no premise fires once, also over a graph that has a member of the class, because no triple states what a node is for.
+
+A node is returned as a blank node. Its label is derived from the identity of its witness: the rule, the existential variable and the frontier. A label that the graph holds, as a term of a triple or inside a triple term, gets the least number as a suffix with which the graph does not hold it. The label is thus a function of the witness and of the labels of the graph. It is the same for every order of the graph and equal to no label of it. A label is scoped to one output. The report counts the nodes of each rule.
+
+A closure has this boundary. The fragment that the report names states each bound of its regime, the report lists the rules that did not run and each `rdf:_n` whose axioms were asserted, and its tally counts the withheld conclusions:
+
+- **One node for each term.** The patterns of RDF 1.2 Semantics are informative and do not fix whether a literal has one node or one for each of its triples. One node for each literal and each triple term is the choice of this engine. The results for each triple follow from it by simple entailment.
+- **Direct objects.** The patterns `rdfD1` and `rdfs14` apply to a term that appears anywhere in a triple. The closure creates a node for a direct object alone, and none for a literal or a triple term that stands only inside a triple term.
+- **Recognized datatypes.** `rdfD1` applies to a literal of a recognized datatype. A literal of any other datatype has no node, because the regime does not entail its type.
+- **Repeated runs.** The nodes of an output are blank nodes like any other when it is read again. A materialization of an output creates further nodes that are equivalent to them.
+- **Size.** Each node adds its types and a copy of each triple of its term, so a graph with many literals takes more steps than its triples alone.
+- **Container membership.** The regimes have axioms for every `rdf:_n`. The closure holds those of each `rdf:_n` the graph names, as a predicate or inside a triple term included. It leaves out the axioms of every other `rdf:_n` and everything that follows only from them. A triple left out can name no `rdf:_n`: with `rdf:type rdfs:range K`, the triple `rdfs:ContainerMembershipProperty rdf:type K` is in the closure only if the graph names some `rdf:_n`.
+- **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
+- **Triple terms.** A triple term is one constant. No rule reads the terms inside it, while the regimes apply `rdfD2` and `rdfs4` to them too. The closure of `r p <<( s q o )>>` does not type `q` as a property or `s`, `q` and `o` as resources.
+- **Consistency.** No rule reads the value of a literal, and none concludes that a graph is inconsistent. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
+- **Stopped runs.** A run that stops returns no part of a closure and has no continuation. A later run starts from the graph.
+
+[RDF 1.2 literal equality](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/#dfn-literal-term-equality) ignores ASCII case in language tags alone. The lexical form, datatype and base direction must match exactly. The literals `"x"@en` and `"x"@EN` name one constant, including inside a triple term. Their triples join in rules, and a triple stated in both spellings counts once. The output borrows the lexicographically least tag spelling present for each term so that input order cannot change it.
+
+The datatype regime, OWL RL, OWL Direct and RIF are not provided.
+
+The certificate of a materialization with no existential rule is a table of every row and one derivation that concludes every row. The checker reads the admitted theory and the certificate and calls no search. It accepts when the table holds every asserted row and is closed under every rule, which refuses a missing row, when a step concludes each row, which refuses an extra one, and when it lists each row once. Closure under a rule is checked by nested passes over the table: each row that matches the first premise of a rule with two premises costs a pass over every row. The schema premise comes first, so this cost grows with the number of schema triples times the number of rows. The derivation is checked in one pass, and a step that several rows rest on is stated once. The certificate of a materialization with an existential rule is [the evidence of a chase](../contracts/proof-and-evidence.md#chase) about no question.
 
 ## Certification
 
-Analyze the exact combined program, equality treatment, immutable source and active schedule. Check constant-refined weak acyclicity, joint acyclicity, restricted joint acyclicity, super-weak acyclicity and model-summarizing acyclicity with distinct checkers. The sequence is a search order. A certificate about one module cannot certify a union. Preserve incomparable results. Recheck every writer before specializing to a fixed source. Use complete critical-instance construction for the selected summary test.
+Three criteria are implemented. The analysis tries them in one order and states the certificate under the first that covers the rules. Each covers every theory that the one before it covers.
+
+1. **Weak acyclicity.** The analysis ranks the positions of the rules and looks for a cycle through the creation of a witness.
+2. **Joint acyclicity.** The analysis follows the witnesses of each existential variable. Its reach is the set of positions at which a head can write one of them. A rule carries a witness from its body to its head only when every body literal that holds the variable can read the witness. One existential variable needs another when its rule has a shared variable that can hold a witness of the other. The analysis looks for a cycle of need.
+3. **Restricted joint acyclicity.** Where the reach meets a shared variable of an existential rule, the analysis first looks for a block, which shows that the rule never fires with the witness as the value of that variable. The rule is then not followed for that variable. This is the criterion defined here. Sharing its name with a published criterion implies no equivalence with that one.
+
+All three read positions refined by constants. A position is a signed relation, a slot, and the constant that the atom has at each other slot. A value written beside one constant is not read beside another. The analysis reads every rule of the theory, never the rules of one question, and it reads no claim. The certificate is bound to the whole snapshot and the whole selection of its run. Any change to a claim in the selection makes it invalid, whatever the relation of the claim. It is not bound to the single predicates that an analysis read. When no criterion covers the rules, the theory is refused before the first pass as `Uncertified`. The refusal states that termination is not certified and names the first rule whose witness lies on a cycle of the last criterion. It does not state that a chase diverges. A low step ceiling can stop the analysis before it certifies or refuses the rules. The attempt is then stopped and not refused. [The certificate](../contracts/proof-and-evidence.md#termination) states what the kernel checks.
+
+**Blocks.** A block rests on the schedule and on nothing about the claims. When a witness is the value of a variable in a trigger, the firing that created it belongs to an earlier pass. The body and the head of that firing are then rows, and so is the body of the trigger. The closed instance holds every row that the rules with no existential variable derive from these. A block is one derivation of rows that satisfy the whole head of the trigger, with the variables of the two rules as values. A derivation holds under every choice of values for its variables, so the trigger is satisfied in every closed instance and never fires. For `p(x) → ∃y r(x,y) ∧ p(y)` and `r(x,y) → r(y,x)`, a witness has the member it was created for as its neighbour, so no witness gets a witness of its own. A schedule that tested a trigger before the closure would create one, so a certificate names its schedule.
+
+The search for a block gives the variables of the two rules values of their own and closes the presumed rows by the rounds of the Datalog evaluator. It takes no row beyond those of the two rules. A rule that is satisfied only because of the ancestors of the creating firing has no block, and a theory that needs one is refused.
+
+**Triples.** The rules `rdfD1` and `rdfs14` create a node for a literal and for a triple term. Weak acyclicity covers them, with the rules of RDFS over one ternary relation, when each literal has one witness:
+
+- `literal(l,d) → ∃n literal-node(l,n) ∧ t(n, rdf:type, d)`
+- `t(x,a,l) ∧ literal-node(l,n) → t(x,a,n)`
+
+No rule over the triples writes `literal` or `literal-node`, so no witness is taken for a literal. `rdfs14` has the same form over triple terms. `rdfD1a` and `rdfs14a` have no frontier and fire at most once. The form that creates a witness for each triple with a literal is refused by all three criteria, and its chase does not end over a graph in which a literal is a superclass of the datatype. [The regimes](#entailment-regimes) run the form with one witness.
+
+The following directions are the design for further criteria. None of them is implemented.
+
+Analyze the exact combined program, equality treatment, immutable source and active schedule. Add super-weak acyclicity and model-summarizing acyclicity after the three criteria, each with a distinct checker. The sequence is a search order. A certificate about one module cannot certify a union. Preserve incomparable results. Recheck every writer before specializing to a fixed source. Use complete critical-instance construction for the selected summary test.
 
 An uncertified program can run under explicit bounded exploration when that contract permits. No finite driver alone bounds recursive arithmetic, generated values or fresh terms. Require a certified finite range, a decreasing measure or a ceiling. Separate guarded and sticky query-answering methods from termination tests.
 

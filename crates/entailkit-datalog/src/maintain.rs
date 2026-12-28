@@ -56,7 +56,7 @@ struct Move {
 pub(crate) fn rebase(
     program: &Program<'_>,
     state: &mut Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     selected: &BTreeSet<ScopeId>,
 ) -> Result<(), Halt> {
     let fault = Halt::Failed(Mismatch::Foreign);
@@ -132,7 +132,7 @@ pub(crate) fn rebase(
 fn plan(
     program: &Program<'_>,
     state: &Materialization,
-    reader: &mut Reader<'_>,
+    reader: &mut Reader<'_, '_>,
     batches: &[Option<Batch>],
     changes: &[Option<Change>],
     lowest: usize,
@@ -196,6 +196,7 @@ fn retract(state: &Materialization, changes: &[Option<Change>]) -> Loss {
         let stands = match &entry.origin {
             Origin::Stated => stated,
             Origin::Rule { premises, .. } => premises.iter().all(stays),
+            Origin::Given(_) => true,
         };
         if stands {
             continue;

@@ -6,7 +6,7 @@ An envelope constrains a single attempt. The investigation also carries an immut
 
 Support deterministic ceilings on source units, expanded occurrences, steps, joins, facts, generated terms, branches, queue sizes, memory, proof bytes, numeric precision, communication and output. Include time, workers, devices and spill space where available. Account for admission, indexing, proof creation, checking, delivery and speculative work. Reserve before allocating, hold or release leases explicitly, and charge repeated attempts to the shared aggregate. Reserve enough control space to report stops. Measure a source in units that bound every pass over it: its declarations, the entries of the lists they hold and the bytes of its names. Charge each diagnostic to the step ceiling, so that a rejection is bounded like any other result. A deadline uses a host-supplied monotonic stop source. A missing required clock is an unavailable capability.
 
-Distinguish a consumed proof premise from a unit of computing effort. Available capacity for an action is checked separately by its authority. Equal work ceilings are comparable only for the same accounting version.
+Distinguish a consumed proof premise from a unit of computing effort. Available capacity for an action is checked separately by its authority. Equal work ceilings are comparable only for the same accounting version. The version of a released engine, which each attempt names in `Attempt::engine`, is its accounting version. Two builds between releases can name one version and count differently, so a comparison of such builds names the build.
 
 ### Implemented step account
 
@@ -17,17 +17,19 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Charge | Pays for | Made by |
 |---|---|---|
 | Admission | Checking what an attempt asks for: one step for the question, for each selected scope, for each negation operator and for each closure assumption | The investigation, once for itself and once for each attempt |
-| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes | Evaluation |
+| Reading | Listing rules by the relation they conclude and claims by their relation, and reading rules, constants and selected scopes. For a chase, also the search for the certificate, and the check of a certificate that a continuation holds. For a materialization, also stating the graph, the axioms and the rules as a theory, and the check of the certificate of its chase | Evaluation, and the materialization |
 | Maintenance | Moving held facts to another selection of scopes, with the sorted runs it rebuilds | Evaluation |
 | Search | Deriving facts, with the sorted runs that index them | Evaluation |
-| Evidence | Building derivations and interpretations | Evaluation |
-| Checking | Checking evidence | The kernel |
-| Output | One step for a delivered report, and one for each entry of the evidence it delivers | The investigation |
+| Evidence | Building derivations and interpretations. For an explanation, also the evaluation by height and its levels | Evaluation |
+| Checking | Checking evidence, and the first check of the certificate of a chase | The kernel |
+| Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation or the chase, one for each created node and each term it was created for, and four for each triple of the closure | The investigation, and the materialization |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
 
 Indexing has no charge of its own. The lists of rules and claims are part of reading, and the sorted runs of a relation are part of the search or the maintenance that builds them.
 
-`Engine::investigate`, `Engine::resume` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.
+`Engine::investigate`, `Engine::resume`, `Engine::explain` and `Engine::verify` make the five middle charges against the ceiling of their own request. They make no other charge and belong to no investigation.
+
+`Engine::materialize` belongs to no investigation either. It charges reading, search, evidence, checking and output, in this order, against the ceiling of its own regime. It makes no admission, maintenance or stop charge. `Engine::verify_closure` charges checking alone, against the ceiling of the host grant.
 
 **Leases.** The step ceiling of the opening request is the aggregate ceiling. An attempt runs only under a lease, which leaves the budget before the attempt starts. Each step below the ceiling is spent, reserved or remaining. Of two branches that ask for the same last steps, one receives them and the other receives a typed stop. What a lease leaves returns to the budget. A branch is speculative work and is charged whether or not its result is used.
 
@@ -40,10 +42,13 @@ Indexing has no charge of its own. The lists of rules and claims are part of rea
 **Replay.** The replayed steps of an attempt are those that reach a point the investigation had already paid to reach under the same selection of scopes, whichever attempt paid: the one it continues, another branch or an earlier first attempt. They are part of the charges above and not a charge of their own.
 
 - The reading of an attempt that continues from facts is replay in full, also where the attempt before it stopped inside its reading. The reading of an attempt that starts from nothing is replay as far as an earlier attempt from nothing under the selection read.
+- The reading of an attempt that continues a chase includes a check of the certificate it holds, and is replay in full. A continuation holds a chase only once the theory was read whole, so none of that reading is new. An attempt that stopped before leaves nothing, and the next one starts from nothing.
 - Every other step is replay as far as an earlier attempt from the same facts under the selection went.
 - Once an attempt has built evidence under a selection, the facts of the selection are complete, and all reading, maintenance and search under it are replay.
 
-Where every attempt under one selection starts from nothing or continues another attempt under it, and the first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
+An attempt that explains its answer takes the steps of any other attempt until its evidence begins. From there its steps repeat only those of an earlier attempt that explained, and the evidence of any other attempt repeats only that of its kind. The evaluation by height is no part of a continuation, so an attempt that stops inside it leaves nothing of it to a later one.
+
+Where every attempt under one selection asks for the same kind of evidence and starts from nothing or continues another attempt under it, and the first attempt read the theory whole, the replayed steps are exactly what the attempts spend beyond one uninterrupted attempt that ends where the furthest of them ends, besides the admission and the end of each attempt.
 
 Two repetitions are not recognized. Work repeated under another selection is not replay, except the reading of an attempt that continues from facts. Attempts that reach one selection by different routes, from nothing or from the facts of another selection, are not compared before the facts of the selection are complete, and evidence built again on another route is not replay.
 

@@ -3,8 +3,59 @@
 
 # Changelog
 
+## 0.1.2
+
+- Every public error of the libraries reports a stable code for its
+  variant and its fields as typed values through `StructuredError` of
+  `thin-rust-error`, a first-party foundation package of `thin-rust`
+  from crates.io, so a host reads a failure without its message. The
+  [structured error schema](architecture/contracts/structured-errors.md)
+  lists each code with its fields.
+- RDF `Literal` equality ignores ASCII case in language tags. `"x"@en` and
+  `"x"@EN` name one constant and join in rules. A triple stated with both
+  spellings counts once. The output uses the lexicographically least tag
+  spelling present for each term. For graphs with uppercase letters in a
+  language tag, materialization gives different snapshot and closure
+  identities from 0.1.1.
+- The RDF and RDFS regimes run `rdfD1` and `rdfD1a`, and RDFS also runs
+  `rdfs14` and `rdfs14a`. Each creates blank nodes through the restricted
+  chase, under a termination certificate that the checker accepts. A
+  literal of a recognized datatype and a triple term have one node each,
+  whatever the number of triples of the graph they are an object of. The
+  label of a new node depends on the rule, the terms it was created for and
+  the labels of the graph, and on no order. It differs from every label of
+  the graph. The output is a `Triples` value that owns its labels, and a
+  `Certificate` holds the closure or the chase as its `Grounds`.
+
 ## 0.1.1
 
+- A rule head is one atom, a conjunction of atoms or a conjunction with
+  existential variables. `TheoryDraft::clause` states a clause, and a
+  conjunction with no existential variable is admitted as one rule for
+  each atom. `TheoryDraft::never_derive` declares a relation that no rule
+  concludes. Admission refuses by name a disjunctive head, a head of no
+  atom, negation as failure, a head variable that is neither in the body
+  nor existential, an existential variable that is in the body or not in
+  the head, and a head of a never-derived relation.
+- `Engine::investigate` answers a question of a theory with an existential
+  rule by a restricted chase of the whole theory. The chase runs only with
+  a termination certificate that the checker accepted. The
+  criteria are weak acyclicity, joint acyclicity and restricted joint
+  acyclicity over positions refined by constants, tried in this order. The
+  certificate names its criterion, and a theory that none covers is
+  reported as `Unsupported::Uncertified` before the first pass. The report carries one closure for both sides of
+  the question. The checker accepts it only when every row is derived,
+  every rule holds and no trigger was left active or fired without need. A
+  witness is a value of its own kind and no term. The certificate names
+  the program, the snapshot and the selected scopes, and the evidence names
+  the question. `Engine::verify` refuses them for any other, and replays
+  the evidence without the chase or the certification. A chase that stops
+  reports no absence. `Engine::resume` and `Investigation::extend`
+  continue it from its last whole step, under the certificate that the
+  checker accepts again, and end with the evidence of a chase that was
+  never interrupted. A continuation of a chase over other scopes is
+  refused as `RequestError::ChasedSelection`. No explanation covers a
+  theory with an existential rule.
 - The `entailkit` library admits a native typed theory of signed rules and
   scoped claims. `Engine::prepare` returns an immutable prepared theory
   with a snapshot identity, or diagnostics that give the kind, source
@@ -27,6 +78,14 @@
   evidence of an attempt that was never interrupted. A resumed request
   that selects other scopes withdraws the claims of the scopes that left,
   and every fact that rested only on them is removed.
+- `Engine::explain` and `Branch::explaining` answer with derivations of
+  least height. Each step names the identity of its claim or its rule. The
+  checker establishes from the levels an explanation carries that no
+  derivation of the question is lower, and `Judgment::height` states the
+  height. A fixed rule decides between derivations of one height, so the
+  explanation does not depend on earlier attempts, a withdrawal of scopes
+  included. No height is stored, and each question is evaluated again by
+  height when it is asked.
 - An `Investigation` runs several attempts on one question under one step
   ceiling. Each attempt, branch and check takes a lease before it runs,
   and one step is held back for each typed stop. The account states what
@@ -37,12 +96,6 @@
   report of any attempt states its steps by charge.
 - `Engine::verify` checks evidence that a caller presents. It returns a
   judgment, or the first obligation that the evidence fails.
-- Every public error of the libraries reports a stable code for its
-  variant and its fields as typed values through `StructuredError` of
-  `thin-rust-error`, a first-party foundation package of `thin-rust`
-  from crates.io, so a host reads a failure without its message. The
-  [structured error schema](architecture/contracts/structured-errors.md)
-  lists each code with its fields.
 - A report carries the content identity of each piece of evidence it
   holds. An answer follows the content of a theory and not the order of
   its declarations.
@@ -51,14 +104,21 @@
   from a graph and the same theory stated natively have one snapshot
   identity and answer alike. A reified triple term stays unasserted unless
   its reifier carries a scope annotation, and a predicate with no binding
-  or with two bindings is rejected with the position of its triple. The
-  library does not depend on this crate.
+  or with two bindings is rejected with the position of its triple.
+- `Engine::materialize` returns the closure of an RDF 1.2 graph under
+  simple entailment, RDF or RDFS, or under exactly the six rules `rdfs2`,
+  `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and `rdfs11`. The checker accepts each
+  closure, and `Engine::verify_closure` checks one again. The report states
+  the count of each rule, the conclusions withheld because RDF syntax
+  cannot state them, the `rdf:_n` whose axioms were asserted and the rules
+  that did not run: `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` conclude
+  about a new blank node and run under no regime. A run that reaches its
+  ceiling returns no triple and names what remains.
 - The `entailkit-core`, `entailkit-terms`, `entailkit-contract`,
   `entailkit-ir`, `entailkit-evidence`, `entailkit-kernel`,
-  `entailkit-session`, `entailkit-relations` and `entailkit-datalog`
-  crates hold the layers of the library. A release
-  publishes them and the `entailkit-rdf` crate with the library at one
-  version.
+  `entailkit-session`, `entailkit-relations`, `entailkit-datalog`,
+  `entailkit-rdf` and `entailkit-entailment` crates hold the layers of the
+  library. A release publishes them with the library at one version.
 - The `entailkit` command reports its version and its usage. GitHub
   releases carry it for Linux, macOS and WASI.
 - Each release has an SPDX bill of materials, and GitHub attestations of

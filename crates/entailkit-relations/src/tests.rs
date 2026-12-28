@@ -221,7 +221,7 @@ fn a_batch_moves_support_and_names_what_appeared_and_vanished() {
 #[test]
 fn a_withdrawal_beyond_the_support_changes_nothing() {
     let (store, t) = constants(&["a", "b"]);
-    let (held_once, absent) = ([t[0], t[0]], [t[1], t[1]]);
+    let (held_once, absent) = ([t[0], t[0]], [t[1], t[0]]);
     let mut relation = Relation::new();
     let mut seed = Batch::new();
     weigh(&mut seed, &store, &held_once, 1);
@@ -240,15 +240,15 @@ fn a_withdrawal_beyond_the_support_changes_nothing() {
     let refused = relation.apply(&batch);
     assert_eq!(refused, Err(underflow));
     assert_eq!(relation, before);
-    let term = format!("index unsigned {}", t[1].index());
+    let terms = absent.map(|term| format!("index unsigned {}", term.index()));
     let reading = [
         "underflow",
         "row list of 2",
         "handle",
-        term.as_str(),
+        terms[0].as_str(),
         "generation record",
         "handle",
-        term.as_str(),
+        terms[1].as_str(),
         "generation record",
         "end of list",
         "held unsigned 0",

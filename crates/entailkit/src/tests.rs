@@ -17,6 +17,9 @@ use crate::{
 };
 
 mod answers;
+mod clauses;
+mod graph;
+mod regimes;
 mod structured;
 
 /// The ceilings the test host grants.
@@ -588,8 +591,9 @@ fn the_snapshot_ignores_declaration_order_and_follows_a_changed_claim() {
                 Stated::Irreflexivity => {
                     let (item, term) = order.variable("z");
                     let itself = order.less(term, term);
+                    let body = [Literal::positive(itself)];
                     let head = Literal::negative(itself);
-                    order.draft.rule(&[item], &[], head).unwrap();
+                    order.draft.rule(&[item], &body, head).unwrap();
                 }
                 Stated::Below(left, right) => {
                     let (left, right) = (order.individual(left), order.individual(right));
@@ -992,7 +996,16 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
     };
     assert_eq!(
         ids(true),
-        ["prepare", "admit", "investigate", "resume", "verify"]
+        [
+            "prepare",
+            "admit",
+            "investigate",
+            "resume",
+            "explain",
+            "verify",
+            "materialize",
+            "verify_closure"
+        ]
     );
     assert_eq!(ids(false), [] as [&str; 0]);
     let listed = |negation: Negation| capabilities.alternatives.contains(&negation.descriptor());

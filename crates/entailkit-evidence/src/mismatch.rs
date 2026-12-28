@@ -8,6 +8,8 @@ use core::fmt;
 use entailkit_core::Digest;
 use thin_rust_error::StructuredError;
 
+use crate::certificate::Uncertain;
+use crate::chase::ChaseFault;
 use crate::result::Unsupported;
 
 /// The first obligation that evidence fails.
@@ -15,8 +17,9 @@ use crate::result::Unsupported;
 /// A step is named by its position in the derivation, a port by the
 /// position of its body literal, and a variable by its position in the
 /// variable list of the rule. A table is named by its position in the
-/// interpretation, a row by its position in the table and an operand by its
-/// position in the row.
+/// interpretation, and in an explanation by its position among the tables of
+/// every level, from level zero on. A row is named by its position in the
+/// table and an operand by its position in the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mismatch {
     /// The evidence is about another theory.
@@ -114,6 +117,40 @@ pub enum Mismatch {
     },
     /// The last step does not conclude the question.
     Conclusion,
+    /// An explanation does not name the identity of the claim or the rule a
+    /// step uses, or names one for a step the derivation does not have.
+    Identity {
+        /// The step.
+        step: u32,
+    },
+    /// An explanation does not carry one level for each height below the
+    /// height of its derivation less one.
+    Levels {
+        /// The number of levels the derivation needs.
+        expected: u32,
+        /// The number of levels given.
+        found: u32,
+    },
+    /// A selected asserted claim about a relation the question depends on
+    /// is not at level zero.
+    Base {
+        /// The position of the claim.
+        claim: u32,
+    },
+    /// The body of a rule holds in the levels for some values and its head
+    /// is not at the level after them or a lower one.
+    Level {
+        /// The position of the rule.
+        rule: u32,
+    },
+    /// A claim, or a rule whose body holds in the levels, concludes the
+    /// question, so the levels do not exclude a derivation lower than the
+    /// one given.
+    Lower {
+        /// The least height of a derivation that the levels leave open at
+        /// that claim or that rule.
+        height: u32,
+    },
     /// A table names a symbol that is not a relation.
     Table {
         /// The table.
@@ -162,6 +199,40 @@ pub enum Mismatch {
     /// The question holds in the interpretation with every sign that has a
     /// table, so the interpretation refutes nothing.
     Holds,
+    /// A closure has no table for the support of the relation it is checked
+    /// for, so it says nothing about that relation.
+    Uncovered,
+    /// A closure lists a row of one relation and sign more than once.
+    Repeated {
+        /// The table of the later occurrence.
+        table: u32,
+        /// The row of the later occurrence.
+        row: u32,
+    },
+    /// No step of a closure concludes a row of its tables, so nothing shows
+    /// that the row follows.
+    Unfounded {
+        /// The table.
+        table: u32,
+        /// The row.
+        row: u32,
+    },
+    /// A termination certificate fails an obligation of its own.
+    Termination(Uncertain),
+    /// A chase fails an obligation of its own.
+    Chase(ChaseFault),
+}
+
+impl From<ChaseFault> for Mismatch {
+    fn from(fault: ChaseFault) -> Self {
+        Self::Chase(fault)
+    }
+}
+
+impl From<Uncertain> for Mismatch {
+    fn from(fault: Uncertain) -> Self {
+        Self::Termination(fault)
+    }
 }
 
 impl fmt::Display for Mismatch {
@@ -226,6 +297,23 @@ impl fmt::Display for Mismatch {
                 "premise {port} of step {step} concludes another literal"
             ),
             Self::Conclusion => formatter.write_str("last step does not conclude the question"),
+            Self::Identity { step } => write!(
+                formatter,
+                "explanation names another identity than that of the claim or rule of step {step}"
+            ),
+            Self::Levels { expected, found } => write!(
+                formatter,
+                "explanation has {found} levels for a derivation that needs {expected}"
+            ),
+            Self::Base { claim } => write!(formatter, "claim {claim} is not at level zero"),
+            Self::Level { rule } => write!(
+                formatter,
+                "rule {rule} concludes a literal above the level after its body"
+            ),
+            Self::Lower { height } => write!(
+                formatter,
+                "levels leave open a derivation of the question of height {height}"
+            ),
             Self::Table { table } => write!(formatter, "table {table} names no relation"),
             Self::Row {
                 table,
@@ -253,6 +341,15 @@ impl fmt::Display for Mismatch {
             ),
             Self::Law { rule } => write!(formatter, "rule {rule} fails in the interpretation"),
             Self::Holds => formatter.write_str("question holds in the interpretation"),
+            Self::Uncovered => formatter.write_str("closure has no table for the relation"),
+            Self::Repeated { table, row } => {
+                write!(formatter, "row {row} of table {table} is listed before")
+            }
+            Self::Unfounded { table, row } => {
+                write!(formatter, "no step concludes row {row} of table {table}")
+            }
+            Self::Termination(fault) => fault.fmt(formatter),
+            Self::Chase(fault) => fault.fmt(formatter),
         }
     }
 }
@@ -305,6 +402,14 @@ impl StructuredError for Mismatch {
             "port" => Unsigned(u128::from(*port)),
         },
         Conclusion => "mismatch-conclusion" {},
+        Identity { step } => "mismatch-identity" { "step" => Unsigned(u128::from(*step)) },
+        Levels { expected, found } => "mismatch-levels" {
+            "expected" => Unsigned(u128::from(*expected)),
+            "found" => Unsigned(u128::from(*found)),
+        },
+        Base { claim } => "mismatch-base" { "claim" => Unsigned(u128::from(*claim)) },
+        Level { rule } => "mismatch-level" { "rule" => Unsigned(u128::from(*rule)) },
+        Lower { height } => "mismatch-lower" { "height" => Unsigned(u128::from(*height)) },
         Table { table } => "mismatch-table" { "table" => Unsigned(u128::from(*table)) },
         Row { table, row, expected, found } => "mismatch-row" {
             "table" => Unsigned(u128::from(*table)),
@@ -324,5 +429,16 @@ impl StructuredError for Mismatch {
         },
         Law { rule } => "mismatch-law" { "rule" => Unsigned(u128::from(*rule)) },
         Holds => "mismatch-holds" {},
+        Uncovered => "mismatch-uncovered" {},
+        Repeated { table, row } => "mismatch-repeated" {
+            "table" => Unsigned(u128::from(*table)),
+            "row" => Unsigned(u128::from(*row)),
+        },
+        Unfounded { table, row } => "mismatch-unfounded" {
+            "table" => Unsigned(u128::from(*table)),
+            "row" => Unsigned(u128::from(*row)),
+        },
+        Termination(fault) => "mismatch-termination" { "cause" => Cause(fault) },
+        Chase(fault) => "mismatch-chase" { "cause" => Cause(fault) },
     }
 }

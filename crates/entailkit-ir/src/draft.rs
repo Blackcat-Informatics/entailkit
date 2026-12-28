@@ -76,8 +76,10 @@ pub struct ScopeDecl {
 #[derive(Debug)]
 pub(crate) struct RuleDecl {
     pub(crate) variables: Box<[VariableRef]>,
-    pub(crate) body: Box<[Literal]>,
-    pub(crate) head: Literal,
+    pub(crate) existentials: Box<[VariableRef]>,
+    pub(crate) body: Box<[Premise]>,
+    /// The disjuncts of the head, each a conjunction.
+    pub(crate) head: Box<[Box<[Literal]>]>,
 }
 
 /// A claim as the caller stated it.
@@ -148,6 +150,16 @@ impl Literal {
     }
 }
 
+/// A condition of the body of a clause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Premise {
+    /// The literal holds.
+    Literal(Literal),
+    /// The literal is not derivable: negation as failure. No registered
+    /// evaluator covers it, and admission refuses the clause.
+    NegationAsFailure(Literal),
+}
+
 /// The force of a claim.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Force {
@@ -176,6 +188,7 @@ pub struct TheoryDraft {
     pub(crate) terms: Arena<TermDecl>,
     pub(crate) scopes: Arena<ScopeDecl>,
     pub(crate) rules: Arena<RuleDecl>,
+    pub(crate) forbidden: Arena<SymbolRef>,
     pub(crate) claims: Arena<ClaimDecl>,
     pub(crate) queries: Arena<QueryDecl>,
 }
@@ -267,10 +280,43 @@ impl TheoryDraft {
         self.rules
             .push(RuleDecl {
                 variables: variables.into(),
-                body: body.into(),
-                head,
+                existentials: Box::default(),
+                body: body.iter().copied().map(Premise::Literal).collect(),
+                head: Box::new([Box::new([head])]),
             })
             .map(|_| ())
+    }
+
+    /// States a clause: for all values of the universal variables, when
+    /// every premise of the body holds, there are values of the existential
+    /// variables under which one disjunct of the head holds. A disjunct is
+    /// the conjunction of its literals.
+    ///
+    /// Admission accepts one disjunct of at least one literal. It refuses a
+    /// head of no atom, a head of several disjuncts and a body with
+    /// negation as failure. A conjunction with no existential variable
+    /// states one rule for each of its literals.
+    pub fn clause(
+        &mut self,
+        universals: &[VariableRef],
+        existentials: &[VariableRef],
+        body: &[Premise],
+        disjuncts: &[&[Literal]],
+    ) -> Result<(), HandleError> {
+        self.rules
+            .push(RuleDecl {
+                variables: universals.into(),
+                existentials: existentials.into(),
+                body: body.into(),
+                head: disjuncts.iter().map(|&all| all.into()).collect(),
+            })
+            .map(|_| ())
+    }
+
+    /// Declares that no rule derives a literal of a relation, of either
+    /// sign. A claim about the relation is still admitted.
+    pub fn never_derive(&mut self, relation: SymbolRef) -> Result<(), HandleError> {
+        self.forbidden.push(relation).map(|_| ())
     }
 
     /// States a claim: a source asserts or quotes content in a scope.

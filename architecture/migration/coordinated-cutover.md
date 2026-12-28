@@ -2,6 +2,12 @@
 
 This is a proposed coordinated breaking release. Each consumer's main gives up a reasoning part, part by part, once EntailKit's main holds the part with its checker and the consumer can take it. Only the coordinated breaking release of a consumer waits until every part it needs is covered. Retain its released public paths until their replacements qualify.
 
+## Removal test
+
+A consumer removes its implementation of a part only when, for each operation through its installed caller, the output of the adapter gives the same answers, independently checked proofs, and the conformance result of each case with the counts. Equal totals alone do not pass. PurRDF's [conformance record](https://github.com/Blackcat-Informatics/purrdf/blob/main/docs/CONFORMANCE.md) shows why: its 23 negative OWL RL cases all agree, and they consist of three decided refutations and twenty named admissions.
+
+Compare the actual output of the adapter, because an engine result can differ from what a consumer returns. PurRDF withholds generated blank nodes that EntailKit returns. The document of a part names each intended difference of semantics, and the comparison states each one as such.
+
 ## Prepare
 
 - Refresh the [source inventory](../extraction/capability-traceability.md). For every affected package list its public callers, artifact readers, shipped formats, original conformance cases, licenses and pending obligations. Record imported material, revision and terms in the receiving repository's provenance record. Retain third-party notices.
@@ -13,10 +19,10 @@ This is a proposed coordinated breaking release. Each consumer's main gives up a
 
 A part moves in this order, and the order repeats for each part:
 
-1. Publish the `thin-rust` foundation packages that the part takes. Put independent syntax or view services that would otherwise form a reverse edge into those packages or this workspace. Check the published packages with no consumer crate in their graph.
+1. Put independent syntax or view services that would otherwise form a reverse edge into this workspace or a `thin-rust` foundation package. Publish each [foundation package](../dependency-graph.md#foundation-packages) before the part that uses it. Check the published packages with no consumer crate in their graph.
 2. Land the part on EntailKit's main with its checker and qualify it.
 3. Publish the library crates of the workspace as one version when a consumer is ready to switch a part. One version carries every part that is ready, and a part that no consumer is ready to take waits for the next version.
-4. Switch that part in the top crate of each consumer that holds it, through [its adapter](../extraction/consumers.md), and remove the consumer's own implementation of the part from its main. PurRDF and Isotrip switch only to a published version, because each publishes its own crates and the registry takes no crate that depends on a Git revision. GMEOW may pin a revision of EntailKit's main until a version exists. Adopt the designated pin-group revisions in their coordinated window.
+4. Switch that part in the top crate of each consumer that holds it, through [its adapter](../extraction/consumers.md), and remove the consumer's own implementation of the part from its main when it passes the [removal test](#removal-test). PurRDF and Isotrip publish their own crates, and the registry takes no crate that depends on a Git revision, so a release of either depends on a published version. Between two of its releases PurRDF may pin EntailKit's main, and GMEOW may pin it until a version exists. A development pin names an exact revision. Adopt the designated pin-group revisions in their coordinated window.
 
 The coordinated release of a consumer follows when every part it needs has moved:
 

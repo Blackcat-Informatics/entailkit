@@ -12,10 +12,10 @@ use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{TermError, TermId};
 
 use crate::mismatch::Mismatch;
-use crate::proof::{Body, Derivation, Evidence, Interpretation, Step};
+use crate::proof::{Body, Closure, Derivation, Evidence, Explanation, Step, Table};
 
 /// The version of the layout of every key written here.
-const VERSION: u8 = 1;
+pub(crate) const VERSION: u8 = 1;
 
 /// The field that opens the key of a step that uses a claim.
 const CLAIM: u64 = 0;
@@ -25,6 +25,10 @@ const RULE: u64 = 1;
 const DERIVATION: u64 = 2;
 /// The field that opens the key of an interpretation.
 const INTERPRETATION: u64 = 3;
+/// The field that opens the key of an explanation.
+const EXPLANATION: u64 = 4;
+/// The field that opens the key of a closure.
+const CLOSURE: u64 = 5;
 
 /// The rows of each signed relation, by the digests of their content.
 type Tables = BTreeMap<(Sign, Digest), BTreeSet<Box<[Digest]>>>;
@@ -43,7 +47,11 @@ impl Evidence {
     /// of an interpretation covers the rows of each signed relation it has
     /// a table for. The order of the tables and of the rows, a relation
     /// split over two tables and a repeated row leave it unchanged, and a
-    /// table with no row changes it.
+    /// table with no row changes it. The identity of an explanation covers
+    /// what the identity of its derivation covers, and the rows of each
+    /// level. The identity of a chase covers its question, its certificate,
+    /// its witnesses, every step and every row with its pass. A witness is named by its
+    /// rule, its variable and its frontier, and not by its position.
     ///
     /// An identity identifies content. It does not show that a checker
     /// accepts the evidence.
@@ -61,10 +69,13 @@ impl Evidence {
     /// [`Mismatch::Empty`] for a derivation with no step,
     /// [`Mismatch::Claim`] and [`Mismatch::Rule`] for a position the theory
     /// does not hold, [`Mismatch::Order`] for a premise that is not an
-    /// earlier step, [`Mismatch::Open`] and [`Mismatch::Entry`] for a term
-    /// with a variable in it, [`Mismatch::Foreign`] for a term or a symbol
-    /// of another instance of the theory, and [`Mismatch::Length`] for more
-    /// steps or tables than a position can name.
+    /// earlier step, [`Mismatch::Identity`] for an identity that is not
+    /// that of the claim or the rule its step uses, [`Mismatch::Open`] and
+    /// [`Mismatch::Entry`] for a term with a variable in it,
+    /// [`Mismatch::Foreign`] for a term or a symbol of another instance of
+    /// the theory, [`Mismatch::Length`] for more steps or tables than a
+    /// position can name, and [`Mismatch::Chase`] for a witness, a firing
+    /// or a head atom that a chase names and does not hold.
     pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
         let expected = theory.snapshot();
         if self.snapshot != expected {
@@ -73,15 +84,58 @@ impl Evidence {
         }
         let mut key = KeyWriter::new(Domain::Evidence, VERSION);
         match &self.body {
+            Body::Chase(chase) => return chase.identity(theory),
             Body::Derivation(derivation) => {
                 let last = concluded(theory, derivation)?;
                 key.uint(DERIVATION).digest(&expected).digest(&last);
             }
             Body::Interpretation(interpretation) => {
                 key.uint(INTERPRETATION).digest(&expected);
-                write(&tabulated(theory, interpretation)?, &mut key);
+                write(&tabulated(theory, &interpretation.tables, 0)?, &mut key);
+            }
+            Body::Explanation(explanation) => {
+                let last = concluded(theory, &explanation.derivation)?;
+                named(theory, explanation)?;
+                key.uint(EXPLANATION).digest(&expected).digest(&last);
+                key.uint(explanation.levels.len() as u64);
+                let mut first = 0;
+                for level in &explanation.levels {
+                    write(&tabulated(theory, level, first)?, &mut key);
+                    first += level.len();
+                }
             }
         }
+        Ok(key.finish().digest())
+    }
+}
+
+impl Closure {
+    /// The identity of what the closure states about `theory`: the rows of
+    /// each signed relation it has a table for.
+    ///
+    /// The derivation shows why the rows follow and is no part of what the
+    /// closure states, so two closures that hold the same rows on other
+    /// grounds have one identity. The rest is as for
+    /// [`Evidence::identity`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Mismatch::Snapshot`] for a closure of another theory,
+    /// [`Mismatch::Entry`] for a term with a variable in it,
+    /// [`Mismatch::Foreign`] for a term or a symbol of another instance of
+    /// the theory, and [`Mismatch::Length`] for more tables than a position
+    /// can name.
+    pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
+        let (expected, found) = (theory.snapshot(), self.snapshot);
+        if found != expected {
+            return Err(Mismatch::Snapshot { expected, found });
+        }
+        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        key.uint(CLOSURE).digest(&expected);
+        write(
+            &tabulated(theory, &self.interpretation.tables, 0)?,
+            &mut key,
+        );
         Ok(key.finish().digest())
     }
 }
@@ -123,10 +177,34 @@ fn concluded(theory: &PreparedTheory, derivation: &Derivation) -> Result<Digest,
     steps.last().copied().ok_or(Mismatch::Empty)
 }
 
-/// The rows an interpretation gives each signed relation.
-fn tabulated(theory: &PreparedTheory, interpretation: &Interpretation) -> Result<Tables, Mismatch> {
+/// Checks that an explanation names the identity of the claim or the rule
+/// of each step of its derivation and no other.
+fn named(theory: &PreparedTheory, explanation: &Explanation) -> Result<(), Mismatch> {
+    let steps = &explanation.derivation.steps;
+    let length = steps.len().max(explanation.identities.len());
+    for index in 0..length {
+        let step = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
+        let used = match steps.get(index) {
+            Some(Step::Claim(claim)) => {
+                Some(at(theory.claims(), *claim, Mismatch::Claim { step })?.identity)
+            }
+            Some(Step::Rule { rule, .. }) => {
+                Some(at(theory.rules(), *rule, Mismatch::Rule { step })?.identity)
+            }
+            None => None,
+        };
+        if used.as_ref() != explanation.identities.get(index) {
+            return Err(Mismatch::Identity { step });
+        }
+    }
+    Ok(())
+}
+
+/// The rows a list of tables gives each signed relation. A mismatch counts
+/// the tables from `first` on.
+fn tabulated(theory: &PreparedTheory, listed: &[Table], first: usize) -> Result<Tables, Mismatch> {
     let mut tables = Tables::new();
-    for (index, stated) in interpretation.tables.iter().enumerate() {
+    for (index, stated) in (first..).zip(listed) {
         let table = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
         let relation = theory.terms().symbol_digest(stated.relation);
         let relation = relation.map_err(|_error| Mismatch::Foreign)?;
@@ -164,14 +242,26 @@ fn write(tables: &Tables, key: &mut KeyWriter) {
 
 /// The entry of a list at a position that evidence names. Returns
 /// `missing` for a position the list does not hold.
-fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&T, Mismatch> {
+pub(crate) fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&T, Mismatch> {
     let index = usize::try_from(position).ok();
     index.and_then(|index| entries.get(index)).ok_or(missing)
 }
 
+/// Appends a set of digests in order.
+pub(crate) fn set(digests: &BTreeSet<Digest>, key: &mut KeyWriter) {
+    key.uint(digests.len() as u64);
+    for digest in digests {
+        key.digest(digest);
+    }
+}
+
 /// The digest of a closed term of the theory. Returns `open` for a term
 /// with a variable in it.
-fn content(theory: &PreparedTheory, term: TermId, open: Mismatch) -> Result<Digest, Mismatch> {
+pub(crate) fn content(
+    theory: &PreparedTheory,
+    term: TermId,
+    open: Mismatch,
+) -> Result<Digest, Mismatch> {
     theory.terms().digest(term).map_err(|error| match error {
         TermError::OpenTerm { .. } => open,
         _ => Mismatch::Foreign,

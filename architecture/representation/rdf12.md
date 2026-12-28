@@ -10,11 +10,17 @@ EntailKit takes no PurRDF, Isotrip or GMEOW crate. It stands below every consume
 
 Terms cross the border as EntailKit's own types or as a borrowed view that the caller fills. A native caller states a typed draft. A graph caller fills `Triple` values over `Term`, which is an identifier, a blank node, a `Literal` of lexical form, datatype, language and base direction, or a reference to a triple term. A `Binding` with its `Relation` entries gives the identifiers their meaning in a draft that declares the relations, types and scopes. The view borrows the text of the caller and copies none of it.
 
+`Engine::materialize` takes the same `Triple` values with no binding, because an [entailment regime](../calculi/datalog-and-chase.md#entailment-regimes) reads every predicate. Its output is a `Triples` value. It owns the labels of the blank nodes that are subjects or objects, those of the graph and those that a rule created, and it yields `Triple` values that borrow from it, from the graph and from the vocabulary. A created blank node has a label that the graph does not hold, also not inside a triple term. The label is scoped to that output. Reading names each distinct term once by a copy of its content, and no output is parsed from text.
+
 The caller builds one `Triple` for each triple it passes and holds each triple term it refers to. Reading then does this work:
 
 - For each triple, search the predicate bindings by text: once when its subject is a literal or a triple term and twice otherwise, and once more for a reifying triple, for the predicate of its triple term. For a scope annotation, search the scope bindings by text twice. Record the reifiers and their scope annotations in ordered sets.
 - For each triple that states a relation, and each reifying triple, search for both individuals by identifier and type, add an application term to the draft and add a claim that holds its own copy of the source name. A reifying triple adds one claim for each scope that annotates its reifier, or one quoted claim.
 - For each distinct identifier at each type it is read at, copy its text into the draft once as a symbol name and add one constant.
+
+Limits cross the border as a `ResourceEnvelope` under a host grant, and the stop signal as a `Cancellation`. An adapter maps the controls of its consumer onto them. A size limit at admission rejects input that exceeds it. A refused step reservation reports the exhausted bound. Cancellation reports a typed stop. A stopped result is incomplete. [The envelope contract](../contracts/envelopes.md) states which quantities the envelope limits. No operation runs work in parallel, and a result depends on no worker count.
+
+Evidence crosses the border as a typed value with content identities of this workspace. It has no serialized form. The engine reads no proof or certificate in the stored format of a consumer. A consumer that keeps records in its earlier format keeps its own checker for them, and a translation of new evidence into another format belongs to the adapter and is qualified by the consumer.
 
 Both ways keep the rule above. Two of these copies are avoidable and leave before the interface is fixed: the reader then interns the source name once for all claims and the text of an identifier once for all the types it is read at. A measurement then compares the borrowed view with direct interned input at one million and at ten million triples, in time and in peak memory, and chooses between them.
 

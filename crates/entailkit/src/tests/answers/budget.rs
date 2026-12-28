@@ -12,10 +12,10 @@ use super::super::{fault, faults};
 use super::recursion::{BACK, FACTS, FAR, LINE, RULES, line, place};
 use super::{Relation, WIDE, asked, capped, chosen, engine, generated, investigate};
 use crate::{
-    Body, Cancellation, Cause, ConstraintKind, Continuation, ContractError, Denial, Engine,
-    EpistemicEnvelope, Evaluation, Evidence, HardConstraint, Information, Investigation, Kind,
-    Measure, Outcome, PreparedTheory, Refused, Report, Request, RequestError, Side, Spend, Step,
-    Stop, Unverified,
+    Body, Cancellation, Cause, ConstraintKind, Continuation, ContractError, Denial, Derivation,
+    Engine, EpistemicEnvelope, Evaluation, Evidence, HardConstraint, Information, Investigation,
+    Kind, Measure, Outcome, PreparedTheory, Refused, Report, Request, RequestError, Side, Spend,
+    Step, Stop, Table, Unverified,
 };
 
 /// The line `a < b < c < d` in the survey, which the audit closes into a
@@ -30,13 +30,13 @@ fn signed() -> (PreparedTheory, Request) {
     (theory, request)
 }
 
-fn scopes(names: &[&str]) -> EpistemicEnvelope {
+pub(super) fn scopes(names: &[&str]) -> EpistemicEnvelope {
     EpistemicEnvelope {
         scopes: names.iter().map(|&name| name.into()).collect(),
     }
 }
 
-fn open<'a>(
+pub(super) fn open<'a>(
     engine: &'a Engine,
     theory: &'a PreparedTheory,
     request: &Request,
@@ -45,7 +45,7 @@ fn open<'a>(
 }
 
 /// Runs an attempt under a lease, from a continuation or from nothing.
-fn attempt(
+pub(super) fn attempt(
     investigation: &mut Investigation<'_>,
     held: Option<Continuation>,
     names: &[&str],
@@ -73,37 +73,41 @@ fn conserved(investigation: &Investigation<'_>, beside: u64) {
 }
 
 /// The entries of the evidence a report delivers: a step or a row and each
-/// term and premise it names, and each table.
+/// term and premise it names, each table, each level and each identity.
 fn delivered<'a>(evidence: impl IntoIterator<Item = &'a Evidence>) -> u64 {
+    let steps = |derivation: &Derivation| -> usize {
+        let named = |step: &Step| match step {
+            Step::Claim(_) => 1,
+            Step::Rule {
+                substitution,
+                premises,
+                ..
+            } => 1 + substitution.len() + premises.len(),
+        };
+        derivation.steps.iter().map(named).sum()
+    };
+    let rows = |tables: &[Table]| -> usize {
+        let held = |table: &Table| table.rows.iter().map(|row| 1 + row.len()).sum::<usize>();
+        tables.iter().map(|table| 1 + held(table)).sum()
+    };
     let mut entries = 0;
     for piece in evidence {
-        match &piece.body {
-            Body::Derivation(derivation) => {
-                for step in &derivation.steps {
-                    entries += 1;
-                    if let Step::Rule {
-                        substitution,
-                        premises,
-                        ..
-                    } = step
-                    {
-                        entries += substitution.len() + premises.len();
-                    }
-                }
+        entries += match &piece.body {
+            Body::Derivation(derivation) => steps(derivation),
+            Body::Explanation(explanation) => {
+                let levels = explanation.levels.iter().map(|level| 1 + rows(level));
+                let named = explanation.identities.len();
+                steps(&explanation.derivation) + named + levels.sum::<usize>()
             }
-            Body::Interpretation(model) => {
-                for table in &model.tables {
-                    entries += 1 + table.rows.len();
-                    entries += table.rows.iter().map(|row| row.len()).sum::<usize>();
-                }
-            }
-        }
+            Body::Interpretation(model) => rows(&model.tables),
+            Body::Chase(_) => panic!("no theory here is chased"),
+        };
     }
     entries as u64
 }
 
 /// The answer and the evidence of a report, without its account.
-fn answer(report: &Report) -> Report {
+pub(super) fn answer(report: &Report) -> Report {
     Report {
         attempt: None,
         continuation: None,
@@ -111,7 +115,7 @@ fn answer(report: &Report) -> Report {
     }
 }
 
-fn rejected(refused: &Refused) -> Vec<(Kind, alloc::string::String, Cause)> {
+pub(super) fn rejected(refused: &Refused) -> Vec<(Kind, alloc::string::String, Cause)> {
     match &refused.denial {
         Denial::Rejected(rejection) => faults(rejection),
         Denial::Stopped(stop) => panic!("expected a rejection, found {stop}"),
@@ -321,6 +325,65 @@ fn work_that_a_sibling_or_an_earlier_first_attempt_paid_for_is_replayed() {
     let past = attempt(&mut partial, None, &both, 400).receipt;
     assert!(past.useful && past.spent.search > 0);
     assert_eq!(past.replayed, cut.spent.reading);
+}
+
+/// INVARIANT: an attempt that explains its answer pays for it from its
+/// lease, and what it repeats is told from what it adds. It takes the steps
+/// of `Engine::explain` and pays for the delivery of each step, identity
+/// and level. After an attempt that kept its derivations, it repeats the
+/// reading and the search and no evidence, and it is useful. After one that
+/// explained, it repeats everything and is idle. An attempt that keeps its
+/// derivations then repeats the first one whole. An account that took the
+/// steps of any evidence for a repetition would call part of the first
+/// explanation replayed.
+#[test]
+fn an_explanation_repeats_only_the_evidence_of_an_earlier_explanation() {
+    let (theory, request) = signed();
+    let (engine, never) = (engine(), Cancellation::new());
+    let names = ["survey", "audit"];
+    let mut investigation = open(&engine, &theory, &request);
+    let mut explained = |held: Option<Continuation>| {
+        let branch = match held {
+            Some(held) => investigation.extend(held, &scopes(&names), 1 << 16, &never),
+            None => investigation.begin(&scopes(&names), 1 << 16, &never),
+        };
+        investigation.run(branch.unwrap().explaining()).unwrap()
+    };
+    let first = explained(None);
+    let direct = engine.explain(&theory, &request, None, &never);
+    assert_eq!(answer(&first.report), answer(&direct));
+    let work = |report: &Report| report.attempt.unwrap().work;
+    assert_eq!(work(&first.report), work(&direct));
+    let pieces = [&first.report.proof, &first.report.counterproof];
+    let entries = delivered(pieces.into_iter().flatten());
+    assert_eq!(first.receipt.spent.output, 1 + entries);
+
+    let mut investigation = open(&engine, &theory, &request);
+    let kept = attempt(&mut investigation, None, &names, 1 << 16);
+    let mut explained = |held: Option<Continuation>| {
+        let branch = investigation.extend(held.unwrap(), &scopes(&names), 1 << 16, &never);
+        investigation.run(branch.unwrap().explaining()).unwrap()
+    };
+    let known = |spent: Spend| spent.reading + spent.maintenance + spent.search;
+    let first = explained(kept.report.continuation);
+    assert_eq!(first.receipt.replayed, known(first.receipt.spent));
+    assert!(first.receipt.useful);
+    let again = explained(first.report.continuation);
+    let spent = again.receipt.spent;
+    let whole = spent.total() - spent.admission - 1;
+    assert_eq!(
+        (again.receipt.useful, again.receipt.replayed),
+        (false, whole)
+    );
+    let back = attempt(
+        &mut investigation,
+        again.report.continuation,
+        &names,
+        1 << 16,
+    );
+    let spent = back.receipt.spent;
+    let whole = spent.total() - spent.admission - 1;
+    assert_eq!((back.receipt.useful, back.receipt.replayed), (false, whole));
 }
 
 /// INVARIANT: steps buy no permission and no trust. With ample steps left,

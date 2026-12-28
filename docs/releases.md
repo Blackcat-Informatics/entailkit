@@ -47,10 +47,12 @@ attests or uploads anything.
 - **Source** – The run starts from the tag `v<version>`, and the tagged
   commit is on `main`.
 - **CI** – The latest [Rust workflow](../.github/workflows/rust.yml) run
-  for the push of that commit to `main` succeeded. A pull request run does
-  not count, because a pull request can change the workflow that checks
-  it. GitHub runs CI only for the last commit of a push, so tag that
-  commit.
+  for the push of that commit to `main` succeeded. Both `Portable checks
+  and release tests` and `Build with the minimum supported Rust version`
+  must have run and passed. A change to documents alone skips both jobs
+  and cannot qualify for release. A pull request can change its own
+  workflow, so only the push to `main` counts. Tag the last commit of
+  a push that ran both builds.
 - **Files** – The build jobs produce exactly the expected files, each
   once. `tools/release.py` names them. A missing or unexpected file stops
   the run.
@@ -114,13 +116,16 @@ entry of its dependency table, `bindings/js/package.json`,
 module and `CITATION.cff`. Make it the first second-level heading of
 `CHANGELOG.md`, as in `## 0.1.1`. `make policy` runs
 `python3 -B tools/release.py`, which fails when they differ, when a crate
-does not inherit the version, when the library depends on a package the
-registry would not receive, when the workspace table states a foundation
-package by more than its version without default features, or when the
-allow list of `deny.toml` differs from the workspace packages and the
-foundation packages that the workspace table states, whether it holds
-another name or lacks one, as an emptied list does. Dispatch the
-rehearsal on the merged commit.
+does not inherit the version or when a library names an internal
+dependency that the registry would not receive.
+
+Declare an internal dependency by its path and the release version. Give
+each `thin-rust-` foundation package only a crates.io version and
+`default-features = false`. Libraries inherit both kinds of dependency
+without enabling features. The release check requires the allow list in
+`deny.toml` to contain exactly the workspace members and the foundation
+packages of the workspace table. An empty list would turn off the
+restriction in `cargo deny`. Dispatch the rehearsal on the merged commit.
 
 ```sh
 gh workflow run release.yml --ref main -f publish=false

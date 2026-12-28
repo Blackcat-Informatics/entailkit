@@ -29,6 +29,19 @@ cancelled reports the stop and the work it consumed, and decides nothing.
 `Engine::verify` checks evidence that a caller presents and returns a
 judgment, or the first obligation that the evidence fails.
 
+A theory with an existential rule is chased whole, by `entailkit-chase`,
+once the checker accepts a certificate that the chase ends. The
+criteria are weak acyclicity, joint acyclicity and restricted joint
+acyclicity. A theory that none of them covers is reported as unsupported
+before the first pass. The report carries one closure in place of the
+proof, the counterproof and the countermodel. The closure is evidence for
+its theory, its scopes and its question alone, and `Engine::verify` checks
+it without a chase. A stopped chase reports no
+absence. `Engine::resume` continues it from its last whole step and checks
+its certificate again first. A resumed request that selects other scopes is
+refused, because a chase is not maintained. `Engine::explain` does not
+cover such a theory.
+
 The report of an attempt that ran to its end or stopped carries a
 continuation: the facts the attempt derived and the work consumed so far.
 `Engine::resume` takes it with a request for the same question and with
@@ -38,14 +51,22 @@ interrupted, and the work of the attempts it continues counts toward its
 step ceiling. Each attempt lists every rule and every claim of the theory
 again, reads the rules its question depends on and charges that reading.
 A chain of attempts advances only when the ceiling exceeds the work so far
-by at least that reading and the next whole step. A resumed request that
-selects other scopes withdraws the claims of the scopes that left and adds
+by at least that reading and the next whole step. Without an existential
+rule, a resumed request that selects other scopes withdraws the claims of the scopes that left and adds
 those of the scopes that joined. Every fact that rested only on a
 withdrawn claim is removed, and the answer is that of a fresh attempt
 under the new selection. A continuation presented with another question or
 with another prepared theory is invalid input, and the report returns it
 unchanged. A second preparation of the same theory is another prepared
 theory.
+
+`Engine::explain` answers as either of them does with derivations of least
+height. An explanation carries the levels from which the checker
+establishes that no derivation of the question is lower, and it does not
+depend on earlier attempts. The library stores no height: each call
+evaluates the relations that the question depends on once more, up to the
+height of the question, and a further question takes an attempt of its
+own.
 
 An `Investigation` governs several attempts on one question under one step
 ceiling. `Investigation::begin` leases steps to a first attempt,
@@ -64,6 +85,23 @@ attempt the same answer, the same work and the same evidence identities.
 An attempt that stops decides nothing in either order, and the work it
 reports can differ. A position or a handle in a report is one of its own
 theory.
+
+`Engine::materialize` returns every triple that follows from an RDF 1.2
+graph under a regime: simple entailment, RDF, RDFS or a selection of six
+RDFS rules. A caller fills the triples of the `entailment` module, and the
+crate has no parser. The report states the rules that ran and those that
+did not, the count of each, the axioms and the conclusions that RDF syntax
+cannot state, which the output leaves out. The RDF and RDFS regimes create
+blank nodes through a chase. Each creates one node for a literal of
+`rdf:langString`, `rdf:dirLangString` or `xsd:string` that is an object of
+a triple of the graph, and one for each class that must have a member. The
+RDFS regime also creates one for a triple term that is an object of a
+triple of the graph. A term inside a triple term gets no node, and no
+literal of another datatype does. The output owns the labels of the nodes,
+and none is a label of the graph. The checker accepts the result only when no row is missing and a
+step concludes every row, and `Engine::verify_closure` checks the
+certificate again. A run that reaches its ceiling returns no triple and
+names the work that remains.
 
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.

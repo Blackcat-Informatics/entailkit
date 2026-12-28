@@ -8,15 +8,14 @@ use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit::{
-    Cancellation, Engine, Envelopes, EpistemicEnvelope, Evaluation, Force, HandleError, HostGrant,
-    Identities, Information, Kind, Literal as Signed, PreparedTheory, QueryRef, Report, Request,
+use crate::{
+    Cancellation, Engine, Envelopes, EpistemicEnvelope, Evaluation, Force, HostGrant, Identities,
+    Information, Kind, Literal as Signed, PreparedTheory, QueryRef, Report, Request,
     ResourceEnvelope, ScopeGrant, ScopeRef, Selection, SourceRef, Stop, SymbolRef, TermRef,
     TheoryDraft, TypeRef, ValueEnvelope,
 };
-use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
-use crate::{Binding, GraphError, Literal, Relation, Term, Triple, elaborate, question};
+use entailkit_rdf::{Binding, GraphError, Literal, Relation, Term, Triple, elaborate, question};
 
 const LT: &str = "urn:example:lt";
 const CHAIN: &str = "urn:example:chain";
@@ -414,7 +413,7 @@ fn a_scope_annotation_asserts_its_triple_term_in_that_scope_only() {
     ];
     elaborate(&mut vocabulary.draft, &bound.binding(), &twice).unwrap();
     let theory = vocabulary.prepare();
-    let name = |claim: &entailkit::Claim| theory.scope_name(claim.scope).unwrap();
+    let name = |claim: &crate::Claim| theory.scope_name(claim.scope).unwrap();
     let mut scopes: Vec<_> = theory.claims().iter().map(name).collect();
     scopes.sort_unstable();
     assert_eq!(scopes, ["audit", "survey"]);
@@ -600,59 +599,4 @@ fn a_predicate_with_two_bindings_is_rejected_at_each_triple_that_uses_it() {
         .push(vocabulary.relation(REIFIES, vocabulary.lt));
     let expected = [(Kind::InvalidInput, "triples[2]", GraphError::Ambiguous)];
     rejected(&bound, &mut vocabulary, &graph[..3], &expected);
-}
-
-/// The codes a host reads from a graph fault: its own, then that of each
-/// cause beneath it. A graph fault holds no other field.
-#[derive(Default)]
-struct Codes(Vec<&'static str>);
-
-impl<'error> ErrorVisitor<'error> for Codes {
-    fn variant(&mut self, code: &'static str) {
-        self.0.push(code);
-    }
-
-    fn value(&mut self, name: Option<&'static str>, value: ErrorValue<'error>) {
-        if let (Some("cause"), ErrorValue::Cause(cause)) = (name, value) {
-            cause.visit(self);
-        } else {
-            self.0.push("unexpected field");
-        }
-    }
-
-    fn begin_list(&mut self, _: Option<&'static str>, _: usize) {
-        self.0.push("unexpected list");
-    }
-
-    fn end_list(&mut self) {}
-
-    fn begin_record(&mut self, _: Option<&'static str>, _: &'static str) {
-        self.0.push("unexpected record");
-    }
-
-    fn end_record(&mut self) {}
-}
-
-/// INVARIANT: a host reads each graph fault by its documented code, and a
-/// fault of the draft with the handle error beneath it.
-#[test]
-fn each_graph_fault_reads_as_its_documented_code() {
-    let cases = [
-        (GraphError::Unbound, &["graph-unbound"][..]),
-        (GraphError::Ambiguous, &["graph-ambiguous"]),
-        (GraphError::Term, &["graph-term"]),
-        (GraphError::NotTripleTerm, &["graph-not-triple-term"]),
-        (GraphError::UnboundScope, &["graph-unbound-scope"]),
-        (GraphError::AmbiguousScope, &["graph-ambiguous-scope"]),
-        (GraphError::NotReifier, &["graph-not-reifier"]),
-        (
-            GraphError::Draft(HandleError::Full),
-            &["graph-draft", "handle-full"],
-        ),
-    ];
-    for (fault, expected) in cases {
-        let mut codes = Codes::default();
-        fault.visit(&mut codes);
-        assert_eq!(codes.0, expected);
-    }
 }

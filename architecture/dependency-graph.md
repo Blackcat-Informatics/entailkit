@@ -18,7 +18,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `constraints` | unify, session | Attributed variables, wake lists, arithmetic domains and propagation | No automatic closure on unfinished stores |
 | `theories` | sat, constraints | Combined equality, arithmetic and finite structure procedures | No unproved assumptions of theory independence |
 | `datalog` | core, terms, ir, evidence, relations, constraints, kernel | General Datalog, stratification, aggregates and maintenance | No operational cut or silent truncation |
-| `chase` | datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
+| `chase` | core, terms, ir, evidence, relations, datalog | Existential triggers, witnesses and termination analysis | No conclusion of divergence from a failed test |
 | `resolution` | datalog, unify | Symbolic SLG tables, completion, delays and proof queries | No ground-only projection of a symbolic answer |
 | `prolog` | resolution | Ordered control, reader, dynamic predicates, modules and DCGs | No file access without host capabilities |
 | `rewrite` | session, kernel | Typed congruence and checked cost extraction | No unchecked equation crosses a context |
@@ -38,13 +38,13 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `planner` | session | Costing, fragment routing and legal action scheduling via descriptors | No solver imports or semantic authority |
 | `investigation` | planner, inference, kernel | Branch control, gaps, alternatives and next actions | No silent change of envelope |
 | `rdf` | core, ir | Loss-aware RDF 1.2 views and term bindings | No compulsory serialization of native inputs |
-| `entailment` | rdf, chase, theories | RDF, RDFS, D, OWL and RIF regimes | No universal claim from profile coverage |
+| `entailment` | rdf, core, terms, ir, evidence, datalog, chase, theories | RDF, RDFS, D, OWL and RIF regimes | No universal claim from profile coverage |
 | `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No general SPARQL evaluator and no call to one |
 | `shacl` | sparql | Constraint evaluation, rule execution and structured findings | No conflation of validation with entailment |
 | `shex` | rdf, session, kernel | Schema preparation, neighborhood matching and evidence | No hidden recursion through host stack |
 | `distributed` | session, kernel | Work leases, immutable tasks, receipt validation and aggregation | No network or process management in the library |
 | `accelerate` | session, kernel | Typed batch interfaces and CPU acceptance of accelerated work | No driver dependency in portable libraries |
-| `entailkit` | core, terms, contract, ir, evidence, kernel, session, datalog, investigation | Public entry points, strategy registration and result views | No divergent host semantics |
+| `entailkit` | core, terms, contract, ir, evidence, kernel, session, datalog, chase, entailment, investigation | Public entry points, strategy registration and result views | No divergent host semantics |
 
 ## Composition
 
@@ -68,7 +68,6 @@ flowchart TD
   Iso --> Codec[Isotrip model, RDF and wire]
   IsoAdapter --> Codec
   Entry[PurRDF entry]
-  General[PurRDF SPARQL algebra and evaluation]
   Adapter --> Public[EntailKit facade]
   Adapter --> Corr[EntailKit correspondence]
   Adapter --> Shapes[EntailKit SHACL]
@@ -82,7 +81,7 @@ flowchart TD
   Entry --> Shapes
   Entry --> ShEx
   Entry --> Ent
-  General --> Regime
+  Entry --> Regime
   Shapes --> Regime
   ShEx --> Rdf
   Regime --> Ent
@@ -91,12 +90,14 @@ flowchart TD
   Corr --> Native
   Ent --> Native
   Rdf --> Native
-  Native --> Thin[thin-rust foundation packages]
+  Native -- "structured errors" --> Thin[thin-rust foundation packages]
 ```
 
-No package of this workspace takes a PurRDF, Isotrip or GMEOW crate. [The border](representation/rdf12.md#the-border) governs how a consumer reaches the engine. Beside the packages of its workspace, the library takes only first-party foundation packages of `thin-rust`, from crates.io.
+No package of this workspace takes a PurRDF, Isotrip or GMEOW crate. [The border](representation/rdf12.md#the-border) governs how a consumer reaches the engine.
 
-Only the RDF integration layer and its consumers require the graph carrier. A native solver takes low-level lexical, numeric and hashing primitives from this workspace or from `thin-rust` foundation packages and links no RDF evaluator. Direct native invocation must run with no graph or file parser. Keep the declaration codecs and syntax trees that shape evaluation needs in this workspace, below every consumer. Split shared syntax into a leaf if necessary.
+The libraries use a [foundation package](#foundation-packages) for [structured errors](contracts/structured-errors.md). The allocation probe belongs to measurements outside the workspace. Neither shipped packages nor routine tests link it.
+
+Only the RDF integration layer and its consumers require the graph carrier. The facade is one of those consumers: it reaches the RDF views through `entailment`, for the operation that takes a graph. A native solver takes low-level lexical, numeric and hashing primitives from this workspace, or from a `thin-rust` foundation package admitted under the [dependency rule](../GOALS.md#minimal-third-party-crates-and-dependencies), and links no RDF evaluator. Direct native invocation must run with no graph or file parser. Keep the declaration codecs and syntax trees that shape evaluation needs in this workspace, below every consumer. Split shared syntax into a leaf if necessary.
 
 The host build assembles the public facade with selected integration packages. Expose the same profile registry on every host. Separate worker executables, driver integrations, generated ABI packaging, benchmarks and certification from portable libraries. Check the resolved Cargo graph for cycles and forbidden reverse paths including transitive edges at each supplier cut.
 
