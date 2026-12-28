@@ -20,7 +20,7 @@ use entailkit_ir::{
     Force, Literal as Signed, Part, Premise, PreparedTheory, ScopeId, ScopeRef, TermRef,
     TheoryDraft, TypeRef, VariableRef,
 };
-use entailkit_rdf::{Direction, Literal, Term, Triple};
+use entailkit_rdf::{Direction, Term, Triple};
 use entailkit_terms::SymbolId;
 use entailkit_theories::Datatype;
 use thin_rust_error::{ErrorValue, StructuredError};
@@ -797,12 +797,6 @@ impl<'a, 'm> Reader<'a, 'm> {
         for slot in pattern {
             row.push(match *slot {
                 Slot::Iri(iri) => self.iri(iri)?,
-                Slot::Cardinality(lexical) => self.fixed(Term::Literal(Literal {
-                    lexical,
-                    datatype: Datatype::NonNegativeInteger.iri(),
-                    language: None,
-                    direction: None,
-                }))?,
                 Slot::Variable(variable) => {
                     self.meter.reserve(1)?;
                     let place = usize::try_from(variable).ok();

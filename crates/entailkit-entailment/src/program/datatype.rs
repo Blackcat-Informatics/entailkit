@@ -161,6 +161,16 @@ impl<'a> Values<'a> {
                 let name = reader.iri(datatype.iri())?;
                 reader.given(relation, &[entry.term, name])?;
             }
+            if rl {
+                // Match the rule constants by value without adding
+                // synthetic literal terms to the graph or its counts.
+                reader.meter.reserve(2)?;
+                if entry.value == Value::INTEGER_ZERO {
+                    reader.given(Relation::CardinalityZero, &[entry.term])?;
+                } else if entry.value == Value::INTEGER_ONE {
+                    reader.given(Relation::CardinalityOne, &[entry.term])?;
+                }
+            }
             self.boundary.classes += u64::from(root == i);
             let term = self.entries[root].term;
             reader.given(Relation::Representative, &[entry.term, term])?;

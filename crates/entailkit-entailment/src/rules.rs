@@ -389,8 +389,6 @@ pub(crate) enum Slot {
     Variable(u32),
     /// An identifier.
     Iri(&'static str),
-    /// The typed nonnegative integer of a cardinality restriction.
-    Cardinality(&'static str),
 }
 
 impl Slot {
@@ -398,7 +396,6 @@ impl Slot {
         match self {
             Self::Variable(variable) => key.uint(0).uint(u64::from(variable)),
             Self::Iri(name) => key.uint(1).text(name),
-            Self::Cardinality(n) => key.uint(2).text(n),
         };
     }
 }
@@ -434,6 +431,10 @@ pub(crate) enum Relation {
     Nonmember,
     Zero,
     One,
+    CardinalityZero,
+    CardinalityOne,
+    PairAt,
+    ItemList,
     Cell,
     Item,
     Pair,
@@ -463,6 +464,10 @@ impl Relation {
             Self::Nonmember => "value-outside",
             Self::Zero => "value-zero",
             Self::One => "value-one",
+            Self::CardinalityZero => "cardinality-zero",
+            Self::CardinalityOne => "cardinality-one",
+            Self::PairAt => "pair-at",
+            Self::ItemList => "item-list",
             Self::Cell => "list-cell",
             Self::Item => "list-item",
             Self::Pair => "list-pair",
@@ -486,6 +491,8 @@ impl Relation {
                 | Self::Nonmember
                 | Self::Zero
                 | Self::One
+                | Self::CardinalityZero
+                | Self::CardinalityOne
         )
     }
 }
@@ -525,7 +532,7 @@ impl Clause {
         let slots = self.body.iter().chain([&self.head]).flatten().chain(marks);
         let named = slots.filter_map(|slot| match slot {
             Slot::Variable(variable) => Some(variable + 1),
-            Slot::Iri(_) | Slot::Cardinality(_) => None,
+            Slot::Iri(_) => None,
         });
         named.max().unwrap_or(0)
     }

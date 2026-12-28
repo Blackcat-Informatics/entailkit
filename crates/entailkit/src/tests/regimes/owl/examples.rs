@@ -153,7 +153,7 @@ const CLASSES: &[(Rule, &str, &str)] = &[
     ),
     (
         Rule::ClsMaxc1,
-        "C owl:onProperty p, C owl:maxCardinality 0^^xsd:nonNegativeInteger, x rdf:type C, x p y",
+        "C owl:onProperty p, C owl:maxCardinality 00^^xsd:nonNegativeInteger, x rdf:type C, x p y",
         "",
     ),
     (
@@ -173,7 +173,7 @@ const CLASSES: &[(Rule, &str, &str)] = &[
     ),
     (
         Rule::ClsMaxqc3,
-        "C owl:onProperty p, C owl:maxQualifiedCardinality 1^^xsd:nonNegativeInteger, C owl:onClass A, x rdf:type C, x p y, y rdf:type A, x p z, z rdf:type A",
+        "C owl:onProperty p, C owl:maxQualifiedCardinality +01^^xsd:nonNegativeInteger, C owl:onClass A, x rdf:type C, x p y, y rdf:type A, x p z, z rdf:type A",
         "y owl:sameAs z",
     ),
     (
@@ -433,4 +433,42 @@ fn list_steps_need_a_finite_suffix_even_with_repeated_values() {
     triples[5].object = Term::Iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#nil");
     let done = run(Profile::OwlRl, &triples);
     assert_eq!(done.report.clash.unwrap().rule, Rule::EqDiff2);
+}
+
+#[test]
+fn list_pairs_are_bounded_by_the_declared_lists() {
+    use super::{Cancellation, Evaluation, RESOURCE, Regime, ResourceEnvelope, engine};
+    use alloc::{format, string::String, vec::Vec};
+
+    let mut lines = Vec::new();
+    for i in 0..32 {
+        lines.push(format!("l{i} rdf:first v{i}"));
+        if i == 31 {
+            lines.push(String::from("l31 rdf:rest rdf:nil"));
+        } else {
+            lines.push(format!("l{i} rdf:rest l{}", i + 1));
+        }
+    }
+    // An ordinary list needs no pairs. A declared list needs only its
+    // own pairs. Copying them to every prefix exceeds both grants.
+    for facts in [1024, 4096] {
+        if facts == 4096 {
+            lines.push(String::from("d rdf:type owl:AllDifferent"));
+            lines.push(String::from("d owl:members l0"));
+            lines.push(String::from("v16 owl:sameAs v31"));
+        }
+        let graph = Graph::new(lines.iter().map(String::as_str));
+        let triples = graph.triples();
+        let regime = Regime {
+            profile: Profile::OwlRl,
+            resource: ResourceEnvelope { facts, ..RESOURCE },
+        };
+        let done = engine().materialize(&triples, &regime, &Cancellation::new());
+        assert_eq!(done.report.evaluation, Evaluation::Completed);
+        if facts == 4096 {
+            assert_eq!(done.report.clash.unwrap().rule, Rule::EqDiff2);
+        } else {
+            assert!(done.triples.is_some());
+        }
+    }
 }

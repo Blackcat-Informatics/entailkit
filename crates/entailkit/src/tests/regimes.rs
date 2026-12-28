@@ -794,11 +794,11 @@ fn the_identity_of_a_rule_contract_is_stable() {
         ),
         (
             Profile::OwlRl,
-            "b2ed191ad48125056c211a59642ab863edde5a980ac586348b5dd2d37b96d8a1",
+            "173e50c5251bf84e9b455d708957697007feeb1d56a449bf1a100f03f6c46ee7",
         ),
         (
             Profile::OwlRlDomain,
-            "6fc127abe20d4d560ded8d07b4759c16c01f9e9a01edc165aab5fc60f9a82f2d",
+            "4fb0e536de6179267dc384a8ab09e6bdef71ca427a3d21f4826c3a3ab2fdadf9",
         ),
     ];
     let found = Profile::ALL.map(|profile| (profile, profile.identity().to_string()));

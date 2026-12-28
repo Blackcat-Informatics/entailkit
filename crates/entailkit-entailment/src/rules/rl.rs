@@ -15,6 +15,7 @@ use entailkit_core::{KeySink, KeyWriter};
 
 const E: Slot = Slot::Variable(4);
 const F: Slot = Slot::Variable(5);
+const G: Slot = Slot::Variable(6);
 
 macro_rules! owl {
     ($local:literal) => {
@@ -126,7 +127,7 @@ impl Law {
             .flat_map(|m| m.slots)
             .filter_map(|s| match s {
                 Slot::Variable(n) => Some(n + 1),
-                _ => None,
+                Slot::Iri(_) => None,
             })
             .max()
             .unwrap_or(0)
@@ -197,12 +198,87 @@ pub(crate) const LAWS: &[Law] = &[
         ],
         mark(Relation::Cell, &[A, B, C]),
     ),
+    // Carry the declared root along a path. Only that root gets pairs.
+    // The first position chooses a cell and the second belongs to its
+    // finite tail, so coincident values still witness distinct positions.
     helper(
-        &[mark(Relation::Cell, &[A, B, NIL])],
+        &[
+            triple(&[A, TYPE, owl!("AllDifferent")]),
+            triple(&[A, owl!("members"), B]),
+        ],
+        mark(Relation::PairAt, &[B, B]),
+    ),
+    helper(
+        &[
+            triple(&[A, TYPE, owl!("AllDifferent")]),
+            triple(&[A, owl!("distinctMembers"), B]),
+        ],
+        mark(Relation::PairAt, &[B, B]),
+    ),
+    helper(
+        &[
+            triple(&[A, TYPE, owl!("AllDisjointProperties")]),
+            triple(&[A, owl!("members"), B]),
+        ],
+        mark(Relation::PairAt, &[B, B]),
+    ),
+    helper(
+        &[
+            triple(&[A, TYPE, owl!("AllDisjointClasses")]),
+            triple(&[A, owl!("members"), B]),
+        ],
+        mark(Relation::PairAt, &[B, B]),
+    ),
+    helper(
+        &[
+            mark(Relation::PairAt, &[A, B]),
+            mark(Relation::Cell, &[B, C, D]),
+        ],
+        mark(Relation::PairAt, &[A, D]),
+    ),
+    helper(
+        &[
+            mark(Relation::PairAt, &[A, B]),
+            mark(Relation::Cell, &[B, C, D]),
+            mark(Relation::Item, &[D, E]),
+        ],
+        mark(Relation::Pair, &[A, C, E]),
+    ),
+    // Only list operations that read individual members need a table
+    // of items. Build it backwards from rdf:nil on the selected lists.
+    helper(
+        &[mark(Relation::PairAt, &[A, B])],
+        mark(Relation::ItemList, &[B]),
+    ),
+    helper(
+        &[mark(Relation::ClassList, &[A])],
+        mark(Relation::ItemList, &[A]),
+    ),
+    helper(
+        &[triple(&[A, owl!("oneOf"), B])],
+        mark(Relation::ItemList, &[B]),
+    ),
+    helper(
+        &[triple(&[A, owl!("unionOf"), B])],
+        mark(Relation::ItemList, &[B]),
+    ),
+    helper(
+        &[
+            mark(Relation::ItemList, &[A]),
+            mark(Relation::Cell, &[A, B, C]),
+        ],
+        mark(Relation::ItemList, &[C]),
+    ),
+    helper(
+        &[
+            mark(Relation::ItemList, &[A]),
+            mark(Relation::Cell, &[A, B, NIL]),
+        ],
         mark(Relation::Item, &[A, B]),
     ),
     helper(
         &[
+            mark(Relation::ItemList, &[A]),
             mark(Relation::Cell, &[A, B, C]),
             mark(Relation::Item, &[C, D]),
         ],
@@ -210,24 +286,11 @@ pub(crate) const LAWS: &[Law] = &[
     ),
     helper(
         &[
+            mark(Relation::ItemList, &[A]),
             mark(Relation::Cell, &[A, B, C]),
             mark(Relation::Item, &[C, D]),
         ],
         mark(Relation::Item, &[A, D]),
-    ),
-    helper(
-        &[
-            mark(Relation::Cell, &[A, B, C]),
-            mark(Relation::Item, &[C, D]),
-        ],
-        mark(Relation::Pair, &[A, B, D]),
-    ),
-    helper(
-        &[
-            mark(Relation::Cell, &[A, B, C]),
-            mark(Relation::Pair, &[C, D, E]),
-        ],
-        mark(Relation::Pair, &[A, D, E]),
     ),
     // Start each recursive application at a declared list. A proof of
     // a path, intersection or common key uses one choice at each step.
@@ -571,7 +634,7 @@ pub(crate) const LAWS: &[Law] = &[
             triple(&[B, C, D])
         ]
     ),
-    // Table 6. The two cardinality constants are typed RDF literals.
+    // Table 6. Cardinalities compare by integer value, preserving each term.
     infer(
         Rule::ClsThing,
         &[],
@@ -673,7 +736,8 @@ pub(crate) const LAWS: &[Law] = &[
         ClsMaxc1,
         "cls-maxc1",
         &[
-            triple(&[A, owl!("maxCardinality"), Slot::Cardinality("0")]),
+            triple(&[A, owl!("maxCardinality"), E]),
+            mark(Relation::CardinalityZero, &[E]),
             triple(&[A, owl!("onProperty"), B]),
             triple(&[C, TYPE, A]),
             triple(&[C, B, D])
@@ -682,7 +746,8 @@ pub(crate) const LAWS: &[Law] = &[
     infer(
         Rule::ClsMaxc2,
         &[
-            triple(&[A, owl!("maxCardinality"), Slot::Cardinality("1")]),
+            triple(&[A, owl!("maxCardinality"), F]),
+            mark(Relation::CardinalityOne, &[F]),
             triple(&[A, owl!("onProperty"), B]),
             triple(&[C, TYPE, A]),
             triple(&[C, B, D]),
@@ -694,7 +759,8 @@ pub(crate) const LAWS: &[Law] = &[
         ClsMaxqc1,
         "cls-maxqc1",
         &[
-            triple(&[A, owl!("maxQualifiedCardinality"), Slot::Cardinality("0")]),
+            triple(&[A, owl!("maxQualifiedCardinality"), F]),
+            mark(Relation::CardinalityZero, &[F]),
             triple(&[A, owl!("onProperty"), B]),
             triple(&[A, owl!("onClass"), C]),
             triple(&[D, TYPE, A]),
@@ -706,7 +772,8 @@ pub(crate) const LAWS: &[Law] = &[
         ClsMaxqc2,
         "cls-maxqc2",
         &[
-            triple(&[A, owl!("maxQualifiedCardinality"), Slot::Cardinality("0")]),
+            triple(&[A, owl!("maxQualifiedCardinality"), E]),
+            mark(Relation::CardinalityZero, &[E]),
             triple(&[A, owl!("onProperty"), B]),
             triple(&[A, owl!("onClass"), owl!("Thing")]),
             triple(&[C, TYPE, A]),
@@ -716,7 +783,8 @@ pub(crate) const LAWS: &[Law] = &[
     infer(
         Rule::ClsMaxqc3,
         &[
-            triple(&[A, owl!("maxQualifiedCardinality"), Slot::Cardinality("1")]),
+            triple(&[A, owl!("maxQualifiedCardinality"), G]),
+            mark(Relation::CardinalityOne, &[G]),
             triple(&[A, owl!("onProperty"), B]),
             triple(&[A, owl!("onClass"), C]),
             triple(&[D, TYPE, A]),
@@ -730,7 +798,8 @@ pub(crate) const LAWS: &[Law] = &[
     infer(
         Rule::ClsMaxqc4,
         &[
-            triple(&[A, owl!("maxQualifiedCardinality"), Slot::Cardinality("1")]),
+            triple(&[A, owl!("maxQualifiedCardinality"), F]),
+            mark(Relation::CardinalityOne, &[F]),
             triple(&[A, owl!("onProperty"), B]),
             triple(&[A, owl!("onClass"), owl!("Thing")]),
             triple(&[C, TYPE, A]),
