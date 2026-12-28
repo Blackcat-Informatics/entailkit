@@ -1,0 +1,6333 @@
+{
+  "schema": "entailkit.case.v1",
+  "id": "reading-coverage",
+  "version": 1,
+  "operation": "Over every inspection witness, decide each of eight universal questions. Does verifying one complete family for all questions cost less than separate evidence for each?",
+  "truth_contract": {
+    "support": "Apply the support filter to the inspection assignment. Admit a disputed pass. Quantify the strict-reading atom classically and the file evidence with independent signs.",
+    "clear": "Apply the clear filter to the entire assignment. Exclude a file with an adverse record. Use the same classical and signed questions as under support."
+  },
+  "policies": {
+    "support": [
+      "support"
+    ],
+    "clear": [
+      "clear"
+    ]
+  },
+  "evidence_grade": "For each question require the binding, an admitted member, exact equivalence over the full ten-bit domain and every local value. A negative answer names the first countermodel. A partial family, a truncated page and a source assertion each permit a checked counterexample only. Reject a false witness, lost assignment, reversed sign, foreign scope or ungrounded transfer. Report an empty family separately.",
+  "oracle": "Use the independent inspection enumerator on the public synthetic history. Take the union of the two complete sets for condition 3. Evaluate each question by inspection of the indexed file and reading. Verify every delivered packet against this oracle, including excluded positions and the first counterexample.",
+  "questions": [
+    "Strict is super-true",
+    "Strict is super-false",
+    "Strict or its negation is super-true",
+    "Strict and its negation is super-false",
+    "All support pass",
+    "All oppose pass",
+    "All support pass without opposition",
+    "All oppose pass without support"
+  ],
+  "transfers": [],
+  "permissions": "One worker on one local CPU. Read only the registered synthetic input, host counters and build. No network, model, clock input to search, intervention or external solver.",
+  "splits": {
+    "tuning": [
+      "inspection"
+    ],
+    "evaluation": []
+  },
+  "costs": "Reserve one status step. Charge one setup per family, then one search step for each mechanism, candidate mask, tested reading and encoding visit. Encoding visits each row once in replay, each row in each extension for standpoint and each subtree of each truth column for compilation. Log one step per proof byte. Charge checking one per proof byte, domain position, decision edge traversed and answer position visited. Deliver one per judgment. The fixed envelope, framing, allocations and output copies enter physical measurements. All attempts use one aggregate logical limit for a shape.",
+  "stop_rules": "Refuse an unaffordable charge before taking it. Retain the earlier charges including abandoned work. Deliver each funded answer immediately. Attach the proof with the first answer that uses it. Include partial runs in the denominator. Reject on an incorrect answer, lost evidence, an unlicensed transfer or any overrun. A stopped attempt proves no absence.",
+  "proposals": {
+    "prediction": "Sharing the checked family across the eight questions saves at least ten percent of net retired instructions in each method and policy at full coverage."
+  },
+  "arms": [
+    "single",
+    "small",
+    "independent",
+    "cooperating"
+  ],
+  "techniques": {
+    "sharing": "Reuse the complete checked family for the eight questions or discard it and reconstruct it for each question."
+  },
+  "encodings": {
+    "replay": "One ordered row per model, with the signed pair and three classical values.",
+    "standpoint": "One finite standpoint of precisifications with one rigid subject and ground extensions for the five values. Compute formula values before modal aggregation. Treat the two signs as separate concepts.",
+    "diagram": "A Boolean decision forest for the set and five restricted columns. Prove equivalence by exhaustive independent reconstruction of the admissibility relation and local values. No external proof format or solver."
+  },
+  "missing_cells": [
+    {
+      "arm": "small",
+      "reason": "One finite interpretation problem. No competing logics or exchanges. Each encoding answers the same eight questions."
+    },
+    {
+      "arm": "independent",
+      "reason": "One finite interpretation problem. No competing logics or exchanges. Each encoding answers the same eight questions."
+    },
+    {
+      "arm": "cooperating",
+      "reason": "One finite interpretation problem. No competing logics or exchanges. Each encoding answers the same eight questions."
+    }
+  ],
+  "answers": [
+    "yes",
+    "no"
+  ],
+  "open": [],
+  "host": "Linux 7.3.8-1-cachyos x86_64, AMD Ryzen AI Max+ 395, 98487696 KiB RAM, CPU 7 performance governor. Cap each process at 512 MiB virtual address space and each measured invocation at 15 seconds.",
+  "versions": {
+    "base": "9aca958aa9f722b9ed08489ad8c04b1ced29fba2",
+    "accounting": "inspection-coverage-v1",
+    "rustc": "1.103.0-nightly (47a8f579a 2026-12-20), release, locked, warnings denied",
+    "python": "3.13.5",
+    "perf": "7.4-1",
+    "binary": "9368aecfde6c20acc41cb3189d7fa89a47e9f80007374628759cb71dc8bf6442"
+  },
+  "grid": [
+    {
+      "ceiling": 4096,
+      "outside_ceiling": 0.0146484375
+    },
+    {
+      "ceiling": 8192,
+      "outside_ceiling": 0.029296875
+    },
+    {
+      "ceiling": 16384,
+      "outside_ceiling": 0.05859375
+    },
+    {
+      "ceiling": 32768,
+      "outside_ceiling": 0.1171875
+    },
+    {
+      "ceiling": 65536,
+      "outside_ceiling": 0.234375
+    },
+    {
+      "ceiling": 131072,
+      "outside_ceiling": 0.46875
+    },
+    {
+      "ceiling": 262144,
+      "outside_ceiling": 0.9375
+    },
+    {
+      "ceiling": 524288,
+      "outside_ceiling": 1.875
+    },
+    {
+      "ceiling": 1048576,
+      "outside_ceiling": 3.75
+    },
+    {
+      "ceiling": 2097152,
+      "outside_ceiling": 7.5
+    },
+    {
+      "ceiling": 4194304,
+      "outside_ceiling": 15
+    }
+  ],
+  "operating_point": 4194304,
+  "endpoints": {
+    "primary_margin": "0.05",
+    "time_margin": "0.10",
+    "band": "0.05",
+    "rule": "Report all deliveries by grant with a denominator of 384 per policy. Sum per-shape median net instructions at the cap and report the ratio of shared to separate for every method and policy. The prediction requires all ratios at or below 0.90 at equal complete coverage. Publish timing, resident peaks, proof bytes, check charges and failures. Keep replay regardless. No interval or promotion on a single tuning source."
+  },
+  "minimum_sources": 2,
+  "replications": 3,
+  "tolerated_regressions": 0,
+  "run_order": "Shuffle the product of policy, shape, method, sharing, rising grant and repeat with Python Random seed 9513. Run each smaller grant once with two deterministic batches. At the cap take three repetitions of eight identical batches. For each repetition first measure the same command with zero batches. Subtract that instruction count and divide by eight. Time includes delivery and excludes external counter setup. Publish every result. Reject the series on any unmeasurable point, damaged evidence or missing repeat.",
+  "outside_methods": [],
+  "notes": "A finite synthetic tuning study. The grid starts near the cost of one replay, doubles and ends above the cost of forty separate proofs. No repeated update, withdrawal or acquired data. Compare the matched finite semantics only. The independent check of a compiled graph uses enumeration. No claim about general standpoint reasoning, a proof assistant or a knowledge compiler. The sole origin cannot support a population comparison.",
+  "history": "95d9395fca4251bdbdce77200e0fd25c23301dcf67d62cf138b2fbcf3baf8865",
+  "judgments": [
+    {
+      "id": "support-0-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-0-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-0-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-0-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-0-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-0-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-0-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-0-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 0, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-1-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-1-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-1-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-1-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-1-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-1-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-1-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-1-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 1, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-2-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-2-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-2-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-2-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-2-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-2-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-2-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-2-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 2, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-3-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-3-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-3-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-3-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-3-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-3-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-3-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-3-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 3, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-4-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-4-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-4-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-4-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-4-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-4-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-4-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-4-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 4, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-5-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-5-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-5-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-5-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-5-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-5-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-5-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-5-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 5, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-6-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-6-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-6-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-6-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-6-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-6-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-6-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-6-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 6, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-7-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-7-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-7-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-7-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-7-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-7-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-7-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-7-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 7, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-8-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-8-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 8, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-9-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-9-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 9, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-10-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-10-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 10, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-11-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-11-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 11, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-12-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-12-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 12, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-13-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-13-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 13, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-14-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-14-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 14, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-0-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-0-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-0-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-0-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-0-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-0-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-0-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-0-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-1-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-1-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-1-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-1-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-1-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-1-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-1-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-1-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-2-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-2-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-2-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-2-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-2-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-2-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-2-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-2-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-4-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-4-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-4-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-4-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-4-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-4-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-4-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-4-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-3-0",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-3-1",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-3-2",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-3-3",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-3-4",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "support-15-3-5",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-3-6",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 6",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "support-15-3-7",
+      "source": "inspection",
+      "contract": "support",
+      "question": "Shape 15, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-0-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-0-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-0-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-0-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-0-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-0-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-0-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-0-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 0, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-1-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-1-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-1-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-1-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-1-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-1-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-1-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-1-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 1, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-2-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-2-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-2-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-2-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-2-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-2-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-2-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-2-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 2, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-3-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-3-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-3-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-3-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-3-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-3-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-3-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-3-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 3, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-4-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-4-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-4-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-4-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-4-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-4-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-4-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-4-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 4, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-5-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-5-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-5-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-5-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-5-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-5-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-5-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-5-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 5, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-6-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-6-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-6-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-6-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-6-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-6-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-6-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-6-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 6, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-7-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-7-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-7-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-7-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-7-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-7-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-7-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-7-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 7, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-8-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-8-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 8, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-9-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-9-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 9, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-10-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-10-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 10, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-11-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-11-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 11, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-12-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-12-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 12, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-13-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-13-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 13, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-14-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-14-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 14, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-0-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-0-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-0-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-0-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-0-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-0-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-0-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-0-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 0, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-1-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-1-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-1-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-1-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-1-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-1-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-1-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-1-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 1, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-2-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-2-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-2-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-2-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-2-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-2-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-2-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-2-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 2, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-4-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-4-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-4-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-4-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-4-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-4-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-4-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-4-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 4, question 7",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-3-0",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 0",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-3-1",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 1",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-3-2",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 2",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-3-3",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 3",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-3-4",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 4",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-3-5",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 5",
+      "kind": "decision",
+      "answer": "no"
+    },
+    {
+      "id": "clear-15-3-6",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 6",
+      "kind": "decision",
+      "answer": "yes"
+    },
+    {
+      "id": "clear-15-3-7",
+      "source": "inspection",
+      "contract": "clear",
+      "question": "Shape 15, condition 3, question 7",
+      "kind": "decision",
+      "answer": "no"
+    }
+  ],
+  "source_files": [
+    {
+      "path": "Cargo.toml",
+      "sha256": "9213449a0e5c1db2a71e3d6be949df9dde86d04152094333ba7fb506c14b9ba7",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "b75cf22e891ac1ce21c12591814ec9c9ebb9c19c78a415c0b0501b4b43278316",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/main.rs",
+      "sha256": "adbc464cbe52da9447b48a4362655c201d7097238023fe62b803b9083bbaec71",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/encode.rs",
+      "sha256": "510d5df69880e2da609dbdad21b18ce31d9bcf8738bff04e6d8a7e247b798305",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "src/check.rs",
+      "sha256": "4c85281c6b9e40666d33f0c64d1e35ee6263c5dcce2936556c1e4c5a3645e1ab",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "oracle.py",
+      "sha256": "c2c365aa3b8591785516244cb72295ca71362ac3f8e9511e93d655737d5ff16b",
+      "producer": "Use this package source unchanged."
+    },
+    {
+      "path": "study.py",
+      "sha256": "4edeb91a35602e23653286473b4ce77fd9128661cae1aebe1a1397c9f7a97d04",
+      "producer": "Use this package source unchanged."
+    }
+  ],
+  "joint_relation": {
+    "qualify.py": "5c723ba9f1f75393b14ff68a9dbf42901218509af51e31c3c22210356fbfda2c",
+    "pilot.py": "1c3c083271250080ae5e9b61f91f90f0c4a5f7f9eec07c4882dfe9c077cf4db3",
+    "measure.py": "29668138779c214779ed400c5850114a06114848776124513dd5b1d15b1dcda8"
+  }
+}
