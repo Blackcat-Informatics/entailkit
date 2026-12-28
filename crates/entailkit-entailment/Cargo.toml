@@ -3,7 +3,7 @@
 
 [package]
 name = "entailkit-entailment"
-description = "Simple, RDF and RDFS materialization with checked closures for the EntailKit logic engine"
+description = "Simple, RDF, RDFS and D materialization with checked closures for the EntailKit logic engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,6 +21,7 @@ entailkit-evidence = { workspace = true }
 entailkit-ir = { workspace = true }
 entailkit-rdf = { workspace = true }
 entailkit-terms = { workspace = true }
+entailkit-theories = { workspace = true }
 thin-rust-error = { workspace = true }
 
 [lints]

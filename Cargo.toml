@@ -18,6 +18,7 @@ members = [
     "crates/entailkit-relations",
     "crates/entailkit-session",
     "crates/entailkit-terms",
+    "crates/entailkit-theories",
 ]
 
 [workspace.package]
@@ -42,11 +43,14 @@ entailkit-rdf = { path = "crates/entailkit-rdf", version = "0.1.2" }
 entailkit-relations = { path = "crates/entailkit-relations", version = "0.1.2" }
 entailkit-session = { path = "crates/entailkit-session", version = "0.1.2" }
 entailkit-terms = { path = "crates/entailkit-terms", version = "0.1.2" }
+entailkit-theories = { path = "crates/entailkit-theories", version = "0.1.2" }
 
 # First-party foundation packages of thin-rust, from crates.io. Every library is
 # `no_std`, so each is stated without default features and no library enables a
 # feature of it.
 thin-rust-error = { version = "0.1.2", default-features = false }
+# This release of thin-rust-sha2 needs no other package.
+thin-rust-sha2 = { version = "=0.1.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

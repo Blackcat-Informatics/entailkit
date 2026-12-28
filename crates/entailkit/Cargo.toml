@@ -3,7 +3,7 @@
 
 [package]
 name = "entailkit"
-description = "Logic engine for fourth-order entailment that subsumes Datalog and Prolog"
+description = "Logic engine for checked rule evaluation and RDF entailment"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -29,6 +29,7 @@ thin-rust-error = { workspace = true }
 
 [dev-dependencies]
 entailkit-rdf = { workspace = true }
+entailkit-theories = { workspace = true }
 
 [lints]
 workspace = true

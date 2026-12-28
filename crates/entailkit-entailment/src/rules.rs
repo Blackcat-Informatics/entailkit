@@ -6,9 +6,9 @@
 use core::fmt;
 
 use entailkit_core::{Digest, Domain, KeySink, KeyWriter};
+use entailkit_theories::{Datatype, PROFILES, SYNTAX};
 
-/// The specification whose rule patterns and axiomatic triples the tables
-/// state.
+/// The specification of the RDF and RDFS patterns and axiomatic triples.
 pub const SPECIFICATION: &str = "https://www.w3.org/TR/2026/CRD-rdf12-semantics-20261217/";
 
 /// The layout version of the key of a profile.
@@ -60,7 +60,7 @@ const DEFINED_BY: &str = rdfs!("isDefinedBy");
 const COMMENT: &str = rdfs!("comment");
 const LABEL: &str = rdfs!("label");
 
-/// A rule pattern of RDF 1.2 Semantics.
+/// A rule pattern of RDF 1.2 Semantics or OWL 2 Profiles.
 ///
 /// `rdfs4` types the subject, the predicate and the object of a triple, and
 /// `rdfs1` types each recognized datatype. Each is one rule under one name.
@@ -107,6 +107,16 @@ pub enum Rule {
     Rdfs14,
     /// `rdfs14a`: some node is a proposition.
     Rdfs14a,
+    /// Each supported datatype is an instance of `rdfs:Datatype`.
+    DtType1,
+    /// A literal has each supported type whose value space contains its value.
+    DtType2,
+    /// Literals with identical values share a representative.
+    DtEq,
+    /// Equated literals with distinct values differ.
+    DtDiff,
+    /// A literal typed outside its value space witnesses a contradiction.
+    DtNotType,
 }
 
 impl Rule {
@@ -132,6 +142,11 @@ impl Rule {
             Self::Rdfs13 => "rdfs13",
             Self::Rdfs14 => "rdfs14",
             Self::Rdfs14a => "rdfs14a",
+            Self::DtType1 => "dt-type1",
+            Self::DtType2 => "dt-type2",
+            Self::DtEq => "dt-eq",
+            Self::DtDiff => "dt-diff",
+            Self::DtNotType => "dt-not-type",
         }
     }
 }
@@ -182,6 +197,10 @@ pub(crate) enum Relation {
     DatatypeNode,
     /// The node that was created as a proposition.
     PropositionNode,
+    /// A literal and a datatype whose value space contains its value.
+    Membership,
+    /// A literal and the first term of its value in content order.
+    Representative,
 }
 
 impl Relation {
@@ -195,12 +214,17 @@ impl Relation {
             Self::TripleTermNode => "triple-term-node",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
+            Self::Membership => "value-member",
+            Self::Representative => "value-representative",
         }
     }
 
     /// Whether the program states the rows and no rule may conclude one.
     pub(crate) const fn is_stated(self) -> bool {
-        matches!(self, Self::Literal | Self::TripleTerm)
+        matches!(
+            self,
+            Self::Literal | Self::TripleTerm | Self::Membership | Self::Representative
+        )
     }
 }
 
@@ -468,6 +492,40 @@ const RDF_MEMBER_AXIOMS: [[&str; 2]; 1] = [[TYPE, PROPERTY]];
 const RDFS_MEMBER_AXIOMS: [[&str; 2]; 3] =
     [[TYPE, MEMBERSHIP], [DOMAIN, RESOURCE], [RANGE, RESOURCE]];
 
+// The D tables use OWL 2 Profiles, section 4.3, Table 8.
+// https://www.w3.org/TR/2012/REC-owl2-profiles-20121211/
+// Copyright © 2012 W3C® (MIT, ERCIM, Keio), All Rights Reserved.
+// https://www.w3.org/copyright/software-license-2023/
+//
+// D has no way to type a literal outside its memberships or equate
+// literals of distinct values. RDF admits neither as an assertion,
+// because a literal cannot be a subject. The guards of `dt-not-type`
+// and the demand-restricted `dt-diff` are therefore empty in D.
+const DT_TYPES: [Clause; Datatype::ALL.len()] = {
+    let mut types = [clause(Rule::DtType1, &[], [IS_A, IS_A, is(DATATYPE)]); Datatype::ALL.len()];
+    let mut i = 0;
+    while i < types.len() {
+        types[i].head[0] = is(Datatype::ALL[i].iri());
+        i += 1;
+    }
+    types
+};
+
+const DT_VALUES: [Clause; 2] = [
+    Clause {
+        beside: Some(mark(Relation::Membership, &[A, B])),
+        ..clause(Rule::DtType2, &[], [A, IS_A, B])
+    },
+    Clause {
+        beside: Some(mark(Relation::Representative, &[A, B])),
+        ..clause(
+            Rule::DtEq,
+            &[],
+            [A, is("http://www.w3.org/2002/07/owl#sameAs"), B],
+        )
+    },
+];
+
 /// An entailment regime with the rules that run under it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Profile {
@@ -482,11 +540,13 @@ pub enum Profile {
     /// Exactly the rules `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9` and
     /// `rdfs11` of RDFS, with no axiom.
     RdfsSix,
+    /// Table 8 of OWL 2 Profiles on literal objects of the graph.
+    D,
 }
 
 impl Profile {
     /// Every profile.
-    pub const ALL: [Self; 4] = [Self::Simple, Self::Rdf, Self::Rdfs, Self::RdfsSix];
+    pub const ALL: [Self; 5] = [Self::Simple, Self::Rdf, Self::Rdfs, Self::RdfsSix, Self::D];
 
     /// The name of the profile.
     #[must_use]
@@ -496,6 +556,7 @@ impl Profile {
             Self::Rdf => "rdf",
             Self::Rdfs => "rdfs",
             Self::RdfsSix => "rdfs-six",
+            Self::D => "d",
         }
     }
 
@@ -510,6 +571,9 @@ impl Profile {
     pub const fn fragment(self) -> &'static str {
         match self {
             Self::Simple => "simple entailment",
+            Self::D => {
+                "OWL 2 Profiles Table 8 over admitted literal objects, with one equality representative per value and differences only between equated terms"
+            }
             Self::Rdf => {
                 "RDF entailment with one node for each literal of a recognized datatype that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
             }
@@ -525,6 +589,13 @@ impl Profile {
     pub const fn rules(self) -> &'static [Rule] {
         match self {
             Self::Simple => &[],
+            Self::D => &[
+                Rule::DtType1,
+                Rule::DtType2,
+                Rule::DtEq,
+                Rule::DtDiff,
+                Rule::DtNotType,
+            ],
             Self::Rdf => &[Rule::RdfD1, Rule::RdfD1a, Rule::RdfD2],
             Self::Rdfs => &[
                 Rule::RdfD1,
@@ -557,11 +628,20 @@ impl Profile {
         }
     }
 
+    /// The finite datatype map for value reasoning, empty outside D.
+    #[must_use]
+    pub const fn datatype_map(self) -> &'static [Datatype] {
+        match self {
+            Self::D => &Datatype::ALL,
+            Self::Simple | Self::Rdf | Self::Rdfs | Self::RdfsSix => &[],
+        }
+    }
+
     /// The rules of the regime that do not run, in the order of [`Rule`].
     #[must_use]
     pub const fn unrun(self) -> &'static [Rule] {
         match self {
-            Self::Simple | Self::Rdf | Self::Rdfs => &[],
+            Self::Simple | Self::Rdf | Self::Rdfs | Self::D => &[],
             Self::RdfsSix => &[
                 Rule::RdfD1,
                 Rule::RdfD1a,
@@ -589,7 +669,20 @@ impl Profile {
     #[must_use]
     pub fn identity(self) -> Digest {
         let mut key = KeyWriter::digesting(Domain::Regime, VERSION);
-        key.text(SPECIFICATION).text(self.id());
+        if self == Self::D {
+            key.text(PROFILES)
+                .text(self.id())
+                .text(SYNTAX)
+                .text(self.fragment());
+            for rule in self.rules() {
+                key.text(rule.id());
+            }
+            for datatype in self.datatype_map() {
+                key.text(datatype.iri()).text(datatype.restriction());
+            }
+        } else {
+            key.text(SPECIFICATION).text(self.id());
+        }
         key.uint(self.clauses().count() as u64);
         for clause in self.clauses() {
             key.text(clause.rule.id()).uint(clause.body.len() as u64);
@@ -609,7 +702,7 @@ impl Profile {
         for rule in self.unrun() {
             key.text(rule.id());
         }
-        // A profile that creates no node ends its key here.
+        // The final fields identify the relations beside the triples.
         for (position, clause) in (0_u64..).zip(self.clauses()) {
             for (part, mark) in [(0, &clause.beside), (1, &clause.node)] {
                 if let Some(mark) = mark {
@@ -639,6 +732,7 @@ impl Profile {
     pub(crate) fn clauses(self) -> impl Iterator<Item = &'static Clause> {
         let parts: [&[Clause]; 3] = match self {
             Self::Simple => [&[], &[], &[]],
+            Self::D => [&DT_TYPES, &DT_VALUES, &[]],
             Self::Rdf => [&RDF_RULES, &[], &[]],
             Self::Rdfs => [&RDF_RULES, &SIX, &RDFS_RULES],
             Self::RdfsSix => [&SIX, &[], &[]],
@@ -649,7 +743,7 @@ impl Profile {
     /// The axioms that do not depend on the graph.
     pub(crate) fn axioms(self) -> impl Iterator<Item = &'static Axiom> {
         let parts: [&[Axiom]; 2] = match self {
-            Self::Simple | Self::RdfsSix => [&[], &[]],
+            Self::Simple | Self::RdfsSix | Self::D => [&[], &[]],
             Self::Rdf => [&RDF_AXIOMS, &[]],
             Self::Rdfs => [&RDF_AXIOMS, &RDFS_AXIOMS],
         };
@@ -659,7 +753,7 @@ impl Profile {
     /// The predicate and the object of each axiom of an `rdf:_n`.
     pub(crate) fn member_axioms(self) -> impl Iterator<Item = &'static [&'static str; 2]> {
         let parts: [&[[&str; 2]]; 2] = match self {
-            Self::Simple | Self::RdfsSix => [&[], &[]],
+            Self::Simple | Self::RdfsSix | Self::D => [&[], &[]],
             Self::Rdf => [&RDF_MEMBER_AXIOMS, &[]],
             Self::Rdfs => [&RDF_MEMBER_AXIOMS, &RDFS_MEMBER_AXIOMS],
         };

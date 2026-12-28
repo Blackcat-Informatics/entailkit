@@ -39,8 +39,10 @@ FILES = {
     "CITATION.cff": 'cff-version: 1.2.0\nversion: "1.2.3"\n',
     "CHANGELOG.md": "# Changelog\n\n## 1.2.3\n\n## 1.2.2\n",
 }
-# The workspace packages of `FILES` and the registry package that `admit` adds to them.
-ADMITTED = ["entailkit", "entailkit-cli", "entailkit-core", "thin-rust-error"]
+MEMBERS = ["entailkit", "entailkit-cli", "entailkit-core"]
+ADMITTED = [*MEMBERS, "thin-rust-error", "thin-rust-sha2"]
+ERROR = 'thin-rust-error = { version = "0.1", default-features = false }\n'
+SHA2 = 'thin-rust-sha2 = { version = "=0.1.0", default-features = false }\n'
 
 
 def allowing(names):
@@ -123,27 +125,28 @@ class ReleaseIdentity(unittest.TestCase):
                 finally:
                     self.write(name, FILES[name])
 
-    def test_a_registry_package_is_taken_without_default_features_and_not_published(self):
-        cargo = FILES["Cargo.toml"] + (
-            'thin-rust-error = { version = "0.1", default-features = false }\n')
-        library = FILES["crates/entailkit/Cargo.toml"] + "thin-rust-error = { workspace = true }\n"
+    def test_foundation_packages_are_taken_without_default_features_and_not_published(self):
+        cargo = FILES["Cargo.toml"] + ERROR + SHA2
+        core = "crates/entailkit-core/Cargo.toml"
         self.write("Cargo.toml", cargo)
-        self.write("crates/entailkit/Cargo.toml", library)
-        # The registry receives none of it from this workspace.
+        self.write(core, FILES[core] + (
+            "[dependencies]\n"
+            "thin-rust-error = { workspace = true }\n"
+            "thin-rust-sha2 = { workspace = true }\n"))
+        # The workspace publishes neither foundation package.
         self.assertEqual(release.libraries(self.root), ["entailkit", "entailkit-core"])
-        for text in (cargo.replace(", default-features = false", ""),
-                     cargo.replace("default-features = false", "default-features = true"),
-                     cargo.replace("false }", 'false, git = "https://example.org" }'),
-                     cargo.replace("false }", 'false, registry = "other" }'),
-                     cargo.replace("false }", 'false, features = ["std"] }')):
+        for text in (SHA2.replace(", default-features = false", ""),
+                     SHA2.replace("default-features = false", "default-features = true"),
+                     SHA2.replace("false }", 'false, git = "https://example.org" }'),
+                     SHA2.replace("false }", 'false, registry = "other" }'),
+                     SHA2.replace("false }", 'false, features = ["std"] }')):
             with self.subTest(text=text.splitlines()[-1]), \
                     self.assertRaisesRegex(SystemExit, "version without default features"):
-                self.write("Cargo.toml", text)
+                self.write("Cargo.toml", FILES["Cargo.toml"] + ERROR + text)
                 release.libraries(self.root)
 
     def test_the_registry_package_cannot_be_redirected_or_gain_a_forwarded_feature(self):
-        cargo = FILES["Cargo.toml"] + (
-            'thin-rust-error = { version = "0.1", default-features = false }\n')
+        cargo = FILES["Cargo.toml"] + ERROR
         member = "crates/entailkit/Cargo.toml"
         library = FILES[member] + 'thin-rust-error = { workspace = true }\n'
         self.write(member, library)
@@ -160,7 +163,7 @@ class ReleaseIdentity(unittest.TestCase):
     def test_matching_tables_cannot_admit_a_third_party_package(self):
         self.write("Cargo.toml", FILES["Cargo.toml"] + (
             'outside = { version = "0.1", default-features = false }\n'))
-        self.write("deny.toml", allowing([*ADMITTED[:-1], "outside"]))
+        self.write("deny.toml", allowing([*MEMBERS, "outside"]))
         release.admitted(self.root)
         with self.assertRaisesRegex(SystemExit, "outside the thin-rust foundation"):
             release.libraries(self.root)
@@ -177,9 +180,8 @@ class ReleaseIdentity(unittest.TestCase):
         self.assertNotIn("thin-rust-alloc-probe", policy["bans"]["allow"])
 
     def admit(self, policy):
-        """Write a workspace that takes one registry package, with this `deny.toml`."""
-        self.write("Cargo.toml", FILES["Cargo.toml"] + (
-            'thin-rust-error = { version = "0.1", default-features = false }\n'))
+        """Write a workspace with both foundation packages and this `deny.toml`."""
+        self.write("Cargo.toml", FILES["Cargo.toml"] + ERROR + SHA2)
         self.write("deny.toml", policy)
 
     def test_deny_toml_allows_no_name_that_the_workspace_does_not_take(self):
@@ -196,7 +198,7 @@ class ReleaseIdentity(unittest.TestCase):
         for label, policy, missing in (
             ("emptied", allowing([]), ADMITTED),
             ("removed", "[bans]\n", ADMITTED),
-            ("without the registry package", allowing(ADMITTED[:-1]), ["thin-rust-error"]),
+            ("without one foundation package", allowing(ADMITTED[:-1]), ["thin-rust-sha2"]),
         ):
             with self.subTest(label), \
                     self.assertRaisesRegex(SystemExit, re.escape(f"missing {missing}")):

@@ -23,6 +23,10 @@ regime and the rules that run:
   `rdfs1` to `rdfs14a`.
 - `RdfsSix` has exactly the rules `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`,
   `rdfs9` and `rdfs11` and no axiom.
+- `D` covers the five datatype rules of OWL 2 Profiles, Table 8, on
+  direct literal objects. It types the 32 supported datatype names on
+  every graph. Literals keep their original spellings. Membership and
+  one equality edge per admitted term remain in the checked closure.
 
 Four rules create blank nodes:
 
@@ -56,7 +60,7 @@ The limits of a closure are part of its contract:
   terms of a triple that is only quoted get no type from `rdfD2` or `rdfs4`.
 - No rule finds a graph inconsistent. An inconsistent graph entails every
   triple, and its closure is that of the rules.
-- The datatype, OWL and RIF regimes are not provided.
+- OWL RL, OWL Direct and RIF are outside these profiles.
 
 The fragment that a report names states each of these bounds that applies to
 its profile, and its tally counts the conclusions withheld.
@@ -76,5 +80,6 @@ Code uses `MIT OR Apache-2.0 OR MulanPSL-2.0`. This document uses
 
 The tables of entailment patterns and axiomatic triples follow RDF 1.2
 Semantics, © 2004-2026 World Wide Web Consortium, under the W3C Software
-and Document License, 2023 version. The package ships that text as
-`LICENSE-W3C`.
+and Document License, 2023 version. The D rules follow OWL 2 Profiles,
+© 2012 W3C® (MIT, ERCIM, Keio), All Rights Reserved. The package ships
+the license text as `LICENSE-W3C`.

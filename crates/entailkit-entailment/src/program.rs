@@ -22,10 +22,15 @@ use entailkit_ir::{
 };
 use entailkit_rdf::{Direction, Term, Triple};
 use entailkit_terms::SymbolId;
+use entailkit_theories::Datatype;
 use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::output::is_reserved;
 use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member, is_recognized};
+
+mod datatype;
+pub use datatype::Boundary;
+use datatype::Values;
 
 /// The relation that holds of the subject, the predicate and the object of
 /// a triple. No name of a constant is equal to it.
@@ -42,6 +47,8 @@ pub enum GraphFault {
     /// The subject of a triple is a literal or a triple term. RDF admits an
     /// identifier and a blank node there.
     Subject,
+    /// A direct literal object has no value for its declared datatype in D.
+    IllTyped(Datatype),
     /// The theory of the graph holds more declarations of one kind than a
     /// handle can name.
     Full(HandleError),
@@ -51,7 +58,7 @@ impl GraphFault {
     /// The kind of the diagnostic that reports the fault.
     const fn kind(self) -> Kind {
         match self {
-            Self::Subject => Kind::InvalidInput,
+            Self::Subject | Self::IllTyped(_) => Kind::InvalidInput,
             Self::Full(_) => Kind::LimitExceeded,
         }
     }
@@ -69,6 +76,9 @@ impl fmt::Display for GraphFault {
             Self::Subject => {
                 formatter.write_str("the subject is neither an identifier nor a blank node")
             }
+            Self::IllTyped(datatype) => {
+                write!(formatter, "invalid lexical form for {}", datatype.iri())
+            }
             Self::Full(error) => error.fmt(formatter),
         }
     }
@@ -79,6 +89,7 @@ impl core::error::Error for GraphFault {}
 impl StructuredError for GraphFault {
     thin_rust_error::error_visit! {
         Subject => "graph-fault-subject" {},
+        IllTyped(datatype) => "graph-fault-ill-typed" { "datatype" => Identifier(datatype.iri()) },
         Full(error) => "graph-fault-full" { "cause" => Cause(error) },
     }
 }
@@ -88,8 +99,8 @@ impl StructuredError for GraphFault {
 pub enum Unread {
     /// The meter refused a reservation.
     Stopped(Stop),
-    /// The graph is not an RDF 1.2 graph, or it is too large. Each
-    /// diagnostic names a triple by its position.
+    /// The graph is invalid, too large or has an ill-typed object under D.
+    /// A diagnostic about a triple names it by its position.
     Faults(Vec<Diagnostic<GraphFault>>),
 }
 
@@ -119,6 +130,7 @@ pub struct Program<'a> {
     /// The distinct triples of the graph. The claims of the
     /// theory state them first and the axioms after them.
     pub(crate) stated: u64,
+    pub(crate) datatypes: Option<Boundary>,
     members: Vec<&'a str>,
     /// The labels of the graph that a new blank node could have, those
     /// inside a triple term included.
@@ -137,7 +149,11 @@ impl<'a> Program<'a> {
     /// charged to [`Charge::Reading`]. The steps of a triple are reserved
     /// together, with those of its names, before its text is read or copied
     /// and before a fault in it is recorded. Those of the parts of a triple
-    /// term come before them.
+    /// term come before them. D also reserves the cost of reading and
+    /// grouping direct literal objects, the membership tests and each
+    /// membership and representative premise it stores. Each merge level
+    /// charges both index moves and both reads of the 64-byte blocks
+    /// of each spelling. Choosing the least term charges a pass over the keys.
     ///
     /// # Errors
     ///
@@ -145,14 +161,15 @@ impl<'a> Program<'a> {
     /// [`Unread::Faults`] with one diagnostic for each triple at fault. The
     /// path of a fault is `triples[i].subject` for a triple of the graph,
     /// with one `object` more before `subject` for each triple term the
-    /// subject lies in.
+    /// subject lies in. An ill-typed direct object under D has the path
+    /// `triples[i].object`. Terms outside the fragment supply no value.
     pub fn read(
         profile: Profile,
         graph: &[Triple<'a>],
         meter: &mut dyn Meter,
     ) -> Result<Self, Unread> {
         meter.attribute(Charge::Reading);
-        let mut reader = Reader::open(meter).map_err(Unread::whole)?;
+        let mut reader = Reader::open(profile, meter).map_err(Unread::whole)?;
         let mut faults: Vec<Diagnostic<GraphFault>> = Vec::new();
         for (index, triple) in graph.iter().enumerate() {
             match reader.triple(triple) {
@@ -170,6 +187,8 @@ impl<'a> Program<'a> {
                             path = path.field("object");
                         }
                         path = path.field("subject");
+                    } else if matches!(fault, GraphFault::IllTyped(_)) {
+                        path = path.field("object");
                     }
                     faults.push(Diagnostic::new(fault.kind(), path, fault));
                 }
@@ -177,7 +196,11 @@ impl<'a> Program<'a> {
         }
         let stated = reader.rows.len() as u64;
         let mut members = Vec::new();
+        let mut datatypes = None;
         if faults.is_empty() {
+            if let Some(values) = reader.values.take() {
+                datatypes = Some(values.state(&mut reader).map_err(Unread::whole)?);
+            }
             reader.objects(profile).map_err(Unread::whole)?;
             reader.laws(profile).map_err(Unread::whole)?;
             if profile.member_axioms().next().is_some() {
@@ -189,6 +212,8 @@ impl<'a> Program<'a> {
                 members = Vec::with_capacity(reader.members.len());
                 members.extend(&reader.members);
             }
+        } else if let Some(values) = reader.values.take() {
+            values.discard(reader.meter);
         }
         let Reader {
             meter,
@@ -204,6 +229,7 @@ impl<'a> Program<'a> {
             draft,
             terms,
             stated,
+            datatypes,
             members,
             labels,
             named,
@@ -354,6 +380,8 @@ struct Reader<'a, 'm> {
     labels: BTreeSet<&'a str>,
     /// The relations beside that of the triples that the rules use.
     marks: BTreeMap<Relation, TermRef>,
+    /// Only D reads the values of the graph's literal objects.
+    values: Option<Values<'a>>,
     /// The bytes of the names of the constants.
     named: u64,
     /// The memory of what the reading drops when it ends: the names of the
@@ -362,7 +390,7 @@ struct Reader<'a, 'm> {
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
-    fn open(meter: &'m mut dyn Meter) -> Result<Self, Fault> {
+    fn open(profile: Profile, meter: &'m mut dyn Meter) -> Result<Self, Fault> {
         let mut draft = TheoryDraft::new();
         let first = [
             Part::Sort,
@@ -398,6 +426,7 @@ impl<'a, 'm> Reader<'a, 'm> {
             members: BTreeSet::new(),
             labels: BTreeSet::new(),
             marks: BTreeMap::new(),
+            values: (profile == Profile::D).then(Values::default),
             named: 0,
             memory: Scratch::default(),
         })
@@ -413,6 +442,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         let terms = [triple.subject, predicate, triple.object];
         let (members, labels) = (self.members.len(), self.labels.len());
         let mut row = [self.relation; 3];
+        let mut result = Ok(());
         for ((term, size), place) in terms.into_iter().zip(sizes.names).zip(&mut row) {
             let name = name(term, size, &mut |term| match term {
                 Term::Iri(name) if is_member(name) => {
@@ -423,7 +453,13 @@ impl<'a, 'm> Reader<'a, 'm> {
                 }
                 _ => {}
             });
-            *place = self.constant(name, term).map_err(whole)?;
+            match self.constant(name, term) {
+                Ok(constant) => *place = constant,
+                Err(fault) => {
+                    result = Err(whole(fault));
+                    break;
+                }
+            }
         }
         let spare = entered::<&str>(members, sizes.parts)
             .saturating_sub(entered::<&str>(members, self.members.len() - members));
@@ -431,6 +467,7 @@ impl<'a, 'm> Reader<'a, 'm> {
         let spare = entered::<&str>(labels, sizes.parts)
             .saturating_sub(entered::<&str>(labels, self.labels.len() - labels));
         self.meter.release(Quantity::Memory, spare);
+        result?;
         self.claim(row, self.graph).map_err(whole)
     }
 
@@ -489,6 +526,13 @@ impl<'a, 'm> Reader<'a, 'm> {
         let ty = self.ty;
         let symbol = self.declare(Part::Symbol, size, |draft| draft.symbol(&name, ty))?;
         let constant = self.declare(Part::Term, 0, |draft| draft.constant(symbol))?;
+        if let (Some(values), Term::Literal(literal)) = (&mut self.values, term)
+            && let Err(fault) = values.insert(literal, constant, self.meter)
+        {
+            drop(name);
+            self.forget(size);
+            return Err(fault);
+        }
         self.memory
             .enter::<(Box<str>, TermRef), _>(self.constants.len(), self.meter)?;
         let entry = entered::<(Box<str>, Term<'_>)>(self.terms.len(), 1);

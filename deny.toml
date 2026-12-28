@@ -20,7 +20,9 @@ allow = [
     "entailkit-relations",
     "entailkit-session",
     "entailkit-terms",
+    "entailkit-theories",
     "thin-rust-error",
+    "thin-rust-sha2",
 ]
 
 [sources]
