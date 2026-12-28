@@ -15,6 +15,7 @@
 use alloc::collections::{BTreeMap, BTreeSet, btree_set};
 use alloc::vec;
 use alloc::vec::Vec;
+use core::ops::Bound::{Included, Unbounded};
 
 use entailkit_core::{Quantity, bytes_of, map_bytes};
 use entailkit_evidence::{Interpretation, Meter, Mismatch, Unsupported};
@@ -185,9 +186,66 @@ struct Law<'a> {
 /// One body literal during the enumeration of the ways a body holds.
 struct Frame<'a> {
     pattern: &'a [Operand],
-    rows: btree_set::Iter<'a, &'a [TermId]>,
+    rows: btree_set::Range<'a, &'a [TermId]>,
+    /// Length of the prefix fixed before this premise bound any variables.
+    prefix: usize,
     /// The variables the current row of this literal bound.
     bound: Vec<usize>,
+}
+
+impl<'a> Frame<'a> {
+    /// Seek to the first possible match in the independently checked table.
+    /// A free operand ends the prefix even if later operands are fixed.
+    fn open(
+        pattern: &'a [Operand],
+        rows: &'a Rows<'a>,
+        binding: &[Option<TermId>],
+        meter: &mut dyn Meter,
+    ) -> Result<Self, Refusal> {
+        // Scan short tables directly. A seek needs a separate key and
+        // a tree descent. An unbound leading position cannot narrow it.
+        const SCAN_LIMIT: usize = 16;
+        let mut key = Vec::new();
+        if rows.len() > SCAN_LIMIT
+            && pattern
+                .first()
+                .is_some_and(|&v| fixed(v, binding).is_some())
+        {
+            // Pay for the key and the boundary probe even if this is
+            // the last prefix in the table. Handle order is not semantic.
+            meter.reserve(1 + 2 * pattern.len() as u64)?;
+            key = Vec::with_capacity(pattern.len());
+            for operand in pattern {
+                let Some(term) = fixed(*operand, binding) else {
+                    break;
+                };
+                key.push(term);
+            }
+        }
+        Ok(Self {
+            rows: rows.range::<[TermId], _>((Included(key.as_slice()), Unbounded)),
+            prefix: key.len(),
+            pattern,
+            bound: Vec::with_capacity(pattern.len()),
+        })
+    }
+
+    /// All rows with the same prefix are consecutive. Check the boundary
+    /// before extending the substitution with any value of this row.
+    fn within(&self, row: &[TermId], binding: &[Option<TermId>]) -> bool {
+        self.pattern
+            .iter()
+            .zip(row)
+            .take(self.prefix)
+            .all(|(&operand, &term)| fixed(operand, binding) == Some(term))
+    }
+}
+
+fn fixed(operand: Operand, binding: &[Option<TermId>]) -> Option<TermId> {
+    match operand {
+        Operand::Constant(term) => Some(term),
+        Operand::Variable(index) => binding.get(usize::try_from(index).ok()?).copied().flatten(),
+    }
 }
 
 impl<'a> Law<'a> {
@@ -227,7 +285,8 @@ impl<'a> Law<'a> {
     /// Checks that the head is a row for every way the body holds.
     fn closed(&self, reader: &mut Reader<'_>) -> Result<(), Refusal> {
         let bound = searching::<Frame<'_>, usize, _>(&self.body);
-        reader.hold(bound + bindings(self.variables, &self.head))?;
+        let width = self.body.iter().map(|(p, _)| p.len()).max().unwrap_or(0);
+        reader.hold(bound + bindings(self.variables, &self.head) + bytes_of::<TermId>(width))?;
         let meter = &mut *reader.meter;
         meter.reserve(self.variables as u64)?;
         let mut binding: Vec<Option<TermId>> = vec![None; self.variables];
@@ -236,11 +295,9 @@ impl<'a> Law<'a> {
         loop {
             if descend {
                 match self.body.get(frames.len()) {
-                    Some((pattern, rows)) => frames.push(Frame {
-                        pattern,
-                        rows: rows.iter(),
-                        bound: Vec::with_capacity(pattern.len()),
-                    }),
+                    Some((pattern, rows)) => {
+                        frames.push(Frame::open(pattern, rows, &binding, meter)?);
+                    }
                     None => self.concluded(meter, &binding)?,
                 }
             }
@@ -257,6 +314,11 @@ impl<'a> Law<'a> {
                 descend = false;
                 continue;
             };
+            if !frame.within(row, &binding) {
+                frames.pop();
+                descend = false;
+                continue;
+            }
             meter.reserve(1_u64.saturating_add(row.len() as u64))?;
             meter.hold(Quantity::Joins, 1)?;
             descend = matches(frame.pattern, row, &mut binding, &mut frame.bound);

@@ -3,20 +3,20 @@
 
 //! The triples and the counts of a checked closure or a checked chase.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use entailkit_core::{Digest, Quantity, Scratch, bytes_of, key_bytes, lists_bytes};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, key_bytes, lists_bytes};
 use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
-use entailkit_ir::{PreparedTheory, Sign};
+use entailkit_ir::{Operand, PreparedTheory, Sign};
 use entailkit_rdf::Term;
 use entailkit_terms::{SymbolId, Term as Stored, TermError, TermId};
 
 use crate::output::{Node, Triples, label, shared};
 use crate::program::Program;
-use crate::rules::Rule;
+use crate::rules::{Profile, Relation, Rule};
 
 /// A rule that ran and what it added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,15 +57,44 @@ impl Withheld {
     }
 }
 
+/// The checked derivation of one false head. The step has the rule's
+/// substitution and links to all matched premises, including list proofs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Clash {
+    /// The violated rule.
+    pub rule: Rule,
+    /// Position in the certificate's derivation.
+    pub step: u32,
+}
+
+/// A triple in the checked derivation of a clash. A premise can have
+/// a literal subject or a non-IRI predicate even when RDF syntax would
+/// withhold that triple from the projected graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Matched<'a> {
+    /// The step concluding this triple in the certificate.
+    pub step: u32,
+    /// Subject, predicate and object in order.
+    pub terms: [Term<'a>; 3],
+}
+
 /// Where the triples of a closure come from.
 ///
-/// The triples of the output are `graph`, `axioms` and every conclusion of
-/// `fired`, less those `withheld`.
+/// A rule can conclude a triple or a violation. Internal list proofs
+/// contribute neither. The output excludes violations, withheld triples
+/// and built-ins omitted by the selected projection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
     /// The number of distinct RDF triples in the graph. Triples that
     /// differ only in the ASCII case of a language tag count once.
     pub graph: u64,
+    /// New RDF triples solely in the reserved vocabularies or stating
+    /// reflexive equality, including any omitted by the projection.
+    pub builtins: u64,
+    /// New RDF triples on domain terms, excluding reflexive equality.
+    pub domain: u64,
+    /// How many built-in consequences the caller left out.
+    pub omitted: u64,
     /// The axioms that the graph does not state.
     pub axioms: u64,
     /// Each rule that ran, in the order of [`Rule`].
@@ -78,12 +107,16 @@ pub struct Tally {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Results<'a> {
     /// The triples of the closure that RDF 1.2 syntax can state, the graph
-    /// included, each once. Their order follows their content and not the
-    /// order of the graph.
+    /// included, each once. Their order follows their content. A refusal
+    /// leaves this collection empty and names the checked clash.
     pub triples: Triples<'a>,
     /// Where they come from.
     pub tally: Tally,
-    /// Literal counts for D, absent for every other profile.
+    /// A checked contradiction, which prevents delivery of an RDF closure.
+    pub clash: Option<Clash>,
+    /// All triple premises of the clash, including their triple ancestors.
+    pub matched: Vec<Matched<'a>>,
+    /// Literal counts for D and OWL RL.
     pub datatypes: Option<crate::Boundary>,
 }
 
@@ -104,6 +137,58 @@ impl<'a> Program<'a> {
         };
         let name = theory.terms().symbol_name(*symbol)?;
         Ok(self.terms.get(name).copied())
+    }
+
+    /// Find the checked false head to report. If several rules fire,
+    /// prefer the first in rule order, including equality and difference
+    /// before the incompatible type induced by substitution.
+    ///
+    /// The caller must first check the entire closure of [`Program::root`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Halt::Stopped`] at a ceiling and [`Halt::Failed`] when
+    /// the derivation names an unknown clause.
+    pub fn clash(
+        theory: &PreparedTheory,
+        closure: &Closure,
+        meter: &mut dyn Meter,
+    ) -> Result<Option<Clash>, Halt> {
+        let Some(violation) = theory.terms().named(Relation::Violation.name()) else {
+            return Ok(None);
+        };
+        let offset = Profile::OwlRl.clauses().count();
+        let mut found: Option<Clash> = None;
+        for (position, step) in closure.derivation.steps.iter().enumerate() {
+            meter.reserve(1)?;
+            let Step::Rule { rule, .. } = step else {
+                continue;
+            };
+            let head = at(theory.rules(), *rule)
+                .and_then(entailkit_ir::Rule::definite_head)
+                .ok_or(FOREIGN)?;
+            if head.relation != violation {
+                continue;
+            }
+            let index = usize::try_from(*rule)
+                .ok()
+                .and_then(|n| n.checked_sub(offset))
+                .ok_or(FOREIGN)?;
+            let law = Profile::OwlRl.laws().get(index).ok_or(FOREIGN)?;
+            if law.head.relation != Relation::Violation {
+                return Err(FOREIGN);
+            }
+            let rule = law.rule.ok_or(FOREIGN)?;
+            if found.is_none_or(|prior| {
+                rule == Rule::EqDiff1 || (prior.rule != Rule::EqDiff1 && rule < prior.rule)
+            }) {
+                found = Some(Clash {
+                    rule,
+                    step: u32::try_from(position).map_err(|_error| FOREIGN)?,
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// Reads the triples and the counts of a closure that a checker
@@ -130,12 +215,32 @@ impl<'a> Program<'a> {
     ) -> Result<Results<'a>, Halt> {
         meter.attribute(Charge::Output);
         let mut reading = Reading::open(self, theory, Vec::new(), meter)?;
+        reading.results.clash = Self::clash(theory, closure, meter)?;
         for step in &closure.derivation.steps {
             meter.reserve(1)?;
             match step {
-                Step::Claim(claim) => reading.claim(*claim)?,
-                Step::Rule { rule, .. } => reading.fired(*rule)?.concluded += 1,
+                Step::Claim(claim) => {
+                    reading.claim(*claim)?;
+                    if self.profile.is_rl()
+                        && reading.results.clash.is_none()
+                        && u64::from(*claim) < self.stated
+                    {
+                        reading.remember(*claim, meter)?;
+                    }
+                }
+                Step::Rule { rule, .. } => {
+                    if let Some(Some(name)) = at(&reading.clauses, *rule) {
+                        let name = *name;
+                        reading.count(name)?.concluded += 1;
+                    } else if at(&reading.clauses, *rule).is_none() {
+                        return Err(FOREIGN);
+                    }
+                }
             }
+        }
+        if let Some(clash) = reading.results.clash {
+            reading.trace(clash, closure, meter)?;
+            return Ok(reading.close(meter));
         }
         for table in &closure.interpretation.tables {
             if (table.sign, table.relation) != (Sign::Positive, reading.relation) {
@@ -251,7 +356,9 @@ struct Reading<'p, 'a> {
     /// The relation of the triples.
     relation: SymbolId,
     /// The rule that each clause of the theory states.
-    clauses: Vec<Rule>,
+    clauses: Vec<Option<Rule>>,
+    /// Explicit graph triples survive either projection.
+    stated: BTreeSet<[TermId; 3]>,
     /// The label of each witness.
     labels: Vec<Arc<str>>,
     known: BTreeMap<Value, Node<'a>>,
@@ -271,7 +378,10 @@ impl<'p, 'a> Reading<'p, 'a> {
         meter.hold(Quantity::Memory, bytes_of::<Fired>(rules.len()))?;
         let mut memory = Scratch::default();
         memory.hold(
-            lists_bytes::<Rule>(1, program.profile.clauses().count()),
+            lists_bytes::<Option<Rule>>(
+                1,
+                program.profile.clauses().count() + program.profile.laws().len(),
+            ),
             meter,
         )?;
         let fired = |&rule: &Rule| Fired {
@@ -286,16 +396,23 @@ impl<'p, 'a> Reading<'p, 'a> {
             clauses: program
                 .profile
                 .clauses()
-                .map(|clause| clause.rule)
+                .map(|clause| Some(clause.rule))
+                .chain(program.profile.laws().iter().map(|law| law.rule))
                 .collect(),
+            stated: BTreeSet::new(),
             labels,
             memory,
             known: BTreeMap::new(),
             results: Results {
                 triples: Triples::default(),
                 datatypes: program.datatypes,
+                clash: None,
+                matched: Vec::new(),
                 tally: Tally {
                     graph: 0,
+                    builtins: 0,
+                    domain: 0,
+                    omitted: 0,
                     axioms: 0,
                     fired: program.profile.rules().iter().map(fired).collect(),
                     withheld: Withheld::default(),
@@ -318,9 +435,126 @@ impl<'p, 'a> Reading<'p, 'a> {
 
     /// The counts of the rule that a clause of the theory states.
     fn fired(&mut self, clause: u32) -> Result<&mut Fired, Halt> {
-        let rule = *at(&self.clauses, clause).ok_or(FOREIGN)?;
+        let rule = at(&self.clauses, clause)
+            .copied()
+            .flatten()
+            .ok_or(FOREIGN)?;
+        self.count(rule)
+    }
+
+    fn count(&mut self, rule: Rule) -> Result<&mut Fired, Halt> {
         let mut fired = self.results.tally.fired.iter_mut();
         fired.find(|fired| fired.rule == rule).ok_or(FOREIGN)
+    }
+
+    /// Walk the proof backwards once. A shared ancestor contributes
+    /// one step, whatever the number of paths that use it.
+    fn trace(
+        &mut self,
+        clash: Clash,
+        closure: &Closure,
+        meter: &mut dyn Meter,
+    ) -> Result<(), Halt> {
+        let steps = &closure.derivation.steps;
+        let last = usize::try_from(clash.step).map_err(|_error| FOREIGN)?;
+        let prefix = steps.get(..=last).ok_or(FOREIGN)?;
+        meter.reserve(prefix.len() as u64)?;
+        self.memory.hold(bytes_of::<bool>(prefix.len()), meter)?;
+        let mut needed = alloc::vec![false; prefix.len()];
+        needed[last] = true;
+        for (position, step) in prefix.iter().enumerate().rev() {
+            if !needed[position] {
+                continue;
+            }
+            let (atom, values): (_, &[TermId]) = match step {
+                Step::Claim(claim) => (
+                    &at(self.theory.claims(), *claim).ok_or(FOREIGN)?.content,
+                    &[],
+                ),
+                Step::Rule {
+                    rule,
+                    substitution,
+                    premises,
+                } => {
+                    meter.reserve(premises.len() as u64)?;
+                    for &premise in premises {
+                        let index = usize::try_from(premise).map_err(|_error| FOREIGN)?;
+                        *needed[..position].get_mut(index).ok_or(FOREIGN)? = true;
+                    }
+                    let law = at(self.theory.rules(), *rule).ok_or(FOREIGN)?;
+                    (law.definite_head().ok_or(FOREIGN)?, substitution)
+                }
+            };
+            if atom.relation != self.relation {
+                continue;
+            }
+            meter.reserve(4)?;
+            let Stored::App { arguments, .. } = self.theory.terms().term(atom.term)? else {
+                return Err(FOREIGN);
+            };
+            let &[s, p, o] = arguments.as_ref() else {
+                return Err(FOREIGN);
+            };
+            let width = u32::try_from(values.len()).map_err(|_error| FOREIGN)?;
+            let term = |slot| {
+                let id = match self.theory.operand(slot, width)?.ok_or(FOREIGN)? {
+                    Operand::Constant(id) => id,
+                    Operand::Variable(v) => *at(values, v).ok_or(FOREIGN)?,
+                };
+                self.program.rdf_term(self.theory, id)?.ok_or(FOREIGN)
+            };
+            grow(&mut self.results.matched, 1, meter)?;
+            self.results.matched.push(Matched {
+                step: u32::try_from(position).map_err(|_error| FOREIGN)?,
+                terms: [term(s)?, term(p)?, term(o)?],
+            });
+        }
+        self.results.matched.reverse();
+        Ok(())
+    }
+
+    fn remember(&mut self, claim: u32, meter: &mut dyn Meter) -> Result<(), Halt> {
+        let atom = &at(self.theory.claims(), claim).ok_or(FOREIGN)?.content;
+        let Stored::App { arguments, .. } = self.theory.terms().term(atom.term)? else {
+            return Err(FOREIGN);
+        };
+        let row = arguments.as_ref().try_into().map_err(|_error| FOREIGN)?;
+        self.memory
+            .enter::<[TermId; 3], _>(self.stated.len(), meter)?;
+        self.stated.insert(row);
+        Ok(())
+    }
+
+    fn omit(
+        &mut self,
+        row: &[Value],
+        subject: &Node<'_>,
+        predicate: &str,
+        object: &Node<'_>,
+    ) -> Result<bool, Halt> {
+        if !self.program.profile.is_rl() {
+            return Ok(false);
+        }
+        let &[Value::Constant(s), Value::Constant(p), Value::Constant(o)] = row else {
+            return Err(FOREIGN);
+        };
+        if self.stated.contains(&[s, p, o]) {
+            return Ok(false);
+        }
+        let tally = &mut self.results.tally;
+        let reflexive = predicate == "http://www.w3.org/2002/07/owl#sameAs" && s == o;
+        let reserved =
+            |node: &Node<'_>| matches!(node, Node::Given(Term::Iri(name)) if builtin(name));
+        if reflexive || (reserved(subject) && builtin(predicate) && reserved(object)) {
+            tally.builtins += 1;
+            if self.program.profile == Profile::OwlRlDomain {
+                tally.omitted += 1;
+                return Ok(true);
+            }
+        } else {
+            tally.domain += 1;
+        }
+        Ok(false)
     }
 
     /// Adds the triple of a row, or counts it as withheld.
@@ -335,6 +569,9 @@ impl<'p, 'a> Reading<'p, 'a> {
             (Node::Given(Term::Triple(_)), _) => withheld.triple_term_subject += 1,
             (subject, Node::Given(Term::Iri(predicate))) => {
                 let object = self.node(object, meter)?;
+                if self.omit(row, &subject, predicate, &object)? {
+                    return Ok(());
+                }
                 let triples = &mut self.results.triples;
                 triples.push(subject, predicate, object, meter)?;
             }
@@ -376,4 +613,15 @@ impl<'p, 'a> Reading<'p, 'a> {
         memory.end(meter);
         results
     }
+}
+
+fn builtin(iri: &str) -> bool {
+    [
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "http://www.w3.org/2000/01/rdf-schema#",
+        "http://www.w3.org/2002/07/owl#",
+        "http://www.w3.org/2001/XMLSchema#",
+    ]
+    .iter()
+    .any(|prefix| iri.starts_with(prefix))
 }

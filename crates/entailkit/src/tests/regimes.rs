@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod datatypes;
+mod owl;
 mod resumed;
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -782,6 +783,14 @@ fn the_identity_of_a_rule_contract_is_stable() {
         (
             Profile::D,
             "b155baf75494a3a8043eb23832ce04923b6fc134fbe8afb1f64c714286298f7d",
+        ),
+        (
+            Profile::OwlRl,
+            "b2ed191ad48125056c211a59642ab863edde5a980ac586348b5dd2d37b96d8a1",
+        ),
+        (
+            Profile::OwlRlDomain,
+            "6fc127abe20d4d560ded8d07b4759c16c01f9e9a01edc165aab5fc60f9a82f2d",
         ),
     ];
     let found = Profile::ALL.map(|profile| (profile, profile.identity().to_string()));
