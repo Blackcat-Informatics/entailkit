@@ -31,5 +31,10 @@ thin-rust-error = { workspace = true }
 entailkit-rdf = { workspace = true }
 entailkit-theories = { workspace = true }
 
+[features]
+# Builds the tests that run constructions of triple terms. No contract admits
+# a construction, so no other package enables it.
+construction-exercise = ["entailkit-ir/construction-exercise"]
+
 [lints]
 workspace = true

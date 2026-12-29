@@ -71,7 +71,7 @@ use entailkit_terms::{SymbolId, TermError};
 use thin_rust_error::StructuredError;
 
 pub use instance::{Construction, Ground, Instance, Passes, Pattern};
-pub use state::{Fact, FactRecord, Materialization, Origin, Quoted};
+pub use state::{Fact, FactRecord, Materialization, Origin};
 
 /// Why an evaluation proposes nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

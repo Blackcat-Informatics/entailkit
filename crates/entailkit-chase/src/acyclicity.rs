@@ -318,8 +318,8 @@ pub(crate) fn places(
         let mut constants = Vec::with_capacity(arguments.len());
         let mut variables = Vec::with_capacity(arguments.len());
         for (slot, &argument) in (0_u32..).zip(arguments) {
-            // A built triple term is a value of its own at its slot, and the
-            // values it is made of do not stand there.
+            // The criteria state nothing of a construction. Its slot is read
+            // as one that holds no variable.
             if theory.construction(argument, width)?.is_some() {
                 constants.push(None);
                 continue;

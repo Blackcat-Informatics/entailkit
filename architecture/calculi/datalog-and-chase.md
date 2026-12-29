@@ -25,13 +25,15 @@ A theory with an existential rule or a construction is evaluated by [the restric
 
 ## Constructions
 
-A theory can declare one constructor of triple terms. The head of a rule with no existential variable can then apply it, as an argument of its atom, to three parts. Each part is a constant or a variable of the body. A rule `p(s, o, r) → q(⟨s, o, r⟩)` concludes a row that holds the triple term with those parts.
+**Status.** Constructions are a partial outcome and no admitted fragment. No logic of the [logic catalog](../contracts/logic-catalog.json) covers them. A draft can state one only in a build with the `construction-exercise` feature, which is off by default and which only the tests of the workspace enable. The tests run the rule below through the chase and the kernel. The rest of this section states what that exercise does.
+
+A theory of the exercise declares one constructor of triple terms. The head of a rule with no existential variable can then apply it, as an argument of its atom, to three parts. Each part is a constant or a variable of the body. A rule `p(s, o, r) → q(⟨s, o, r⟩)` concludes a row that holds the triple term with those parts.
 
 - **Equality.** Two triple terms with equal parts are one value. A theory states which triple term a constant names, and a rule that builds that triple term concludes the constant. A constant names one triple term, a triple term has one name, and none is a part of itself.
 - **Identity.** The identity of a built triple term is a digest of the identities of its three parts, in a domain of its own. A triple term is no witness.
 - **Admission.** Admission refuses a construction in a body, a claim or a question, one in a rule with an existential variable, and one with any other part. It refuses a rule with a construction when its conclusions reach a relation of its own body through any rules.
 - **Evaluation.** [The restricted chase](#the-restricted-chase) evaluates a rule with a construction as an existential rule whose one satisfying value is the triple term. Its firing creates no witness.
-- **Termination.** The rows that the body of such a rule reads do not depend on it, so the chase that gives them ends when the certified chase of the other rules does. The rule then adds finitely many values, and a termination criterion holds for a chase from any finite set of rows.
+- **Termination.** Admission refuses recursion, as stated above. The three [termination criteria](#certification) are stated for rules with no construction, and they are not shown to cover the constructions that are not recursive. A certificate for a theory with one reads the slot of the construction as a slot with no variable. Its acceptance does not establish that the chase ends. No termination measure for constructions and no bound on the number of witnesses in such a chase is checked by machine.
 
 The entailment regimes state no construction. In their programs a triple term is a constant.
 

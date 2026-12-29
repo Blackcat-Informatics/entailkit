@@ -92,18 +92,10 @@ pub(crate) struct Dictionary {
     /// The identities of the values given from outside in the order of
     /// their ids.
     pub(crate) issued: Vec<Digest>,
-    /// The triple terms among those values, in the order of their ids. No
+    /// The triple terms among those values, in the order of their ids: the id
+    /// of each with those of its subject, its predicate and its object. No
     /// two have the same parts, and no constant names one.
-    pub(crate) quoted: Vec<Quoted>,
-}
-
-/// A triple term by the ids of the values it is made of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Quoted {
-    /// The id of the triple term.
-    pub id: u32,
-    /// The ids of its subject, its predicate and its object.
-    pub parts: [u32; 3],
+    pub(crate) quoted: Vec<(u32, [u32; 3])>,
 }
 
 impl Dictionary {
@@ -111,7 +103,7 @@ impl Dictionary {
     pub(crate) fn memory(&self) -> u64 {
         let constants = bytes_of::<TermId>(self.constants.capacity());
         let ranks = bytes_of::<u32>(self.ranks.capacity());
-        let quoted = bytes_of::<Quoted>(self.quoted.capacity());
+        let quoted = bytes_of::<(u32, [u32; 3])>(self.quoted.capacity());
         constants + ranks + quoted + bytes_of::<Digest>(self.issued.capacity())
     }
 
@@ -149,7 +141,7 @@ impl Dictionary {
     /// The place of an id among the triple terms, or the number of those
     /// issued before it.
     fn place(&self, id: u32) -> Result<usize, usize> {
-        self.quoted.binary_search_by_key(&id, |quoted| quoted.id)
+        self.quoted.binary_search_by_key(&id, |&(id, _)| id)
     }
 }
 
@@ -198,8 +190,8 @@ pub struct FactRecord<'a> {
     /// values were made.
     pub witnesses: &'a [Digest],
     /// The triple terms among them, by their numbers and those of their
-    /// parts.
-    pub quoted: &'a [Quoted],
+    /// subject, predicate and object.
+    pub quoted: &'a [(u32, [u32; 3])],
     nodes: &'a [Node],
     entries: &'a [Option<Entry>],
 }

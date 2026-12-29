@@ -458,9 +458,9 @@ fn reached(draft: &TheoryDraft) -> Vec<bool> {
     for (_, query) in draft.queries.iter() {
         mark(&mut reached, query.goal);
     }
-    for (_, structure) in draft.structures.iter() {
-        mark(&mut reached, structure.constant);
-        mark(&mut reached, structure.term);
+    for (_, &(constant, term)) in draft.structures.iter() {
+        mark(&mut reached, constant);
+        mark(&mut reached, term);
     }
     for (index, term) in terms.iter().enumerate().rev() {
         if !reached.get(index).copied().unwrap_or(false) {
@@ -1217,13 +1217,13 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             return structures;
         }
         let (mut names, mut wholes, mut used) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        for (position, (_, stated)) in (0_u32..).zip(draft.structures.iter()) {
+        for (position, (_, &(constant, term))) in (0_u32..).zip(draft.structures.iter()) {
             if !self.proceeds() || self.reserve(5).is_err() {
                 break;
             }
             let path = SourcePath::root().field("structures").index(position);
-            let name = self.root(stated.constant, &path.clone().field("constant"));
-            let term = self.root(stated.term, &path.clone().field("term"));
+            let name = self.root(constant, &path.clone().field("constant"));
+            let term = self.root(term, &path.clone().field("term"));
             let (Some(name), Some(term)) = (name, term) else {
                 continue;
             };

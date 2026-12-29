@@ -56,12 +56,14 @@ impl Terminating {
 /// Checks a termination certificate against the rules of a theory, for a
 /// chase from the asserted claims of the selected scopes.
 ///
-/// The argument of a certificate holds for a chase from any finite set of
-/// rows. A triple term that a rule builds is new to the rules that its
-/// conclusions reach, and admission refuses a rule among those that its own
-/// body depends on. The rows a body with a construction reads are therefore
-/// those of a chase without it, which ends, and the rule adds finitely many
-/// values to the rows of the rest.
+/// The criteria are stated for rules with no construction of a triple term.
+/// Admission refuses a recursive construction: one in a rule whose
+/// conclusions reach its own body. The criteria are not shown to cover the
+/// constructions that are not recursive. For a theory with one, an accepted
+/// certificate states that the obligations below hold and not that the chase
+/// ends. A slot that holds a construction is read as one that holds no
+/// variable. No termination measure for constructions and no bound on the
+/// number of witnesses in such a chase is checked by machine.
 ///
 /// The certificate names the program, the schedule and the source, and each
 /// is the one the theory and the scopes give.
@@ -304,8 +306,8 @@ pub(crate) fn places(
             Operand::Variable(_) => None,
         };
         for (slot, operand) in (0_u32..).zip(&operands) {
-            // A built triple term is a value of its own at its slot, and the
-            // values it is made of do not stand there.
+            // The criteria state nothing of a construction. Its slot is read
+            // as one that holds no variable.
             if let Operand::Variable(variable) = *operand
                 && variable < width
             {

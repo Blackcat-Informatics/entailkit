@@ -21,10 +21,10 @@ use entailkit_rdf::GraphError;
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::{
-    Bound, Cancellation, Cause, ChaseFault, ConstructionFault, ContractError, Denial, Diagnostic,
-    Digest, Fragment, HandleError, Incompatibility, Kind, Mismatch, Models, Negation, Refused,
-    Rejection, RequestError, SourcePath, Stop, Syntax, TermError, TermStore, TheoryError,
-    Uncertain, Unsupported, Unverified,
+    Bound, Cancellation, Cause, ChaseFault, ContractError, Denial, Diagnostic, Digest, Fragment,
+    HandleError, Incompatibility, Kind, Mismatch, Models, Negation, Refused, Rejection,
+    RequestError, SourcePath, Stop, Syntax, TermError, TermStore, TheoryError, Uncertain,
+    Unsupported, Unverified,
 };
 
 /// A visit written out: the code, then each field as `name=kind:value`. A
@@ -657,8 +657,11 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
 /// INVARIANT: a refused construction reads as the name of its constructor
 /// and the code of its fault, with the position of the part when one part is
 /// at fault and `absent` otherwise.
+#[cfg(feature = "construction-exercise")]
 #[test]
 fn a_refused_construction_reads_with_its_documented_fields() {
+    use entailkit_ir::ConstructionFault;
+
     assert_reads(&[
         (
             &TheoryError::Construction {

@@ -82,13 +82,6 @@ pub(crate) struct RuleDecl {
     pub(crate) head: Box<[Box<[Literal]>]>,
 }
 
-/// A constant with the triple term it names, as the caller stated them.
-#[derive(Debug)]
-pub(crate) struct StructureDecl {
-    pub(crate) constant: TermRef,
-    pub(crate) term: TermRef,
-}
-
 /// A claim as the caller stated it.
 #[derive(Debug)]
 pub(crate) struct ClaimDecl {
@@ -198,7 +191,8 @@ pub struct TheoryDraft {
     pub(crate) forbidden: Arena<SymbolRef>,
     /// The symbols declared to build a triple term.
     pub(crate) constructors: Arena<SymbolRef>,
-    pub(crate) structures: Arena<StructureDecl>,
+    /// Constants, each with the triple term it names.
+    pub(crate) structures: Arena<(TermRef, TermRef)>,
     pub(crate) claims: Arena<ClaimDecl>,
     pub(crate) queries: Arena<QueryDecl>,
     /// The bytes that the declarations box.
@@ -224,10 +218,6 @@ pub enum Part {
     Rule,
     /// The relations that are never derived.
     Forbidden,
-    /// The constructors of triple terms.
-    Constructor,
-    /// The constants that name a triple term.
-    Structure,
     /// The claims.
     Claim,
     /// The queries.
@@ -290,8 +280,6 @@ impl TheoryDraft {
             Part::Scope => self.scopes.grow(1, account),
             Part::Rule => self.rules.grow(1, account),
             Part::Forbidden => self.forbidden.grow(1, account),
-            Part::Constructor => self.constructors.grow(1, account),
-            Part::Structure => self.structures.grow(1, account),
             Part::Claim => self.claims.grow(1, account),
             Part::Query => self.queries.grow(1, account),
         }
@@ -441,6 +429,10 @@ impl TheoryDraft {
     /// body. Admission refuses the application at any other place and in a
     /// rule whose conclusions reach its own body. A theory has one such
     /// symbol.
+    ///
+    /// No contract admits a construction, so only the tests of the workspace
+    /// have this method. A chase of such a theory has no proof that it ends.
+    #[cfg(feature = "construction-exercise")]
     pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
         self.constructors.push(symbol).map(|_| ())
     }
@@ -451,10 +443,10 @@ impl TheoryDraft {
     ///
     /// A constant names one triple term, and a triple term has one name. A
     /// constant that names one is declared before it is a part of another.
+    /// Only the tests of the workspace have this method.
+    #[cfg(feature = "construction-exercise")]
     pub fn names(&mut self, constant: TermRef, term: TermRef) -> Result<(), HandleError> {
-        self.structures
-            .push(StructureDecl { constant, term })
-            .map(|_| ())
+        self.structures.push((constant, term)).map(|_| ())
     }
 
     /// States a claim: a source asserts or quotes content in a scope.

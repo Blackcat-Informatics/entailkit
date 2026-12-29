@@ -20,5 +20,10 @@ entailkit-core = { workspace = true }
 entailkit-terms = { workspace = true }
 thin-rust-error = { workspace = true }
 
+[features]
+# Lets a draft state constructions of triple terms. Only the tests of the
+# workspace enable it, because no contract admits a construction.
+construction-exercise = []
+
 [lints]
 workspace = true

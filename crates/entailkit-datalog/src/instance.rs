@@ -34,7 +34,7 @@ use crate::commit::{earliest, identity, room, runs};
 use crate::program::{Node, Program, Reader};
 use crate::propose::{Witnesses, forget, witness};
 use crate::rounds::{Lowered, extended, lower, lowered, run};
-use crate::state::{Entry, Materialization, Origin, Quoted, SETTLED};
+use crate::state::{Entry, Materialization, Origin, SETTLED};
 
 /// An atom of a rule, read for an [`Instance`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -502,15 +502,17 @@ impl<'a> Instance<'a> {
             .ok_or(Halt::Failed(Mismatch::Foreign))
     }
 
-    /// The triple terms that rules built, in the order of their ids.
+    /// The triple terms that rules built, in the order of their ids: the id
+    /// of each with those of its subject, its predicate and its object.
     #[must_use]
-    pub fn quoted(&self) -> &[Quoted] {
+    pub fn quoted(&self) -> &[(u32, [u32; 3])] {
         &self.passes.state.dictionary.quoted
     }
 
     /// Every triple term with an id: those that constants name, and then
-    /// those that rules built. No two have the same parts.
-    pub fn structures(&self) -> impl Iterator<Item = Quoted> {
+    /// those that rules built, as [`Instance::quoted`] gives them. No two have
+    /// the same parts.
+    pub fn structures(&self) -> impl Iterator<Item = (u32, [u32; 3])> {
         let dictionary = &self.passes.state.dictionary;
         let named = self.theory.structures().iter().filter_map(|named| {
             let [subject, predicate, object] = named.parts;
@@ -520,7 +522,7 @@ impl<'a> Instance<'a> {
                 dictionary.id(object)?,
             ];
             let id = dictionary.id(named.name)?;
-            Some(Quoted { id, parts })
+            Some((id, parts))
         });
         named.chain(dictionary.quoted.iter().copied())
     }
@@ -549,7 +551,7 @@ impl<'a> Instance<'a> {
         meter: &mut dyn Meter,
     ) -> Result<Solutions, Halt> {
         let mut records = Records::new(4);
-        for Quoted { id, parts } in self.structures() {
+        for (id, parts) in self.structures() {
             let [subject, predicate, object] = parts;
             records.push(&[subject, predicate, object, id], meter)?;
         }
@@ -601,7 +603,7 @@ impl<'a> Instance<'a> {
     pub fn add(
         &mut self,
         witnesses: &[Digest],
-        quoted: &[Quoted],
+        quoted: &[(u32, [u32; 3])],
         rows: &Given<'_>,
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {

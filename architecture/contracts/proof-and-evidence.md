@@ -89,6 +89,8 @@ By induction on the steps of a chase, a witness stands only at positions of its 
 
 The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
+These arguments are stated for rules with no construction. An accepted certificate does not establish that the chase of a theory with a [construction](../calculi/datalog-and-chase.md#constructions) ends.
+
 ## Chase
 
 The evidence of a chase holds the identity of the question, or none for a materialization, the termination certificate, the witnesses, the triple terms that rules built, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.

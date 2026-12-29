@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use entailkit_core::{
     Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes, total,
 };
-use entailkit_datalog::{Construction, Halt, Instance, Pattern, Quoted};
+use entailkit_datalog::{Construction, Halt, Instance, Pattern};
 use entailkit_evidence::{
     Meter, Mismatch, Unsupported, Value, Witness, quoted_identity, witness_identity,
 };
@@ -484,7 +484,7 @@ fn build(
     instance: &Instance<'_>,
     scratch: &mut Scratch,
     meter: &mut dyn Meter,
-) -> Result<Vec<Quoted>, Halt> {
+) -> Result<Vec<(u32, [u32; 3])>, Halt> {
     let fault = Halt::Failed(Mismatch::Length);
     let number = total(active.iter().map(|trigger| trigger.law.built.len())).ok_or(fault)?;
     if number == 0 {
@@ -495,13 +495,13 @@ fn build(
     let entries = known.saturating_add(number);
     let mapped = map_bytes::<([u32; 3], u32)>(entries);
     let ordered = map_bytes::<(Digest, [u32; 3])>(number);
-    let listed = bytes_of::<(u32, Quoted, Digest)>(number);
+    let listed = bytes_of::<(u32, (u32, [u32; 3]), Digest)>(number);
     scratch.hold(mapped.saturating_add(ordered), meter)?;
     // The list of identities can move to a space of its new length.
     let moved = bytes_of::<Digest>(identities.len()).saturating_add(listed);
     scratch.hold(moved, meter)?;
     let structures = instance.structures();
-    let mut ids: BTreeMap<[u32; 3], u32> = structures.map(|held| (held.parts, held.id)).collect();
+    let mut ids: BTreeMap<[u32; 3], u32> = structures.map(|(id, parts)| (parts, id)).collect();
     let mut new = BTreeMap::new();
     for trigger in active.iter() {
         for &construction in &trigger.law.built {
@@ -521,7 +521,7 @@ fn build(
     let mut quoted = Vec::with_capacity(new.len());
     for (id, (identity, parts)) in (next..).zip(new) {
         identities.push(identity);
-        quoted.push(Quoted { id, parts });
+        quoted.push((id, parts));
         ids.insert(parts, id);
     }
     for trigger in active {

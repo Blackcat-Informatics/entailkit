@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use entailkit_chase::{State, certify, chase};
 use entailkit_core::Quantity;
 use entailkit_evidence::quoted_identity;
+use entailkit_ir::ConstructionFault;
 
 use super::super::super::fault;
 use super::super::recursion::resumed;
@@ -19,8 +20,8 @@ use super::super::{capped, engine, investigate, prepared, refused};
 use super::resume::survey;
 use super::{Text, closure, constant, ledger, relation, rows};
 use crate::{
-    Body, Cause, Chase, ChaseFault, ConstructionFault, Evidence, Information, Kind, Mismatch,
-    PreparedTheory, QueryRef, TheoryError, Value,
+    Body, Cause, Chase, ChaseFault, Evidence, Information, Kind, Mismatch, PreparedTheory,
+    QueryRef, TheoryError, Value,
 };
 
 /// The one constructor of the tests.
@@ -385,6 +386,11 @@ fn a_recursive_construction_is_refused_by_name() {
 
 /// A refusal of a construction of the constructor.
 fn misbuilt(path: &str, found: ConstructionFault) -> super::super::super::Fault {
+    misnamed(NAME, path, found)
+}
+
+/// A refusal of a construction under the name of some constructor.
+fn misnamed(name: &str, path: &str, found: ConstructionFault) -> super::super::super::Fault {
     let kind = match found {
         ConstructionFault::Recursive
         | ConstructionFault::Existential
@@ -392,7 +398,7 @@ fn misbuilt(path: &str, found: ConstructionFault) -> super::super::super::Fault 
         | ConstructionFault::Part { .. } => Kind::Unsupported,
         _ => Kind::InvalidInput,
     };
-    let constructor = NAME.into();
+    let constructor = name.into();
     let cause = Cause::Theory(TheoryError::Construction {
         constructor,
         fault: found,
@@ -431,6 +437,45 @@ fn a_construction_outside_its_fragment_is_refused_by_name() {
     stated.fact("q (a.b.c)");
     let expected = misbuilt("claims[0].content", ConstructionFault::Place);
     assert_eq!(stated.order.refused(), [expected]);
+}
+
+/// INVARIANT: a constructor takes three arguments to the member of a sort. A
+/// symbol of any other type builds no triple term and is refused at its
+/// declaration, though no rule applies it.
+#[test]
+fn a_constructor_of_another_type_is_refused() {
+    for (arguments, member) in [(0, true), (2, true), (4, true), (3, false)] {
+        let mut text = Text::new();
+        let item = text.order.item;
+        let draft = &mut text.order.draft;
+        let mut ty = if member { item } else { draft.prop().unwrap() };
+        for _ in 0..arguments {
+            ty = draft.arrow(item, ty).unwrap();
+        }
+        let symbol = draft.symbol(NAME, ty).unwrap();
+        draft.constructor(symbol).unwrap();
+        let expected = misbuilt("constructors[0]", ConstructionFault::Constructor);
+        assert_eq!(text.order.refused(), [expected], "{arguments} {member}");
+    }
+}
+
+/// INVARIANT: a theory has one constructor. A second one of the right type is
+/// refused under its own name, since equal parts under two constructors would
+/// share one identity.
+#[test]
+fn a_second_constructor_is_refused() {
+    let mut text = text();
+    let item = text.order.item;
+    let draft = &mut text.order.draft;
+    let mut ty = item;
+    for _ in 0..3 {
+        ty = draft.arrow(item, ty).unwrap();
+    }
+    let symbol = draft.symbol("other", ty).unwrap();
+    draft.constructor(symbol).unwrap();
+    let fault = ConstructionFault::Constructor;
+    let expected = misnamed("other", "constructors[1]", fault);
+    assert_eq!(text.order.refused(), [expected]);
 }
 
 /// INVARIANT: a triple term of the input has one name and a name has one

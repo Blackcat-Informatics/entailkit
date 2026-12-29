@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod binding;
+#[cfg(feature = "construction-exercise")]
 mod construction;
 mod criteria;
 mod instance;

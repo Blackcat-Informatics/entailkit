@@ -111,8 +111,8 @@ pub(crate) fn build(
 
 /// The parts of each triple term that a rule built, in the order of the list.
 fn parts(instance: &Instance<'_>) -> Result<Vec<[Value; 3]>, Halt> {
-    listed(instance.quoted().iter().map(|quoted| {
-        let [subject, predicate, object] = quoted.parts;
+    listed(instance.quoted().iter().map(|&(_, parts)| {
+        let [subject, predicate, object] = parts;
         Ok([
             instance.value(subject)?,
             instance.value(predicate)?,

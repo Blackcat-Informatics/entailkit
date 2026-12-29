@@ -30,8 +30,10 @@ pub use draft::{
     Force, Literal, Part, Premise, QueryRef, ScopeRef, Sign, SortRef, SymbolRef, TermRef,
     TheoryDraft, TypeRef, VariableRef,
 };
-pub use error::{ConstructionFault, Fragment, TheoryError, Unprepared};
+#[cfg(feature = "construction-exercise")]
+pub use error::ConstructionFault;
+pub use error::{Fragment, TheoryError, Unprepared};
 pub use theory::{
-    Claim, NamedStructure, Occurrence, OccurrenceId, Operand, Port, PreparedTheory, Query, Rule,
-    ScopeId, SignedAtom, Site,
+    Claim, Occurrence, OccurrenceId, Operand, Port, PreparedTheory, Query, Rule, ScopeId,
+    SignedAtom, Site,
 };
