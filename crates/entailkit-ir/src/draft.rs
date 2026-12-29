@@ -220,6 +220,9 @@ pub enum Part {
     Rule,
     /// The relations that are never derived.
     Forbidden,
+    /// The constructors.
+    #[cfg(feature = "construction-exercise")]
+    Constructor,
     /// The claims.
     Claim,
     /// The queries.
@@ -284,6 +287,8 @@ impl TheoryDraft {
             Part::Scope => self.scopes.grow(1, account),
             Part::Rule => self.rules.grow(1, account),
             Part::Forbidden => self.forbidden.grow(1, account),
+            #[cfg(feature = "construction-exercise")]
+            Part::Constructor => self.constructors.grow(1, account),
             Part::Claim => self.claims.grow(1, account),
             Part::Query => self.queries.grow(1, account),
         }
@@ -438,7 +443,7 @@ impl TheoryDraft {
     /// has one such symbol.
     ///
     /// Only a build with the `construction-exercise` feature has this method.
-    /// No contract admits a construction.
+    /// No logic of the logic catalog admits a construction.
     #[cfg(feature = "construction-exercise")]
     pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
         self.constructors.push(symbol).map(|_| ())

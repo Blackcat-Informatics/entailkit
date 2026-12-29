@@ -99,8 +99,9 @@ blank nodes through a chase. Each creates one node for a literal of
 `rdf:langString`, `rdf:dirLangString` or `xsd:string` that is an object of
 a triple of the graph, and one for each class that must have a member. The
 RDFS regime also creates one for a triple term that is an object of a
-triple of the graph. A term inside a triple term gets no node, and no
-literal of another datatype does. The output owns the labels of the nodes,
+triple of the graph. A term that is only inside a triple term gets no node
+unless the build has the experimental `construction-exercise` feature, and no
+literal of another datatype gets one. The output owns the labels of the nodes,
 and none is a label of the graph. The checker accepts the result only when no row is missing and a
 step concludes every row, and `Engine::verify_closure` checks the
 certificate again. A stopped run names the work that remains and holds a

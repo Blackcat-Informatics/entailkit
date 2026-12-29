@@ -41,4 +41,6 @@ mod view;
 pub use binding::{Binding, Relation};
 pub use elaborate::{elaborate, question};
 pub use error::GraphError;
+#[cfg(feature = "construction-exercise")]
+pub use view::Built;
 pub use view::{Direction, Literal, Term, Triple};

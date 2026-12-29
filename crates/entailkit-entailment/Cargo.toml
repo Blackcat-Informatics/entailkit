@@ -32,6 +32,7 @@ construction-exercise = [
     "entailkit-datalog/construction-exercise",
     "entailkit-evidence/construction-exercise",
     "entailkit-ir/construction-exercise",
+    "entailkit-rdf/construction-exercise",
 ]
 
 [lints]

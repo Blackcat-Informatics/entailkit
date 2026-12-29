@@ -45,7 +45,8 @@ The limits of a closure are part of its contract:
 - The rule patterns of RDF 1.2 Semantics are informative. One node for each
   literal, and not for each of its triples, is the choice of this crate. The
   results for each triple follow from it by simple entailment.
-- A literal or a triple term inside a triple term has no node of its own.
+- A literal or a triple term that is only inside a triple term has no node,
+  unless the build has the `construction-exercise` feature.
 - A literal of a datatype that is not recognized has no node. The recognized
   datatypes are `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
 - A label is scoped to one output. A materialization of an output creates
@@ -58,10 +59,19 @@ The limits of a closure are part of its contract:
   output and counted.
 - A triple term states no triple. `rdfD2` types its predicate as a property
   and `rdfs4` its three terms as resources, at every depth. No other rule
-  reads the terms inside it.
+  of the default build reads the terms inside it.
 - No rule finds a graph inconsistent. An inconsistent graph entails every
   triple, and its closure is that of the rules.
 - OWL RL, OWL Direct and RIF are outside these profiles.
+
+The `construction-exercise` feature is experimental and off by default. With
+it, `rdfD1` and `rdfs14` create a node for each such term that appears in the
+graph, inside a triple term included. Each triple with a triple term as its
+object also holds with a triple term that has the node in place of the term
+inside it. From `a b <<( c d <<( e f g )>> )>>` the RDFS closure has
+`a b <<( c d _:n )>>` and the type `rdfs:Proposition` of `_:n`. The output
+states such a term as `Term::Built`. A term of the graph has one node wherever
+it appears, and a triple term that a rule built has none of its own.
 
 The fragment that a report names states each of these bounds that applies to
 its profile, and its tally counts the conclusions withheld.

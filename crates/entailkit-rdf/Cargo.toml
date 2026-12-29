@@ -19,5 +19,10 @@ entailkit-core = { workspace = true }
 entailkit-ir = { workspace = true }
 thin-rust-error = { workspace = true }
 
+[features]
+# Adds the term that a construction gives. The package `entailkit` enables it
+# in every package together.
+construction-exercise = []
+
 [lints]
 workspace = true

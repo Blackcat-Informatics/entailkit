@@ -39,12 +39,14 @@
 //!   triples. The patterns of the specification are informative and leave
 //!   the number open. The results for each triple follow by simple
 //!   entailment.
-//! - A term that stands only inside a triple term has no node.
+//! - A term that stands only inside a triple term has no node. A build with
+//!   the `construction-exercise` feature has one for it, and builds each
+//!   triple term with the node in its place.
 //! - The closure is taken over triples with any term in any place. RDF
 //!   syntax admits only some of them, and the output holds those alone.
 //! - A triple term is one constant and states no triple. `rdfD2` types its
 //!   predicate as a property and `rdfs4` its terms as resources. No other
-//!   rule reads the terms inside it.
+//!   rule of the default build reads the terms inside it.
 //! - Only D reads values. It records the membership of each admitted
 //!   literal object and one representative of its value. No profile
 //!   establishes consistency.
@@ -66,6 +68,8 @@ mod program;
 mod results;
 mod rules;
 
+#[cfg(feature = "construction-exercise")]
+pub use entailkit_rdf::Built;
 pub use entailkit_rdf::{Direction, Literal, Term, Triple};
 pub use entailkit_theories::Datatype;
 pub use output::Triples;

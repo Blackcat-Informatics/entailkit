@@ -4,7 +4,7 @@ Qualify the path a real consumer uses. Keep data publication, hosting, product c
 
 A consumer removes its implementation of a part only under the [removal test](../migration/coordinated-cutover.md#removal-test): for each operation through its installed caller, the output of the adapter gives the same answers, independently checked proofs, and the conformance result of each case with the counts. Equal totals alone do not pass.
 
-The document of the part names each intended difference of semantics, and the comparison states it as such. Under the [RDF and RDFS regimes](../calculi/datalog-and-chase.md#entailment-regimes), EntailKit returns the blank nodes that `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` create, and a literal or triple term that stands only inside a triple term gets no node.
+The document of the part names each intended difference of semantics, and the comparison states it as such. Under the [RDF and RDFS regimes](../calculi/datalog-and-chase.md#entailment-regimes), EntailKit returns the blank nodes that `rdfD1`, `rdfD1a`, `rdfs14` and `rdfs14a` create, and a literal or triple term that stands only inside a triple term gets no node unless the build has the `construction-exercise` feature.
 
 | Consumer | Switch | Required evidence |
 |---|---|---|

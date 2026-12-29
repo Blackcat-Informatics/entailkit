@@ -12,10 +12,12 @@ use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_rdf::Term;
+#[cfg(feature = "construction-exercise")]
+use entailkit_rdf::Triple;
 use entailkit_terms::{SymbolId, Term as Stored, TermError, TermId};
 
 use crate::output::{Node, Triples, label, shared};
-use crate::program::Program;
+use crate::program::{Program, content};
 use crate::rules::Rule;
 
 /// A rule that ran and what it added.
@@ -134,7 +136,7 @@ impl<'a> Program<'a> {
             meter.reserve(1)?;
             match step {
                 Step::Claim(claim) => reading.claim(*claim)?,
-                Step::Rule { rule, .. } => reading.fired(*rule)?.concluded += 1,
+                Step::Rule { rule, .. } => reading.concluded(*rule, 0)?,
             }
         }
         for table in &closure.interpretation.tables {
@@ -166,8 +168,9 @@ impl<'a> Program<'a> {
     /// label of the graph, those inside a triple term included.
     ///
     /// The reading reserves a step for each witness, for each value it was
-    /// created for and for each step of the chase, and four for each triple,
-    /// charged to [`Charge::Output`].
+    /// created for, for each step of the chase and for each triple term that a
+    /// rule built and each image of one, and four for each triple, charged to
+    /// [`Charge::Output`].
     ///
     /// # Errors
     ///
@@ -207,7 +210,7 @@ impl<'a> Program<'a> {
             meter.reserve(1)?;
             match step {
                 ChaseStep::Claim(claim) => reading.claim(*claim)?,
-                ChaseStep::Rule { rule, .. } => reading.fired(*rule)?.concluded += 1,
+                ChaseStep::Rule { rule, .. } => reading.concluded(*rule, 0)?,
                 ChaseStep::Trigger {
                     rule, witnesses, ..
                 } => reading.fired(*rule)?.created += witnesses.len() as u64,
@@ -215,14 +218,12 @@ impl<'a> Program<'a> {
                     let Some(ChaseStep::Trigger { rule, .. }) = at(&chase.steps, *trigger) else {
                         return Err(FOREIGN);
                     };
-                    let law = at(theory.rules(), *rule).ok_or(FOREIGN)?;
-                    let atom = at(&law.head, *atom).ok_or(FOREIGN)?;
-                    if atom.relation == reading.relation {
-                        reading.fired(*rule)?.concluded += 1;
-                    }
+                    reading.concluded(*rule, *atom)?;
                 }
             }
         }
+        #[cfg(feature = "construction-exercise")]
+        reading.built(chase, meter)?;
         for table in &chase.tables {
             if (table.sign, table.relation) != (Sign::Positive, reading.relation) {
                 continue;
@@ -270,10 +271,8 @@ impl<'p, 'a> Reading<'p, 'a> {
         let rules = program.profile.rules();
         meter.hold(Quantity::Memory, bytes_of::<Fired>(rules.len()))?;
         let mut memory = Scratch::default();
-        memory.hold(
-            lists_bytes::<Rule>(1, program.profile.clauses().count()),
-            meter,
-        )?;
+        let stated = program.profile.stated(program.levels);
+        memory.hold(lists_bytes::<Rule>(1, stated.count()), meter)?;
         let fired = |&rule: &Rule| Fired {
             rule,
             concluded: 0,
@@ -283,11 +282,7 @@ impl<'p, 'a> Reading<'p, 'a> {
             program,
             theory,
             relation: Program::relation(theory).map_err(Halt::Failed)?,
-            clauses: program
-                .profile
-                .clauses()
-                .map(|clause| clause.rule)
-                .collect(),
+            clauses: program.profile.stated(program.levels).collect(),
             labels,
             memory,
             known: BTreeMap::new(),
@@ -323,6 +318,69 @@ impl<'p, 'a> Reading<'p, 'a> {
         fired.find(|fired| fired.rule == rule).ok_or(FOREIGN)
     }
 
+    /// Counts a conclusion of a clause, by its place in the head. Only one
+    /// about a triple counts.
+    fn concluded(&mut self, clause: u32, atom: u32) -> Result<(), Halt> {
+        let law = at(self.theory.rules(), clause).ok_or(FOREIGN)?;
+        let atom = at(&law.head, atom).ok_or(FOREIGN)?;
+        if atom.relation == self.relation {
+            self.fired(clause)?.concluded += 1;
+        }
+        Ok(())
+    }
+
+    /// Reads each triple term that the rules built. The images of a triple
+    /// term of the graph name it, and the parts say where its new node is.
+    #[cfg(feature = "construction-exercise")]
+    fn built(&mut self, chase: &Chase, meter: &mut dyn Meter) -> Result<(), Halt> {
+        let count = chase.quoted.len();
+        let mut scratch = Scratch::default();
+        scratch.hold(
+            bytes_of::<Option<&Triple<'_>>>(count).saturating_add(bytes_of::<(usize, u32)>(count)),
+            meter,
+        )?;
+        let mut sources = alloc::vec![None; count];
+        for rebuild in self.program.profile.rebuilds() {
+            let relation = self.theory.terms().named(rebuild.image.name());
+            let tables = chase.tables.iter();
+            let tables = tables.filter(|table| Some(table.relation) == relation);
+            for row in tables.flat_map(|table| &table.rows) {
+                meter.reserve(1)?;
+                let [Value::Constant(whole), Value::Quoted(built)] = *row.values else {
+                    return Err(FOREIGN);
+                };
+                let source = match self.program.rdf_term(self.theory, whole)? {
+                    Some(Term::Triple(within)) => within,
+                    Some(Term::Built(built)) => built.within,
+                    _ => return Err(FOREIGN),
+                };
+                let place = usize::try_from(built).ok();
+                let place = place.and_then(|place| sources.get_mut(place));
+                *place.ok_or(FOREIGN)? = Some(source);
+            }
+        }
+        let mut nodes: Vec<(usize, u32)> = Vec::with_capacity(count);
+        for ((place, [_, _, object]), source) in (0_u32..).zip(&chase.quoted).zip(sources) {
+            meter.reserve(1)?;
+            let (depth, witness) = match *object {
+                Value::Witness(witness) => (0, witness),
+                Value::Quoted(inner) => {
+                    let &(depth, witness) = at(&nodes, inner).ok_or(FOREIGN)?;
+                    (depth + 1, witness)
+                }
+                Value::Constant(_) => return Err(FOREIGN),
+            };
+            nodes.push((depth, witness));
+            let label = at(&self.labels, witness).ok_or(FOREIGN)?.clone();
+            let node = Node::Built(source.ok_or(FOREIGN)?, depth, label);
+            self.memory
+                .enter::<(Value, Node<'_>), _>(self.known.len(), meter)?;
+            self.known.insert(Value::Quoted(place), node);
+        }
+        scratch.end(meter);
+        Ok(())
+    }
+
     /// Adds the triple of a row, or counts it as withheld.
     fn row(&mut self, row: &[Value], meter: &mut dyn Meter) -> Result<(), Halt> {
         let &[subject, predicate, object] = row else {
@@ -332,7 +390,9 @@ impl<'p, 'a> Reading<'p, 'a> {
         let withheld = &mut self.results.tally.withheld;
         match (subject, predicate) {
             (Node::Given(Term::Literal(_)), _) => withheld.literal_subject += 1,
-            (Node::Given(Term::Triple(_)), _) => withheld.triple_term_subject += 1,
+            (Node::Given(term), _) if content(term).is_some() => withheld.triple_term_subject += 1,
+            #[cfg(feature = "construction-exercise")]
+            (Node::Built(..), _) => withheld.triple_term_subject += 1,
             (subject, Node::Given(Term::Iri(predicate))) => {
                 let object = self.node(object, meter)?;
                 let triples = &mut self.results.triples;
@@ -351,7 +411,7 @@ impl<'p, 'a> Reading<'p, 'a> {
             Value::Witness(witness) => {
                 Node::Blank(at(&self.labels, witness).ok_or(FOREIGN)?.clone())
             }
-            // No rule of a program builds a triple term.
+            // Each triple term that a rule built is known before the rows.
             #[cfg(feature = "construction-exercise")]
             Value::Quoted(_) => return Err(FOREIGN),
             Value::Constant(term) => {

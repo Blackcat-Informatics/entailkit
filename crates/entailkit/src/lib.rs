@@ -116,6 +116,8 @@ pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// The entailment regimes and the RDF 1.2 terms that a materialization
 /// reads and returns.
 pub mod entailment {
+    #[cfg(feature = "construction-exercise")]
+    pub use entailkit_entailment::Built;
     pub use entailkit_entailment::{
         Boundary, Datatype, Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION,
         Tally, Term, Triple, Triples, Withheld,

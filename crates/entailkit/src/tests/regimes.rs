@@ -26,6 +26,8 @@ use crate::{
 };
 
 mod datatypes;
+#[cfg(feature = "construction-exercise")]
+mod nested;
 mod resumed;
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -107,6 +109,8 @@ fn line(triple: &Triple<'_>) -> String {
         Term::Blank(label) => format!("_:{label}"),
         Term::Literal(literal) => format!("\"{}\"", literal.lexical),
         Term::Triple(inner) => format!("<<{}>>", line(inner)),
+        #[cfg(feature = "construction-exercise")]
+        Term::Built(built) => format!("<<{}>>", line(&built.triple())),
     };
     let predicate = word(Term::Iri(triple.predicate));
     format!(
@@ -138,20 +142,9 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a, 'a> 
     assert_eq!(triples.len() as u64, held);
     let certificate = done.certificate.as_ref().expect("with evidence");
     assert!(Engine::new(GRANT).verify_closure(certificate).is_ok());
-    // The labels of the triples and of the triple terms inside them.
-    let blanks = |triples: &mut dyn Iterator<Item = Triple<'_>>| -> BTreeSet<String> {
+    let blanks = |triples: &mut dyn Iterator<Item = Triple<'_>>| {
         let mut labels = BTreeSet::new();
-        for triple in triples {
-            let mut next = Some(triple);
-            while let Some(triple) = next {
-                for term in [triple.subject, triple.object] {
-                    if let Term::Blank(label) = term {
-                        labels.insert(label.to_string());
-                    }
-                }
-                next = quoted(triple.object);
-            }
-        }
+        triples.for_each(|triple| label(&triple, &mut labels));
         labels
     };
     let stated = blanks(&mut graph.iter().copied());
@@ -168,11 +161,18 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a, 'a> 
     }
 }
 
-/// The triple that a triple term is made of.
-fn quoted(term: Term<'_>) -> Option<Triple<'_>> {
-    match term {
-        Term::Triple(inner) => Some(*inner),
-        Term::Iri(_) | Term::Blank(_) | Term::Literal(_) => None,
+/// Adds the labels of a triple and of the triple terms inside it.
+fn label(triple: &Triple<'_>, labels: &mut BTreeSet<String>) {
+    for term in [triple.subject, triple.object] {
+        match term {
+            Term::Blank(name) => {
+                labels.insert(name.to_string());
+            }
+            Term::Triple(inner) => label(inner, labels),
+            #[cfg(feature = "construction-exercise")]
+            Term::Built(built) => label(&built.triple(), labels),
+            Term::Iri(_) | Term::Literal(_) => {}
+        }
     }
 }
 
@@ -817,6 +817,19 @@ fn the_order_of_a_graph_changes_nothing() {
     }
 }
 
+/// The identities of the contracts of RDF and RDFS. A build that puts created
+/// nodes inside triple terms states more clauses.
+#[cfg(not(feature = "construction-exercise"))]
+const CONTRACTS: [&str; 2] = [
+    "4137d5ca31516da6fe0834c1d8672b921300a8f26896f810b10c013ddcc58868",
+    "3850afc002fcd61d88c6c5d4131a00035074c8331ce4cd549b8ea8fae9254d53",
+];
+#[cfg(feature = "construction-exercise")]
+const CONTRACTS: [&str; 2] = [
+    "738de5e22effdeb59ca3de064446776455cd6653dfe7ca754e91c3b94fe2c559",
+    "84b8fae50f42528170f517b9d0686ae21b8ae76fcc8115fcd3cb55e6e64bda6a",
+];
+
 /// INVARIANT: the identity of a rule contract tells the profiles apart and
 /// is stable. Results a host stored name it, so a change of a rule table is
 /// a change of this value.
@@ -827,14 +840,8 @@ fn the_identity_of_a_rule_contract_is_stable() {
             Profile::Simple,
             "f5294a813795a154231006ba4d74487a0b06b200fd7f20ba6fcc3027d0654a26",
         ),
-        (
-            Profile::Rdf,
-            "137dab6ffa89a93ae0625c2da22665dc9bdcfd2b99f5f4fbec51649fd975d51f",
-        ),
-        (
-            Profile::Rdfs,
-            "adcb934d5ed83d18c7cc3fce1bfb8c38d9ddb35b211a647c0298bb9f3f5746a3",
-        ),
+        (Profile::Rdf, CONTRACTS[0]),
+        (Profile::Rdfs, CONTRACTS[1]),
         (
             Profile::RdfsSix,
             "05beec420ca330704338cbd513be3a1a97f773ad56f9ac79a530bbbab625e254",
@@ -946,6 +953,54 @@ const LABELS: [&str; 6] = [
     "_:ekeadd85baef95936199068b32cf52dd8eaf75ab9233dd59c5922ec5bac0d2b740",
 ];
 
+/// The node of the literal inside the triple term of that graph, in a build
+/// that creates one.
+#[cfg(not(feature = "construction-exercise"))]
+const NESTED_LABELS: [&str; 0] = [];
+#[cfg(feature = "construction-exercise")]
+const NESTED_LABELS: [&str; 1] =
+    ["_:ek7bf104a51d223598000268181b9e2f43a992638f20f79c5bab479fc3b2b503d2"];
+
+/// The steps of a chase by charge, and the identities of its theory and its
+/// closure.
+type Chased = ([u64; 5], [&'static str; 2]);
+
+/// Those of RDF and RDFS over that graph.
+#[cfg(not(feature = "construction-exercise"))]
+const CHASED: [Chased; 2] = [
+    (
+        [1211, 1293, 373, 1137, 116],
+        [
+            "60d16189e37ae5c05218c61c5fc139b8099c710fb2e79ccb3c09275334203380",
+            "a02fb1f777492faadbc7590c7d4eaeaf67f77d50e5dc80ff683a4dcec02901fa",
+        ],
+    ),
+    (
+        [5255, 22926, 2371, 104_882, 1034],
+        [
+            "6ab35f8f1d932934438da2a5804d66af719693a2f416ea6e9d5c8e74047fc7d0",
+            "e7eac64bf3cc434c535106f4f7bbe65dd408583847968930c5ac0182b497e015",
+        ],
+    ),
+];
+#[cfg(feature = "construction-exercise")]
+const CHASED: [Chased; 2] = [
+    (
+        [1597, 2398, 469, 1689, 137],
+        [
+            "7221961d69c3a8ee6302b9c926b71e0c5e6dfce0150fd759a76bd65dbbb04364",
+            "fbe5bf82829b073bd803523d3750608d835ae80da67a50ca994017fed10d9f03",
+        ],
+    ),
+    (
+        [5763, 28722, 2509, 111_213, 1075],
+        [
+            "fe768a7c2ed54ccaeb29209c063736d96dea8e6495daa13b158d0f5efae294c7",
+            "4dbb54cdfba2b821b7a371af02253af763b5d4a06a0788d74edc361abcf8589a",
+        ],
+    ),
+];
+
 /// INVARIANT: an uninterrupted chase of a graph with literals and a triple
 /// term takes the same steps, by charge, gives the same identities and
 /// labels each node it creates alike. A ceiling that is never reached and a
@@ -960,27 +1015,11 @@ fn a_chased_profile_keeps_its_steps_identities_and_labels() {
     };
     let mut graph = stated.triples();
     graph.push(quoting(&inner));
-    let known = [
-        (
-            Profile::Rdf,
-            [1185, 1278, 368, 1119, 116],
-            [
-                "2a82801e6b0a6f9fa82347e7e33ef5c4bf3f7c6d4eafefdc529acddfb4c2b603",
-                "934961d72d91a39d97eb0b423448557eb570fb2a5e3e65f61812bd3bb04b72d3",
-            ],
-            &LABELS[..4],
-        ),
-        (
-            Profile::Rdfs,
-            [5161, 22876, 2363, 104_821, 1034],
-            [
-                "41d342497df573c83bbf9118d98244b291a4a59cddaf25b4a1ef4678f693a023",
-                "492f3c5cf606b3a7369c23ecdee4e97867d3236686e20043197f0bf9c4375a67",
-            ],
-            &LABELS[..],
-        ),
-    ];
-    for (profile, steps, identities, labels) in known {
+    let [rdf, rdfs] = CHASED;
+    for (profile, (steps, identities), labels) in [
+        (Profile::Rdf, rdf, &LABELS[..4]),
+        (Profile::Rdfs, rdfs, &LABELS[..]),
+    ] {
         let done = complete(profile, &graph);
 
         let run = done.report.run.expect("a run");
@@ -997,10 +1036,10 @@ fn a_chased_profile_keeps_its_steps_identities_and_labels() {
         assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
         assert_eq!(found, identities);
         let held = written(&done);
-        let words = held.iter().flat_map(|line| line.split(' '));
-        let nodes = words.filter(|word| created(word) && !word.starts_with("<<"));
-        let nodes: BTreeSet<&str> = nodes.collect();
-        assert_eq!(nodes, labels.iter().copied().collect());
+        let words = held.iter().flat_map(|line| line.split([' ', '<', '>']));
+        let nodes: BTreeSet<&str> = words.filter(|word| created(word)).collect();
+        let labels = labels.iter().chain(&NESTED_LABELS).copied();
+        assert_eq!(nodes, labels.collect());
     }
 }
 
@@ -1599,7 +1638,8 @@ fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
 }
 
 /// COUNTEREXAMPLE: `rdfD1` has a premise that is a literal, that it is the
-/// object of a triple of the graph and that its datatype is recognized. Each
+/// object of a triple of the graph and that its datatype is recognized. A build
+/// that puts a node inside a triple term also gives one to a literal there. Each
 /// recognized datatype gives the node its own type. A rule that typed the
 /// literal of an unknown datatype would conclude what the regime does not
 /// entail.
@@ -1639,7 +1679,8 @@ fn no_node_is_created_without_a_literal_of_a_recognized_datatype() {
         Term::Literal(unknown),
         Term::Triple(&inner),
     ] {
-        assert_eq!(of(term), both[1..]);
+        let nested = cfg!(feature = "construction-exercise") && matches!(term, Term::Triple(_));
+        assert_eq!(of(term), both[usize::from(!nested)..]);
     }
 }
 
@@ -1782,9 +1823,9 @@ fn swap(chase: &mut Chase, one: u32, other: u32) {
 
 /// INVARIANT: `rdfs14` creates one node for a triple term, which is a
 /// proposition and stands in each triple that has the triple term as its
-/// object. A triple term inside another has none, and neither has a node of
-/// any other kind. An implementation for each occurrence would create two
-/// nodes.
+/// object. A triple term inside another has one only in a build that puts it
+/// in its place, and neither has a node of any other kind. An implementation for
+/// each occurrence would create two nodes for the outer one.
 #[test]
 fn a_triple_term_has_one_node_that_is_a_proposition() {
     let about = |subject, object| Triple {
@@ -1801,7 +1842,8 @@ fn a_triple_term_has_one_node_that_is_a_proposition() {
     let done = complete(Profile::Rdfs, &graph);
     let premise_free = [(Rule::RdfD1a, 3), (Rule::Rdfs14a, 1)];
     let mut both = premise_free.to_vec();
-    both.insert(1, (Rule::Rdfs14, 1));
+    let nested = u64::from(cfg!(feature = "construction-exercise"));
+    both.insert(1, (Rule::Rdfs14, 1 + nested));
     assert_eq!(creating(&done), both);
     let nodes = node_at(&done, "a p ");
     assert_eq!(nodes.len(), 1);

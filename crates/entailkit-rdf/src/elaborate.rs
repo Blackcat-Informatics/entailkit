@@ -191,7 +191,7 @@ impl<'a, 'd> Reader<'a, 'd> {
         let (none, several) = (GraphError::UnboundScope, GraphError::AmbiguousScope);
         match object {
             Term::Iri(name) => bound(&self.scopes, name, none, several),
-            Term::Blank(_) | Term::Literal(_) | Term::Triple(_) => Err(none),
+            _ => Err(none),
         }
     }
 
@@ -228,12 +228,12 @@ impl<'a, 'd> Reader<'a, 'd> {
             }
             Role::Reifies => {
                 let reifier = node(triple.subject).ok_or((GraphError::Term, SUBJECT))?;
-                let Term::Triple(stated) = triple.object else {
+                let Some(stated) = triple.object.content() else {
                     return Err((GraphError::NotTripleTerm, OBJECT));
                 };
                 let relation = self.relation(stated.predicate);
                 let relation = relation.map_err(|error| (error, OBJECT))?;
-                let atom = self.atom(relation, stated, QUOTED)?;
+                let atom = self.atom(relation, &stated, QUOTED)?;
                 let Some(scopes) = noted.scopes.get(&reifier) else {
                     return self.claim(atom, self.binding.graph, Force::Quoted);
                 };
@@ -350,7 +350,7 @@ fn bound<V: Copy>(
 const fn named(term: Term<'_>) -> Option<&str> {
     match term {
         Term::Iri(name) => Some(name),
-        Term::Blank(_) | Term::Literal(_) | Term::Triple(_) => None,
+        _ => None,
     }
 }
 
@@ -359,6 +359,6 @@ const fn node(term: Term<'_>) -> Option<Node<'_>> {
     match term {
         Term::Iri(name) => Some((false, name)),
         Term::Blank(label) => Some((true, label)),
-        Term::Literal(_) | Term::Triple(_) => None,
+        _ => None,
     }
 }
