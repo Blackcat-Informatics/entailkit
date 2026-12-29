@@ -23,9 +23,14 @@ entailkit-relations = { workspace = true }
 entailkit-terms = { workspace = true }
 
 [features]
-# Builds the construction exercise of the engine tests. The package `entailkit`
-# enables it in every package together.
-construction-exercise = []
+# Builds the construction exercise of this package and of the engine packages it
+# depends on. The package `entailkit` enables it in every package together.
+construction-exercise = [
+    "entailkit-core/construction-exercise",
+    "entailkit-datalog/construction-exercise",
+    "entailkit-evidence/construction-exercise",
+    "entailkit-ir/construction-exercise",
+]
 
 [lints]
 workspace = true
