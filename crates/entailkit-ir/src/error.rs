@@ -28,7 +28,8 @@ pub enum ConstructionFault {
     /// The construction stands outside the head of a rule.
     Place,
     /// The construction stands inside another term in the head of a rule, or
-    /// the head uses the constructor without its three arguments.
+    /// the head uses the constructor without its three arguments. One that is
+    /// a part of another construction is a [`Part`](Self::Part) fault.
     Nested,
     /// The construction stands in a rule with an existential variable.
     Existential,
@@ -40,8 +41,9 @@ pub enum ConstructionFault {
     },
     /// What the rule concludes reaches its own body.
     Recursive,
-    /// A declared name is no constant, or what it names is not the
-    /// constructor applied to three constants.
+    /// A declared name is no constant of the type that the constructor
+    /// results in, or what it names is not the constructor applied to three
+    /// constants. The constructor itself is no name.
     Name,
     /// The constant names a triple term already, or the triple term has a
     /// name already.
@@ -91,7 +93,7 @@ impl fmt::Display for ConstructionFault {
                 );
             }
             Self::Recursive => "is applied in a rule whose conclusions reach its body",
-            Self::Name => "is not applied to three constants under the name of a constant",
+            Self::Name => "is not applied to three constants under the name of an item",
             Self::Renamed => "gives a second name or a second triple term",
             Self::Circular => "names a part of an earlier triple term or of itself",
         })

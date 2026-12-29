@@ -121,11 +121,13 @@ enum Fault {
 /// With the `construction-exercise` feature a draft can also declare a
 /// constructor of triple terms. An argument of the head of a rule with no
 /// existential variable can apply it to constants and variables of the body.
-/// Admission refuses every other use with [`TheoryError::Construction`], also
+/// Admission refuses every other use with `TheoryError::Construction`, also
 /// one inside another term, and each rule with a construction whose
-/// conclusions reach its own body. It certifies no more than that. It does
-/// not establish that a chase of the theory ends, and a theory it accepts can
-/// have a rule that no termination criterion covers.
+/// conclusions reach its own body. A `names` declaration must name an item,
+/// a constant of the type that the constructor results in, and any other name
+/// is refused with `ConstructionFault::Name`. Admission certifies no more than
+/// that. It does not establish that a chase of the theory ends, and a theory it
+/// accepts can have a rule that no termination criterion covers.
 ///
 /// It then lowers the signature and the terms that a rule, a claim or a
 /// query reaches, and closes each rule over its variables. Each of those

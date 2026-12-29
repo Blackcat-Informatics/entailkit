@@ -431,8 +431,11 @@ impl TheoryDraft {
     /// The head of a rule with no existential variable can then apply the
     /// symbol, as an argument of its atom, to constants and variables of the
     /// body. Admission refuses every other use, also one inside another term,
-    /// and a construction in a rule whose conclusions reach its own body. A theory has one such
-    /// symbol.
+    /// and a construction in a rule whose conclusions reach its own body. A
+    /// [`names`](Self::names) declaration must name an item, a constant of the
+    /// type that the symbol results in, and any other name is refused with
+    /// [`ConstructionFault::Name`](crate::ConstructionFault::Name). A theory
+    /// has one such symbol.
     ///
     /// Only a build with the `construction-exercise` feature has this method.
     /// No contract admits a construction, and a chase of such a theory has no
@@ -445,6 +448,10 @@ impl TheoryDraft {
     /// States that a constant names a triple term: the constructor applied
     /// to three constants. A rule that builds the triple term then concludes
     /// the constant.
+    ///
+    /// The constant is an item: its type is the one that the constructor
+    /// results in. Admission refuses any other, and the constructor itself,
+    /// with [`ConstructionFault::Name`](crate::ConstructionFault::Name).
     ///
     /// A constant names one triple term, and a triple term has one name. A
     /// constant that names one is declared before it is a part of another.

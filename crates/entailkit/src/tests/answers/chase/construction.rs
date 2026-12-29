@@ -21,7 +21,7 @@ use super::resume::survey;
 use super::{Text, closure, constant, ledger, relation, rows};
 use crate::{
     Body, Cause, Chase, ChaseFault, Evidence, Information, Kind, Mismatch, PreparedTheory,
-    QueryRef, TheoryError, Value,
+    QueryRef, TermRef, TheoryError, Value,
 };
 
 /// The one constructor of the tests.
@@ -316,7 +316,7 @@ fn a_list_of_triple_terms_that_is_not_canonical_is_refused() {
 }
 
 /// INVARIANT: the identity of a triple term follows its structure. Equal
-/// parts give one identity, and another subject, predicate or object, or an
+/// parts give one identity, also in another theory, and another subject, predicate or object, or an
 /// exchange of two, gives another. The evidence names it by that identity.
 #[test]
 fn the_identity_of_a_triple_term_changes_with_each_part() {
@@ -327,7 +327,10 @@ fn the_identity_of_a_triple_term_changes_with_each_part() {
     };
     let [a, b, d] = ["a", "b", "d"].map(digest);
     let whole = quoted_identity(&[a, b, d]);
-    assert_eq!(whole, quoted_identity(&[a, b, d]));
+    let (apart, _) = built(&[], &["p u v w > g (w.v.u)"], &["p d b a"], "g a");
+    let parts = ["a", "b", "d"].map(|name| constant(&apart, name));
+    let parts = parts.map(|term| apart.terms().digest(term).unwrap());
+    assert_eq!(whole, quoted_identity(&parts));
     for other in [[d, b, d], [a, d, d], [a, b, a], [b, a, d], [a, d, b]] {
         assert_ne!(whole, quoted_identity(&other));
     }
@@ -440,6 +443,20 @@ fn a_construction_outside_its_fragment_is_refused_by_name() {
     assert_eq!(stated.order.refused(), [expected]);
 }
 
+/// INVARIANT: a question that holds a construction is refused at admission,
+/// as an argument of its atom and inside another term. No rule can conclude
+/// what it asks, so an admitted question would read as not derived.
+#[test]
+fn a_construction_in_a_question_is_refused_by_name() {
+    for question in ["p (a.b.c)", "p f(a.b.c)"] {
+        let mut text = text();
+        text.fact("p a");
+        text.query(question);
+        let expected = misbuilt("queries[0].goal", ConstructionFault::Place);
+        assert_eq!(text.order.refused(), [expected], "{question}");
+    }
+}
+
 /// INVARIANT: a body that holds a construction inside another term is refused
 /// at admission. No evaluator reads such an argument, so an admitted rule
 /// would fail when a question reaches it.
@@ -471,11 +488,11 @@ fn a_nested_construction_in_a_head_is_refused_by_name() {
     assert_eq!(text.order.refused(), [expected]);
 }
 
-/// INVARIANT: a rule that would build a larger term from its own conclusion
-/// is refused when the construction stands inside another term, whether the
-/// conclusion reaches its body at once or through another rule.
+/// INVARIANT: a nested construction is refused before recursion is checked.
+/// These rules also reach their own bodies, at once or through another rule,
+/// and each has the one refusal for the place of its construction.
 #[test]
-fn a_nested_construction_in_a_recursive_rule_is_refused_by_name() {
+fn a_nested_construction_is_refused_before_its_recursion() {
     let cases: [&[&str]; 2] = [&["p x > p f(x.a.b)"], &["p x > g f(x.a.b)", "g x > p x"]];
     for rules in cases {
         let mut text = text();
@@ -556,6 +573,64 @@ fn an_ambiguous_name_of_a_triple_term_is_refused() {
         let path = alloc::format!("structures[{last}]");
         assert_eq!(text.order.refused(), [misbuilt(&path, found)], "{names:?}");
     }
+}
+
+/// What admission reports when a constant names a triple term that a rule
+/// builds.
+fn naming(mut text: Text, constant: TermRef) -> Vec<super::super::super::Fault> {
+    let term = text.operand("(a.b.c)", &BTreeMap::new());
+    text.order.draft.names(constant, term).unwrap();
+    text.rule("p x > q (x.b.c)");
+    text.fact("p a");
+    text.order.refused()
+}
+
+/// INVARIANT: the constructor names no triple term. A rule would conclude it
+/// as an item, which it is not.
+#[test]
+fn the_constructor_as_a_name_is_refused() {
+    let text = text();
+    let constructor = text.constructor.unwrap();
+    let expected = misbuilt("structures[0]", ConstructionFault::Name);
+    assert_eq!(naming(text, constructor), [expected]);
+}
+
+/// INVARIANT: a proposition names no triple term, though it is a constant.
+#[test]
+fn a_proposition_as_a_name_is_refused() {
+    let mut text = text();
+    let (_, proposition) = text.relation("holds", 0);
+    let refusals = naming(text, proposition);
+    assert_eq!(
+        refusals,
+        [misbuilt("structures[0]", ConstructionFault::Name)]
+    );
+}
+
+/// INVARIANT: a member of another sort than the constructor results in names
+/// no triple term. A check for any member of a sort would admit it.
+#[test]
+fn a_member_of_another_sort_as_a_name_is_refused() {
+    let mut text = text();
+    let draft = &mut text.order.draft;
+    let sort = draft.sort("other").unwrap();
+    let other = draft.base(sort).unwrap();
+    let symbol = draft.symbol("o", other).unwrap();
+    let member = draft.constant(symbol).unwrap();
+    let expected = misbuilt("structures[0]", ConstructionFault::Name);
+    assert_eq!(naming(text, member), [expected], "a member of `other`");
+}
+
+/// INVARIANT: an item names a triple term, and the rule that builds the
+/// triple term concludes the item.
+#[test]
+fn an_item_as_a_name_is_admitted() {
+    let names = [("m", "(a.b.c)")];
+    let (theory, query) = built(&names, &["p x > q (x.b.c)"], &["p a", "k m"], "q m");
+    let report = investigate(&theory, &survey(query));
+    assert_eq!(report.information, Information::Supported);
+    let item = Value::Constant(constant(&theory, "m"));
+    assert_eq!(listed(&theory, closure(&report), "q"), [[item].into()]);
 }
 
 /// INVARIANT: the identity of a theory covers which triple term a constant

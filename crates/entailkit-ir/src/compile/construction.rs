@@ -154,7 +154,8 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         Ok(matches!(self.store.ty(ty)?, Type::Base(_)))
     }
 
-    /// Reads the constants that name a triple term.
+    /// Reads the constants that name a triple term. A name has the type that
+    /// the constructor results in, so the constructor itself is none.
     pub(super) fn lower_structures(&mut self) -> Vec<NamedStructure> {
         let draft = self.draft;
         let mut structures = Vec::new();
@@ -191,8 +192,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             let parts = constructed(&self.store, self.constructor, term)
                 .ok()
                 .flatten();
-            let parts =
-                parts.filter(|parts| constant(name) && parts.iter().all(|&at| constant(at)));
+            let result = self.store.type_of(term);
+            let item = constant(name) && result.is_ok() && self.store.type_of(name) == result;
+            let parts = parts.filter(|parts| item && parts.iter().all(|&at| constant(at)));
             let Some(parts) = parts else {
                 self.report_construction(path, ConstructionFault::Name);
                 continue;
