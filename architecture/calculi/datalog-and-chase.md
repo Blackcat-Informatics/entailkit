@@ -114,7 +114,7 @@ The identity uses the partial domain. It binds the snapshot and program, the que
 | RDFS, six rules | `rdfs2`, `rdfs3`, `rdfs5`, `rdfs7`, `rdfs9`, `rdfs11` | None | Every other rule of RDFS |
 | D | `dt-type1`, `dt-type2`, `dt-eq`, `dt-diff`, `dt-not-type` | None | None |
 
-The RDF and RDFS rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
+The RDF and RDFS rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfD2` and `rdfs4` also type the terms of each triple term of the graph, at every depth. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
 
 **New blank nodes.** Four rules create a node. Relations beside that of the triples name what each node is for, and no output holds a row of them:
 
@@ -138,7 +138,7 @@ A closure has this boundary. The fragment that the report names states each boun
 - **Size.** Each node adds its types and a copy of each triple of its term, so a graph with many literals takes more steps than its triples alone.
 - **Container membership.** The regimes have axioms for every `rdf:_n`. The closure holds those of each `rdf:_n` the graph names, as a predicate or inside a triple term included. It leaves out the axioms of every other `rdf:_n` and everything that follows only from them. A triple left out can name no `rdf:_n`: with `rdf:type rdfs:range K`, the triple `rdfs:ContainerMembershipProperty rdf:type K` is in the closure only if the graph names some `rdf:_n`.
 - **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
-- **Triple terms.** A triple term is one constant. No rule reads the terms inside it, while the regimes apply `rdfD2` and `rdfs4` to them too. The closure of `r p <<( s q o )>>` does not type `q` as a property or `s`, `q` and `o` as resources.
+- **Triple terms.** A triple term is one constant and states no triple. The program states its subject, predicate and object as a row of the relation `triple-term-parts`, which no rule derives, for each triple term that appears in the graph. Only `rdfD2` and `rdfs4` read these rows, one clause for each term they type. The closure of `r p <<( s q o )>>` types `q` as a property and `s`, `q` and `o` as resources. It does not hold `s q o`, and a domain of `q` gives `s` no type until the graph states that triple.
 - **Consistency.** Only D reads literal values. A closure gives no consistency verdict. An inconsistent graph entails every triple. Its closure is that of the rules, and the run is complete for its fragment.
 - **Stopped runs.** A run that stops gives a [partial result](#partial-results) with a continuation, and `Engine::resume_materialization` [continues it](#a-stopped-materialization).
 

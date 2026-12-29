@@ -138,13 +138,21 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a, 'a> 
     assert_eq!(triples.len() as u64, held);
     let certificate = done.certificate.as_ref().expect("with evidence");
     assert!(Engine::new(GRANT).verify_closure(certificate).is_ok());
-    let blanks = |terms: &mut dyn Iterator<Item = Triple<'_>>| -> BTreeSet<String> {
-        let terms = terms.flat_map(|triple| [triple.subject, triple.object]);
-        let label = |term| match term {
-            Term::Blank(label) => Some(label.to_string()),
-            _ => None,
-        };
-        terms.filter_map(label).collect()
+    // The labels of the triples and of the triple terms inside them.
+    let blanks = |triples: &mut dyn Iterator<Item = Triple<'_>>| -> BTreeSet<String> {
+        let mut labels = BTreeSet::new();
+        for triple in triples {
+            let mut next = Some(triple);
+            while let Some(triple) = next {
+                for term in [triple.subject, triple.object] {
+                    if let Term::Blank(label) = term {
+                        labels.insert(label.to_string());
+                    }
+                }
+                next = quoted(triple.object);
+            }
+        }
+        labels
     };
     let stated = blanks(&mut graph.iter().copied());
     let held = blanks(&mut triples.iter());
@@ -157,6 +165,14 @@ fn complete<'a>(profile: Profile, graph: &[Triple<'a>]) -> Materialized<'a, 'a> 
         triples: done.triples,
         certificate: done.certificate,
         report: done.report,
+    }
+}
+
+/// The triple that a triple term is made of.
+fn quoted(term: Term<'_>) -> Option<Triple<'_>> {
+    match term {
+        Term::Triple(inner) => Some(*inner),
+        Term::Iri(_) | Term::Blank(_) | Term::Literal(_) => None,
     }
 }
 
@@ -575,9 +591,48 @@ fn a_member_that_is_only_a_predicate_has_axioms() {
     assert!(closure(Profile::Rdfs, &[ranged, "a rdf:_3 b"]).contains(rested));
 }
 
-/// BOUNDARY: the terms inside a triple term get no type, and a graph that
-/// is inconsistent has the closure of the rules. A run over either is
-/// complete for a fragment that names both bounds.
+/// COUNTEREXAMPLE: a triple term states no triple. The closure types the terms
+/// inside it at every depth, and holds neither the inner triple nor what rests
+/// on it. A domain of the inner predicate gives the inner subject its type
+/// only when the graph states the inner triple. An implementation that added
+/// the inner triple in order to type its terms would give it at once.
+#[test]
+fn the_terms_inside_a_triple_term_have_types_and_state_no_triple() {
+    let schema = Graph::new(["q rdfs:domain C", "s q o"]);
+    let [domain, stated] = schema.triples()[..] else {
+        panic!("two triples are read");
+    };
+    let deepest = Triple {
+        subject: Term::Iri("s"),
+        predicate: "q",
+        object: Term::Iri("o"),
+    };
+    let nested = Triple {
+        subject: Term::Blank("m"),
+        predicate: "says",
+        object: Term::Triple(&deepest),
+    };
+    let typed = "s rdf:type C";
+    for quoted in [quoting(&deepest), quoting(&nested)] {
+        let held = written(&complete(Profile::Rdf, &[quoted, domain]));
+        assert!(held.contains("q rdf:type rdf:Property"));
+        assert!(!held.contains("s rdf:type rdfs:Resource"));
+        let held = written(&complete(Profile::Rdfs, &[quoted, domain]));
+        for term in ["s", "q", "o"] {
+            assert!(held.contains(&format!("{term} rdf:type rdfs:Resource")));
+        }
+        assert!(!held.contains("s q o") && !held.contains(typed));
+        let held = written(&complete(Profile::Rdfs, &[quoted, domain, stated]));
+        assert!(held.contains(typed));
+    }
+    let held = written(&complete(Profile::Rdfs, &[quoting(&nested)]));
+    assert!(held.contains("_:m rdf:type rdfs:Resource"));
+    assert!(held.contains("says rdf:type rdf:Property"));
+}
+
+/// BOUNDARY: a graph that is inconsistent has the closure of the rules, and a
+/// triple term adds the types of its terms alone. A run over either is
+/// complete for a fragment that names the bounds.
 #[test]
 fn the_fragment_names_what_the_closure_leaves_out() {
     let fragment = |done: &Materialized<'_, '_>| match done.report.completeness {
@@ -595,6 +650,11 @@ fn the_fragment_names_what_the_closure_leaves_out() {
         "p rdf:type rdfs:Resource",
         "p rdf:type rdf:Property",
         "p rdfs:subPropertyOf p",
+        "q rdf:type rdf:Property",
+        "q rdf:type rdfs:Resource",
+        "q rdfs:subPropertyOf q",
+        "s rdf:type rdfs:Resource",
+        "o rdf:type rdfs:Resource",
     ];
     let (range, tagged) = (full("rdfs:range"), full("rdf:langString"));
     let clash = [
@@ -614,14 +674,14 @@ fn the_fragment_names_what_the_closure_leaves_out() {
         },
     ];
     for (profile, expected) in [
-        (Profile::Rdf, lines([outer[0], outer[3]])),
+        (Profile::Rdf, lines([outer[0], outer[3], outer[5]])),
         (Profile::Rdfs, lines(outer)),
     ] {
         let done = complete(profile, &[quoting(&inner)]);
         assert_eq!(own(written(&done)), expected);
         for done in [done, complete(profile, &clash)] {
             let named = fragment(&done);
-            assert!(named.contains("no rule applied inside a triple term"));
+            assert!(!named.contains("no rule applied"));
             assert!(named.contains("no check that the graph is consistent"));
         }
     }
@@ -769,11 +829,11 @@ fn the_identity_of_a_rule_contract_is_stable() {
         ),
         (
             Profile::Rdf,
-            "ae7784cd162cecb80c93e4037c1b5af9c54741e4f08f3ad75863669a0d4342e7",
+            "137dab6ffa89a93ae0625c2da22665dc9bdcfd2b99f5f4fbec51649fd975d51f",
         ),
         (
             Profile::Rdfs,
-            "09a180eac14a914a8e47ffb8814de61e8097c4583270702fa3e52df0725e67e2",
+            "adcb934d5ed83d18c7cc3fce1bfb8c38d9ddb35b211a647c0298bb9f3f5746a3",
         ),
         (
             Profile::RdfsSix,
@@ -903,19 +963,19 @@ fn a_chased_profile_keeps_its_steps_identities_and_labels() {
     let known = [
         (
             Profile::Rdf,
-            [1063, 1208, 346, 1053, 115],
+            [1185, 1278, 368, 1119, 116],
             [
-                "8694db42c5218d33b226b1addf7602676ae9308e108dd6871fb770b839266b9c",
-                "c4f0d0e743674515ef48b6f4102bd87711ed69f6113013a081d9760e9ccefdd0",
+                "2a82801e6b0a6f9fa82347e7e33ef5c4bf3f7c6d4eafefdc529acddfb4c2b603",
+                "934961d72d91a39d97eb0b423448557eb570fb2a5e3e65f61812bd3bb04b72d3",
             ],
             &LABELS[..4],
         ),
         (
             Profile::Rdfs,
-            [4774, 22565, 2323, 104_110, 1028],
+            [5161, 22876, 2363, 104_821, 1034],
             [
-                "f77fb539074328a3a4caf7802035358322a5086ab0334314806044c779eb828b",
-                "55a37f1038c60152466441e523301efe346e7867e494b20f1e9e7d191c77006e",
+                "41d342497df573c83bbf9118d98244b291a4a59cddaf25b4a1ef4678f693a023",
+                "492f3c5cf606b3a7369c23ecdee4e97867d3236686e20043197f0bf9c4375a67",
             ],
             &LABELS[..],
         ),
@@ -931,10 +991,10 @@ fn a_chased_profile_keeps_its_steps_identities_and_labels() {
             Charge::Checking,
             Charge::Output,
         ];
-        assert_eq!(charges.map(|charge| run.spend.of(charge)), steps);
-        assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
         let found = [run.snapshot, done.report.closure];
         let found = found.map(|found| found.expect("ended").to_string());
+        assert_eq!(charges.map(|charge| run.spend.of(charge)), steps);
+        assert_eq!(run.spend.total(), steps.iter().sum::<u64>());
         assert_eq!(found, identities);
         let held = written(&done);
         let words = held.iter().flat_map(|line| line.split(' '));

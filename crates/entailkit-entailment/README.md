@@ -56,8 +56,9 @@ The limits of a closure are part of its contract:
 - A conclusion whose subject is a literal or a triple term, or whose
   predicate is no identifier, is no RDF 1.2 triple. It is withheld from the
   output and counted.
-- A triple term is one constant, and no rule reads the terms inside it. The
-  terms of a triple that is only quoted get no type from `rdfD2` or `rdfs4`.
+- A triple term states no triple. `rdfD2` types its predicate as a property
+  and `rdfs4` its three terms as resources, at every depth. No other rule
+  reads the terms inside it.
 - No rule finds a graph inconsistent. An inconsistent graph entails every
   triple, and its closure is that of the rules.
 - OWL RL, OWL Direct and RIF are outside these profiles.

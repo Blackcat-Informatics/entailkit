@@ -42,10 +42,9 @@
 //! - A term that stands only inside a triple term has no node.
 //! - The closure is taken over triples with any term in any place. RDF
 //!   syntax admits only some of them, and the output holds those alone.
-//! - A triple term is one constant. No rule reads the terms inside it, so
-//!   `rdfD2` does not type its predicate as a property and `rdfs4` does not
-//!   type its terms as resources, unless a triple of the closure outside it
-//!   gives them the type.
+//! - A triple term is one constant and states no triple. `rdfD2` types its
+//!   predicate as a property and `rdfs4` its terms as resources. No other
+//!   rule reads the terms inside it.
 //! - Only D reads values. It records the membership of each admitted
 //!   literal object and one representative of its value. No profile
 //!   establishes consistency.

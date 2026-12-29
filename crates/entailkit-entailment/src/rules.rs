@@ -72,7 +72,7 @@ pub enum Rule {
     RdfD1,
     /// `rdfD1a`: a recognized datatype has a node of it.
     RdfD1a,
-    /// `rdfD2`: a predicate is a property.
+    /// `rdfD2`: a predicate is a property, that of a triple term included.
     RdfD2,
     /// `rdfs1`: a recognized datatype is a datatype.
     Rdfs1,
@@ -80,7 +80,7 @@ pub enum Rule {
     Rdfs2,
     /// `rdfs3`: an object is of the range of its predicate.
     Rdfs3,
-    /// `rdfs4`: each term of a triple is a resource.
+    /// `rdfs4`: each term of a triple or of a triple term is a resource.
     Rdfs4,
     /// `rdfs5`: the subproperty relation is transitive.
     Rdfs5,
@@ -193,6 +193,10 @@ pub(crate) enum Relation {
     TripleTerm,
     /// The triple term and the node that was created for it.
     TripleTermNode,
+    /// The subject, the predicate and the object of a triple term that appears
+    /// in the graph, inside another one included. The program states these
+    /// rows, and no rule concludes one.
+    TripleTermParts,
     /// The datatype and the node that was created for it.
     DatatypeNode,
     /// The node that was created as a proposition.
@@ -212,6 +216,7 @@ impl Relation {
             Self::LiteralNode => "literal-node",
             Self::TripleTerm => "triple-term",
             Self::TripleTermNode => "triple-term-node",
+            Self::TripleTermParts => "triple-term-parts",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
             Self::Membership => "value-member",
@@ -223,7 +228,11 @@ impl Relation {
     pub(crate) const fn is_stated(self) -> bool {
         matches!(
             self,
-            Self::Literal | Self::TripleTerm | Self::Membership | Self::Representative
+            Self::Literal
+                | Self::TripleTerm
+                | Self::TripleTermParts
+                | Self::Membership
+                | Self::Representative
         )
     }
 }
@@ -329,7 +338,19 @@ const fn replace(rule: Rule, node: Relation) -> Clause {
     }
 }
 
-const RDF_RULES: [Clause; 6] = [
+/// A clause that types a term of each triple term of the graph. The triple
+/// term states no triple, so no other premise reads what it is made of.
+const fn within(rule: Rule, term: Slot, class: &'static str) -> Clause {
+    Clause {
+        rule,
+        body: &[],
+        beside: Some(mark(Relation::TripleTermParts, &[A, B, C])),
+        head: [term, IS_A, is(class)],
+        node: None,
+    }
+}
+
+const RDF_RULES: [Clause; 7] = [
     Clause {
         rule: Rule::RdfD1,
         body: &[],
@@ -339,6 +360,7 @@ const RDF_RULES: [Clause; 6] = [
     },
     replace(Rule::RdfD1, Relation::LiteralNode),
     clause(Rule::RdfD2, &[ANY], [B, IS_A, is(PROPERTY)]),
+    within(Rule::RdfD2, B, PROPERTY),
     member(
         Rule::RdfD1a,
         LANG_STRING,
@@ -381,7 +403,7 @@ const SIX: [Clause; 6] = [
     ),
 ];
 
-const RDFS_RULES: [Clause; 14] = [
+const RDFS_RULES: [Clause; 17] = [
     Clause {
         rule: Rule::Rdfs14,
         body: &[],
@@ -396,6 +418,9 @@ const RDFS_RULES: [Clause; 14] = [
     clause(Rule::Rdfs4, &[ANY], [A, IS_A, is(RESOURCE)]),
     clause(Rule::Rdfs4, &[ANY], [B, IS_A, is(RESOURCE)]),
     clause(Rule::Rdfs4, &[ANY], [C, IS_A, is(RESOURCE)]),
+    within(Rule::Rdfs4, A, RESOURCE),
+    within(Rule::Rdfs4, B, RESOURCE),
+    within(Rule::Rdfs4, C, RESOURCE),
     clause(
         Rule::Rdfs6,
         &[[A, IS_A, is(PROPERTY)]],
@@ -564,7 +589,7 @@ impl Profile {
     ///
     /// It names each part of the regime that the closure leaves out: the
     /// rules that do not run, the axioms of an `rdf:_n` the graph does not
-    /// name, what follows about the terms inside a triple term, and the
+    /// name, the nodes of the terms inside a triple term, and the
     /// consistency of the graph. An inconsistent graph entails every triple,
     /// and its closure is still that of the rules.
     #[must_use]
@@ -575,10 +600,10 @@ impl Profile {
                 "OWL 2 Profiles Table 8 over admitted literal objects, with one equality representative per value and differences only between equated terms"
             }
             Self::Rdf => {
-                "RDF entailment with one node for each literal of a recognized datatype that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDF entailment with one node for each literal of a recognized datatype that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no node for a term that is only inside a triple term and with no check that the graph is consistent"
             }
             Self::Rdfs => {
-                "RDFS entailment with one node for each literal of a recognized datatype and each triple term that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDFS entailment with one node for each literal of a recognized datatype and each triple term that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no node for a term that is only inside a triple term and with no check that the graph is consistent"
             }
             Self::RdfsSix => "the rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11",
         }

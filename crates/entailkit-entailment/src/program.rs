@@ -12,7 +12,7 @@ use core::mem::take;
 
 use entailkit_core::{
     Diagnostic, HandleError, Kind, Quantity, Scratch, SourcePath, SourceRef, bytes_of, entered,
-    grow, map_bytes,
+    gather_bytes, grow, map_bytes,
 };
 use entailkit_datalog::{Halt, Materialization, saturate};
 use entailkit_evidence::{Charge, Closure, Meter, Mismatch, Stop};
@@ -149,7 +149,8 @@ impl<'a> Program<'a> {
     /// charged to [`Charge::Reading`]. The steps of a triple are reserved
     /// together, with those of its names, before its text is read or copied
     /// and before a fault in it is recorded. Those of the parts of a triple
-    /// term come before them. D also reserves the cost of reading and
+    /// term come before them. A profile that types the terms inside a triple
+    /// term reads the name of each of them again. D also reserves the cost of reading and
     /// grouping direct literal objects, the membership tests and each
     /// membership and representative premise it stores. Each merge level
     /// charges both index moves and both reads of the 64-byte blocks
@@ -376,6 +377,11 @@ struct Reader<'a, 'm> {
     terms: BTreeMap<Box<str>, Term<'a>>,
     constants: BTreeMap<Box<str>, TermRef>,
     rows: BTreeSet<[TermRef; 3]>,
+    /// The subject, the predicate and the object of each triple term of the
+    /// graph, for a profile whose rules read them.
+    parts: BTreeMap<TermRef, [TermRef; 3]>,
+    /// Whether the rules of the profile read them.
+    parted: bool,
     members: BTreeSet<&'a str>,
     labels: BTreeSet<&'a str>,
     /// The relations beside that of the triples that the rules use.
@@ -423,6 +429,8 @@ impl<'a, 'm> Reader<'a, 'm> {
             terms: BTreeMap::new(),
             constants: BTreeMap::new(),
             rows: BTreeSet::new(),
+            parts: BTreeMap::new(),
+            parted: profile.reads(Relation::TripleTermParts),
             members: BTreeSet::new(),
             labels: BTreeSet::new(),
             marks: BTreeMap::new(),
@@ -468,7 +476,40 @@ impl<'a, 'm> Reader<'a, 'm> {
             .saturating_sub(entered::<&str>(labels, self.labels.len() - labels));
         self.meter.release(Quantity::Memory, spare);
         result?;
+        if self.parted {
+            let [_, _, size] = sizes.names;
+            self.quoted(row[2], triple.object, size).map_err(whole)?;
+        }
         self.claim(row, self.graph).map_err(whole)
+    }
+
+    /// Lists the parts of an object that is a triple term, and of each triple
+    /// term inside it. A name that is read again can have the least spelling
+    /// of a tag, so a term that is known is walked too.
+    fn quoted(&mut self, whole: TermRef, object: Term<'a>, size: usize) -> Result<(), Fault> {
+        let (mut whole, mut term, mut size) = (whole, object, size);
+        while let Term::Triple(inner) = term {
+            let predicate = Term::Iri(inner.predicate);
+            let [subject, relation] = [inner.subject, predicate].map(length);
+            let opened = length(term)
+                .saturating_add(subject)
+                .saturating_add(relation);
+            // The name of the object ends that of the triple term.
+            size = size.saturating_sub(opened);
+            let parts = [
+                self.stated(inner.subject, subject)?,
+                self.stated(predicate, relation)?,
+                self.stated(inner.object, size)?,
+            ];
+            if !self.parts.contains_key(&whole) {
+                self.memory
+                    .enter::<(TermRef, [TermRef; 3]), _>(self.parts.len(), self.meter)?;
+                self.parts.insert(whole, parts);
+            }
+            let [_, _, object] = parts;
+            (whole, term) = (object, inner.object);
+        }
+        Ok(())
     }
 
     /// Holds the memory of the names of a triple, and of the members and the
@@ -547,7 +588,12 @@ impl<'a, 'm> Reader<'a, 'm> {
 
     fn iri(&mut self, iri: &'a str) -> Result<TermRef, Fault> {
         let term = Term::Iri(iri);
-        let size = length(term);
+        self.stated(term, length(term))
+    }
+
+    /// The constant of a term whose name has a size. Its members and its labels
+    /// are not noted.
+    fn stated(&mut self, term: Term<'a>, size: usize) -> Result<TermRef, Fault> {
         self.meter.reserve(price(size))?;
         self.memory.hold(size as u64, self.meter)?;
         self.constant(name(term, size, &mut |_| {}), term)
@@ -583,10 +629,9 @@ impl<'a, 'm> Reader<'a, 'm> {
         Ok(())
     }
 
-    /// States what the rules read of the terms of the graph. A constant that
-    /// is a literal or a triple term is an object of a triple of the graph,
-    /// because no other place of a triple holds one, and a term inside a
-    /// triple term has no constant of its own.
+    /// States what the rules read of the terms of the graph. A term has a node
+    /// when it is an object of a triple of the graph. One that is only inside a
+    /// triple term has none, because no rule puts the node in its place.
     fn objects(&mut self, profile: Profile) -> Result<(), Fault> {
         let literals = profile.reads(Relation::Literal);
         let quoted = profile.reads(Relation::TripleTerm);
@@ -595,6 +640,10 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         self.meter.reserve(self.terms.len() as u64)?;
         let mark = self.memory.held();
+        self.meter.reserve(self.rows.len() as u64)?;
+        self.memory
+            .hold(gather_bytes::<TermRef>(self.rows.len()), self.meter)?;
+        let objects: BTreeSet<TermRef> = self.rows.iter().map(|&[_, _, object]| object).collect();
         let mut stated = Vec::new();
         for (name, term) in &self.terms {
             let datatype = match term {
@@ -604,11 +653,13 @@ impl<'a, 'm> Reader<'a, 'm> {
                 Term::Triple(_) if quoted => None,
                 _ => continue,
             };
-            if let Some(&constant) = self.constants.get(name) {
+            let constant = self.constants.get(name);
+            if let Some(&constant) = constant.filter(|held| objects.contains(held)) {
                 self.memory.grow(&mut stated, 1, self.meter)?;
                 stated.push((constant, datatype));
             }
         }
+        drop(objects);
         let listed = self.memory.held().saturating_sub(mark);
         for (constant, datatype) in stated {
             if let Some(datatype) = datatype {
@@ -619,6 +670,10 @@ impl<'a, 'm> Reader<'a, 'm> {
             }
         }
         self.forget(listed);
+        // The list stays held with the maps that the reading drops.
+        for parts in take(&mut self.parts).into_values() {
+            self.given(Relation::TripleTermParts, &parts)?;
+        }
         Ok(())
     }
 
