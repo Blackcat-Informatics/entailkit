@@ -86,15 +86,6 @@
       "distinguishingCase": "An unfinished group cannot finalize a count"
     },
     {
-      "id": "entailment.d",
-      "component": "entailment",
-      "document": "calculi/datalog-and-chase.md",
-      "status": "limited",
-      "domain": "OWL 2 Profiles Table 8 on direct literal objects within the admitted datatype map",
-      "verification": "Replay the Datalog closure over the graph and admitted membership and representative premises",
-      "distinguishingCase": "Group decimal 1.0 with integer 1 while keeping float and double 1 distinct"
-    },
-    {
       "id": "entailment.simple",
       "component": "entailment",
       "document": "calculi/datalog-and-chase.md",
@@ -108,17 +99,17 @@
       "component": "entailment",
       "document": "calculi/datalog-and-chase.md",
       "status": "limited",
-      "domain": "RDF 1.2 entailment: the axioms rdfD1, rdfD1a and rdfD2 with their three rule patterns",
-      "verification": "Check the closure certificate over the rules of RDF and the admitted axiom instances",
-      "distinguishingCase": "Withhold a conclusion with a literal subject and count it, without dropping the rest"
+      "domain": "RDF 1.2 entailment: the rules rdfD1, rdfD1a and rdfD2 with the RDF axioms, those of each rdf:_n the graph names included",
+      "verification": "Check the termination certificate and the chase evidence over the rules, the graph and the admitted axioms",
+      "distinguishingCase": "Assert the axioms of an rdf:_n only when the graph names it"
     },
     {
       "id": "entailment.rdfs",
       "component": "entailment",
       "document": "calculi/datalog-and-chase.md",
       "status": "limited",
-      "domain": "RDFS entailment: the RDF axioms with rdfs1 to rdfs14a over the terms of the graph",
-      "verification": "Check the closure certificate over the RDFS rules, the axioms of each rdf:_n the graph names, and the restricted chase of the existential rules",
+      "domain": "RDFS entailment: the RDF and RDFS axioms, those of each rdf:_n the graph names included, with rdfD1, rdfD1a, rdfD2 and rdfs1 to rdfs14a",
+      "verification": "Check the termination certificate and the chase evidence over the rules, the graph and the admitted axioms",
       "distinguishingCase": "Create one blank node for a literal of a recognized datatype and reuse it for every triple of that literal"
     },
     {
@@ -127,8 +118,17 @@
       "document": "calculi/datalog-and-chase.md",
       "status": "limited",
       "domain": "Exactly the RDFS rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11 with no axiom",
-      "verification": "Check that the report names every rule that did not run and that the closure contains no conclusion of another rule",
-      "distinguishingCase": "A seventh rule adds a triple to the graph, and the report shows that it did not run"
+      "verification": "Check that the closure holds every triple of the graph, is closed under the six rules, and has a step that concludes each row",
+      "distinguishingCase": "On a graph where a seventh rule would add a triple, leave that triple out and report the rule as not run"
+    },
+    {
+      "id": "entailment.d",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "OWL 2 Profiles Table 8 on direct literal objects within the admitted datatype map",
+      "verification": "Replay the Datalog closure over the graph and admitted membership and representative premises",
+      "distinguishingCase": "Group decimal 1.0 with integer 1 while keeping float and double 1 distinct"
     },
     {
       "id": "chase.restricted",
