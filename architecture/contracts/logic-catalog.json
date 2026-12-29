@@ -95,6 +95,42 @@
       "distinguishingCase": "Group decimal 1.0 with integer 1 while keeping float and double 1 distinct"
     },
     {
+      "id": "entailment.simple",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "Identity materialization of an RDF 1.2 graph under simple entailment, with no rule and no axiom",
+      "verification": "Check that the closure equals the input graph under the materialization certificate",
+      "distinguishingCase": "Keep a blank node of the graph under its own label and add no renamed copy"
+    },
+    {
+      "id": "entailment.rdf",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "RDF 1.2 entailment: the axioms rdfD1, rdfD1a and rdfD2 with their three rule patterns",
+      "verification": "Check the closure certificate over the rules of RDF and the admitted axiom instances",
+      "distinguishingCase": "Withhold a conclusion with a literal subject and count it, without dropping the rest"
+    },
+    {
+      "id": "entailment.rdfs",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "RDFS entailment: the RDF axioms with rdfs1 to rdfs14a over the terms of the graph",
+      "verification": "Check the closure certificate over the RDFS rules, the axioms of each rdf:_n the graph names, and the restricted chase of the existential rules",
+      "distinguishingCase": "Create one blank node for a literal of a recognized datatype and reuse it for every triple of that literal"
+    },
+    {
+      "id": "entailment.rdfs-six",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "Exactly the RDFS rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11 with no axiom",
+      "verification": "Check that the report names every rule that did not run and that the closure contains no conclusion of another rule",
+      "distinguishingCase": "A seventh rule adds a triple to the graph, and the report shows that it did not run"
+    },
+    {
       "id": "chase.restricted",
       "component": "chase",
       "document": "calculi/datalog-and-chase.md",
