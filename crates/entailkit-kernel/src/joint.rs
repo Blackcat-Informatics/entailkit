@@ -36,6 +36,8 @@ pub(crate) fn check(
     reaches: &[Reach],
     blocks: &[Block],
 ) -> Result<(), Refusal> {
+    #[cfg(feature = "construction-exercise")]
+    uncovered(reader)?;
     let blocked = replayed(reader, blocks)?;
     let laws = laws(reader)?;
     let listed = listed(reader, &laws, reaches)?;
@@ -70,6 +72,22 @@ pub(crate) fn check(
             }
         }
         reader.rewind(mark);
+    }
+    Ok(())
+}
+
+/// Refuses a rule that builds a triple term. The certificate states no reach
+/// for the construction, which counts as the variable after the existential
+/// ones: two rules can build one triple term, and a reach is of one rule.
+#[cfg(feature = "construction-exercise")]
+fn uncovered(reader: &mut Reader<'_>) -> Result<(), Refusal> {
+    let theory = reader.theory;
+    reader.meter.reserve(theory.rules().len() as u64)?;
+    for (rule, law) in (0_u32..).zip(theory.rules()) {
+        if law.constructions > 0 {
+            let variable = law.existentials;
+            return Err(Uncertain::Unreached { rule, variable }.into());
+        }
     }
     Ok(())
 }

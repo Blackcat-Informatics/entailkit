@@ -428,9 +428,9 @@ impl TheoryDraft {
     /// Declares the symbol that builds a triple term from its subject, its
     /// predicate and its object.
     ///
-    /// The head of a rule with no existential variable can then apply the
-    /// symbol, as an argument of its atom, to constants and variables of the
-    /// body. Admission refuses every other use, also one inside another term,
+    /// The head of a rule can then apply the symbol, as an argument of its
+    /// atom, to constants, variables of the body and existential variables of
+    /// the rule. Admission refuses every other use, also one inside another term,
     /// and a construction in a rule whose conclusions reach its own body. A
     /// [`names`](Self::names) declaration must name an item, a constant of the
     /// type that the symbol results in, and any other name is refused with
@@ -438,8 +438,7 @@ impl TheoryDraft {
     /// has one such symbol.
     ///
     /// Only a build with the `construction-exercise` feature has this method.
-    /// No contract admits a construction, and a chase of such a theory has no
-    /// proof that it ends.
+    /// No contract admits a construction.
     #[cfg(feature = "construction-exercise")]
     pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
         self.constructors.push(symbol).map(|_| ())

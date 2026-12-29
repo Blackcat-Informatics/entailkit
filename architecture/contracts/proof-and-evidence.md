@@ -89,7 +89,7 @@ By induction on the steps of a chase, a witness stands only at positions of its 
 
 The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
-These arguments are stated for rules with no construction. An accepted certificate does not establish that the chase of a theory with a [construction](../calculi/datalog-and-chase.md#constructions) ends.
+A [construction](../calculi/datalog-and-chase.md#constructions) counts as an existential variable of its rule under weak acyclicity: each position that holds one has a greater rank than each position at which the body holds a variable of the head, those inside the triple term included. The parts determine the triple term, so finitely many values below a rank give finitely many triple terms at it. This holds whatever rules build a triple term and whether or not a constant names it. The kernel refuses a certificate of joint acyclicity for a theory with a construction, because the certificate states no reach for it.
 
 ## Chase
 
@@ -106,7 +106,7 @@ The kernel reads each part once. The pass of a claim is zero, that of a rule ste
 - for each way the body of a rule with an existential variable or a construction holds, some rows of pass `r + 1` or before satisfy the whole head
 - no rows of the passes before a firing satisfy its whole head.
 
-In the [construction exercise](../calculi/datalog-and-chase.md#constructions) the evidence also lists the triple terms that rules built, and its identity covers them. A trigger fires each rule with a construction, and it creates no witness. The rule `p(s, o, r) → q(⟨s, o, r⟩)` thus gives its head in the pass after the one of its body. The kernel then also checks that:
+In the [construction exercise](../calculi/datalog-and-chase.md#constructions) the evidence also lists the triple terms that rules built, and its identity covers them. A trigger fires each rule with a construction, and it creates no witness for the triple term. The rule `p(s, o, r) → q(⟨s, o, r⟩)` thus gives its head in the pass after the one of its body. The kernel then also checks that:
 
 - each listed triple term is made of earlier values, equals no other and no triple term that a constant names, and is built by a firing
 - each firing of a rule with a construction concludes the triple term with the parts its substitution gives.

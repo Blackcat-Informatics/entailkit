@@ -11,7 +11,8 @@
 //! position of a variable that body and head share to each position of an
 //! existential variable of the head. The rules are weakly acyclic when no
 //! cycle has a creating edge, and the rank of a position is then the
-//! greatest number of creating edges on a path to it.
+//! greatest number of creating edges on a path to it. A triple term that a
+//! head builds is read as an existential variable of the head.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -82,8 +83,14 @@ pub fn certify(
         memory,
     };
     let argument = match weak(theory, desk)? {
-        Some(argument) => argument,
-        None => joint::argue(theory, desk)?,
+        Ok(argument) => argument,
+        // The other criteria follow the witnesses of one rule. Two rules can
+        // build one triple term, so they do not cover a construction.
+        #[cfg(feature = "construction-exercise")]
+        Err(rule) if theory.rules().iter().any(|rule| rule.constructions > 0) => {
+            return Err(Unsupported::Uncertified { rule }.into());
+        }
+        Err(_) => joint::argue(theory, desk)?,
     };
     let certificate = TerminationCertificate {
         law: 0,
@@ -127,9 +134,9 @@ fn include(nodes: &mut BTreeSet<usize>, node: usize, desk: &mut Desk<'_>) -> Res
     Ok(())
 }
 
-/// The ranks of the positions of the rules, or `None` for rules that are
-/// not weakly acyclic.
-fn weak(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Option<Argument>, Halt> {
+/// The ranks of the positions of the rules. For rules that are not weakly
+/// acyclic, the first that creates a value on a cycle.
+fn weak(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Result<Argument, u32>, Halt> {
     let mark = desk.memory.held();
     let mut graph = Graph::default();
     for (position, rule) in (0_u32..).zip(theory.rules()) {
@@ -137,10 +144,13 @@ fn weak(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Option<Argument>
         graph.rule(theory, position, rule, desk)?;
     }
     graph.flows(desk)?;
-    let Ok(ranks) = graph.steps.ranks(desk)? else {
-        drop(graph);
-        desk.memory.rewind(mark, desk.meter);
-        return Ok(None);
+    let ranks = match graph.steps.ranks(desk)? {
+        Ok(ranks) => ranks,
+        Err(rule) => {
+            drop(graph);
+            desk.memory.rewind(mark, desk.meter);
+            return Ok(Err(rule));
+        }
     };
     let listed = bytes_of::<(Content, Rank, Rank)>(ranks.len());
     desk.memory.hold(listed, desk.meter)?;
@@ -152,7 +162,7 @@ fn weak(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Option<Argument>
     }
     ordered.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
     let ranks = ordered.into_iter().map(|(_, rank)| rank);
-    Ok(Some(Argument::Ranks(ranks.collect())))
+    Ok(Ok(Argument::Ranks(ranks.collect())))
 }
 
 /// A slot of a signed relation.
@@ -230,6 +240,10 @@ impl Graph {
         }
         desk.discard(head_bytes);
         let created = heads.split_off(&rule.universals());
+        #[cfg(feature = "construction-exercise")]
+        for variable in parts(theory, rule, &mut scratch, desk)? {
+            heads.entry(variable).or_default();
+        }
         for (variable, place) in body {
             let Some(targets) = heads.get(&variable) else {
                 desk.discard_position(place);
@@ -298,7 +312,41 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     left.constants.iter().zip(&right.constants).all(agree)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at.
+/// The universal variables that the triple terms of a head are made of, each
+/// with room for an entry of its own among the targets.
+#[cfg(feature = "construction-exercise")]
+fn parts(
+    theory: &PreparedTheory,
+    rule: &Rule,
+    scratch: &mut Scratch,
+    desk: &mut Desk<'_>,
+) -> Result<BTreeSet<u32>, Halt> {
+    let mut parts = BTreeSet::new();
+    if rule.constructions == 0 {
+        return Ok(parts);
+    }
+    let width = u32::try_from(rule.variables.len()).unwrap_or(u32::MAX);
+    let most = usize::try_from(rule.constructions).unwrap_or(usize::MAX);
+    let most = most.saturating_mul(3);
+    let entries = map_bytes::<u32>(most).saturating_add(map_bytes::<(u32, Vec<usize>)>(most));
+    scratch.hold(entries, desk.meter)?;
+    for atom in &rule.head {
+        let arguments = theory.arguments(atom.term)?;
+        desk.meter.reserve(arguments.len() as u64)?;
+        for &argument in arguments {
+            let built = theory.construction(argument, width)?;
+            parts.extend(built.iter().flatten().filter_map(|part| match *part {
+                Operand::Variable(variable) if variable < rule.universals() => Some(variable),
+                Operand::Variable(_) | Operand::Constant(_) => None,
+            }));
+        }
+    }
+    Ok(parts)
+}
+
+/// Each variable of some atoms of a rule with the position it stands at. A
+/// triple term that an atom builds stands as a variable after those of the
+/// rule.
 pub(crate) fn places(
     theory: &PreparedTheory,
     rule: &Rule,
@@ -307,6 +355,8 @@ pub(crate) fn places(
 ) -> Result<Vec<(u32, Position)>, Halt> {
     let width = u32::try_from(rule.variables.len()).unwrap_or(u32::MAX);
     let mut places = Vec::new();
+    #[cfg(feature = "construction-exercise")]
+    let mut built = width;
     for atom in atoms {
         let arguments = theory.arguments(atom.term)?;
         desk.meter
@@ -317,11 +367,11 @@ pub(crate) fn places(
         let mut constants = Vec::with_capacity(arguments.len());
         let mut variables = Vec::with_capacity(arguments.len());
         for (slot, &argument) in (0_u32..).zip(arguments) {
-            // The criteria state nothing of a construction. Its slot is read
-            // as one that holds no variable.
             #[cfg(feature = "construction-exercise")]
             if theory.construction(argument, width)?.is_some() {
                 constants.push(None);
+                variables.push((slot, built));
+                built = built.saturating_add(1);
                 continue;
             }
             match theory.operand(argument, width)? {

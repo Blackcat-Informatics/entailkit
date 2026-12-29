@@ -149,9 +149,8 @@ pub struct Rule {
     pub head: Box<[SignedAtom]>,
     /// The number of existential variables.
     pub existentials: u32,
-    /// The number of arguments of the head that build a triple term. A rule
-    /// that has one has no existential variable, and a chase alone evaluates
-    /// it.
+    /// The number of arguments of the head that build a triple term. A chase
+    /// alone evaluates a rule that has one.
     #[cfg(feature = "construction-exercise")]
     pub constructions: u32,
     /// The content identity of the rule. Rules that differ only in the
@@ -415,8 +414,8 @@ impl PreparedTheory {
     /// builds a triple term in the head of a rule with `variables`
     /// variables. Returns `None` for any other argument.
     ///
-    /// Every variable of a part is one that the body of the rule uses, and
-    /// no conclusion of the rule reaches its own body.
+    /// Every variable of a part is existential or one that the body of the
+    /// rule uses, and no conclusion of the rule reaches its own body.
     ///
     /// # Errors
     ///

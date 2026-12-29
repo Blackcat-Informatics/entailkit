@@ -11,17 +11,19 @@ use alloc::vec::Vec;
 
 use entailkit_chase::{State, certify, chase};
 use entailkit_core::Quantity;
-use entailkit_evidence::quoted_identity;
+use entailkit_datalog::Halt;
+use entailkit_evidence::{quoted_identity, source_identity};
 use entailkit_ir::ConstructionFault;
 
 use super::super::super::fault;
 use super::super::recursion::resumed;
 use super::super::{capped, engine, investigate, prepared, refused};
 use super::resume::survey;
-use super::{Text, closure, constant, ledger, relation, rows};
+use super::{Text, closure, constant, ledger, ranks, relation, rows, terminating};
 use crate::{
-    Body, Cause, Chase, ChaseFault, Evidence, Information, Kind, Mismatch, PreparedTheory,
-    QueryRef, TermRef, TheoryError, Value,
+    Argument, Body, Cause, Chase, ChaseFault, Criterion, Evidence, Information, Kind, Mismatch,
+    PreparedTheory, QueryRef, TermRef, TerminationCertificate, TheoryError, Uncertain, Unsupported,
+    Value,
 };
 
 /// The one constructor of the tests.
@@ -344,6 +346,118 @@ fn the_identity_of_a_triple_term_changes_with_each_part() {
     }
 }
 
+/// INVARIANT: a head builds a triple term from a witness of its own rule, and
+/// the witness has its one value in the triple term and in every other atom.
+/// The variable can stand in the triple term alone. No two triggers share a
+/// witness, so no two of their triple terms are equal.
+#[test]
+fn a_head_builds_a_triple_term_from_its_own_witness() {
+    for rule in ["c x > q (x.a.y), h x y", "c x > q (x.a.y)"] {
+        let (theory, query) = built(&[], &[rule], &["c a", "c b"], "q a");
+        let report = investigate(&theory, &survey(query));
+        assert_eq!(report.information, Information::Neither, "{rule}");
+        let chase = closure(&report);
+        assert_eq!((chase.witnesses.len(), chase.quoted.len()), (2, 2));
+        for (place, parts) in (0_u32..).zip(&chase.quoted) {
+            let [subject, predicate, Value::Witness(witness)] = *parts else {
+                panic!("expected a witness, found {parts:?}");
+            };
+            let made = &chase.witnesses[usize::try_from(witness).unwrap()];
+            assert_eq!(*made.frontier, [subject], "{rule}");
+            assert_eq!(predicate, Value::Constant(constant(&theory, "a")));
+            let whole = Box::from([Value::Quoted(place)]);
+            assert!(listed(&theory, chase, "q").contains(&whole), "{rule}");
+        }
+    }
+}
+
+/// COUNTEREXAMPLE: a head with a triple term made of an existential variable
+/// is satisfied when some triple term in its row has the other parts, and by
+/// no other row. The variable has one value across the head. A test that
+/// compared the rows without the parts would take each of these for
+/// satisfied, and the checker would accept the missing witness.
+#[test]
+fn a_named_triple_term_satisfies_a_head_by_its_parts() {
+    let rule = "k x > q (x.a.y), h x y";
+    let cases = [
+        ("(c.a.b)", "h c b", 0),
+        ("(d.a.b)", "h c b", 1),
+        ("(c.d.b)", "h c b", 1),
+        ("(c.a.b)", "h c d", 1),
+    ];
+    for (term, fact, created) in cases {
+        let facts = ["k c", "q m", fact];
+        let (theory, query) = built(&[("m", term)], &[rule], &facts, "q m");
+        let report = investigate(&theory, &survey(query));
+        assert_eq!(report.information, Information::Supported);
+        let chase = closure(&report);
+        assert_eq!(chase.witnesses.len(), created, "{term} {fact}");
+    }
+}
+
+/// The certificate the analysis finds for some rules that build triple terms.
+fn certificate(rules: &[&str]) -> (PreparedTheory, Result<TerminationCertificate, Halt>) {
+    let (theory, _) = built(&[], rules, &[], "c a");
+    let certificate = certify(&theory, &[], &mut ledger());
+    (theory, certificate)
+}
+
+/// INVARIANT: the termination certificate ranks a triple term that a rule
+/// builds above every part of it, also where the part stands nowhere else in
+/// the head. A chase of rules whose ranks did not grow with each construction
+/// could build triple terms without end, so the checker refuses such ranks.
+#[test]
+fn a_certificate_ranks_a_built_triple_term_above_its_parts() {
+    let (theory, found) = certificate(&["c x > g (x.a.b)", "g x > k (x.a.b)"]);
+    let mut certificate = found.unwrap();
+    assert!(terminating(&theory, &certificate).is_ok());
+    let mut ranked: Vec<u32> = ranks(&mut certificate)
+        .iter()
+        .map(|entry| entry.rank)
+        .collect();
+    ranked.sort_unstable();
+    assert_eq!(ranked, [0, 1, 2]);
+    for level in [1, 2] {
+        let mut lowered = certificate.clone();
+        for entry in ranks(&mut lowered) {
+            entry.rank -= u32::from(entry.rank >= level);
+        }
+        let refused = terminating(&theory, &lowered);
+        let order = matches!(refused, Err(Uncertain::Order { .. }));
+        assert!(order, "{refused:?}");
+    }
+}
+
+/// BOUNDARY: weak acyclicity alone covers a theory with a construction. Rules
+/// that need another criterion are refused with the first rule on a cycle, and
+/// the checker refuses a certificate of the other criterion, because it states
+/// no reach for the triple term. Without the construction the rules have one.
+#[test]
+fn only_weak_acyclicity_covers_a_construction() {
+    let joint = ["p x > r x y", "r x y, q y > p y"];
+    let (_, plain) = certificate(&joint);
+    let argument = plain.unwrap().argument;
+    assert!(matches!(argument, Argument::Joint(_)));
+
+    let (theory, found) = certificate(&[joint[0], joint[1], "p x > g (x.a.b)"]);
+    let uncertified = Unsupported::Uncertified { rule: 0 };
+    assert_eq!(found.unwrap_err(), uncertified.into());
+
+    let (_, found) = certificate(&["c x > g (x.a.b)"]);
+    let forged = TerminationCertificate {
+        law: Criterion::JointAcyclicity.law(),
+        program: theory.program(),
+        source: source_identity(&theory, []).unwrap(),
+        argument,
+        ..found.unwrap()
+    };
+    let expected = Uncertain::Unreached {
+        rule: 2,
+        variable: 0,
+    };
+    assert_eq!(terminating(&theory, &forged), Err(expected));
+}
+
 /// INVARIANT: a chase that builds triple terms and stops at any ceiling
 /// decides nothing, and the attempt that resumes it returns the evidence of
 /// the chase that was not interrupted.
@@ -396,7 +510,6 @@ fn misbuilt(path: &str, found: ConstructionFault) -> super::super::super::Fault 
 fn misnamed(name: &str, path: &str, found: ConstructionFault) -> super::super::super::Fault {
     let kind = match found {
         ConstructionFault::Recursive
-        | ConstructionFault::Existential
         | ConstructionFault::Place
         | ConstructionFault::Nested
         | ConstructionFault::Part { .. } => Kind::Unsupported,
@@ -410,20 +523,15 @@ fn misnamed(name: &str, path: &str, found: ConstructionFault) -> super::super::s
     fault(kind, path, cause)
 }
 
-/// INVARIANT: a construction stands in the head of a rule with no
-/// existential variable, over constants and variables of the body. Each
-/// other use is refused under the name of the constructor.
+/// INVARIANT: a construction stands in the head of a rule, over constants and
+/// variables of the rule. Each other use is refused under the name of the
+/// constructor.
 #[test]
 fn a_construction_outside_its_fragment_is_refused_by_name() {
     let cases = [
         (
             "q x > g (x.(x.a.b).c)",
             ConstructionFault::Part { position: 1 },
-            "rules[0].head",
-        ),
-        (
-            "q x > g (x.a.b), h x y",
-            ConstructionFault::Existential,
             "rules[0].head",
         ),
         (

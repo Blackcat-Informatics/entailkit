@@ -324,7 +324,8 @@ impl Law {
         let bytes = start.memory();
         drop(start);
         meter.release(Quantity::Memory, bytes);
-        // A triple term that has no id is in no row.
+        // A triple term that has no id is in no row. A part that is a new
+        // variable takes its value from each triple term that has the others.
         #[cfg(feature = "construction-exercise")]
         for (variable, &parts) in (0_u32..).zip(&self.built) {
             if solutions.is_empty() {
@@ -527,8 +528,8 @@ impl Fired {
 /// Gives each active trigger the ids of the triple terms its head builds.
 /// One that has an id keeps it. The others get theirs from `next` on, in the
 /// order of their identities, which are added to the list. Returns the new
-/// ones. Each rests on values of earlier passes alone, because a rule with a
-/// construction has no witness.
+/// ones. Each rests on values of earlier passes and on the witnesses that the
+/// list opens with.
 #[cfg(feature = "construction-exercise")]
 fn build(
     active: &mut [Trigger<'_>],
@@ -553,6 +554,19 @@ fn build(
     // The list of identities can move to a space of its new length.
     let moved = bytes_of::<Digest>(identities.len()).saturating_add(listed);
     scratch.hold(moved, meter)?;
+    let created = identities.len();
+    let first = u32::try_from(created)
+        .ok()
+        .and_then(|new| next.checked_sub(new));
+    let first = first.ok_or(fault)?;
+    let identity = |id: u32| {
+        let Some(place) = id.checked_sub(first) else {
+            return instance.identity(id);
+        };
+        let place = usize::try_from(place).ok();
+        let held = place.and_then(|place| identities.get(place));
+        held.copied().ok_or(fault)
+    };
     let structures = instance.structures();
     let mut ids: BTreeMap<[u32; 3], u32> = structures.map(|(id, parts)| (parts, id)).collect();
     let mut new = BTreeMap::new();
@@ -561,12 +575,8 @@ fn build(
             let parts = trigger.parts(construction).ok_or(fault)?;
             if !ids.contains_key(&parts) {
                 let [subject, predicate, object] = parts;
-                let identity = quoted_identity(&[
-                    instance.identity(subject)?,
-                    instance.identity(predicate)?,
-                    instance.identity(object)?,
-                ]);
-                new.insert(identity, parts);
+                let whole = [identity(subject)?, identity(predicate)?, identity(object)?];
+                new.insert(quoted_identity(&whole), parts);
             }
         }
     }

@@ -31,8 +31,6 @@ pub enum ConstructionFault {
     /// the head uses the constructor without its three arguments. One that is
     /// a part of another construction is a [`Part`](Self::Part) fault.
     Nested,
-    /// The construction stands in a rule with an existential variable.
-    Existential,
     /// A part of the construction is neither a constant nor a variable of
     /// the body.
     Part {
@@ -60,7 +58,6 @@ impl ConstructionFault {
             Self::Constructor => "constructor",
             Self::Place => "place",
             Self::Nested => "nested",
-            Self::Existential => "existential",
             Self::Part { .. } => "part",
             Self::Recursive => "recursive",
             Self::Name => "name",
@@ -85,7 +82,6 @@ impl fmt::Display for ConstructionFault {
             Self::Constructor => "is not the one constructor of a member from three arguments",
             Self::Place => "is applied outside the head of a rule",
             Self::Nested => "is used in a head other than as a whole argument",
-            Self::Existential => "is applied in a rule with an existential variable",
             Self::Part { position } => {
                 return write!(
                     formatter,
@@ -197,7 +193,6 @@ impl TheoryError {
             Self::Construction { fault, .. } => match fault {
                 ConstructionFault::Place
                 | ConstructionFault::Nested
-                | ConstructionFault::Existential
                 | ConstructionFault::Part { .. }
                 | ConstructionFault::Recursive => Kind::Unsupported,
                 ConstructionFault::Constructor

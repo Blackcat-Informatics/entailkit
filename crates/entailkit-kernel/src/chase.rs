@@ -213,6 +213,8 @@ struct Law {
 #[cfg(feature = "construction-exercise")]
 struct Structures {
     values: BTreeMap<[Value; 3], Value>,
+    /// The parts of each triple term.
+    parts: BTreeMap<Value, [Value; 3]>,
     /// Whether a firing built each triple term of the evidence.
     built: Vec<bool>,
 }
@@ -239,6 +241,24 @@ impl Structures {
         let [subject, predicate, object] = *parts;
         let parts = [read(subject)?, read(predicate)?, read(object)?];
         Ok(self.values.get(&parts).copied())
+    }
+
+    /// Whether a value is a triple term with some parts under a binding. An
+    /// existential variable that no row bound gets its value from the part.
+    fn unfolds(
+        &self,
+        reader: &mut Reader<'_>,
+        value: Value,
+        parts: &[Operand; 3],
+        binding: &mut [Option<Value>],
+        bound: &mut Vec<usize>,
+    ) -> Result<bool, Refusal> {
+        reader.meter.reserve(4)?;
+        bound.clear();
+        let Some(held) = self.parts.get(&value) else {
+            return Ok(false);
+        };
+        Ok(matches(parts, held, binding, bound))
     }
 }
 
@@ -358,7 +378,9 @@ fn created(reader: &mut Reader<'_>, laws: &[Law], chase: &Chase) -> Result<Struc
     let number = named.len().saturating_add(chase.quoted.len());
     let entries = (named.len() as u64).saturating_add(chase.quoted.len() as u64);
     reader.meter.reserve(entries.saturating_mul(4))?;
-    reader.hold(map_bytes::<([Value; 3], Value)>(number))?;
+    // The values by their parts and the parts by their value.
+    let mapped = map_bytes::<([Value; 3], Value)>(number);
+    reader.hold(mapped.saturating_mul(2))?;
     reader.hold(bytes_of::<bool>(chase.quoted.len()))?;
     let named = named.iter().map(|named| {
         (
@@ -367,7 +389,8 @@ fn created(reader: &mut Reader<'_>, laws: &[Law], chase: &Chase) -> Result<Struc
         )
     });
     let mut structures = Structures {
-        values: named.collect(),
+        values: named.clone().collect(),
+        parts: named.map(|(parts, name)| (name, parts)).collect(),
         built: Vec::with_capacity(chase.quoted.len()),
     };
     quoted(&mut structures, &chase.quoted, 0)?;
@@ -410,6 +433,7 @@ fn quoted(
         {
             return Err(ChaseFault::Same { quoted });
         }
+        structures.parts.insert(Value::Quoted(quoted), *parts);
         structures.built.push(false);
     }
     Ok(())
@@ -863,20 +887,66 @@ impl Law {
     ) -> Result<bool, Refusal> {
         binding.truncate(self.universals);
         binding.resize(self.width, None);
-        // A triple term that the head builds has one value. It is in no row
-        // when neither the theory nor the evidence has it.
         #[cfg(feature = "construction-exercise")]
-        for parts in &self.built {
-            reader.hold(bytes_of::<Option<Value>>(1))?;
+        if !self.built.is_empty() {
+            return self.built_satisfied(reader, binding, limit, structures, tables);
+        }
+        let mut ways = Ways::open(&self.head, tables, limit);
+        Ok(ways.next(reader, binding)?.is_some())
+    }
+
+    /// Whether rows up to a pass satisfy a head that builds triple terms.
+    ///
+    /// A triple term of known parts has one value. It is in no row when
+    /// neither the theory nor the evidence has it. One with a part that is an
+    /// existential variable is read from a row and compared by its parts.
+    #[cfg(feature = "construction-exercise")]
+    fn built_satisfied(
+        &self,
+        reader: &mut Reader<'_>,
+        binding: &mut Vec<Option<Value>>,
+        limit: u32,
+        structures: &Structures,
+        tables: &Tables<'_>,
+    ) -> Result<bool, Refusal> {
+        reader.hold(bytes_of::<Option<Value>>(self.built.len()))?;
+        binding.reserve_exact(self.built.len());
+        let mut open = Vec::new();
+        for (place, parts) in (self.width..).zip(&self.built) {
+            let created = parts.iter().any(|part| match *part {
+                Operand::Constant(_) => false,
+                Operand::Variable(at) => at >= count(self.universals),
+            });
+            if created {
+                reader.grow(&mut open)?;
+                open.push((place, parts));
+                binding.push(None);
+                continue;
+            }
             let known = |at: usize| binding.get(at).copied().flatten();
             let Some(value) = structures.value(reader, parts, known)? else {
                 return Ok(false);
             };
-            binding.reserve_exact(1);
             binding.push(Some(value));
         }
         let mut ways = Ways::open(&self.head, tables, limit);
-        Ok(ways.next(reader, binding)?.is_some())
+        // The values of a way are copied, because the ways go on from them.
+        let copied = bytes_of::<Option<Value>>(binding.len());
+        reader.hold(copied.saturating_add(bytes_of::<[usize; 3]>(1)))?;
+        let mut tried = Vec::with_capacity(binding.len());
+        let mut bound = Vec::with_capacity(3);
+        'ways: while ways.next(reader, binding)?.is_some() {
+            tried.clone_from(binding);
+            for &(place, parts) in &open {
+                let value = tried.get(place).copied().flatten();
+                let value = value.ok_or(Mismatch::Foreign)?;
+                if !structures.unfolds(reader, value, parts, &mut tried, &mut bound)? {
+                    continue 'ways;
+                }
+            }
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     /// Checks the head for every way the body holds.

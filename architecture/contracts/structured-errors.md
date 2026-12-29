@@ -87,7 +87,7 @@ A continuation record identifies the snapshot and question and reports the work 
 | `theory-existential-in-body` | `TheoryError::ExistentialInBody` | `name` identifier |
 | `theory-existential-not-in-head` | `TheoryError::ExistentialNotInHead` | `name` identifier |
 | `theory-forbidden-head` | `TheoryError::ForbiddenHead` | `relation` identifier |
-| `theory-construction` | `TheoryError::Construction`, construction exercise only | `constructor` identifier, `fault` code `constructor`, `place`, `nested`, `existential`, `part`, `recursive`, `name`, `renamed` or `circular`, `position` unsigned or `absent` |
+| `theory-construction` | `TheoryError::Construction`, construction exercise only | `constructor` identifier, `fault` code `constructor`, `place`, `nested`, `part`, `recursive`, `name`, `renamed` or `circular`, `position` unsigned or `absent` |
 | `theory-outside-fragment` | `TheoryError::OutsideFragment` | `fragment` code `variable-head` |
 | `theory-ceiling-reached` | `TheoryError::CeilingReached` | none |
 

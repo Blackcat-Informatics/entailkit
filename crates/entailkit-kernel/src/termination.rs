@@ -57,14 +57,10 @@ impl Terminating {
 /// Checks a termination certificate against the rules of a theory, for a
 /// chase from the asserted claims of the selected scopes.
 ///
-/// The criteria are stated for rules with no construction of a triple term.
-/// Admission refuses a recursive construction: one in a rule whose
-/// conclusions reach its own body. The criteria are not shown to cover the
-/// constructions that are not recursive. For a theory with one, an accepted
-/// certificate states that the obligations below hold and not that the chase
-/// ends. A slot that holds a construction is read as one that holds no
-/// variable. No termination measure for constructions and no bound on the
-/// number of witnesses in such a chase is checked by machine.
+/// A triple term that a head builds is read as an existential variable of its
+/// rule, whose value the variables of its parts determine. Weak acyclicity
+/// alone covers such a rule. A certificate of another criterion states no
+/// reach for the construction and is refused.
 ///
 /// The certificate names the program, the schedule and the source, and each
 /// is the one the theory and the scopes give.
@@ -217,6 +213,8 @@ impl<'a> Ranked<'a> {
         let read = map_bytes::<(u32, u32)>(body.len());
         reader.hold(gather_bytes::<u32>(head.len()).saturating_add(read))?;
         let used: BTreeSet<u32> = head.iter().map(|(variable, _)| *variable).collect();
+        #[cfg(feature = "construction-exercise")]
+        let used = parted(reader, law, used)?;
         let mut ranks: BTreeMap<u32, u32> = BTreeMap::new();
         for (variable, position) in &body {
             if used.contains(variable) {
@@ -290,17 +288,44 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     !left.constants.iter().zip(&right.constants).any(differ)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at.
+/// Adds the variables that the triple terms of a head are made of to those
+/// that the head uses.
+#[cfg(feature = "construction-exercise")]
+fn parted(
+    reader: &mut Reader<'_>,
+    law: &Rule,
+    mut used: BTreeSet<u32>,
+) -> Result<BTreeSet<u32>, Refusal> {
+    if law.constructions == 0 {
+        return Ok(used);
+    }
+    let mut built = Vec::new();
+    for atom in &law.head {
+        reader.head(atom, count(law.variables.len()), &mut built)?;
+    }
+    reader.hold(gather_bytes::<u32>(built.len().saturating_mul(3)))?;
+    used.extend(built.iter().flatten().filter_map(|part| match *part {
+        Operand::Constant(_) => None,
+        Operand::Variable(variable) => Some(variable),
+    }));
+    Ok(used)
+}
+
+/// Each variable of some atoms of a rule with the position it stands at. A
+/// triple term that an atom builds stands as a variable after those of the
+/// rule.
 pub(crate) fn places(
     reader: &mut Reader<'_>,
     atoms: &[SignedAtom],
     law: &Rule,
 ) -> Result<Places, Refusal> {
     let mut places = Places::new();
+    #[cfg(feature = "construction-exercise")]
+    let mut built = Vec::new();
     for atom in atoms {
         // The operands stay held with the places until the caller is done.
         #[cfg(feature = "construction-exercise")]
-        let operands = reader.head(atom, count(law.variables.len()), &mut Vec::new())?;
+        let operands = reader.head(atom, count(law.variables.len()), &mut built)?;
         #[cfg(not(feature = "construction-exercise"))]
         let operands = reader.pattern(atom, count(law.variables.len()))?;
         let constant = |operand: &Operand| match *operand {
@@ -308,12 +333,6 @@ pub(crate) fn places(
             Operand::Variable(_) => None,
         };
         for (slot, operand) in (0_u32..).zip(&operands) {
-            // The criteria state nothing of a construction. Its slot is read
-            // as one that holds no variable.
-            #[cfg(feature = "construction-exercise")]
-            if matches!(*operand, Operand::Variable(at) if at >= count(law.variables.len())) {
-                continue;
-            }
             if let Operand::Variable(variable) = *operand {
                 reader.meter.reserve(operands.len() as u64)?;
                 reader.hold(bytes_of::<Option<TermId>>(operands.len()))?;

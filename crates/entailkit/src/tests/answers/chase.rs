@@ -129,7 +129,10 @@ impl Text {
         let mut variables = BTreeMap::new();
         let mut listed = |order: &mut Order, part: &str| -> Vec<VariableRef> {
             let mut new = Vec::new();
-            for word in part.split([' ', ',']).filter(|&word| variable(word)) {
+            for word in part
+                .split([' ', ',', '.', '(', ')'])
+                .filter(|&word| variable(word))
+            {
                 if !variables.contains_key(word) {
                     let (reference, term) = order.variable(word);
                     variables.insert(alloc::string::String::from(word), term);
