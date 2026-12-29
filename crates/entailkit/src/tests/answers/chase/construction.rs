@@ -479,7 +479,9 @@ fn a_nested_construction_in_a_recursive_rule_is_refused_by_name() {
     let cases: [&[&str]; 2] = [&["p x > p f(x.a.b)"], &["p x > g f(x.a.b)", "g x > p x"]];
     for rules in cases {
         let mut text = text();
-        rules.iter().for_each(|rule| text.rule(rule));
+        for rule in rules {
+            text.rule(rule);
+        }
         let expected = misbuilt("rules[0].head", ConstructionFault::Nested);
         assert_eq!(text.order.refused(), [expected], "{rules:?}");
     }
