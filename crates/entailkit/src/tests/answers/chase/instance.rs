@@ -122,7 +122,7 @@ fn a_row_with_other_operands_than_its_relation_is_refused() {
     let (left, right) = (pair[0], pair[1]);
     let row = |ids: &[u32]| -> Box<[u32]> { ids.into() };
     let mut refuses = |rows: &[(&Pattern, Box<[u32]>)]| {
-        let halt = instance.add(&[], rows, &mut ledger()).unwrap_err();
+        let halt = instance.add(&[], &[], rows, &mut ledger()).unwrap_err();
         assert_eq!(halt, Halt::Failed(Mismatch::Length));
         assert_eq!(instance.grounds(&mut ledger()).unwrap().len(), 1);
     };
@@ -135,6 +135,6 @@ fn a_row_with_other_operands_than_its_relation_is_refused() {
         (&unary, row(&[right])),
         (&unary, row(&[left])),
     ];
-    instance.add(&[], &rows, &mut ledger()).unwrap();
+    instance.add(&[], &[], &rows, &mut ledger()).unwrap();
     assert_eq!(instance.grounds(&mut ledger()).unwrap().len(), 3);
 }

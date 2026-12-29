@@ -45,6 +45,8 @@ pub enum Domain {
     Source,
     /// The result of a stopped evaluation at a particular consumption.
     Partial,
+    /// A triple term that a rule builds from three values.
+    Quoted,
 }
 
 impl Domain {
@@ -67,6 +69,7 @@ impl Domain {
             Self::Program => 13,
             Self::Source => 14,
             Self::Partial => 15,
+            Self::Quoted => 16,
         }
     }
 }

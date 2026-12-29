@@ -89,6 +89,50 @@ pub enum Operand {
     Variable(u32),
 }
 
+/// A triple term that a constant names, by its subject, its predicate and
+/// its object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NamedStructure {
+    /// The constant.
+    pub name: TermId,
+    /// The three constants it is made of.
+    pub parts: [TermId; 3],
+}
+
+/// Reads one argument of an atom, or one part of a construction, that
+/// belongs to a declaration with some variables.
+pub(crate) fn operand(
+    terms: &TermStore,
+    argument: TermId,
+    variables: u32,
+) -> Result<Option<Operand>, TermError> {
+    Ok(match terms.term(argument)? {
+        Term::Const(_) => Some(Operand::Constant(argument)),
+        Term::Bound { index, .. } if *index < variables => {
+            Some(Operand::Variable(variables - 1 - index))
+        }
+        _ => None,
+    })
+}
+
+/// The parts of an argument that applies a constructor, or `None` for any
+/// other argument.
+pub(crate) fn constructed(
+    terms: &TermStore,
+    constructor: Option<SymbolId>,
+    argument: TermId,
+) -> Result<Option<[TermId; 3]>, TermError> {
+    let Some(constructor) = constructor else {
+        return Ok(None);
+    };
+    let Term::App { head, arguments } = terms.term(argument)? else {
+        return Ok(None);
+    };
+    let applied = *terms.term(*head)? == Term::Const(constructor);
+    let parts = <[TermId; 3]>::try_from(&**arguments).ok();
+    Ok(parts.filter(|_| applied))
+}
+
 /// An atom of a prepared theory with its sign.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SignedAtom {
@@ -107,7 +151,8 @@ pub struct SignedAtom {
 /// which every head atom holds.
 ///
 /// A rule with no existential variable has one head atom. A rule with an
-/// existential variable is evaluated by a chase alone.
+/// existential variable is evaluated by a chase alone, and so is a rule
+/// whose head builds a triple term.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     /// The types of the rule's variables, outermost first. The existential
@@ -119,6 +164,9 @@ pub struct Rule {
     pub head: Box<[SignedAtom]>,
     /// The number of existential variables.
     pub existentials: u32,
+    /// The number of arguments of the head that build a triple term. A rule
+    /// that has one has no existential variable.
+    pub constructions: u32,
     /// The content identity of the rule. Rules that differ only in the
     /// names of their variables have one identity.
     pub identity: Digest,
@@ -131,12 +179,13 @@ impl Rule {
             + bytes_of::<SignedAtom>(self.body.len() + self.head.len())
     }
 
-    /// The head of a rule with no existential variable, or `None` for an
-    /// existential rule.
+    /// The head of a rule whose rows hold only values that its body holds
+    /// or that it names, or `None` for a rule that a chase alone evaluates:
+    /// one with an existential variable or a construction.
     #[must_use]
     pub fn definite_head(&self) -> Option<&SignedAtom> {
         match &*self.head {
-            [head] if self.existentials == 0 => Some(head),
+            [head] if self.existentials == 0 && self.constructions == 0 => Some(head),
             _ => None,
         }
     }
@@ -188,8 +237,12 @@ pub struct PreparedTheory {
     pub(crate) scopes: Arena<Scope>,
     pub(crate) scope_names: BTreeMap<Box<str>, ScopeId>,
     pub(crate) rules: Vec<Rule>,
-    /// The position of the first rule with an existential variable.
+    /// The position of the first rule that a chase alone evaluates.
     pub(crate) existential: Option<u32>,
+    /// The symbol that builds a triple term, when one is declared.
+    pub(crate) constructor: Option<SymbolId>,
+    /// The constants that name a triple term, in the order of declaration.
+    pub(crate) structures: Vec<NamedStructure>,
     pub(crate) claims: Vec<Claim>,
     pub(crate) queries: Vec<Query>,
     pub(crate) query_generation: Generation,
@@ -213,6 +266,7 @@ impl PreparedTheory {
             .saturating_add(self.scopes.memory())
             .saturating_add(map_bytes::<(Box<str>, ScopeId)>(self.scope_names.len()))
             .saturating_add(bytes_of::<Rule>(self.rules.capacity()))
+            .saturating_add(bytes_of::<NamedStructure>(self.structures.capacity()))
             .saturating_add(bytes_of::<Claim>(self.claims.capacity()))
             .saturating_add(bytes_of::<Query>(self.queries.capacity()))
             .saturating_add(self.occurrences.memory())
@@ -256,8 +310,10 @@ impl PreparedTheory {
         &self.rules
     }
 
-    /// The position of the first rule with an existential variable, or
-    /// `None` when the theory has no such rule.
+    /// The position of the first rule that a chase alone evaluates, or
+    /// `None` when the theory has no such rule. It has an existential
+    /// variable, or its head builds a triple term, which is a value that the
+    /// rule asks to exist.
     #[must_use]
     pub const fn existential_rule(&self) -> Option<u32> {
         self.existential
@@ -357,13 +413,42 @@ impl PreparedTheory {
     ///
     /// Returns [`TermError::Handle`] for a handle of another theory.
     pub fn operand(&self, argument: TermId, variables: u32) -> Result<Option<Operand>, TermError> {
-        Ok(match self.terms.term(argument)? {
-            Term::Const(_) => Some(Operand::Constant(argument)),
-            Term::Bound { index, .. } if *index < variables => {
-                Some(Operand::Variable(variables - 1 - index))
-            }
+        operand(&self.terms, argument, variables)
+    }
+
+    /// Reads the subject, the predicate and the object of an argument that
+    /// builds a triple term in the head of a rule with `variables`
+    /// variables. Returns `None` for any other argument.
+    ///
+    /// Every variable of a part is one that the body of the rule uses, and
+    /// no conclusion of the rule reaches its own body.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TermError::Handle`] for a handle of another theory.
+    pub fn construction(
+        &self,
+        argument: TermId,
+        variables: u32,
+    ) -> Result<Option<[Operand; 3]>, TermError> {
+        let Some(parts) = constructed(&self.terms, self.constructor, argument)? else {
+            return Ok(None);
+        };
+        let [subject, predicate, object] = parts;
+        let read = |part| self.operand(part, variables);
+        Ok(match (read(subject)?, read(predicate)?, read(object)?) {
+            (Some(subject), Some(predicate), Some(object)) => Some([subject, predicate, object]),
             _ => None,
         })
+    }
+
+    /// The constants that name a triple term, in the order they were
+    /// declared. No constant and no triple term is listed twice. A part that
+    /// names a triple term itself is listed before the whole, so no triple
+    /// term is a part of itself.
+    #[must_use]
+    pub fn structures(&self) -> &[NamedStructure] {
+        &self.structures
     }
 
     /// The size, in source units, of the draft the theory was admitted

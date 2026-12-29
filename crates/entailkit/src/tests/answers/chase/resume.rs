@@ -149,6 +149,7 @@ fn a_partial_chase_keeps_the_support_of_its_witnesses() {
     let value = |value: &Value| match *value {
         Value::Constant(term) => theory.terms().digest(term).unwrap(),
         Value::Witness(number) => identities[number as usize],
+        Value::Quoted(_) => panic!("no rule builds a triple term"),
     };
     let count = whole.attempt.unwrap().peak.of(Quantity::Facts);
     request.envelopes.resource.facts = count - 1;

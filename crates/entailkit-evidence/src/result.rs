@@ -28,7 +28,8 @@ pub enum Unsupported {
         /// The position of the variable in the variable list of the rule.
         variable: u32,
     },
-    /// A rule of the theory has an existential variable.
+    /// A rule of the theory has an existential variable, or its head builds
+    /// a triple term, so a chase alone evaluates it.
     Existential {
         /// The position of the first such rule.
         rule: u32,
@@ -55,7 +56,10 @@ impl fmt::Display for Unsupported {
                 "no body literal of rule {rule} binds its variable {variable}"
             ),
             Self::Existential { rule } => {
-                write!(formatter, "rule {rule} has an existential variable")
+                write!(
+                    formatter,
+                    "rule {rule} has an existential variable or a construction"
+                )
             }
             Self::Uncertified { rule } => write!(
                 formatter,

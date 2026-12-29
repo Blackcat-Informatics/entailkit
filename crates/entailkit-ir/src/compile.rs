@@ -34,10 +34,10 @@ use crate::draft::{
     Force, Literal, Premise, RuleDecl, Sign, TermDecl, TermRef, TheoryDraft, TypeDecl, TypeRef,
     VariableRef,
 };
-use crate::error::{Fragment, TheoryError, Unprepared};
+use crate::error::{ConstructionFault, Fragment, TheoryError, Unprepared};
 use crate::theory::{
-    Claim, Occurrence, OccurrenceId, Port, PreparedTheory, Query, Rule, Scope, ScopeId, SignedAtom,
-    Site,
+    Claim, NamedStructure, Occurrence, OccurrenceId, Port, PreparedTheory, Query, Rule, Scope,
+    ScopeId, SignedAtom, Site, constructed, operand,
 };
 
 /// The layout version of claim and theory keys and of the key of a rule
@@ -111,6 +111,13 @@ enum Fault {
 /// body uses or the head does not, and a head of a relation that is declared
 /// never derived are each refused by their own [`TheoryError`].
 ///
+/// A constructor builds a triple term in the head of a rule with no
+/// existential variable, from constants and variables of the body. Any other
+/// use of it, and a rule with a construction whose conclusions reach its own
+/// body, is refused with [`TheoryError::Construction`]. Each value a chase
+/// builds is then made of values that the rule did not contribute to, so a
+/// construction adds finitely many values to a chase that ends without it.
+///
 /// It then lowers the signature and the terms that a rule, a claim or a
 /// query reaches, and closes each rule over its variables. Each of those
 /// operations reserves its steps against `ceilings.steps` first: a symbol
@@ -155,35 +162,19 @@ pub fn compile<A: Account + ?Sized>(
         return Err(Unprepared::Faults(alloc::vec![fault]));
     }
     let whole = |error| Unprepared::Faults(alloc::vec![diagnostic(SourcePath::root(), error)]);
-    let (store, prop, memory) = opened(draft, account)?;
-    let mut compiler = Compiler {
-        account,
-        stopped: None,
-        memory,
-        boxed: 0,
-        draft,
-        explicit_negation: contract.selection().negation.contains(&Negation::Explicit),
-        ceilings: *ceilings,
-        store,
-        prop,
-        sorts: Vec::with_capacity(draft.sorts.len()),
-        types: Vec::with_capacity(draft.types.len()),
-        symbols: Vec::with_capacity(draft.symbols.len()),
-        variables: Vec::with_capacity(draft.variables.len()),
-        terms: Vec::with_capacity(draft.terms.len()),
-        forbidden: BTreeSet::new(),
-        occurrences: Arena::new(),
-        expanded: 0,
-        steps: 0,
-        diagnostics: Vec::new(),
-    };
+    let mut compiler = Compiler::open(draft, contract, ceilings, account)?;
     compiler.lower_signature();
     compiler.stand()?;
+    compiler.lower_constructor();
     compiler.lower_terms();
+    compiler.stand()?;
+    let structures = compiler.lower_structures();
     compiler.stand()?;
     let scopes = compiler.lower_scopes();
     compiler.stand()?;
     let rules = compiler.lower_rules();
+    compiler.stand()?;
+    compiler.check_recursion(&rules);
     compiler.stand()?;
     let claims = compiler.lower_claims(&scopes);
     compiler.stand()?;
@@ -191,22 +182,30 @@ pub fn compile<A: Account + ?Sized>(
     compiler.stand()?;
     compiler.check_whole()?;
     if !compiler.diagnostics.is_empty() {
+        let boxed = bytes_of::<NamedStructure>(structures.capacity());
+        drop(structures);
+        compiler.account.release(Quantity::Memory, boxed);
         return Err(compiler.reject(scopes, rules, claims, queries));
     }
     let boxed = compiler.boxed;
-    compiler.naming(scopes.table.len(), rules.len(), claims.len());
+    compiler.naming(
+        scopes.table.len(),
+        rules.len(),
+        claims.len(),
+        structures.len(),
+    );
     compiler.stand()?;
     let Scopes {
         table: scopes,
         names: scope_names,
         ..
     } = scopes;
-    let snapshot = compiler.snapshot(&scopes, &rules, &claims);
+    let snapshot = compiler.snapshot(&scopes, &rules, &claims, &structures);
     let snapshot = snapshot.map_err(whole)?;
     let program = compiler.program(&rules).map_err(whole)?;
     let existential = (0_u32..)
         .zip(&rules)
-        .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
+        .find_map(|(position, rule)| rule.definite_head().is_none().then_some(position));
     compiler.memory.end(compiler.account);
     Ok(PreparedTheory {
         existential,
@@ -215,6 +214,8 @@ pub fn compile<A: Account + ?Sized>(
         scopes,
         scope_names,
         rules,
+        constructor: compiler.constructor,
+        structures,
         claims,
         queries,
         query_generation: draft.query_generation(),
@@ -352,6 +353,8 @@ fn source_units(draft: &TheoryDraft) -> u64 {
         draft.scopes.len(),
         draft.rules.len(),
         draft.forbidden.len(),
+        draft.constructors.len(),
+        draft.structures.len(),
         draft.claims.len(),
         draft.queries.len(),
     ];
@@ -403,7 +406,10 @@ fn weight(error: &TheoryError) -> u64 {
         | TheoryError::UnboundHeadVariable { name }
         | TheoryError::ExistentialInBody { name }
         | TheoryError::ExistentialNotInHead { name }
-        | TheoryError::ForbiddenHead { relation: name } => name.len(),
+        | TheoryError::ForbiddenHead { relation: name }
+        | TheoryError::Construction {
+            constructor: name, ..
+        } => name.len(),
         _ => 0,
     };
     (name as u64).saturating_add(1)
@@ -424,7 +430,8 @@ fn slot<T>(memo: &[T], index: u32) -> Option<&T> {
     memo.get(usize::try_from(index).ok()?)
 }
 
-/// Marks the draft terms that a rule, a claim or a query reaches.
+/// Marks the draft terms that a rule, a claim, a query or the name of a
+/// triple term reaches.
 ///
 /// A draft term only refers to earlier terms, so one pass from the last
 /// term to the first marks every part of a marked term.
@@ -450,6 +457,10 @@ fn reached(draft: &TheoryDraft) -> Vec<bool> {
     }
     for (_, query) in draft.queries.iter() {
         mark(&mut reached, query.goal);
+    }
+    for (_, structure) in draft.structures.iter() {
+        mark(&mut reached, structure.constant);
+        mark(&mut reached, structure.term);
     }
     for (index, term) in terms.iter().enumerate().rev() {
         if !reached.get(index).copied().unwrap_or(false) {
@@ -565,6 +576,11 @@ struct Compiler<'draft, 'a, A: Account + ?Sized> {
     terms: Vec<Option<Result<TermId, Fault>>>,
     /// The relations that no rule may derive.
     forbidden: BTreeSet<SymbolId>,
+    /// The symbol that builds a triple term.
+    constructor: Option<SymbolId>,
+    /// The rules that build one, each by the position of its clause in the
+    /// draft and its own.
+    constructions: Vec<(u32, usize)>,
     occurrences: Arena<Occurrence>,
     /// The occurrences counted against the ceiling.
     expanded: u64,
@@ -583,6 +599,41 @@ struct Room {
     stated: u64,
     /// The memory of the store before.
     requested: u64,
+}
+
+impl<'draft, 'a, A: Account + ?Sized> Compiler<'draft, 'a, A> {
+    /// The state of an admission before it reads a declaration.
+    fn open(
+        draft: &'draft TheoryDraft,
+        contract: &Contract,
+        ceilings: &ResourceEnvelope,
+        account: &'a mut A,
+    ) -> Result<Self, Unprepared<A::Stop>> {
+        let (store, prop, memory) = opened(draft, account)?;
+        Ok(Self {
+            account,
+            stopped: None,
+            memory,
+            boxed: 0,
+            draft,
+            explicit_negation: contract.selection().negation.contains(&Negation::Explicit),
+            ceilings: *ceilings,
+            store,
+            prop,
+            sorts: Vec::with_capacity(draft.sorts.len()),
+            types: Vec::with_capacity(draft.types.len()),
+            symbols: Vec::with_capacity(draft.symbols.len()),
+            variables: Vec::with_capacity(draft.variables.len()),
+            terms: Vec::with_capacity(draft.terms.len()),
+            forbidden: BTreeSet::new(),
+            constructor: None,
+            constructions: Vec::new(),
+            occurrences: Arena::new(),
+            expanded: 0,
+            steps: 0,
+            diagnostics: Vec::new(),
+        })
+    }
 }
 
 impl<A: Account + ?Sized> Compiler<'_, '_, A> {
@@ -719,7 +770,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         &mut self,
         path: SourcePath,
         name: impl Fn(&TermStore) -> Result<&str, TermError>,
-        error: fn(Box<str>) -> TheoryError,
+        error: impl FnOnce(Box<str>) -> TheoryError,
     ) {
         let bytes = name(&self.store).map_or(0, str::len) as u64;
         if self.reserve(bytes.saturating_add(1)).is_ok()
@@ -1014,6 +1065,8 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if literal.sign == Sign::Negative && !self.explicit_negation {
                 return Err(Fault::Here(Step::Whole, TheoryError::NegationNotSelected));
             }
+            let head = matches!(site, Site::RuleHead { .. });
+            self.check_constructions(atom.0, telescope.len(), head, &path)?;
             Ok(atom)
         });
         let (term, relation) = match closed {
@@ -1049,6 +1102,236 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 None
             }
         }
+    }
+
+    /// Checks that each argument of an atom that applies the constructor is
+    /// of the head of a rule, with parts that are constants or variables.
+    fn check_constructions(
+        &mut self,
+        atom: TermId,
+        width: usize,
+        head: bool,
+        path: &SourcePath,
+    ) -> Result<(), Fault> {
+        let fault = self.misbuilt(atom, width, head);
+        let fault = fault.map_err(|error| Fault::Here(Step::Whole, error.into()))?;
+        if let Some(fault) = fault {
+            self.report_construction(path.clone(), fault);
+            return Err(Fault::Reported);
+        }
+        Ok(())
+    }
+
+    /// The first fault of a construction among the arguments of an atom.
+    fn misbuilt(
+        &self,
+        atom: TermId,
+        width: usize,
+        head: bool,
+    ) -> Result<Option<ConstructionFault>, TermError> {
+        let width = u32::try_from(width).unwrap_or(u32::MAX);
+        let Term::App { arguments, .. } = self.store.term(atom)? else {
+            return Ok(None);
+        };
+        for &argument in arguments {
+            let Some(parts) = constructed(&self.store, self.constructor, argument)? else {
+                continue;
+            };
+            if !head {
+                return Ok(Some(ConstructionFault::Place));
+            }
+            for (position, part) in (0_u32..).zip(parts) {
+                if operand(&self.store, part, width)?.is_none() {
+                    return Ok(Some(ConstructionFault::Part { position }));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Reports a fault of a construction under the name of the constructor.
+    fn report_construction(&mut self, path: SourcePath, fault: ConstructionFault) {
+        let Some(constructor) = self.constructor else {
+            return;
+        };
+        self.report_named(
+            path,
+            |store| store.symbol_name(constructor),
+            |constructor| TheoryError::Construction { constructor, fault },
+        );
+    }
+
+    /// Reads the constructor of triple terms: one symbol, whose type takes
+    /// three arguments to the member of a sort.
+    fn lower_constructor(&mut self) {
+        let draft = self.draft;
+        for (position, (_, &symbol)) in (0_u32..).zip(draft.constructors.iter()) {
+            if !self.proceeds() || self.reserve(1).is_err() {
+                break;
+            }
+            let path = SourcePath::root().field("constructors").index(position);
+            if let Err(error) = draft.symbols.get(symbol) {
+                self.report(path, error.into());
+                continue;
+            }
+            let Some(symbol) = slot(&self.symbols, symbol.index()).copied().flatten() else {
+                continue;
+            };
+            let known = *self.constructor.get_or_insert(symbol);
+            if known != symbol || !matches!(self.builds(symbol), Ok(true)) {
+                self.report_named(
+                    path,
+                    |store| store.symbol_name(symbol),
+                    |constructor| TheoryError::Construction {
+                        constructor,
+                        fault: ConstructionFault::Constructor,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Whether the type of a symbol takes three arguments to the member of
+    /// a sort.
+    fn builds(&self, symbol: SymbolId) -> Result<bool, TermError> {
+        let mut ty = self.store.symbol_type(symbol)?;
+        for _ in 0..3 {
+            let Type::Arrow { result, .. } = self.store.ty(ty)? else {
+                return Ok(false);
+            };
+            ty = result;
+        }
+        Ok(matches!(self.store.ty(ty)?, Type::Base(_)))
+    }
+
+    /// Reads the constants that name a triple term.
+    fn lower_structures(&mut self) -> Vec<NamedStructure> {
+        let draft = self.draft;
+        let mut structures = Vec::new();
+        let count = draft.structures.len();
+        let mark = self.memory.held();
+        let sets = map_bytes::<TermId>(count)
+            .saturating_add(map_bytes::<[TermId; 3]>(count))
+            .saturating_add(map_bytes::<TermId>(count.saturating_mul(3)));
+        if self.work(sets).is_err() {
+            return structures;
+        }
+        let (mut names, mut wholes, mut used) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        for (position, (_, stated)) in (0_u32..).zip(draft.structures.iter()) {
+            if !self.proceeds() || self.reserve(5).is_err() {
+                break;
+            }
+            let path = SourcePath::root().field("structures").index(position);
+            let name = self.root(stated.constant, &path.clone().field("constant"));
+            let term = self.root(stated.term, &path.clone().field("term"));
+            let (Some(name), Some(term)) = (name, term) else {
+                continue;
+            };
+            if self.constructor.is_none() {
+                self.report(
+                    path,
+                    TheoryError::Construction {
+                        constructor: Box::default(),
+                        fault: ConstructionFault::Constructor,
+                    },
+                );
+                continue;
+            }
+            let constant = |term| matches!(self.store.term(term), Ok(Term::Const(_)));
+            let parts = constructed(&self.store, self.constructor, term)
+                .ok()
+                .flatten();
+            let parts =
+                parts.filter(|parts| constant(name) && parts.iter().all(|&at| constant(at)));
+            let Some(parts) = parts else {
+                self.report_construction(path, ConstructionFault::Name);
+                continue;
+            };
+            used.extend(parts);
+            let fault = if used.contains(&name) {
+                Some(ConstructionFault::Circular)
+            } else if !names.insert(name) || !wholes.insert(parts) {
+                Some(ConstructionFault::Renamed)
+            } else {
+                None
+            };
+            if let Some(fault) = fault {
+                self.report_construction(path, fault);
+            } else if self
+                .list(&mut structures, NamedStructure { name, parts })
+                .is_err()
+            {
+                break;
+            }
+        }
+        drop((names, wholes, used));
+        self.memory.rewind(mark, &mut *self.account);
+        structures
+    }
+
+    /// Refuses each rule with a construction whose conclusions reach a
+    /// relation that its body reads, through any rules.
+    ///
+    /// The walk from one head takes a step for each rule it reads and one
+    /// for each literal of those.
+    fn check_recursion(&mut self, rules: &[Rule]) {
+        let building = core::mem::take(&mut self.constructions);
+        let listed = bytes_of::<(u32, usize)>(building.capacity());
+        if !building.is_empty() && !self.spent() {
+            self.walk_constructions(rules, &building);
+        }
+        drop(building);
+        self.account.release(Quantity::Memory, listed);
+    }
+
+    /// Walks from the head of each rule that builds a triple term.
+    fn walk_constructions(&mut self, rules: &[Rule], building: &[(u32, usize)]) {
+        let mark = self.memory.held();
+        let literals = rules.iter().map(|rule| rule.body.len() + rule.head.len());
+        let literals = literals.fold(0, usize::saturating_add);
+        let readers = map_bytes::<((Sign, SymbolId), Vec<usize>)>(literals)
+            .saturating_add(lists_bytes::<usize>(literals, literals))
+            .saturating_add(map_bytes::<(Sign, SymbolId)>(literals))
+            .saturating_add(lists_bytes::<(Sign, SymbolId)>(1, literals));
+        if self.work(readers).is_err() || self.reserve(literals as u64).is_err() {
+            return;
+        }
+        let node = |atom: &SignedAtom| (atom.sign, atom.relation);
+        let mut readers: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for (place, rule) in rules.iter().enumerate() {
+            for literal in &rule.body {
+                readers.entry(node(literal)).or_default().push(place);
+            }
+        }
+        for &(clause, place) in building {
+            let Some(rule) = rules.get(place) else {
+                continue;
+            };
+            let mut open: Vec<_> = rule.head.iter().map(node).collect();
+            let mut reached: BTreeSet<_> = open.iter().copied().collect();
+            while let Some(relation) = open.pop() {
+                for reader in readers.get(&relation).into_iter().flatten() {
+                    let Some(reader) = rules.get(*reader) else {
+                        continue;
+                    };
+                    if self.reserve(1 + reader.head.len() as u64).is_err() {
+                        return;
+                    }
+                    let concluded = reader.head.iter().map(node);
+                    open.extend(concluded.filter(|&relation| reached.insert(relation)));
+                }
+            }
+            if rule
+                .body
+                .iter()
+                .any(|literal| reached.contains(&node(literal)))
+            {
+                let path = SourcePath::root().field("rules").index(clause);
+                self.report_construction(path.field("head"), ConstructionFault::Recursive);
+            }
+        }
+        drop(readers);
+        self.memory.rewind(mark, &mut *self.account);
     }
 
     /// Whether the occurrences counted so far are above the ceiling. A count
@@ -1211,6 +1494,15 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 break;
             }
             self.lower_rule(rule, &path, &mut rules);
+            for place in first..rules.len() {
+                if rules.get(place).is_some_and(|rule| rule.constructions > 0) {
+                    let grown = grow(&mut self.constructions, 1, &mut *self.account);
+                    if self.asked(grown).is_err() {
+                        return rules;
+                    }
+                    self.constructions.push((position, place));
+                }
+            }
             let added = rules.iter().skip(first).map(Rule::boxed);
             let boxed = added.fold(0, u64::saturating_add);
             self.boxed = self.boxed.saturating_add(boxed);
@@ -1290,6 +1582,12 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         };
         let existentials = decl.existentials.len();
         if !split {
+            let built = heads.iter().map(|head| self.built(head));
+            if built.fold(0, u32::saturating_add) > 0 {
+                let at = path.clone().field("head");
+                self.report_construction(at, ConstructionFault::Existential);
+                return;
+            }
             self.push_rule(&telescope, existentials, lowered, heads, path, rules);
             return;
         }
@@ -1509,6 +1807,21 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         complete.then_some(telescope)
     }
 
+    /// The number of arguments of an atom that build a triple term.
+    fn built(&self, atom: &SignedAtom) -> u32 {
+        let arguments = match self.store.term(atom.term) {
+            Ok(Term::App { arguments, .. }) => &**arguments,
+            _ => &[],
+        };
+        let built = arguments.iter().filter(|&&argument| {
+            matches!(
+                constructed(&self.store, self.constructor, argument),
+                Ok(Some(_))
+            )
+        });
+        u32::try_from(built.count()).unwrap_or(u32::MAX)
+    }
+
     /// Assembles a rule with its identity and adds it.
     fn push_rule(
         &mut self,
@@ -1556,7 +1869,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             key.uint(u64::from(literal.sign == Sign::Negative));
             key.digest(&self.store.digest(literal.term)?);
         }
+        let constructions = head.iter().map(|head| self.built(head));
         Ok(Rule {
+            constructions: constructions.fold(0, u32::saturating_add),
             variables: variables.into(),
             body: body.into(),
             head: head.into(),
@@ -1674,7 +1989,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
 
     /// Holds what the identities of the theory and of its rules request: a
     /// set of digests for each kind of declaration, and the key.
-    fn naming(&mut self, scopes: usize, rules: usize, claims: usize) {
+    fn naming(&mut self, scopes: usize, rules: usize, claims: usize, structures: usize) {
         let forbidden = self.forbidden.len();
         let kinds = [
             self.sorts.len(),
@@ -1686,7 +2001,11 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         ];
         let sets = kinds.iter().map(|&kind| gather_bytes::<Digest>(kind));
         let sets = sets.fold(0, u64::saturating_add);
-        let named = kinds.into_iter().fold(6, usize::saturating_add);
+        let sets = sets.saturating_add(gather_bytes::<[Digest; 4]>(structures));
+        // The key also holds the constructor, and four digests for each
+        // triple term that has a name.
+        let digests = structures.saturating_mul(4).saturating_add(7);
+        let named = kinds.into_iter().fold(digests, usize::saturating_add);
         let key = key_bytes(bytes_of::<Digest>(named));
         // A refusal is read where the phase ends.
         let _ = self.work(sets.saturating_add(key));
@@ -1694,12 +2013,14 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
 
     /// The identity of the theory's content: its sorts, symbols, scopes,
     /// rules and claims, each as a sorted set, and the set of relations
-    /// that are never derived when it is not empty.
+    /// that are never derived when it is not empty. A theory with a
+    /// constructor then names it and the triple terms that have a name.
     fn snapshot(
         &self,
         scopes: &Arena<Scope>,
         rules: &[Rule],
         claims: &[Claim],
+        structures: &[NamedStructure],
     ) -> Result<Digest, TheoryError> {
         let mut sorts = BTreeSet::new();
         for sort in self.sorts.iter().flatten() {
@@ -1719,10 +2040,28 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 key.digest(digest);
             }
         }
-        if !self.forbidden.is_empty() {
+        if !self.forbidden.is_empty() || self.constructor.is_some() {
             let forbidden = self.forbidden()?;
             key.uint(forbidden.len() as u64);
             for digest in &forbidden {
+                key.digest(digest);
+            }
+        }
+        if let Some(constructor) = self.constructor {
+            key.digest(&self.store.symbol_digest(constructor)?);
+            let mut named = BTreeSet::new();
+            for &NamedStructure { name, parts } in structures {
+                let [subject, predicate, object] = parts;
+                let digest = |term| self.store.digest(term);
+                named.insert([
+                    digest(name)?,
+                    digest(subject)?,
+                    digest(predicate)?,
+                    digest(object)?,
+                ]);
+            }
+            key.uint(named.len() as u64);
+            for digest in named.iter().flatten() {
                 key.digest(digest);
             }
         }
@@ -1730,7 +2069,8 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     }
 
     /// The identity of the rules and of the relations that are never
-    /// derived, each as a sorted set.
+    /// derived, each as a sorted set, and of the constructor when there is
+    /// one.
     fn program(&self, rules: &[Rule]) -> Result<Digest, TheoryError> {
         let rules: BTreeSet<Digest> = rules.iter().map(|rule| rule.identity).collect();
         let mut key = KeyWriter::new(Domain::Program, VERSION);
@@ -1739,6 +2079,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             for digest in section {
                 key.digest(digest);
             }
+        }
+        if let Some(constructor) = self.constructor {
+            key.digest(&self.store.symbol_digest(constructor)?);
         }
         Ok(key.finish().digest())
     }

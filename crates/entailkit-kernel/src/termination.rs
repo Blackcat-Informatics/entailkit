@@ -56,6 +56,13 @@ impl Terminating {
 /// Checks a termination certificate against the rules of a theory, for a
 /// chase from the asserted claims of the selected scopes.
 ///
+/// The argument of a certificate holds for a chase from any finite set of
+/// rows. A triple term that a rule builds is new to the rules that its
+/// conclusions reach, and admission refuses a rule among those that its own
+/// body depends on. The rows a body with a construction reads are therefore
+/// those of a chase without it, which ends, and the rule adds finitely many
+/// values to the rows of the rest.
+///
 /// The certificate names the program, the schedule and the source, and each
 /// is the one the theory and the scopes give.
 ///
@@ -280,7 +287,8 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     !left.constants.iter().zip(&right.constants).any(differ)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at.
+/// Each variable of some atoms of a rule with the position it stands at. A
+/// variable that only a construction holds stands at none.
 pub(crate) fn places(
     reader: &mut Reader<'_>,
     atoms: &[SignedAtom],
@@ -289,13 +297,18 @@ pub(crate) fn places(
     let mut places = Places::new();
     for atom in atoms {
         // The operands stay held with the places until the caller is done.
-        let operands = reader.pattern(atom, count(law.variables.len()))?;
+        let width = count(law.variables.len());
+        let operands = reader.head(atom, width, &mut Vec::new())?;
         let constant = |operand: &Operand| match *operand {
             Operand::Constant(term) => Some(term),
             Operand::Variable(_) => None,
         };
         for (slot, operand) in (0_u32..).zip(&operands) {
-            if let Operand::Variable(variable) = *operand {
+            // A built triple term is a value of its own at its slot, and the
+            // values it is made of do not stand there.
+            if let Operand::Variable(variable) = *operand
+                && variable < width
+            {
                 reader.meter.reserve(operands.len() as u64)?;
                 reader.hold(bytes_of::<Option<TermId>>(operands.len()))?;
                 reader.grow(&mut places)?;

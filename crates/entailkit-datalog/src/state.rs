@@ -80,8 +80,8 @@ pub(crate) fn rests_on(entry: &Entry) -> &[usize] {
 ///
 /// The id of a constant is its place among the constants in the order of
 /// their digests, so rows of ids are in the order of the keys of their
-/// terms. The ids after the constants name witnesses given from outside, in
-/// the order they were issued.
+/// terms. The ids after the constants name the values given from outside, in
+/// the order they were issued: witnesses and triple terms that a rule built.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Dictionary {
     /// The constants in the order of their digests.
@@ -89,8 +89,21 @@ pub(crate) struct Dictionary {
     /// The id of each constant at the index of its term, and `u32::MAX`
     /// at the index of every other term.
     pub(crate) ranks: Vec<u32>,
-    /// The identities of the witnesses in the order of their ids.
-    pub(crate) witnesses: Vec<Digest>,
+    /// The identities of the values given from outside in the order of
+    /// their ids.
+    pub(crate) issued: Vec<Digest>,
+    /// The triple terms among those values, in the order of their ids. No
+    /// two have the same parts, and no constant names one.
+    pub(crate) quoted: Vec<Quoted>,
+}
+
+/// A triple term by the ids of the values it is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Quoted {
+    /// The id of the triple term.
+    pub id: u32,
+    /// The ids of its subject, its predicate and its object.
+    pub parts: [u32; 3],
 }
 
 impl Dictionary {
@@ -98,7 +111,8 @@ impl Dictionary {
     pub(crate) fn memory(&self) -> u64 {
         let constants = bytes_of::<TermId>(self.constants.capacity());
         let ranks = bytes_of::<u32>(self.ranks.capacity());
-        constants + ranks + bytes_of::<Digest>(self.witnesses.capacity())
+        let quoted = bytes_of::<Quoted>(self.quoted.capacity());
+        constants + ranks + quoted + bytes_of::<Digest>(self.issued.capacity())
     }
 
     /// The id of a constant, or `None` for a term that no rule and no
@@ -116,12 +130,26 @@ impl Dictionary {
     }
 
     /// The place among the witnesses of the witness with an id, or `None`
-    /// for the id of a constant and one that was not issued.
+    /// for the id of any other value and one that was not issued.
     pub(crate) fn witness(&self, id: u32) -> Option<u32> {
         let constants = u32::try_from(self.constants.len()).ok()?;
         let place = id.checked_sub(constants)?;
-        let issued = usize::try_from(place).ok()? < self.witnesses.len();
-        issued.then_some(place)
+        let issued = usize::try_from(place).ok()? < self.issued.len();
+        let before = self.place(id).err()?;
+        let before = u32::try_from(before).ok()?;
+        place.checked_sub(before).filter(|_| issued)
+    }
+
+    /// The place among the triple terms of the one with an id, or `None`
+    /// for the id of any other value.
+    pub(crate) fn built(&self, id: u32) -> Option<u32> {
+        u32::try_from(self.place(id).ok()?).ok()
+    }
+
+    /// The place of an id among the triple terms, or the number of those
+    /// issued before it.
+    fn place(&self, id: u32) -> Result<usize, usize> {
+        self.quoted.binary_search_by_key(&id, |quoted| quoted.id)
     }
 }
 
@@ -140,7 +168,8 @@ pub(crate) struct Extent {
 
 /// A row and the support recorded when it entered the evaluation.
 ///
-/// Arguments are the digests of constants or the identities of witnesses.
+/// Arguments are the digests of constants or the identities of witnesses and
+/// of triple terms that a rule built.
 /// Its number is the index that later premises use.
 #[derive(Debug, Clone, Copy)]
 pub struct Fact<'a> {
@@ -164,8 +193,13 @@ pub struct FactRecord<'a> {
     pub scopes: &'a [ScopeId],
     /// The constants, numbered from zero in the substitutions.
     pub constants: &'a [TermId],
-    /// The identities of the witnesses. Their numbers follow the constants.
+    /// The identities of the witnesses and of the triple terms that rules
+    /// built. Their numbers follow the constants, in the order in which the
+    /// values were made.
     pub witnesses: &'a [Digest],
+    /// The triple terms among them, by their numbers and those of their
+    /// parts.
+    pub quoted: &'a [Quoted],
     nodes: &'a [Node],
     entries: &'a [Option<Entry>],
 }
@@ -241,7 +275,8 @@ impl Materialization {
         FactRecord {
             scopes: &self.selection,
             constants: &self.dictionary.constants,
-            witnesses: &self.dictionary.witnesses,
+            witnesses: &self.dictionary.issued,
+            quoted: &self.dictionary.quoted,
             nodes: &self.nodes,
             entries: &self.facts,
         }

@@ -82,6 +82,13 @@ pub(crate) struct RuleDecl {
     pub(crate) head: Box<[Box<[Literal]>]>,
 }
 
+/// A constant with the triple term it names, as the caller stated them.
+#[derive(Debug)]
+pub(crate) struct StructureDecl {
+    pub(crate) constant: TermRef,
+    pub(crate) term: TermRef,
+}
+
 /// A claim as the caller stated it.
 #[derive(Debug)]
 pub(crate) struct ClaimDecl {
@@ -189,6 +196,9 @@ pub struct TheoryDraft {
     pub(crate) scopes: Arena<ScopeDecl>,
     pub(crate) rules: Arena<RuleDecl>,
     pub(crate) forbidden: Arena<SymbolRef>,
+    /// The symbols declared to build a triple term.
+    pub(crate) constructors: Arena<SymbolRef>,
+    pub(crate) structures: Arena<StructureDecl>,
     pub(crate) claims: Arena<ClaimDecl>,
     pub(crate) queries: Arena<QueryDecl>,
     /// The bytes that the declarations box.
@@ -214,6 +224,10 @@ pub enum Part {
     Rule,
     /// The relations that are never derived.
     Forbidden,
+    /// The constructors of triple terms.
+    Constructor,
+    /// The constants that name a triple term.
+    Structure,
     /// The claims.
     Claim,
     /// The queries.
@@ -243,6 +257,8 @@ impl TheoryDraft {
             self.scopes.memory(),
             self.rules.memory(),
             self.forbidden.memory(),
+            self.constructors.memory(),
+            self.structures.memory(),
             self.claims.memory(),
             self.queries.memory(),
         ];
@@ -274,6 +290,8 @@ impl TheoryDraft {
             Part::Scope => self.scopes.grow(1, account),
             Part::Rule => self.rules.grow(1, account),
             Part::Forbidden => self.forbidden.grow(1, account),
+            Part::Constructor => self.constructors.grow(1, account),
+            Part::Structure => self.structures.grow(1, account),
             Part::Claim => self.claims.grow(1, account),
             Part::Query => self.queries.grow(1, account),
         }
@@ -413,6 +431,30 @@ impl TheoryDraft {
     /// sign. A claim about the relation is still admitted.
     pub fn never_derive(&mut self, relation: SymbolRef) -> Result<(), HandleError> {
         self.forbidden.push(relation).map(|_| ())
+    }
+
+    /// Declares the symbol that builds a triple term from its subject, its
+    /// predicate and its object.
+    ///
+    /// The head of a rule with no existential variable can then apply the
+    /// symbol, as an argument of its atom, to constants and variables of the
+    /// body. Admission refuses the application at any other place and in a
+    /// rule whose conclusions reach its own body. A theory has one such
+    /// symbol.
+    pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
+        self.constructors.push(symbol).map(|_| ())
+    }
+
+    /// States that a constant names a triple term: the constructor applied
+    /// to three constants. A rule that builds the triple term then concludes
+    /// the constant.
+    ///
+    /// A constant names one triple term, and a triple term has one name. A
+    /// constant that names one is declared before it is a part of another.
+    pub fn names(&mut self, constant: TermRef, term: TermRef) -> Result<(), HandleError> {
+        self.structures
+            .push(StructureDecl { constant, term })
+            .map(|_| ())
     }
 
     /// States a claim: a source asserts or quotes content in a scope.

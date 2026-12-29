@@ -18,6 +18,78 @@ pub enum Fragment {
     VariableHead,
 }
 
+/// Why a construction of a triple term was not admitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConstructionFault {
+    /// The constructor does not take three arguments to the member of a
+    /// sort, or the draft declares another one.
+    Constructor,
+    /// The construction stands outside the head of a rule.
+    Place,
+    /// The construction stands in a rule with an existential variable.
+    Existential,
+    /// A part of the construction is neither a constant nor a variable of
+    /// the body.
+    Part {
+        /// The position of the part.
+        position: u32,
+    },
+    /// What the rule concludes reaches its own body.
+    Recursive,
+    /// A declared name is no constant, or what it names is not the
+    /// constructor applied to three constants.
+    Name,
+    /// The constant names a triple term already, or the triple term has a
+    /// name already.
+    Renamed,
+    /// The constant is a part of itself or of a triple term named before.
+    Circular,
+}
+
+impl ConstructionFault {
+    /// The stable code that a structured error reports for the fault.
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Constructor => "constructor",
+            Self::Place => "place",
+            Self::Existential => "existential",
+            Self::Part { .. } => "part",
+            Self::Recursive => "recursive",
+            Self::Name => "name",
+            Self::Renamed => "renamed",
+            Self::Circular => "circular",
+        }
+    }
+
+    /// The position of the part at fault, when one part is.
+    const fn position(self) -> Option<u32> {
+        match self {
+            Self::Part { position } => Some(position),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for ConstructionFault {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Constructor => "is not the one constructor of a member from three arguments",
+            Self::Place => "is applied outside the head of a rule",
+            Self::Existential => "is applied in a rule with an existential variable",
+            Self::Part { position } => {
+                return write!(
+                    formatter,
+                    "has a part {position} that is neither a constant nor a body variable"
+                );
+            }
+            Self::Recursive => "is applied in a rule whose conclusions reach its body",
+            Self::Name => "is not applied to three constants under the name of a constant",
+            Self::Renamed => "gives a second name or a second triple term",
+            Self::Circular => "names a part of an earlier triple term or of itself",
+        })
+    }
+}
+
 /// Why a draft was not admitted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TheoryError {
@@ -85,6 +157,13 @@ pub enum TheoryError {
         /// The name of the relation.
         relation: Box<str>,
     },
+    /// A construction of a triple term is not admitted.
+    Construction {
+        /// The name of the constructor.
+        constructor: Box<str>,
+        /// What is at fault.
+        fault: ConstructionFault,
+    },
     /// The theory uses a part of the language no registered evaluator
     /// covers.
     OutsideFragment(Fragment),
@@ -102,7 +181,15 @@ impl TheoryError {
             | Self::OutsideFragment(_)
             | Self::DisjunctiveHead
             | Self::EmptyHead
-            | Self::NegationAsFailure => Kind::Unsupported,
+            | Self::NegationAsFailure
+            | Self::Construction {
+                fault:
+                    ConstructionFault::Place
+                    | ConstructionFault::Existential
+                    | ConstructionFault::Part { .. }
+                    | ConstructionFault::Recursive,
+                ..
+            } => Kind::Unsupported,
             Self::ForbiddenHead { .. } => Kind::Refused,
             Self::Handle(_)
             | Self::ConflictingSymbol { .. }
@@ -114,7 +201,8 @@ impl TheoryError {
             | Self::NegationNotSelected
             | Self::UnboundHeadVariable { .. }
             | Self::ExistentialInBody { .. }
-            | Self::ExistentialNotInHead { .. } => Kind::InvalidInput,
+            | Self::ExistentialNotInHead { .. }
+            | Self::Construction { .. } => Kind::InvalidInput,
         }
     }
 
@@ -179,6 +267,9 @@ impl fmt::Display for TheoryError {
             Self::ForbiddenHead { relation } => {
                 write!(formatter, "relation `{relation}` is declared never derived")
             }
+            Self::Construction { constructor, fault } => {
+                write!(formatter, "constructor `{constructor}` {fault}")
+            }
             Self::OutsideFragment(Fragment::VariableHead) => formatter.write_str(
                 "literal head is not a relation symbol, outside the first-order fragment",
             ),
@@ -233,6 +324,13 @@ impl StructuredError for TheoryError {
         },
         ForbiddenHead { relation } => "theory-forbidden-head" {
             "relation" => Identifier(relation),
+        },
+        Construction { constructor, fault } => "theory-construction" {
+            "constructor" => Identifier(constructor),
+            "fault" => Code(fault.code()),
+            "position" => Value(fault.position().map_or(ErrorValue::Absent, |position| {
+                ErrorValue::Unsigned(u128::from(position))
+            })),
         },
         OutsideFragment(fragment) => "theory-outside-fragment" {
             "fragment" => Code(fragment.code()),

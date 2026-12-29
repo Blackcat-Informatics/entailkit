@@ -257,7 +257,8 @@ fn copied(premises: &[ScopeId], meter: &mut dyn Meter) -> Result<Box<[ScopeId]>,
     Ok(premises.into())
 }
 
-/// The refusal of a theory for its existential rule at a position.
+/// The refusal of a theory for the rule at a position that a chase alone
+/// evaluates.
 fn existential(rule: u32) -> Refusal {
     Mismatch::Unsupported(Unsupported::Existential { rule }).into()
 }
@@ -301,8 +302,8 @@ impl Drop for Reader<'_> {
 }
 
 impl<'a> Reader<'a> {
-    /// Opens a theory with no existential rule for the check of a proposal
-    /// about `snapshot`.
+    /// Opens a theory with no rule that a chase alone evaluates, for the
+    /// check of a proposal about `snapshot`.
     fn open(
         theory: &'a PreparedTheory,
         premises: &[ScopeId],
@@ -384,6 +385,34 @@ impl Reader<'_> {
                 return Err(Mismatch::Unsupported(Unsupported::Operand { atom, position }).into());
             };
             operands.push(operand);
+        }
+        Ok(operands)
+    }
+
+    /// Reads the arguments of an atom of the head of a rule with `width`
+    /// variables. An argument that builds a triple term is read as a variable
+    /// after those of the rule and of `built`, and its parts are added there.
+    fn head(
+        &mut self,
+        atom: &SignedAtom,
+        width: u32,
+        built: &mut Vec<[Operand; 3]>,
+    ) -> Result<Vec<Operand>, Refusal> {
+        let arguments = self.theory.arguments(atom.term)?;
+        self.meter.reserve(arguments.len() as u64)?;
+        self.hold(bytes_of::<Operand>(arguments.len()))?;
+        let mut operands = Vec::with_capacity(arguments.len());
+        for (position, &argument) in (0_u32..).zip(arguments) {
+            if let Some(parts) = self.theory.construction(argument, width)? {
+                operands.push(Operand::Variable(width.saturating_add(count(built.len()))));
+                self.grow(built)?;
+                built.push(parts);
+                continue;
+            }
+            let operand = self.theory.operand(argument, width)?;
+            let atom = atom.occurrence;
+            let part = Unsupported::Operand { atom, position };
+            operands.push(operand.ok_or(Mismatch::Unsupported(part))?);
         }
         Ok(operands)
     }

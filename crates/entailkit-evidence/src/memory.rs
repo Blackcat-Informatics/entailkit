@@ -217,6 +217,7 @@ impl Chase {
         let tables = self.tables.iter().map(ChaseTable::memory);
         self.certificate.memory()
             + bytes_of::<Witness>(self.witnesses.len())
+            + bytes_of::<[Value; 3]>(self.quoted.len())
             + bytes_of::<ChaseStep>(self.steps.len())
             + bytes_of::<ChaseTable>(self.tables.len())
             + witnesses.chain(steps).chain(tables).sum::<u64>()
@@ -225,9 +226,9 @@ impl Chase {
     /// The most bytes that [`Chase::identity`] requests.
     #[must_use]
     pub fn naming(&self) -> u64 {
-        // The digests of the witnesses and those of the steps, in order and
-        // sorted. The sets of a certificate have a digest for some entries.
-        let listed = self.witnesses.len() + self.steps.len();
+        // The digests of the witnesses, the triple terms and the steps, in
+        // order and sorted. The sets of a certificate have a digest for some entries.
+        let listed = self.witnesses.len() + self.quoted.len() + self.steps.len();
         let sets = [
             self.certificate.entries(),
             self.certificate.entries(),

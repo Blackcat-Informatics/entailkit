@@ -21,10 +21,10 @@ use entailkit_rdf::GraphError;
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::{
-    Bound, Cancellation, Cause, ChaseFault, ContractError, Denial, Diagnostic, Digest, Fragment,
-    HandleError, Incompatibility, Kind, Mismatch, Models, Negation, Refused, Rejection,
-    RequestError, SourcePath, Stop, Syntax, TermError, TermStore, TheoryError, Uncertain,
-    Unsupported, Unverified,
+    Bound, Cancellation, Cause, ChaseFault, ConstructionFault, ContractError, Denial, Diagnostic,
+    Digest, Fragment, HandleError, Incompatibility, Kind, Mismatch, Models, Negation, Refused,
+    Rejection, RequestError, SourcePath, Stop, Syntax, TermError, TermStore, TheoryError,
+    Uncertain, Unsupported, Unverified,
 };
 
 /// A visit written out: the code, then each field as `name=kind:value`. A
@@ -654,6 +654,31 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
     assert_reads(TERMS);
 }
 
+/// INVARIANT: a refused construction reads as the name of its constructor
+/// and the code of its fault, with the position of the part when one part is
+/// at fault and `absent` otherwise.
+#[test]
+fn a_refused_construction_reads_with_its_documented_fields() {
+    assert_reads(&[
+        (
+            &TheoryError::Construction {
+                constructor: "quoted".into(),
+                fault: ConstructionFault::Recursive,
+            },
+            "theory-construction constructor=identifier:quoted fault=code:recursive \
+             position=absent",
+        ),
+        (
+            &TheoryError::Construction {
+                constructor: "quoted".into(),
+                fault: ConstructionFault::Part { position: 1 },
+            },
+            "theory-construction constructor=identifier:quoted fault=code:part \
+             position=unsigned:1",
+        ),
+    ]);
+}
+
 /// INVARIANT: a refusal by the account and a faulty draft have distinct
 /// codes. Both retain the nested cause.
 #[test]
@@ -968,6 +993,22 @@ fn a_chase_fault_names_its_question_or_position() {
         (
             &ChaseFault::Active { rule: 11 },
             "chase-active rule=unsigned:11",
+        ),
+        (
+            &ChaseFault::Part { quoted: 12 },
+            "chase-part quoted=unsigned:12",
+        ),
+        (
+            &ChaseFault::Same { quoted: 13 },
+            "chase-same quoted=unsigned:13",
+        ),
+        (
+            &ChaseFault::Unbuilt { quoted: 14 },
+            "chase-unbuilt quoted=unsigned:14",
+        ),
+        (
+            &ChaseFault::Unnamed { step: 15 },
+            "chase-unnamed step=unsigned:15",
         ),
     ]);
 }

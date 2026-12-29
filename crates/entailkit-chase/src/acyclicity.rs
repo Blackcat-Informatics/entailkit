@@ -298,7 +298,8 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     left.constants.iter().zip(&right.constants).all(agree)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at.
+/// Each variable of some atoms of a rule with the position it stands at. A
+/// variable that only a construction holds stands at none.
 pub(crate) fn places(
     theory: &PreparedTheory,
     rule: &Rule,
@@ -317,6 +318,12 @@ pub(crate) fn places(
         let mut constants = Vec::with_capacity(arguments.len());
         let mut variables = Vec::with_capacity(arguments.len());
         for (slot, &argument) in (0_u32..).zip(arguments) {
+            // A built triple term is a value of its own at its slot, and the
+            // values it is made of do not stand there.
+            if theory.construction(argument, width)?.is_some() {
+                constants.push(None);
+                continue;
+            }
             match theory.operand(argument, width)? {
                 Some(Operand::Constant(term)) => constants.push(Some(term)),
                 Some(Operand::Variable(variable)) => {

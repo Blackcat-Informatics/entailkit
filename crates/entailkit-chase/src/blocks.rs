@@ -221,7 +221,7 @@ impl Presumed {
         desk.memory.hold(listed, desk.meter)?;
         let given = given.iter().map(|(pattern, row)| (pattern, row.clone()));
         let given: Vec<_> = given.collect();
-        instance.add(&identities, &given, desk.meter)?;
+        instance.add(&identities, &[], &given, desk.meter)?;
         Ok(Self {
             first,
             values,
@@ -239,6 +239,8 @@ impl Presumed {
         let placeholder = |&id: &u32| match instance.value(id)? {
             Value::Constant(term) => Ok(Placeholder::Constant(term)),
             Value::Witness(issued) => self.names.get(&issued).copied().ok_or(FAULT),
+            // The instance of a block is given no triple term.
+            Value::Quoted(_) => Err(FAULT),
         };
         let listed = bytes_of::<Placeholder>(ids.len());
         desk.memory.hold(listed, desk.meter)?;

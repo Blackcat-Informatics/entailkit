@@ -1,0 +1,478 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Rules whose head builds a triple term: the value a chase makes, its
+//! identity, its equality with a triple term of the input, its check and the
+//! constructions that admission refuses.
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+
+use entailkit_chase::{State, certify, chase};
+use entailkit_core::Quantity;
+use entailkit_evidence::quoted_identity;
+
+use super::super::super::fault;
+use super::super::recursion::resumed;
+use super::super::{capped, engine, investigate, prepared, refused};
+use super::resume::survey;
+use super::{Text, closure, constant, ledger, relation, rows};
+use crate::{
+    Body, Cause, Chase, ChaseFault, ConstructionFault, Evidence, Information, Kind, Mismatch,
+    PreparedTheory, QueryRef, TheoryError, Value,
+};
+
+/// The one constructor of the tests.
+const NAME: &str = "quoted";
+
+/// A draft that declares the constructor.
+fn text() -> Text {
+    let mut text = Text::new();
+    let item = text.order.item;
+    let draft = &mut text.order.draft;
+    let mut ty = item;
+    for _ in 0..3 {
+        ty = draft.arrow(item, ty).unwrap();
+    }
+    let symbol = draft.symbol(NAME, ty).unwrap();
+    text.constructor = Some(draft.constant(symbol).unwrap());
+    draft.constructor(symbol).unwrap();
+    text
+}
+
+/// States that a constant names a triple term of the input.
+fn name(text: &mut Text, name: &str, term: &str) {
+    let [name, term] = [name, term].map(|word| text.operand(word, &BTreeMap::new()));
+    text.order.draft.names(name, term).unwrap();
+}
+
+/// A theory over named triple terms, with one question.
+fn built(
+    names: &[(&str, &str)],
+    rules: &[&str],
+    facts: &[&str],
+    question: &str,
+) -> (PreparedTheory, QueryRef) {
+    let mut text = text();
+    for (constant, term) in names {
+        name(&mut text, constant, term);
+    }
+    for rule in rules {
+        text.rule(rule);
+    }
+    for fact in facts {
+        text.fact(fact);
+    }
+    let query = text.query(question);
+    (prepared(&text.order), query)
+}
+
+/// The rows of a relation in the order the chase lists them.
+fn listed(theory: &PreparedTheory, chase: &Chase, name: &str) -> Vec<Box<[Value]>> {
+    let relation = relation(theory, name);
+    let tables = chase.tables.iter();
+    let tables = tables.filter(|table| table.relation == relation);
+    let rows = tables.flat_map(|table| &table.rows);
+    rows.map(|row| row.values.clone()).collect()
+}
+
+fn constants(theory: &PreparedTheory, names: [&str; 3]) -> [Value; 3] {
+    names.map(|name| Value::Constant(constant(theory, name)))
+}
+
+/// INVARIANT: a rule that builds a triple term from each row of a small
+/// graph has one checked row for each. The triple term that a constant names
+/// is that constant, so a rule joins what is built with what is stated. The
+/// other is a value with the three parts of its row.
+#[test]
+fn a_built_triple_term_is_accepted_and_equals_the_matching_input() {
+    let rules = ["p u v w > q (u.v.w)", "q x, k x > r x"];
+    let facts = ["p a b c", "p c d e", "k m"];
+    let (theory, query) = built(&[("m", "(c.d.e)")], &rules, &facts, "r m");
+    let report = investigate(&theory, &survey(query));
+    assert_eq!(report.information, Information::Supported);
+    let evidence = report.closure.as_ref().unwrap();
+    assert!(engine().verify(&theory, &survey(query), evidence).is_ok());
+    let chase = closure(&report);
+    assert_eq!(*chase.quoted, [constants(&theory, ["a", "b", "c"])]);
+    let mut found = listed(&theory, chase, "q");
+    found.sort_unstable();
+    let named = Value::Constant(constant(&theory, "m"));
+    assert_eq!(found, [[named].into(), [Value::Quoted(0)].into()]);
+}
+
+/// INVARIANT: a built triple term that differs from the one of the input in
+/// one part is another value, whichever part it is.
+#[test]
+fn a_built_triple_term_with_another_part_is_not_the_input() {
+    for other in ["(a.d.e)", "(c.a.e)", "(c.d.a)"] {
+        let rules = ["p u v w > q (u.v.w)", "q x, k x > r x"];
+        let facts = ["p c d e", "k m", "k a"];
+        let (theory, query) = built(&[("m", other)], &rules, &facts, "r m");
+        let report = investigate(&theory, &survey(query));
+        assert_eq!(report.information, Information::Neither);
+        let chase = closure(&report);
+        assert_eq!(*chase.quoted, [constants(&theory, ["c", "d", "e"])]);
+        assert_eq!(
+            listed(&theory, chase, "q"),
+            [Box::from([Value::Quoted(0)])],
+            "{other}"
+        );
+    }
+}
+
+/// INVARIANT: a triple term with a part that has a name of its own is equal
+/// to the input at every depth, when one rule builds the part and another
+/// the whole.
+#[test]
+fn a_nested_triple_term_equals_the_matching_input() {
+    let names = [("m", "(c.d.e)"), ("n", "(a.b.m)")];
+    let rules = ["p u v w > q (u.v.w)", "g u v, q w > h (u.v.w)"];
+    let facts = ["p c d e", "g a b", "k n"];
+    let (theory, query) = built(&names, &rules, &facts, "h n");
+    let report = investigate(&theory, &survey(query));
+    assert_eq!(report.information, Information::Supported);
+    assert!(closure(&report).quoted.is_empty());
+}
+
+/// INVARIANT: rules that build one triple term from two rows give one value,
+/// and rows that differ in one part give two.
+#[test]
+fn equal_triple_terms_are_one_value() {
+    let rules = ["p u v w > q (u.v.w)", "g u v w > q (u.v.w)"];
+    let facts = ["p a b c", "g a b c", "g a b d"];
+    let (theory, query) = built(&[], &rules, &facts, "q a");
+    let report = investigate(&theory, &survey(query));
+    let chase = closure(&report);
+    assert_eq!(chase.quoted.len(), 2);
+    assert_eq!(listed(&theory, chase, "q").len(), 2);
+}
+
+/// Evidence with a witness inside a triple term, a witness made for that
+/// triple term, and a triple term of constants.
+struct Accepted {
+    theory: PreparedTheory,
+    query: QueryRef,
+    evidence: Evidence,
+}
+
+impl Accepted {
+    fn new() -> Self {
+        let rules = [
+            "c x > s x y",
+            "s x y > q (x.a.y)",
+            "q x > h x y",
+            "p u v w > g (u.v.w)",
+        ];
+        let facts = ["c a", "p a b d", "k m"];
+        let (theory, query) = built(&[("m", "(b.b.b)")], &rules, &facts, "q a");
+        let evidence = investigate(&theory, &survey(query)).closure.unwrap();
+        Self {
+            theory,
+            query,
+            evidence,
+        }
+    }
+
+    fn chase(&self) -> &Chase {
+        match &self.evidence.body {
+            Body::Chase(chase) => chase,
+            _ => panic!("expected a chase"),
+        }
+    }
+
+    /// The one value of the one row of a relation.
+    fn value(&self, name: &str) -> Value {
+        listed(&self.theory, self.chase(), name)[0][0]
+    }
+
+    /// The place of the triple term in the one row of a relation.
+    fn place(&self, name: &str) -> usize {
+        match self.value(name) {
+            Value::Quoted(place) => usize::try_from(place).unwrap(),
+            other => panic!("expected a triple term, found {other:?}"),
+        }
+    }
+
+    fn constant(&self, name: &str) -> Value {
+        Value::Constant(constant(&self.theory, name))
+    }
+
+    /// What refuses the evidence once one part of it is changed.
+    fn after(&self, change: impl Fn(&mut Chase)) -> Mismatch {
+        let mut forged = self.evidence.clone();
+        let Body::Chase(chase) = &mut forged.body else {
+            panic!("expected a chase");
+        };
+        change(chase);
+        let unchanged = forged == self.evidence;
+        assert!(!unchanged);
+        refused(&self.theory, &survey(self.query), &forged)
+    }
+
+    /// What refuses the evidence once the row of `g` holds another value.
+    fn holding(&self, value: Value, quoted: &[[Value; 3]]) -> Mismatch {
+        let relation = relation(&self.theory, "g");
+        self.after(|chase| {
+            chase.quoted = [&*chase.quoted, quoted].concat().into();
+            rows(chase, relation, |listed| listed[0].values = [value].into());
+        })
+    }
+}
+
+/// INVARIANT: the checker builds each triple term again from the values of
+/// its firing and compares it with the row. A row whose triple term has
+/// another predicate, and one that holds a triple term of another firing or
+/// of the input, is refused.
+#[test]
+fn a_row_with_another_triple_term_than_its_firing_builds_is_refused() {
+    let held = Accepted::new();
+    let verified = engine().verify(&held.theory, &survey(held.query), &held.evidence);
+    assert!(verified.is_ok());
+    let unlisted = |found| matches!(found, Mismatch::Chase(ChaseFault::Unlisted { .. }));
+
+    // The row names a triple term that is listed beside the right one.
+    let [a, d] = ["a", "d"].map(|name| held.constant(name));
+    let next = u32::try_from(held.chase().quoted.len()).unwrap();
+    assert!(unlisted(held.holding(Value::Quoted(next), &[[a, d, d]])));
+    assert!(unlisted(held.holding(held.value("q"), &[])));
+    assert!(unlisted(held.holding(held.constant("m"), &[])));
+
+    // The predicate changes in the list itself, under the row.
+    let place = held.place("g");
+    let changed = held.after(|chase| chase.quoted[place][1] = d);
+    let unnamed = matches!(changed, Mismatch::Chase(ChaseFault::Unnamed { .. }));
+    assert!(unnamed, "{changed:?}");
+}
+
+/// INVARIANT: a triple term is no witness. A witness in the row of a triple
+/// term is refused, and so is a triple term in the row of a witness. Two
+/// lists that are at the same position name two values with two identities.
+#[test]
+fn a_triple_term_is_never_a_witness() {
+    let held = Accepted::new();
+    let listed = held.chase();
+    assert_eq!(listed.witnesses.len(), 2);
+    let inner = listed.quoted[held.place("q")][2];
+    assert!(matches!(inner, Value::Witness(_)));
+    let made = listed.witnesses.iter();
+    let made = made.filter(|witness| *witness.frontier == [held.value("q")]);
+    assert_eq!(made.count(), 1);
+
+    for witness in [0, 1] {
+        let found = held.holding(Value::Witness(witness), &[]);
+        assert!(matches!(
+            found,
+            Mismatch::Chase(ChaseFault::Unlisted { .. })
+        ));
+    }
+    let role = relation(&held.theory, "s");
+    let found = held.after(|chase| {
+        rows(chase, role, |listed| {
+            listed[0].values[1] = Value::Quoted(0);
+        });
+    });
+    assert!(matches!(
+        found,
+        Mismatch::Chase(ChaseFault::Unlisted { .. })
+    ));
+
+    let state = &mut State::default();
+    let meter = &mut ledger();
+    let survey = [held.theory.scope("survey").unwrap()];
+    let certificate = certify(&held.theory, &survey, meter).unwrap();
+    let found = chase(&held.theory, None, &survey, &certificate, state, meter).unwrap();
+    let kept = state.memory() + found.memory() + certificate.memory();
+    let kept = kept + entailkit_session::CONTROL;
+    assert_eq!(meter.levels().held().of(Quantity::Memory), kept);
+    let mut identities = state.record().witnesses.to_vec();
+    assert_eq!(identities.len(), 4);
+    identities.sort_unstable();
+    identities.dedup();
+    assert_eq!(identities.len(), 4);
+}
+
+/// INVARIANT: the list of triple terms has each value once, made of earlier
+/// values, and holds none that no firing builds. A list with two names for
+/// one triple term, or a second name for one of the input, would let equal
+/// values differ.
+#[test]
+fn a_list_of_triple_terms_that_is_not_canonical_is_refused() {
+    let held = Accepted::new();
+    let quoted = u32::try_from(held.chase().quoted.len()).unwrap();
+    let with = |parts: [Value; 3]| {
+        held.after(|chase| chase.quoted = [&*chase.quoted, &[parts]].concat().into())
+    };
+    let [b, d] = ["b", "d"].map(|name| held.constant(name));
+    let same = ChaseFault::Same { quoted }.into();
+    assert_eq!(with(held.chase().quoted[0]), same);
+    assert_eq!(with([b, b, b]), same);
+    assert_eq!(with([b, b, d]), ChaseFault::Unbuilt { quoted }.into());
+    let part = ChaseFault::Part { quoted }.into();
+    assert_eq!(with([b, b, Value::Quoted(quoted)]), part);
+    assert_eq!(with([b, b, Value::Witness(2)]), part);
+}
+
+/// INVARIANT: the identity of a triple term follows its structure. Equal
+/// parts give one identity, and another subject, predicate or object, or an
+/// exchange of two, gives another. The evidence names it by that identity.
+#[test]
+fn the_identity_of_a_triple_term_changes_with_each_part() {
+    let held = Accepted::new();
+    let digest = |name| {
+        let term = constant(&held.theory, name);
+        held.theory.terms().digest(term).unwrap()
+    };
+    let [a, b, d] = ["a", "b", "d"].map(digest);
+    let whole = quoted_identity(&[a, b, d]);
+    assert_eq!(whole, quoted_identity(&[a, b, d]));
+    for other in [[d, b, d], [a, d, d], [a, b, a], [b, a, d], [a, d, b]] {
+        assert_ne!(whole, quoted_identity(&other));
+    }
+
+    let identity = held.chase().identity(&held.theory).unwrap();
+    let place = held.place("g");
+    for part in 0..3 {
+        let mut other = held.chase().clone();
+        other.quoted[place][part] = held.constant("m");
+        assert_ne!(other.identity(&held.theory).unwrap(), identity);
+    }
+}
+
+/// INVARIANT: a chase that builds triple terms and stops at any ceiling
+/// decides nothing, and the attempt that resumes it returns the evidence of
+/// the chase that was not interrupted.
+#[test]
+fn a_resumed_construction_ends_as_an_uninterrupted_one() {
+    let held = Accepted::new();
+    let request = survey(held.query);
+    let whole = investigate(&held.theory, &request);
+    let work = whole.attempt.unwrap().work.steps;
+    for steps in (0..work).step_by(7) {
+        let stopped = investigate(&held.theory, &capped(&request, steps));
+        assert_eq!(stopped.information, Information::Undetermined);
+        let report = resumed(&held.theory, &request, stopped.continuation.unwrap());
+        assert_eq!(report.closure, whole.closure, "a ceiling of {steps} steps");
+    }
+}
+
+/// INVARIANT: admission refuses a rule that builds a triple term when what
+/// it concludes reaches its own body, at once or through other rules, since
+/// the chase of such a rule need not end. The rules that only read what it
+/// concludes are admitted.
+#[test]
+fn a_recursive_construction_is_refused_by_name() {
+    let cases: [(&[&str], usize); 3] = [
+        (&["q x > q (x.x.x)"], 0),
+        (&["g x > q x", "q x > g (x.a.b)"], 1),
+        (&["q x > g (x.a.b)", "g x > h x y", "h x y > q y"], 0),
+    ];
+    for (rules, at) in cases {
+        let mut text = text();
+        for rule in rules {
+            text.rule(rule);
+        }
+        let recursive = ConstructionFault::Recursive;
+        let expected = misbuilt(&alloc::format!("rules[{at}].head"), recursive);
+        assert_eq!(text.order.refused(), [expected], "{rules:?}");
+    }
+    let mut text = text();
+    text.rule("q x > g (x.a.b)");
+    text.rule("g x > h x");
+    assert!(text.order.prepare().is_ok());
+}
+
+/// A refusal of a construction of the constructor.
+fn misbuilt(path: &str, found: ConstructionFault) -> super::super::super::Fault {
+    let kind = match found {
+        ConstructionFault::Recursive
+        | ConstructionFault::Existential
+        | ConstructionFault::Place
+        | ConstructionFault::Part { .. } => Kind::Unsupported,
+        _ => Kind::InvalidInput,
+    };
+    let constructor = NAME.into();
+    let cause = Cause::Theory(TheoryError::Construction {
+        constructor,
+        fault: found,
+    });
+    fault(kind, path, cause)
+}
+
+/// INVARIANT: a construction stands in the head of a rule with no
+/// existential variable, over constants and variables of the body. Each
+/// other use is refused under the name of the constructor.
+#[test]
+fn a_construction_outside_its_fragment_is_refused_by_name() {
+    let cases = [
+        (
+            "q x > g (x.(x.a.b).c)",
+            ConstructionFault::Part { position: 1 },
+            "rules[0].head",
+        ),
+        (
+            "q x > g (x.a.b), h x y",
+            ConstructionFault::Existential,
+            "rules[0].head",
+        ),
+        (
+            "q (a.b.c) > g a",
+            ConstructionFault::Place,
+            "rules[0].body[0]",
+        ),
+    ];
+    for (rule, found, path) in cases {
+        let mut text = text();
+        text.rule(rule);
+        assert_eq!(text.order.refused(), [misbuilt(path, found)], "{rule}");
+    }
+    let mut stated = text();
+    stated.fact("q (a.b.c)");
+    let expected = misbuilt("claims[0].content", ConstructionFault::Place);
+    assert_eq!(stated.order.refused(), [expected]);
+}
+
+/// INVARIANT: a triple term of the input has one name and a name has one
+/// triple term, which is not a part of itself. Two names for one would make
+/// the value that a rule builds depend on a choice.
+#[test]
+fn an_ambiguous_name_of_a_triple_term_is_refused() {
+    let cases: [(&[(&str, &str)], ConstructionFault); 5] = [
+        (
+            &[("m", "(a.b.c)"), ("n", "(a.b.c)")],
+            ConstructionFault::Renamed,
+        ),
+        (
+            &[("m", "(a.b.c)"), ("m", "(a.b.d)")],
+            ConstructionFault::Renamed,
+        ),
+        (&[("m", "(a.b.m)")], ConstructionFault::Circular),
+        (
+            &[("m", "(a.b.n)"), ("n", "(a.b.m)")],
+            ConstructionFault::Circular,
+        ),
+        (&[("m", "a")], ConstructionFault::Name),
+    ];
+    for (names, found) in cases {
+        let mut text = text();
+        for (constant, term) in names {
+            name(&mut text, constant, term);
+        }
+        let last = names.len() - 1;
+        let path = alloc::format!("structures[{last}]");
+        assert_eq!(text.order.refused(), [misbuilt(&path, found)], "{names:?}");
+    }
+}
+
+/// INVARIANT: the identity of a theory covers which triple term a constant
+/// names, so evidence about one naming is about no other.
+#[test]
+fn the_snapshot_covers_the_named_triple_terms() {
+    let snapshots = ["(a.b.c)", "(a.b.d)"].map(|term| {
+        let facts = ["k m", "k c", "k d"];
+        let (theory, _) = built(&[("m", term)], &[], &facts, "k m");
+        theory.snapshot()
+    });
+    assert_ne!(snapshots[0], snapshots[1]);
+}

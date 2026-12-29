@@ -27,7 +27,7 @@ A host that handles a failure reads its code and its fields, never its text. The
 | `descriptor` | The record of one registered alternative | `facet` code, one of `syntax`, `models`, `consequence`, `truth`, `negation`, `equality`, `context`, `evolution`, `grading`, `change`, `structure`, `assurance`, `id` code, `admission` code and `evaluation` code, each one of `available`, `limited`, `planned` |
 | `unsupported-operand` | An argument of an atom that is an application or a function | `atom` record `handle`, `position` unsigned |
 | `unsupported-variable` | A variable that no body literal binds | `rule` unsigned, `variable` unsigned |
-| `unsupported-existential` | A rule with an existential variable | `rule` unsigned |
+| `unsupported-existential` | A rule with an existential variable or a construction | `rule` unsigned |
 | `unsupported-uncertified` | A rule for which no implemented criterion proves termination | `rule` unsigned |
 | `continuation` | The public identities and work of a continuation | `snapshot` bytes, `question` bytes, `steps` unsigned |
 
@@ -87,6 +87,7 @@ A continuation record identifies the snapshot and question and reports the work 
 | `theory-existential-in-body` | `TheoryError::ExistentialInBody` | `name` identifier |
 | `theory-existential-not-in-head` | `TheoryError::ExistentialNotInHead` | `name` identifier |
 | `theory-forbidden-head` | `TheoryError::ForbiddenHead` | `relation` identifier |
+| `theory-construction` | `TheoryError::Construction` | `constructor` identifier, `fault` code `constructor`, `place`, `existential`, `part`, `recursive`, `name`, `renamed` or `circular`, `position` unsigned or `absent` |
 | `theory-outside-fragment` | `TheoryError::OutsideFragment` | `fragment` code `variable-head` |
 | `theory-ceiling-reached` | `TheoryError::CeilingReached` | none |
 
@@ -212,6 +213,10 @@ A continuation record identifies the snapshot and question and reports the work 
 | `chase-pass` | `ChaseFault::Pass` | `step` unsigned |
 | `chase-satisfied` | `ChaseFault::Satisfied` | `step` unsigned |
 | `chase-active` | `ChaseFault::Active` | `rule` unsigned |
+| `chase-part` | `ChaseFault::Part` | `quoted` unsigned |
+| `chase-same` | `ChaseFault::Same` | `quoted` unsigned |
+| `chase-unbuilt` | `ChaseFault::Unbuilt` | `quoted` unsigned |
+| `chase-unnamed` | `ChaseFault::Unnamed` | `step` unsigned |
 
 ## Dependency
 

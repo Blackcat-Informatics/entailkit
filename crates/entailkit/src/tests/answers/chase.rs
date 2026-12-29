@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod binding;
+mod construction;
 mod criteria;
 mod instance;
 mod reference;
@@ -34,11 +35,14 @@ mod resume;
 /// `p a` and `r x y`, and `-` before the relation is the negative sign. The
 /// letters from `u` on are variables and the others constants. A rule is
 /// `body > head`, each a list of atoms with commas. A variable of a head
-/// that its body lacks is existential.
+/// that its body lacks is existential. An operand `(x.y.z)` builds the triple
+/// term of its three parts.
 pub(super) struct Text {
     pub(super) order: Order,
     relations: BTreeMap<Box<str>, (SymbolRef, TermRef)>,
     constants: BTreeMap<Box<str>, TermRef>,
+    /// The symbol that builds a triple term, once a test declares it.
+    constructor: Option<TermRef>,
 }
 
 impl Text {
@@ -47,6 +51,7 @@ impl Text {
             order: Order::new(),
             relations: BTreeMap::new(),
             constants: BTreeMap::new(),
+            constructor: None,
         }
     }
 
@@ -62,6 +67,28 @@ impl Text {
         })
     }
 
+    fn operand(&mut self, word: &str, variables: &BTreeMap<&str, TermRef>) -> TermRef {
+        let inner = word.strip_prefix('(');
+        if let Some(inner) = inner.and_then(|inner| inner.strip_suffix(')')) {
+            let mut depth = 0;
+            let outer = |sign: char| {
+                depth += i32::from(sign == '(') - i32::from(sign == ')');
+                sign == '.' && depth == 0
+            };
+            let parts = inner.split(outer);
+            let parts: Vec<TermRef> = parts.map(|part| self.operand(part, variables)).collect();
+            let head = self.constructor.expect("a declared constructor");
+            return self.order.draft.apply(head, &parts).unwrap();
+        }
+        let constant = self.constants.get(word);
+        let known = variables.get(word).or(constant).copied();
+        known.unwrap_or_else(|| {
+            let term = self.order.individual(word);
+            self.constants.insert(word.into(), term);
+            term
+        })
+    }
+
     fn atom(&mut self, text: &str, variables: &BTreeMap<&str, TermRef>) -> Literal {
         let text = text.trim();
         let positive = text.trim_start_matches('-');
@@ -69,13 +96,7 @@ impl Text {
         let name = words.next().unwrap();
         let mut operands = Vec::new();
         for word in words {
-            let constant = self.constants.get(word);
-            let known = variables.get(word).or(constant).copied();
-            operands.push(known.unwrap_or_else(|| {
-                let term = self.order.individual(word);
-                self.constants.insert(word.into(), term);
-                term
-            }));
+            operands.push(self.operand(word, variables));
         }
         let (_, relation) = self.relation(name, operands.len());
         let atom = self.order.draft.apply(relation, &operands).unwrap();
@@ -773,6 +794,7 @@ fn by_hand(
         question: Some(theory.terms().digest(goal).unwrap()),
         certificate: certify(theory, &[survey], &mut ledger()).unwrap(),
         witnesses: witnesses.iter().map(witness).collect(),
+        quoted: [].into(),
         steps: steps.into(),
         tables: rows.iter().map(table).collect(),
     };
@@ -1017,7 +1039,7 @@ fn a_body_that_gained_no_row_is_not_joined() {
     let found = instance.matches(&body, width, &mut meter).unwrap();
     assert_eq!(found.len(), 1);
 
-    instance.add(&[], &[], &mut meter).unwrap();
+    instance.add(&[], &[], &[], &mut meter).unwrap();
     instance.close(&mut meter).unwrap();
     let found = instance.matches(&body, width, &mut meter).unwrap();
     assert_eq!(found.len(), 0);

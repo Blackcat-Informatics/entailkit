@@ -43,9 +43,9 @@ pub(crate) fn identity(
     if let Some(term) = dictionary.constant(id) {
         return Ok(theory.terms().digest(term)?);
     }
-    let place = dictionary.witness(id);
-    let place = place.and_then(|place| usize::try_from(place).ok());
-    let identity = place.and_then(|place| dictionary.witnesses.get(place));
+    let place = usize::try_from(id).ok();
+    let place = place.and_then(|id| id.checked_sub(dictionary.constants.len()));
+    let identity = place.and_then(|place| dictionary.issued.get(place));
     identity.copied().ok_or(Halt::Failed(Mismatch::Foreign))
 }
 
