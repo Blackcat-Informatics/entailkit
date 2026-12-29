@@ -30,8 +30,8 @@ pub(crate) fn build(
     let named = named.map(|witness| 1 + witness.frontier.len());
     let copied = named.sum::<usize>().saturating_add(certificate.entries());
     // A triple term is an entry with its three parts.
-    let built = instance.quoted();
-    let copied = copied.saturating_add(built.len().saturating_mul(4));
+    #[cfg(feature = "construction-exercise")]
+    let copied = copied.saturating_add(instance.quoted().len().saturating_mul(4));
     meter.reserve(copied as u64)?;
     // The digests are those of the question, the program and the source.
     let digests = 2 + u64::from(question.is_some());
@@ -41,8 +41,8 @@ pub(crate) fn build(
     let mut memory = Scratch::default();
     memory.hold(boxed, meter)?;
     memory.hold(bytes_of::<Witness>(fired.witnesses.len()), meter)?;
-    memory.hold(bytes_of::<[Value; 3]>(built.len()), meter)?;
-    let quoted = parts(instance)?;
+    #[cfg(feature = "construction-exercise")]
+    let quoted = parts(instance, &mut memory, meter)?;
     let grounds = instance.grounds(meter)?;
     let most = grounds.len().saturating_add(fired.triggers.len());
     let listed = bytes_of::<ChaseStep>(most);
@@ -100,6 +100,7 @@ pub(crate) fn build(
         question,
         certificate: certificate.clone(),
         witnesses: fired.witnesses.as_slice().into(),
+        #[cfg(feature = "construction-exercise")]
         quoted: quoted.into(),
         steps,
         tables,
@@ -110,7 +111,13 @@ pub(crate) fn build(
 }
 
 /// The parts of each triple term that a rule built, in the order of the list.
-fn parts(instance: &Instance<'_>) -> Result<Vec<[Value; 3]>, Halt> {
+#[cfg(feature = "construction-exercise")]
+fn parts(
+    instance: &Instance<'_>,
+    memory: &mut Scratch,
+    meter: &mut dyn Meter,
+) -> Result<Vec<[Value; 3]>, Halt> {
+    memory.hold(bytes_of::<[Value; 3]>(instance.quoted().len()), meter)?;
     listed(instance.quoted().iter().map(|&(_, parts)| {
         let [subject, predicate, object] = parts;
         Ok([
@@ -147,7 +154,9 @@ impl Steps<'_> {
         self.memory.hold(size, meter)?;
         let witness = |&id: &u32| match self.instance.value(id)? {
             Value::Witness(witness) => Ok(witness),
-            Value::Constant(_) | Value::Quoted(_) => Err(Halt::Failed(Mismatch::Length)),
+            Value::Constant(_) => Err(Halt::Failed(Mismatch::Length)),
+            #[cfg(feature = "construction-exercise")]
+            Value::Quoted(_) => Err(Halt::Failed(Mismatch::Length)),
         };
         let witnesses = listed(trigger.witnesses.iter().map(witness))?;
         let step = ChaseStep::Trigger {

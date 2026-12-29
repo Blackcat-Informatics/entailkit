@@ -257,8 +257,7 @@ fn copied(premises: &[ScopeId], meter: &mut dyn Meter) -> Result<Box<[ScopeId]>,
     Ok(premises.into())
 }
 
-/// The refusal of a theory for the rule at a position that a chase alone
-/// evaluates.
+/// The refusal of a theory for its existential rule at a position.
 fn existential(rule: u32) -> Refusal {
     Mismatch::Unsupported(Unsupported::Existential { rule }).into()
 }
@@ -302,8 +301,8 @@ impl Drop for Reader<'_> {
 }
 
 impl<'a> Reader<'a> {
-    /// Opens a theory with no rule that a chase alone evaluates, for the
-    /// check of a proposal about `snapshot`.
+    /// Opens a theory with no existential rule for the check of a proposal
+    /// about `snapshot`.
     fn open(
         theory: &'a PreparedTheory,
         premises: &[ScopeId],
@@ -392,6 +391,7 @@ impl Reader<'_> {
     /// Reads the arguments of an atom of the head of a rule with `width`
     /// variables. An argument that builds a triple term is read as a variable
     /// after those of the rule and of `built`, and its parts are added there.
+    #[cfg(feature = "construction-exercise")]
     fn head(
         &mut self,
         atom: &SignedAtom,

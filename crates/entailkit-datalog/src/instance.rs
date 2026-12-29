@@ -10,10 +10,8 @@
 //! before them as settled.
 //!
 //! The rows hold ids. The constants have the first ids in the order of
-//! their digests, and each witness and each triple term that a rule built
-//! has an id after every id before it. A row of an instance can therefore
-//! hold an id that names no constant. A triple term that a constant names has
-//! the id of the constant.
+//! their digests, and each witness has an id after every id before it. A
+//! row of an instance can therefore hold an id that names no constant.
 
 use alloc::boxed::Box;
 use alloc::collections::btree_map::Entry as Slotted;
@@ -78,6 +76,7 @@ impl Pattern {
 
 /// The subject, the predicate and the object of a triple term that the head
 /// of a rule builds: the id of a constant or a variable of the rule each.
+#[cfg(feature = "construction-exercise")]
 pub type Construction = [Slot<u32>; 3];
 
 /// How a row of an [`Instance`] came to hold.
@@ -262,7 +261,30 @@ impl<'a> Instance<'a> {
         variables: usize,
         meter: &mut dyn Meter,
     ) -> Result<Pattern, Halt> {
-        Ok(self.read(atom, variables, false, meter)?.0)
+        let fault = Halt::Failed(Mismatch::Foreign);
+        meter.reserve(variables as u64)?;
+        let mut reader = Reader::new(self.theory, meter);
+        reader.memory = mem::take(&mut self.memory);
+        let mark = reader.memory.held();
+        let pattern = (|| {
+            reader
+                .memory
+                .hold(bytes_of::<bool>(variables), reader.meter)?;
+            let slots = reader.operands(atom, &mut vec![false; variables])?;
+            let node = self.index.get(&(atom.sign, atom.relation)).copied();
+            Ok(Pattern {
+                node: node.ok_or(fault)?,
+                slots: lowered(&slots, &self.passes.state.dictionary, &mut reader)?,
+            })
+        })();
+        let kept = pattern
+            .as_ref()
+            .map_or(0, |p| bytes_of::<Slot<u32>>(p.slots.capacity()));
+        reader
+            .memory
+            .rewind(mark.saturating_add(kept), reader.meter);
+        self.memory = reader.memory;
+        pattern
     }
 
     /// Reads the atom of the head of a rule with a number of variables, as
@@ -273,63 +295,51 @@ impl<'a> Instance<'a> {
     /// # Errors
     ///
     /// Returns the errors of [`Instance::pattern`].
+    #[cfg(feature = "construction-exercise")]
     pub fn head(
         &mut self,
         atom: &SignedAtom,
         variables: usize,
         meter: &mut dyn Meter,
     ) -> Result<(Pattern, Vec<Construction>), Halt> {
-        self.read(atom, variables, true, meter)
-    }
-
-    fn read(
-        &mut self,
-        atom: &SignedAtom,
-        variables: usize,
-        head: bool,
-        meter: &mut dyn Meter,
-    ) -> Result<(Pattern, Vec<Construction>), Halt> {
-        let fault = Halt::Failed(Mismatch::Foreign);
         meter.reserve(variables as u64)?;
         let mut reader = Reader::new(self.theory, meter);
         reader.memory = mem::take(&mut self.memory);
         let mark = reader.memory.held();
-        let pattern = (|| {
-            reader
-                .memory
-                .hold(bytes_of::<bool>(variables), reader.meter)?;
-            let (mut bound, mut built) = (vec![false; variables], Vec::new());
-            let slots = if head {
-                reader.head(atom, &mut bound, &mut built)?
-            } else {
-                reader.operands(atom, &mut bound)?
-            };
-            let dictionary = &self.passes.state.dictionary;
-            let listed = bytes_of::<Construction>(built.len());
-            reader.memory.hold(listed, reader.meter)?;
-            let mut constructions = Vec::with_capacity(built.len());
-            for parts in &built {
-                let parts = lowered(parts, dictionary, &mut reader)?;
-                constructions.push(Construction::try_from(parts).map_err(|_parts| FAULT)?);
-            }
-            let node = self.index.get(&(atom.sign, atom.relation)).copied();
-            let pattern = Pattern {
-                node: node.ok_or(fault)?,
-                slots: lowered(&slots, dictionary, &mut reader)?,
-            };
-            Ok((pattern, constructions))
-        })();
-        let kept = pattern
-            .as_ref()
-            .map_or(0, |(pattern, built): &(Pattern, Vec<Construction>)| {
-                bytes_of::<Slot<u32>>(pattern.slots.capacity())
-                    + bytes_of::<Construction>(built.capacity())
-            });
-        reader
-            .memory
-            .rewind(mark.saturating_add(kept), reader.meter);
+        let read = self.built(atom, variables, &mut reader);
+        let kept = read.as_ref().map_or(0, |(pattern, built)| {
+            let slots = bytes_of::<Slot<u32>>(pattern.slots.capacity());
+            slots.saturating_add(bytes_of::<Construction>(built.capacity()))
+        });
+        let kept = mark.saturating_add(kept);
+        reader.memory.rewind(kept, reader.meter);
         self.memory = reader.memory;
-        pattern
+        read
+    }
+
+    #[cfg(feature = "construction-exercise")]
+    fn built(
+        &self,
+        atom: &SignedAtom,
+        variables: usize,
+        reader: &mut Reader<'_, '_>,
+    ) -> Result<(Pattern, Vec<Construction>), Halt> {
+        let flags = bytes_of::<bool>(variables);
+        reader.memory.hold(flags, reader.meter)?;
+        let mut built = Vec::new();
+        let slots = reader.head(atom, &mut vec![false; variables], &mut built)?;
+        let dictionary = &self.passes.state.dictionary;
+        let listed = bytes_of::<Construction>(built.len());
+        reader.memory.hold(listed, reader.meter)?;
+        let mut constructions = Vec::with_capacity(built.len());
+        for parts in &built {
+            let parts = lowered(parts, dictionary, reader)?;
+            constructions.push(Construction::try_from(parts).map_err(|_parts| FAULT)?);
+        }
+        let node = self.index.get(&(atom.sign, atom.relation)).copied();
+        let node = node.ok_or(Halt::Failed(Mismatch::Foreign))?;
+        let slots = lowered(&slots, dictionary, reader)?;
+        Ok((Pattern { node, slots }, constructions))
     }
 
     /// Adds every row that follows from the rows by the rules with no
@@ -476,7 +486,7 @@ impl<'a> Instance<'a> {
     }
 
     /// The content identity of the value with an id: the digest of a
-    /// constant, or the identity its witness or its triple term was given.
+    /// constant, or the identity its witness was given.
     ///
     /// # Errors
     ///
@@ -486,7 +496,7 @@ impl<'a> Instance<'a> {
     }
 
     /// The value with an id. A witness is named by the number of witnesses
-    /// issued before it, and a triple term by the number of triple terms.
+    /// issued before it.
     ///
     /// # Errors
     ///
@@ -495,15 +505,14 @@ impl<'a> Instance<'a> {
         let dictionary = &self.passes.state.dictionary;
         let witness = dictionary.witness(id).map(Value::Witness);
         let constant = dictionary.constant(id).map(Value::Constant);
-        let quoted = dictionary.built(id).map(Value::Quoted);
-        constant
-            .or(witness)
-            .or(quoted)
-            .ok_or(Halt::Failed(Mismatch::Foreign))
+        #[cfg(feature = "construction-exercise")]
+        let witness = witness.or(dictionary.built(id).map(Value::Quoted));
+        constant.or(witness).ok_or(Halt::Failed(Mismatch::Foreign))
     }
 
     /// The triple terms that rules built, in the order of their ids: the id
     /// of each with those of its subject, its predicate and its object.
+    #[cfg(feature = "construction-exercise")]
     #[must_use]
     pub fn quoted(&self) -> &[(u32, [u32; 3])] {
         &self.passes.state.dictionary.quoted
@@ -512,6 +521,7 @@ impl<'a> Instance<'a> {
     /// Every triple term with an id: those that constants name, and then
     /// those that rules built, as [`Instance::quoted`] gives them. No two have
     /// the same parts.
+    #[cfg(feature = "construction-exercise")]
     pub fn structures(&self) -> impl Iterator<Item = (u32, [u32; 3])> {
         let dictionary = &self.passes.state.dictionary;
         let named = self.theory.structures().iter().filter_map(|named| {
@@ -528,6 +538,7 @@ impl<'a> Instance<'a> {
     }
 
     /// The number of the triple terms of [`Instance::structures`], at most.
+    #[cfg(feature = "construction-exercise")]
     #[must_use]
     pub fn structured(&self) -> usize {
         self.theory.structures().len() + self.quoted().len()
@@ -543,6 +554,7 @@ impl<'a> Instance<'a> {
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
+    #[cfg(feature = "construction-exercise")]
     pub fn construct(
         &self,
         solutions: &Solutions,
@@ -570,8 +582,8 @@ impl<'a> Instance<'a> {
         Ok(found)
     }
 
-    /// The id that the first of the next new values gets. The others follow
-    /// it.
+    /// The id that the first of the next new witnesses gets. The others
+    /// follow it.
     ///
     /// # Errors
     ///
@@ -582,18 +594,40 @@ impl<'a> Instance<'a> {
 
     const fn issued(&self) -> usize {
         let dictionary = &self.passes.state.dictionary;
-        dictionary.constants.len() + dictionary.issued.len()
+        dictionary.constants.len() + dictionary.witnesses.len()
     }
 
-    /// Opens the next pass with some new values, by their identities in the
-    /// order of their ids, and some rows, each of the relation of an atom. A
-    /// row that holds already, or that an earlier one of them gives, adds no
-    /// fact.
+    /// Opens the next pass as [`Instance::add`] does, with some triple terms
+    /// that rules built among the new witnesses. Each is listed by its id, in
+    /// the order of the ids, and by those of its parts, which no other has. A
+    /// refused reservation adds nothing.
     ///
-    /// The values that `quoted` lists, in the order of their ids, are triple
-    /// terms, and no other has their parts. The other values are witnesses.
-    /// The values and the rows are added together. A refused reservation adds
-    /// none of them.
+    /// # Errors
+    ///
+    /// Returns the errors of [`Instance::add`].
+    #[cfg(feature = "construction-exercise")]
+    pub fn add_built(
+        &mut self,
+        witnesses: &[Digest],
+        quoted: &[(u32, [u32; 3])],
+        rows: &Given<'_>,
+        meter: &mut dyn Meter,
+    ) -> Result<(), Halt> {
+        let listed = &mut self.passes.state.dictionary.quoted;
+        grow(listed, quoted.len(), meter)?;
+        self.add(witnesses, rows, meter)?;
+        let listed = &mut self.passes.state.dictionary.quoted;
+        listed.extend_from_slice(quoted);
+        Ok(())
+    }
+
+    /// Opens the next pass with some new witnesses, by their identities in
+    /// the order of their ids, and some rows, each of the relation of an
+    /// atom. A row that holds already, or that an earlier one of them gives,
+    /// adds no fact.
+    ///
+    /// The witnesses and the rows are added together. A refused reservation
+    /// adds none of them.
     ///
     /// # Errors
     ///
@@ -603,7 +637,6 @@ impl<'a> Instance<'a> {
     pub fn add(
         &mut self,
         witnesses: &[Digest],
-        quoted: &[(u32, [u32; 3])],
         rows: &Given<'_>,
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
@@ -640,9 +673,8 @@ impl<'a> Instance<'a> {
         let new = first.saturating_sub(passes.state.facts.len());
         grow(&mut passes.state.facts, new, meter)?;
         grow(&mut passes.starts, 1, meter)?;
-        let issued = &mut passes.state.dictionary.issued;
+        let issued = &mut passes.state.dictionary.witnesses;
         grow(issued, witnesses.len(), meter)?;
-        grow(&mut passes.state.dictionary.quoted, quoted.len(), meter)?;
         // Every step is reserved, so the pass opens whole.
         self.join(meter);
         let passes = &mut *self.passes;
@@ -656,8 +688,7 @@ impl<'a> Instance<'a> {
             passes.state.record(entries, meter);
         }
         let dictionary = &mut passes.state.dictionary;
-        dictionary.issued.extend_from_slice(witnesses);
-        dictionary.quoted.extend_from_slice(quoted);
+        dictionary.witnesses.extend_from_slice(witnesses);
         passes.given = passes.given.saturating_add(rows.len());
         passes.state.stratum = 0;
         // Past the seed, a rule that reads no row is not applied again.

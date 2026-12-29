@@ -159,6 +159,7 @@ pub(super) fn structural(theory: &PreparedTheory, chase: &Chase) -> Rows {
             other => panic!("value {other:?} is no constant"),
         },
         Value::Witness(place) => witnesses[usize::try_from(place).unwrap()].clone(),
+        #[cfg(feature = "construction-exercise")]
         Value::Quoted(_) => panic!("no rule of the reference builds a triple term"),
     };
     for witness in &chase.witnesses {

@@ -36,13 +36,14 @@ mod resume;
 /// `p a` and `r x y`, and `-` before the relation is the negative sign. The
 /// letters from `u` on are variables and the others constants. A rule is
 /// `body > head`, each a list of atoms with commas. A variable of a head
-/// that its body lacks is existential. An operand `(x.y.z)` builds the triple
-/// term of its three parts.
+/// that its body lacks is existential. With the construction
+/// exercise an operand `(x.y.z)` builds the triple term of its three parts.
 pub(super) struct Text {
     pub(super) order: Order,
     relations: BTreeMap<Box<str>, (SymbolRef, TermRef)>,
     constants: BTreeMap<Box<str>, TermRef>,
     /// The symbol that builds a triple term, once a test declares it.
+    #[cfg(feature = "construction-exercise")]
     constructor: Option<TermRef>,
 }
 
@@ -52,6 +53,7 @@ impl Text {
             order: Order::new(),
             relations: BTreeMap::new(),
             constants: BTreeMap::new(),
+            #[cfg(feature = "construction-exercise")]
             constructor: None,
         }
     }
@@ -69,8 +71,11 @@ impl Text {
     }
 
     fn operand(&mut self, word: &str, variables: &BTreeMap<&str, TermRef>) -> TermRef {
-        let inner = word.strip_prefix('(');
-        if let Some(inner) = inner.and_then(|inner| inner.strip_suffix(')')) {
+        #[cfg(feature = "construction-exercise")]
+        if let Some(inner) = word
+            .strip_prefix('(')
+            .and_then(|inner| inner.strip_suffix(')'))
+        {
             let mut depth = 0;
             let outer = |sign: char| {
                 depth += i32::from(sign == '(') - i32::from(sign == ')');
@@ -795,6 +800,7 @@ fn by_hand(
         question: Some(theory.terms().digest(goal).unwrap()),
         certificate: certify(theory, &[survey], &mut ledger()).unwrap(),
         witnesses: witnesses.iter().map(witness).collect(),
+        #[cfg(feature = "construction-exercise")]
         quoted: [].into(),
         steps: steps.into(),
         tables: rows.iter().map(table).collect(),
@@ -1040,7 +1046,7 @@ fn a_body_that_gained_no_row_is_not_joined() {
     let found = instance.matches(&body, width, &mut meter).unwrap();
     assert_eq!(found.len(), 1);
 
-    instance.add(&[], &[], &[], &mut meter).unwrap();
+    instance.add(&[], &[], &mut meter).unwrap();
     instance.close(&mut meter).unwrap();
     let found = instance.matches(&body, width, &mut meter).unwrap();
     assert_eq!(found.len(), 0);

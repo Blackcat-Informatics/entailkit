@@ -33,7 +33,8 @@ pub struct Terminating {
 }
 
 impl Terminating {
-    /// The identity of the rules and the never-derive declarations.
+    /// The identity of the rules and the never-derive declarations, and of the
+    /// constructor of triple terms when the theory has one.
     #[must_use]
     pub const fn program(&self) -> Digest {
         self.program
@@ -289,8 +290,7 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     !left.constants.iter().zip(&right.constants).any(differ)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at. A
-/// variable that only a construction holds stands at none.
+/// Each variable of some atoms of a rule with the position it stands at.
 pub(crate) fn places(
     reader: &mut Reader<'_>,
     atoms: &[SignedAtom],
@@ -299,8 +299,10 @@ pub(crate) fn places(
     let mut places = Places::new();
     for atom in atoms {
         // The operands stay held with the places until the caller is done.
-        let width = count(law.variables.len());
-        let operands = reader.head(atom, width, &mut Vec::new())?;
+        #[cfg(feature = "construction-exercise")]
+        let operands = reader.head(atom, count(law.variables.len()), &mut Vec::new())?;
+        #[cfg(not(feature = "construction-exercise"))]
+        let operands = reader.pattern(atom, count(law.variables.len()))?;
         let constant = |operand: &Operand| match *operand {
             Operand::Constant(term) => Some(term),
             Operand::Variable(_) => None,
@@ -308,9 +310,11 @@ pub(crate) fn places(
         for (slot, operand) in (0_u32..).zip(&operands) {
             // The criteria state nothing of a construction. Its slot is read
             // as one that holds no variable.
-            if let Operand::Variable(variable) = *operand
-                && variable < width
-            {
+            #[cfg(feature = "construction-exercise")]
+            if matches!(*operand, Operand::Variable(at) if at >= count(law.variables.len())) {
+                continue;
+            }
+            if let Operand::Variable(variable) = *operand {
                 reader.meter.reserve(operands.len() as u64)?;
                 reader.hold(bytes_of::<Option<TermId>>(operands.len()))?;
                 reader.grow(&mut places)?;

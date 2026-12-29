@@ -352,6 +352,7 @@ impl<'p, 'a> Reading<'p, 'a> {
                 Node::Blank(at(&self.labels, witness).ok_or(FOREIGN)?.clone())
             }
             // No rule of a program builds a triple term.
+            #[cfg(feature = "construction-exercise")]
             Value::Quoted(_) => return Err(FOREIGN),
             Value::Constant(term) => {
                 let term = self.program.rdf_term(self.theory, term)?.ok_or(FOREIGN)?;

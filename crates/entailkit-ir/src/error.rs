@@ -19,6 +19,7 @@ pub enum Fragment {
 }
 
 /// Why a construction of a triple term was not admitted.
+#[cfg(feature = "construction-exercise")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConstructionFault {
     /// The constructor does not take three arguments to the member of a
@@ -46,6 +47,7 @@ pub enum ConstructionFault {
     Circular,
 }
 
+#[cfg(feature = "construction-exercise")]
 impl ConstructionFault {
     /// The stable code that a structured error reports for the fault.
     const fn code(self) -> &'static str {
@@ -70,6 +72,7 @@ impl ConstructionFault {
     }
 }
 
+#[cfg(feature = "construction-exercise")]
 impl fmt::Display for ConstructionFault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
@@ -158,6 +161,7 @@ pub enum TheoryError {
         relation: Box<str>,
     },
     /// A construction of a triple term is not admitted.
+    #[cfg(feature = "construction-exercise")]
     Construction {
         /// The name of the constructor.
         constructor: Box<str>,
@@ -181,15 +185,18 @@ impl TheoryError {
             | Self::OutsideFragment(_)
             | Self::DisjunctiveHead
             | Self::EmptyHead
-            | Self::NegationAsFailure
-            | Self::Construction {
-                fault:
-                    ConstructionFault::Place
-                    | ConstructionFault::Existential
-                    | ConstructionFault::Part { .. }
-                    | ConstructionFault::Recursive,
-                ..
-            } => Kind::Unsupported,
+            | Self::NegationAsFailure => Kind::Unsupported,
+            #[cfg(feature = "construction-exercise")]
+            Self::Construction { fault, .. } => match fault {
+                ConstructionFault::Place
+                | ConstructionFault::Existential
+                | ConstructionFault::Part { .. }
+                | ConstructionFault::Recursive => Kind::Unsupported,
+                ConstructionFault::Constructor
+                | ConstructionFault::Name
+                | ConstructionFault::Renamed
+                | ConstructionFault::Circular => Kind::InvalidInput,
+            },
             Self::ForbiddenHead { .. } => Kind::Refused,
             Self::Handle(_)
             | Self::ConflictingSymbol { .. }
@@ -201,8 +208,7 @@ impl TheoryError {
             | Self::NegationNotSelected
             | Self::UnboundHeadVariable { .. }
             | Self::ExistentialInBody { .. }
-            | Self::ExistentialNotInHead { .. }
-            | Self::Construction { .. } => Kind::InvalidInput,
+            | Self::ExistentialNotInHead { .. } => Kind::InvalidInput,
         }
     }
 
@@ -267,6 +273,7 @@ impl fmt::Display for TheoryError {
             Self::ForbiddenHead { relation } => {
                 write!(formatter, "relation `{relation}` is declared never derived")
             }
+            #[cfg(feature = "construction-exercise")]
             Self::Construction { constructor, fault } => {
                 write!(formatter, "constructor `{constructor}` {fault}")
             }
@@ -289,42 +296,59 @@ impl Fragment {
     }
 }
 
+/// Visits the variants of [`TheoryError`], and the variants that a build adds.
+macro_rules! theory_faults {
+    ($($more:tt)*) => {
+        thin_rust_error::error_visit! {
+            Handle(error) => "theory-handle" { "cause" => Cause(error) },
+            OrderExceeded { order, limit } => "theory-order-exceeded" {
+                "order" => Unsigned(u128::from(*order)),
+                "limit" => Unsigned(u128::from(*limit)),
+            },
+            ConflictingSymbol { name } => "theory-conflicting-symbol" {
+                "name" => Identifier(name),
+            },
+            IllSorted => "theory-ill-sorted" {},
+            WrongArity { accepted, given } => "theory-wrong-arity" {
+                "accepted" => Unsigned(u128::from(*accepted)),
+                "given" => Unsigned(u128::from(*given)),
+            },
+            NotProposition => "theory-not-proposition" {},
+            FreeVariable { name } => "theory-free-variable" { "name" => Identifier(name) },
+            RepeatedVariable { name } => "theory-repeated-variable" {
+                "name" => Identifier(name),
+            },
+            NegationNotSelected => "theory-negation-not-selected" {},
+            DisjunctiveHead => "theory-disjunctive-head" {},
+            EmptyHead => "theory-empty-head" {},
+            NegationAsFailure => "theory-negation-as-failure" {},
+            UnboundHeadVariable { name } => "theory-unbound-head-variable" {
+                "name" => Identifier(name),
+            },
+            ExistentialInBody { name } => "theory-existential-in-body" {
+                "name" => Identifier(name),
+            },
+            ExistentialNotInHead { name } => "theory-existential-not-in-head" {
+                "name" => Identifier(name),
+            },
+            ForbiddenHead { relation } => "theory-forbidden-head" {
+                "relation" => Identifier(relation),
+            },
+            OutsideFragment(fragment) => "theory-outside-fragment" {
+                "fragment" => Code(fragment.code()),
+            },
+            CeilingReached => "theory-ceiling-reached" {},
+            $($more)*
+        }
+    };
+}
+
 impl StructuredError for TheoryError {
-    thin_rust_error::error_visit! {
-        Handle(error) => "theory-handle" { "cause" => Cause(error) },
-        OrderExceeded { order, limit } => "theory-order-exceeded" {
-            "order" => Unsigned(u128::from(*order)),
-            "limit" => Unsigned(u128::from(*limit)),
-        },
-        ConflictingSymbol { name } => "theory-conflicting-symbol" {
-            "name" => Identifier(name),
-        },
-        IllSorted => "theory-ill-sorted" {},
-        WrongArity { accepted, given } => "theory-wrong-arity" {
-            "accepted" => Unsigned(u128::from(*accepted)),
-            "given" => Unsigned(u128::from(*given)),
-        },
-        NotProposition => "theory-not-proposition" {},
-        FreeVariable { name } => "theory-free-variable" { "name" => Identifier(name) },
-        RepeatedVariable { name } => "theory-repeated-variable" {
-            "name" => Identifier(name),
-        },
-        NegationNotSelected => "theory-negation-not-selected" {},
-        DisjunctiveHead => "theory-disjunctive-head" {},
-        EmptyHead => "theory-empty-head" {},
-        NegationAsFailure => "theory-negation-as-failure" {},
-        UnboundHeadVariable { name } => "theory-unbound-head-variable" {
-            "name" => Identifier(name),
-        },
-        ExistentialInBody { name } => "theory-existential-in-body" {
-            "name" => Identifier(name),
-        },
-        ExistentialNotInHead { name } => "theory-existential-not-in-head" {
-            "name" => Identifier(name),
-        },
-        ForbiddenHead { relation } => "theory-forbidden-head" {
-            "relation" => Identifier(relation),
-        },
+    #[cfg(not(feature = "construction-exercise"))]
+    theory_faults! {}
+
+    #[cfg(feature = "construction-exercise")]
+    theory_faults! {
         Construction { constructor, fault } => "theory-construction" {
             "constructor" => Identifier(constructor),
             "fault" => Code(fault.code()),
@@ -332,10 +356,6 @@ impl StructuredError for TheoryError {
                 ErrorValue::Unsigned(u128::from(position))
             })),
         },
-        OutsideFragment(fragment) => "theory-outside-fragment" {
-            "fragment" => Code(fragment.code()),
-        },
-        CeilingReached => "theory-ceiling-reached" {},
     }
 }
 

@@ -11,15 +11,18 @@ use alloc::vec::Vec;
 use entailkit_core::{
     Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes, total,
 };
-use entailkit_datalog::{Construction, Halt, Instance, Pattern};
-use entailkit_evidence::{
-    Meter, Mismatch, Unsupported, Value, Witness, quoted_identity, witness_identity,
-};
+#[cfg(feature = "construction-exercise")]
+use entailkit_datalog::Construction;
+use entailkit_datalog::{Halt, Instance, Pattern};
+#[cfg(feature = "construction-exercise")]
+use entailkit_evidence::quoted_identity;
+use entailkit_evidence::{Meter, Mismatch, Unsupported, Value, Witness, witness_identity};
 use entailkit_ir::PreparedTheory;
+#[cfg(feature = "construction-exercise")]
+use entailkit_ir::Rule;
 use entailkit_relations::{Probe, Records, Run, Slot, Solutions};
 
-/// An existential rule, or a rule that builds triple terms, read for the
-/// chase.
+/// An existential rule read for the chase.
 pub(crate) struct Law {
     /// The position of the rule in the theory.
     pub(crate) rule: u32,
@@ -33,10 +36,11 @@ pub(crate) struct Law {
     head: Vec<Pattern>,
     /// The triple terms that the head builds. The head holds each as a
     /// variable after those of the rule.
+    #[cfg(feature = "construction-exercise")]
     built: Vec<Construction>,
 }
 
-/// Reads the rules that a chase fires in the order of their identities. Rules of
+/// Reads the existential rules in the order of their identities. Rules of
 /// one identity are one rule, and the first position names it.
 pub(crate) fn laws(
     theory: &PreparedTheory,
@@ -47,38 +51,43 @@ pub(crate) fn laws(
     let mut found = BTreeMap::new();
     for (position, rule) in (0_u32..).zip(theory.rules()) {
         meter.reserve(1)?;
+        #[cfg(feature = "construction-exercise")]
         if rule.definite_head().is_some() || found.contains_key(&rule.identity) {
+            continue;
+        }
+        #[cfg(not(feature = "construction-exercise"))]
+        if rule.existentials == 0 || found.contains_key(&rule.identity) {
             continue;
         }
         let width = rule.variables.len();
         memory.enter::<(Digest, Law), _>(found.len(), meter)?;
         let atoms = rule.body.len().saturating_add(rule.head.len());
         memory.hold(bytes_of::<Pattern>(atoms), meter)?;
-        let mut body = Vec::with_capacity(rule.body.len());
-        for atom in &rule.body {
-            body.push(instance.pattern(atom, width, meter)?);
-        }
-        let mut head = Vec::with_capacity(rule.head.len());
-        // A rule that builds a triple term has one head atom.
-        let mut built = Vec::new();
-        for atom in &rule.head {
-            if rule.constructions == 0 {
-                head.push(instance.pattern(atom, width, meter)?);
-                continue;
+        let mut read = |atoms: &[_]| -> Result<Vec<Pattern>, Halt> {
+            let mut read = Vec::with_capacity(atoms.len());
+            for atom in atoms {
+                read.push(instance.pattern(atom, width, meter)?);
             }
-            let (pattern, constructions) = instance.head(atom, width, meter)?;
-            head.push(pattern);
-            memory.hold(bytes_of::<Construction>(constructions.len()), meter)?;
-            built.extend(constructions);
-        }
+            Ok(read)
+        };
+        #[cfg(not(feature = "construction-exercise"))]
+        let (body, head) = (read(&rule.body)?, read(&rule.head)?);
+        #[cfg(feature = "construction-exercise")]
+        let body = read(&rule.body)?;
+        #[cfg(feature = "construction-exercise")]
+        let (head, built) = if rule.constructions == 0 {
+            (read(&rule.head)?, Vec::new())
+        } else {
+            building(rule, instance, memory, meter)?
+        };
         // The variables of the body, those of the head and the frontier.
         let slots = body.iter().chain(&head).map(|atom| atom.slots().len());
-        let slots = slots.sum::<usize>().saturating_add(3 * built.len());
-        let sets = gather_bytes::<u32>(slots).saturating_mul(2);
+        let sets = gather_bytes::<u32>(slots.sum()).saturating_mul(2);
         let listed = lists_bytes::<u32>(1, width);
         memory.hold(sets.saturating_add(listed), meter)?;
-        let (bound, mut used) = (variables(&body), variables(&head));
-        used.extend(built.iter().flatten().copied().filter_map(variable));
+        let (bound, used) = (variables(&body), variables(&head));
+        #[cfg(feature = "construction-exercise")]
+        let used = parted(used, &built, memory, meter)?;
         let universals = rule.universals();
         if let Some(variable) = (0..universals).find(|variable| !bound.contains(variable)) {
             let rule = position;
@@ -92,6 +101,7 @@ pub(crate) fn laws(
             frontier: used.range(..universals).copied().collect(),
             body,
             head,
+            #[cfg(feature = "construction-exercise")]
             built,
         };
         found.insert(rule.identity, law);
@@ -102,18 +112,50 @@ pub(crate) fn laws(
     Ok(laws)
 }
 
+/// Reads the head of a rule that builds triple terms, with those.
+#[cfg(feature = "construction-exercise")]
+fn building(
+    rule: &Rule,
+    instance: &mut Instance<'_>,
+    memory: &mut Scratch,
+    meter: &mut dyn Meter,
+) -> Result<(Vec<Pattern>, Vec<Construction>), Halt> {
+    let mut head = Vec::with_capacity(rule.head.len());
+    let mut built = Vec::new();
+    for atom in &rule.head {
+        let (pattern, constructions) = instance.head(atom, rule.variables.len(), meter)?;
+        head.push(pattern);
+        memory.grow(&mut built, constructions.len(), meter)?;
+        built.extend(constructions);
+    }
+    Ok((head, built))
+}
+
+/// Adds the variables that some triple terms are made of to those of a head.
+#[cfg(feature = "construction-exercise")]
+fn parted(
+    mut used: BTreeSet<u32>,
+    built: &[Construction],
+    memory: &mut Scratch,
+    meter: &mut dyn Meter,
+) -> Result<BTreeSet<u32>, Halt> {
+    let parts = built.len().saturating_mul(3);
+    memory.hold(gather_bytes::<u32>(parts).saturating_mul(2), meter)?;
+    used.extend(built.iter().flatten().filter_map(|slot| match *slot {
+        Slot::Constant(_) => None,
+        Slot::Variable(variable) => Some(variable),
+    }));
+    Ok(used)
+}
+
 /// The variables of some atoms.
 fn variables(atoms: &[Pattern]) -> BTreeSet<u32> {
     let slots = atoms.iter().flat_map(Pattern::slots);
-    slots.copied().filter_map(variable).collect()
-}
-
-/// The variable of a slot.
-const fn variable(slot: Slot<u32>) -> Option<u32> {
-    match slot {
+    let variable = |slot: &Slot<u32>| match *slot {
         Slot::Constant(_) => None,
         Slot::Variable(variable) => Some(variable),
-    }
+    };
+    slots.filter_map(variable).collect()
 }
 
 /// A trigger that is active in the instance of a pass, with one way its
@@ -127,6 +169,7 @@ pub(crate) struct Trigger<'a> {
     /// The id of the witness of each existential variable.
     pub(crate) witnesses: Vec<u32>,
     /// The id of each triple term that the head builds.
+    #[cfg(feature = "construction-exercise")]
     built: Vec<u32>,
 }
 
@@ -135,10 +178,13 @@ impl Trigger<'_> {
     fn value(&self, variable: u32) -> Option<u32> {
         let place = usize::try_from(variable).ok()?;
         let values = self.substitution.iter().chain(&self.witnesses);
-        values.chain(&self.built).copied().nth(place)
+        #[cfg(feature = "construction-exercise")]
+        let values = values.chain(&self.built);
+        values.copied().nth(place)
     }
 
     /// The ids of the parts of a triple term that the head builds.
+    #[cfg(feature = "construction-exercise")]
     fn parts(&self, [subject, predicate, object]: Construction) -> Option<[u32; 3]> {
         let id = |slot| match slot {
             Slot::Constant(id) => Some(id),
@@ -246,6 +292,7 @@ impl Law {
                 substitution,
                 premises,
                 witnesses: Vec::with_capacity(self.width.saturating_sub(self.universals)),
+                #[cfg(feature = "construction-exercise")]
                 built: Vec::new(),
             });
         }
@@ -258,8 +305,8 @@ impl Law {
     }
 
     /// Marks each frontier of a run that has values of the existential
-    /// variables under which every head atom is a row. A triple term that
-    /// has no id is in no row. There is one mark for each frontier.
+    /// variables under which every head atom is a row. There is one mark for
+    /// each frontier.
     fn satisfied(
         &self,
         instance: &Instance<'_>,
@@ -269,16 +316,22 @@ impl Law {
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
         meter.reserve(1)?;
+        #[cfg(feature = "construction-exercise")]
         let start = Solutions::start(self.width.saturating_add(self.built.len()), meter)?;
+        #[cfg(not(feature = "construction-exercise"))]
+        let start = Solutions::start(self.width, meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
         let bytes = start.memory();
         drop(start);
         meter.release(Quantity::Memory, bytes);
-        let first = u32::try_from(self.width).unwrap_or(u32::MAX);
-        for (variable, &parts) in (first..).zip(&self.built) {
+        // A triple term that has no id is in no row.
+        #[cfg(feature = "construction-exercise")]
+        for (variable, &parts) in (0_u32..).zip(&self.built) {
             if solutions.is_empty() {
                 break;
             }
+            let first = u32::try_from(self.width).unwrap_or(u32::MAX);
+            let variable = first.saturating_add(variable);
             let next = instance.construct(&solutions, parts, variable, meter)?;
             meter.release(Quantity::Memory, solutions.memory());
             solutions = next;
@@ -391,8 +444,7 @@ impl Fired {
     /// leaves the record and the instance as they were.
     ///
     /// The witnesses of one pass get their ids in the order of their
-    /// identities, so an id follows the content of the theory. The new triple
-    /// terms of the pass follow them in the same order.
+    /// identities, so an id follows the content of the theory.
     pub(crate) fn fire(
         &mut self,
         mut active: Vec<Trigger<'_>>,
@@ -423,18 +475,15 @@ impl Fired {
             let trigger = active.get_mut(place).ok_or(fault)?;
             trigger.witnesses.push(id);
         }
-        let next = usize::try_from(first).ok();
-        let next = next.and_then(|first| u32::try_from(first + created.len()).ok());
-        let mut identities = identities;
-        let next = next.ok_or(fault)?;
-        let quoted = build(
-            &mut active,
-            next,
-            &mut identities,
-            instance,
-            &mut scratch,
-            meter,
-        )?;
+        #[cfg(feature = "construction-exercise")]
+        let (identities, quoted) = {
+            let number = u32::try_from(created.len()).map_err(|_overflow| fault)?;
+            let next = first.checked_add(number).ok_or(fault)?;
+            let mut identities = identities;
+            let ids = &mut identities;
+            let quoted = build(&mut active, next, ids, instance, &mut scratch, meter)?;
+            (identities, quoted)
+        };
         let mut rows = Vec::with_capacity(given);
         let mut heads = Vec::with_capacity(given);
         for (place, trigger) in (self.triggers.len()..).zip(&active) {
@@ -445,7 +494,10 @@ impl Fired {
                 heads.push((place, atom));
             }
         }
-        instance.add(&identities, &quoted, &rows, meter)?;
+        #[cfg(feature = "construction-exercise")]
+        instance.add_built(&identities, &quoted, &rows, meter)?;
+        #[cfg(not(feature = "construction-exercise"))]
+        instance.add(&identities, &rows, meter)?;
         let fired = active.iter().map(|trigger| {
             let values = trigger
                 .law
@@ -477,6 +529,7 @@ impl Fired {
 /// order of their identities, which are added to the list. Returns the new
 /// ones. Each rests on values of earlier passes alone, because a rule with a
 /// construction has no witness.
+#[cfg(feature = "construction-exercise")]
 fn build(
     active: &mut [Trigger<'_>],
     next: u32,

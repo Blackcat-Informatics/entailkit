@@ -34,7 +34,15 @@ entailkit-theories = { workspace = true }
 [features]
 # Builds the tests that run constructions of triple terms. No contract admits
 # a construction, so no other package enables it.
-construction-exercise = ["entailkit-ir/construction-exercise"]
+construction-exercise = [
+    "entailkit-chase/construction-exercise",
+    "entailkit-core/construction-exercise",
+    "entailkit-datalog/construction-exercise",
+    "entailkit-entailment/construction-exercise",
+    "entailkit-evidence/construction-exercise",
+    "entailkit-ir/construction-exercise",
+    "entailkit-kernel/construction-exercise",
+]
 
 [lints]
 workspace = true

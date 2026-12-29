@@ -24,5 +24,10 @@ entailkit-terms = { workspace = true }
 entailkit-theories = { workspace = true }
 thin-rust-error = { workspace = true }
 
+[features]
+# Builds the construction exercise of the engine tests. The package `entailkit`
+# enables it in every package together.
+construction-exercise = []
+
 [lints]
 workspace = true

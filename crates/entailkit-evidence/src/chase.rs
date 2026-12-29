@@ -43,6 +43,7 @@ pub enum Value {
     /// evidence, which a rule built. A triple term that a constant of the
     /// theory names is that constant and never this. Equal triple terms are
     /// therefore equal values.
+    #[cfg(feature = "construction-exercise")]
     Quoted(u32),
 }
 
@@ -60,7 +61,7 @@ pub struct Witness {
     pub variable: u32,
     /// The value of each universal variable that the head uses, in the
     /// order of the variable list of the rule. A witness here is earlier in
-    /// the list, and a triple term here is made without this witness.
+    /// the list.
     pub frontier: Box<[Value]>,
 }
 
@@ -81,9 +82,8 @@ pub enum ChaseStep {
         /// One earlier step for each body literal, in body order.
         premises: Box<[u32]>,
     },
-    /// The firing of a rule with existential variables, or of one whose head
-    /// builds a triple term, which has no witness. It concludes no row by
-    /// itself: its [`ChaseStep::Head`] steps do.
+    /// The firing of a rule with existential variables. It concludes no row
+    /// by itself: its [`ChaseStep::Head`] steps do.
     Trigger {
         /// The position of the rule in the theory.
         rule: u32,
@@ -155,6 +155,7 @@ pub struct Chase {
     /// The subject, the predicate and the object of each triple term that a
     /// rule built. Each names only earlier ones, no two are equal and no
     /// constant of the theory names one.
+    #[cfg(feature = "construction-exercise")]
     pub quoted: Box<[[Value; 3]]>,
     /// The steps that conclude every row, in topological order.
     pub steps: Box<[ChaseStep]>,
@@ -237,45 +238,62 @@ pub enum ChaseFault {
         rule: u32,
     },
     /// A triple term rests on a value that is not earlier.
+    #[cfg(feature = "construction-exercise")]
     Part {
         /// The position of the triple term.
         quoted: u32,
     },
     /// A triple term is equal to an earlier one, or a constant of the theory
     /// names it.
+    #[cfg(feature = "construction-exercise")]
     Same {
         /// The position of the triple term.
         quoted: u32,
     },
     /// No firing builds a triple term.
+    #[cfg(feature = "construction-exercise")]
     Unbuilt {
         /// The position of the triple term.
         quoted: u32,
     },
     /// A firing builds a triple term that the evidence does not list.
+    #[cfg(feature = "construction-exercise")]
     Unnamed {
         /// The step.
         step: u32,
     },
 }
 
+/// Visits the variants of [`ChaseFault`], and the variants that a build adds.
+macro_rules! chase_faults {
+    ($($more:tt)*) => {
+        thin_rust_error::error_visit! {
+            Question { expected, found } => "chase-question" {
+                "expected" => Value(question_value(expected.as_ref())),
+                "found" => Value(question_value(found.as_ref())),
+            },
+            Witness { witness } => "chase-witness" { "witness" => Unsigned(u128::from(*witness)) },
+            Twin { witness } => "chase-twin" { "witness" => Unsigned(u128::from(*witness)) },
+            Orphan { witness } => "chase-orphan" { "witness" => Unsigned(u128::from(*witness)) },
+            Kind { step } => "chase-kind" { "step" => Unsigned(u128::from(*step)) },
+            Created { step } => "chase-created" { "step" => Unsigned(u128::from(*step)) },
+            Atom { step } => "chase-atom" { "step" => Unsigned(u128::from(*step)) },
+            Unlisted { step } => "chase-unlisted" { "step" => Unsigned(u128::from(*step)) },
+            Again { step } => "chase-again" { "step" => Unsigned(u128::from(*step)) },
+            Pass { step } => "chase-pass" { "step" => Unsigned(u128::from(*step)) },
+            Satisfied { step } => "chase-satisfied" { "step" => Unsigned(u128::from(*step)) },
+            Active { rule } => "chase-active" { "rule" => Unsigned(u128::from(*rule)) },
+            $($more)*
+        }
+    };
+}
+
 impl StructuredError for ChaseFault {
-    thin_rust_error::error_visit! {
-        Question { expected, found } => "chase-question" {
-            "expected" => Value(question_value(expected.as_ref())),
-            "found" => Value(question_value(found.as_ref())),
-        },
-        Witness { witness } => "chase-witness" { "witness" => Unsigned(u128::from(*witness)) },
-        Twin { witness } => "chase-twin" { "witness" => Unsigned(u128::from(*witness)) },
-        Orphan { witness } => "chase-orphan" { "witness" => Unsigned(u128::from(*witness)) },
-        Kind { step } => "chase-kind" { "step" => Unsigned(u128::from(*step)) },
-        Created { step } => "chase-created" { "step" => Unsigned(u128::from(*step)) },
-        Atom { step } => "chase-atom" { "step" => Unsigned(u128::from(*step)) },
-        Unlisted { step } => "chase-unlisted" { "step" => Unsigned(u128::from(*step)) },
-        Again { step } => "chase-again" { "step" => Unsigned(u128::from(*step)) },
-        Pass { step } => "chase-pass" { "step" => Unsigned(u128::from(*step)) },
-        Satisfied { step } => "chase-satisfied" { "step" => Unsigned(u128::from(*step)) },
-        Active { rule } => "chase-active" { "rule" => Unsigned(u128::from(*rule)) },
+    #[cfg(not(feature = "construction-exercise"))]
+    chase_faults! {}
+
+    #[cfg(feature = "construction-exercise")]
+    chase_faults! {
         Part { quoted } => "chase-part" { "quoted" => Unsigned(u128::from(*quoted)) },
         Same { quoted } => "chase-same" { "quoted" => Unsigned(u128::from(*quoted)) },
         Unbuilt { quoted } => "chase-unbuilt" { "quoted" => Unsigned(u128::from(*quoted)) },
@@ -336,15 +354,19 @@ impl fmt::Display for ChaseFault {
             Self::Active { rule } => {
                 write!(formatter, "a trigger of rule {rule} is active")
             }
+            #[cfg(feature = "construction-exercise")]
             Self::Part { quoted } => {
                 write!(formatter, "triple term {quoted} rests on a later value")
             }
+            #[cfg(feature = "construction-exercise")]
             Self::Same { quoted } => {
                 write!(formatter, "triple term {quoted} is an earlier value")
             }
+            #[cfg(feature = "construction-exercise")]
             Self::Unbuilt { quoted } => {
                 write!(formatter, "no firing builds triple term {quoted}")
             }
+            #[cfg(feature = "construction-exercise")]
             Self::Unnamed { step } => {
                 write!(
                     formatter,
@@ -386,6 +408,7 @@ pub fn witness_identity(rule: &Digest, variable: u32, frontier: &[Digest]) -> Di
 /// Equal triple terms have one identity, and a change of any part changes
 /// it. The key is of a domain of its own, so no triple term has the identity
 /// of a witness or of a term.
+#[cfg(feature = "construction-exercise")]
 #[must_use]
 pub fn quoted_identity(parts: &[Digest; 3]) -> Digest {
     let mut key = KeyWriter::digesting(Domain::Quoted, VERSION);
@@ -411,8 +434,8 @@ impl Chase {
     }
 
     /// The number of entries a reader of the evidence reads: those of the
-    /// certificate, one for each witness, triple term, step, table and row,
-    /// and one for each value and position these name.
+    /// certificate, one for each witness, step, table and row, and one for
+    /// each value and position these name.
     pub(crate) fn entries(&self) -> usize {
         let witnesses = self.witnesses.iter();
         let witnesses = witnesses.map(|witness| 1 + witness.frontier.len());
@@ -436,14 +459,15 @@ impl Chase {
         };
         let tables = self.tables.iter().map(rows);
         let listed = witnesses.chain(steps).chain(tables);
-        let quoted = self.quoted.len().saturating_mul(4);
-        self.certificate.entries() + quoted + listed.sum::<usize>()
+        // A triple term is an entry with its three parts.
+        #[cfg(feature = "construction-exercise")]
+        let listed = listed.chain([self.quoted.len().saturating_mul(4)]);
+        self.certificate.entries() + listed.sum::<usize>()
     }
 
     /// The identity of what the chase states about `theory`: its question,
     /// its certificate, the set of its witnesses, the set of its steps and
-    /// its rows with their passes, and the set of the triple terms that its
-    /// rules built when there is one.
+    /// its rows with their passes.
     ///
     /// It is the identity of [`Evidence`](crate::Evidence) that holds the
     /// chase. A chase about no question has the identity of no chase about
@@ -464,6 +488,7 @@ impl Chase {
         set(&named.witnesses.iter().copied().collect(), &mut key);
         set(&named.steps(&self.steps)?, &mut key);
         named.tables(&self.tables, &mut key)?;
+        #[cfg(feature = "construction-exercise")]
         if !named.quoted.is_empty() {
             set(&named.quoted.iter().copied().collect(), &mut key);
         }
@@ -481,15 +506,17 @@ impl Chase {
         Ok(self.named(theory)?.witnesses)
     }
 
-    /// Reads the identity of each witness and of each triple term, each
-    /// after those it names. The two lists are read together, because a
-    /// witness can be made for a triple term and a triple term of a witness.
+    /// Reads the identity of each witness.
     fn named<'a>(&self, theory: &'a PreparedTheory) -> Result<Named<'a>, Mismatch> {
         let mut named = Named {
             theory,
             witnesses: Vec::with_capacity(self.witnesses.len()),
+            #[cfg(feature = "construction-exercise")]
             quoted: Vec::with_capacity(self.quoted.len()),
         };
+        // A witness can be made for a triple term and a triple term of a
+        // witness, so the two lists are read together.
+        #[cfg(feature = "construction-exercise")]
         named.build(&self.quoted)?;
         for (position, witness) in (0_u32..).zip(&self.witnesses) {
             let fault = ChaseFault::Witness { witness: position };
@@ -497,8 +524,10 @@ impl Chase {
             let frontier = named.values(&witness.frontier, fault.into())?;
             let identity = witness_identity(&rule.identity, witness.variable, &frontier);
             named.witnesses.push(identity);
+            #[cfg(feature = "construction-exercise")]
             named.build(&self.quoted)?;
         }
+        #[cfg(feature = "construction-exercise")]
         if named.quoted.len() < self.quoted.len() {
             let quoted = u32::try_from(named.quoted.len()).unwrap_or(u32::MAX);
             return Err(ChaseFault::Part { quoted }.into());
@@ -510,17 +539,19 @@ impl Chase {
 /// The content of the rows of one signed relation, each with its pass.
 type Contents = BTreeSet<(Vec<Digest>, u32)>;
 
-/// The theory with the identity of each witness and of each triple term read
-/// so far.
+/// The theory with the identity of each witness read so far.
 struct Named<'a> {
     theory: &'a PreparedTheory,
     witnesses: Vec<Digest>,
+    /// The identity of each triple term read so far.
+    #[cfg(feature = "construction-exercise")]
     quoted: Vec<Digest>,
 }
 
 impl Named<'_> {
     /// Reads the triple terms that name only values read so far, up to the
     /// first that does not.
+    #[cfg(feature = "construction-exercise")]
     fn build(&mut self, listed: &[[Value; 3]]) -> Result<(), Mismatch> {
         while let Some(parts) = listed.get(self.quoted.len()) {
             let read = |list: &[Digest], place: u32| {
@@ -534,27 +565,21 @@ impl Named<'_> {
             if !ready {
                 break;
             }
-            let [subject, predicate, object] = parts;
-            let digest = |part| self.value(part, Mismatch::Foreign);
-            let parts = [digest(subject)?, digest(predicate)?, digest(object)?];
+            let parts = self.values(parts, Mismatch::Foreign)?;
+            let parts = <[Digest; 3]>::try_from(parts).map_err(|_parts| Mismatch::Length)?;
             self.quoted.push(quoted_identity(&parts));
         }
         Ok(())
     }
 
-    fn value(&self, value: &Value, fault: Mismatch) -> Result<Digest, Mismatch> {
-        match *value {
+    fn values(&self, values: &[Value], fault: Mismatch) -> Result<Vec<Digest>, Mismatch> {
+        let identity = |value: &Value| match *value {
             Value::Constant(term) => content(self.theory, term, fault),
             Value::Witness(witness) => at(&self.witnesses, witness, fault).copied(),
+            #[cfg(feature = "construction-exercise")]
             Value::Quoted(quoted) => at(&self.quoted, quoted, fault).copied(),
-        }
-    }
-
-    fn values(&self, values: &[Value], fault: Mismatch) -> Result<Vec<Digest>, Mismatch> {
-        values
-            .iter()
-            .map(|value| self.value(value, fault))
-            .collect()
+        };
+        values.iter().map(identity).collect()
     }
 
     /// The digest of each step, which covers the digests of the steps it

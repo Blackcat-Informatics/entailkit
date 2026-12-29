@@ -298,8 +298,7 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     left.constants.iter().zip(&right.constants).all(agree)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at. A
-/// variable that only a construction holds stands at none.
+/// Each variable of some atoms of a rule with the position it stands at.
 pub(crate) fn places(
     theory: &PreparedTheory,
     rule: &Rule,
@@ -320,6 +319,7 @@ pub(crate) fn places(
         for (slot, &argument) in (0_u32..).zip(arguments) {
             // The criteria state nothing of a construction. Its slot is read
             // as one that holds no variable.
+            #[cfg(feature = "construction-exercise")]
             if theory.construction(argument, width)?.is_some() {
                 constants.push(None);
                 continue;

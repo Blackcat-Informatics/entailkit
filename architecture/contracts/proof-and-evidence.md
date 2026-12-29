@@ -93,7 +93,7 @@ These arguments are stated for rules with no construction. An accepted certifica
 
 ## Chase
 
-The evidence of a chase holds the identity of the question, or none for a materialization, the termination certificate, the witnesses, the triple terms that rules built, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with no existential variable, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
+The evidence of a chase holds the identity of the question, or none for a materialization, the termination certificate, the witnesses, the steps and the rows of each signed relation with the pass that added each. A witness record names its rule, the ordinal of its variable and its frontier, and it names only earlier witnesses. A step uses a claim, applies a rule with neither an existential variable nor a construction, fires a trigger with its witnesses, or takes one head atom of an earlier firing.
 
 The kernel reads each part once. The pass of a claim is zero, that of a rule step is the latest pass among its premises, and that of a firing is one later. The kernel checks that:
 
@@ -101,12 +101,15 @@ The kernel reads each part once. The pass of a claim is zero, that of a rule ste
 - the termination certificate holds for the theory and the selected scopes
 - each premise is an earlier step that concludes its body literal
 - each firing names the witnesses of its own rule, variables and frontier, no two witnesses are one, and each is created once
-- each [triple term that a rule built](../calculi/datalog-and-chase.md#constructions) is made of earlier values, equals no other and no triple term that a constant names, and is built by a firing
-- each firing of a rule with a construction concludes the triple term with the parts its substitution gives
 - each row is concluded by exactly one step, in the pass the row states, and each selected asserted claim is a row of pass zero
-- for each way the body of a rule with no existential variable holds, with `r` the latest pass it reads, the head is a row of pass `r` or before
-- for each way the body of an existential rule holds, some rows of pass `r + 1` or before satisfy the whole head
+- for each way the body of a rule with neither an existential variable nor a construction holds, with `r` the latest pass it reads, the head is a row of pass `r` or before
+- for each way the body of a rule with an existential variable or a construction holds, some rows of pass `r + 1` or before satisfy the whole head
 - no rows of the passes before a firing satisfy its whole head.
+
+In the [construction exercise](../calculi/datalog-and-chase.md#constructions) the evidence also lists the triple terms that rules built, and its identity covers them. A trigger fires each rule with a construction, and it creates no witness. The rule `p(s, o, r) → q(⟨s, o, r⟩)` thus gives its head in the pass after the one of its body. The kernel then also checks that:
+
+- each listed triple term is made of earlier values, equals no other and no triple term that a constant names, and is built by a firing
+- each firing of a rule with a construction concludes the triple term with the parts its substitution gives.
 
 The rows then satisfy every claim and every rule. Every interpretation that satisfies both holds an image of each row under one map that keeps the constants, because each step maps into it. An atom over constants therefore follows exactly when it is a row, and one judgment settles both signs of the question.
 
@@ -116,7 +119,7 @@ A removed witness, a row that no step concludes, a false statement that a head w
 
 A [materialization](../calculi/datalog-and-chase.md#entailment-regimes) asks nothing, so its chase names no question. The kernel then checks every obligation but that of the question, and states that the rows are closed. It refuses a chase that names a question in that check, and a chase that names none as an answer to a question.
 
-The identity of a chase covers its question, its certificate, its witnesses, its triple terms, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
+The identity of a chase covers its question, its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
 
 ## Provenance columns
 

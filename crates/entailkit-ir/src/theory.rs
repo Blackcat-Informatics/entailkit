@@ -91,6 +91,7 @@ pub enum Operand {
 
 /// A triple term that a constant names, by its subject, its predicate and
 /// its object.
+#[cfg(feature = "construction-exercise")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NamedStructure {
     /// The constant.
@@ -99,24 +100,9 @@ pub struct NamedStructure {
     pub parts: [TermId; 3],
 }
 
-/// Reads one argument of an atom, or one part of a construction, that
-/// belongs to a declaration with some variables.
-pub(crate) fn operand(
-    terms: &TermStore,
-    argument: TermId,
-    variables: u32,
-) -> Result<Option<Operand>, TermError> {
-    Ok(match terms.term(argument)? {
-        Term::Const(_) => Some(Operand::Constant(argument)),
-        Term::Bound { index, .. } if *index < variables => {
-            Some(Operand::Variable(variables - 1 - index))
-        }
-        _ => None,
-    })
-}
-
 /// The parts of an argument that applies a constructor, or `None` for any
 /// other argument.
+#[cfg(feature = "construction-exercise")]
 pub(crate) fn constructed(
     terms: &TermStore,
     constructor: Option<SymbolId>,
@@ -151,8 +137,7 @@ pub struct SignedAtom {
 /// which every head atom holds.
 ///
 /// A rule with no existential variable has one head atom. A rule with an
-/// existential variable is evaluated by a chase alone, and so is a rule
-/// whose head builds a triple term.
+/// existential variable is evaluated by a chase alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     /// The types of the rule's variables, outermost first. The existential
@@ -165,7 +150,9 @@ pub struct Rule {
     /// The number of existential variables.
     pub existentials: u32,
     /// The number of arguments of the head that build a triple term. A rule
-    /// that has one has no existential variable.
+    /// that has one has no existential variable, and a chase alone evaluates
+    /// it.
+    #[cfg(feature = "construction-exercise")]
     pub constructions: u32,
     /// The content identity of the rule. Rules that differ only in the
     /// names of their variables have one identity.
@@ -179,13 +166,15 @@ impl Rule {
             + bytes_of::<SignedAtom>(self.body.len() + self.head.len())
     }
 
-    /// The head of a rule whose rows hold only values that its body holds
-    /// or that it names, or `None` for a rule that a chase alone evaluates:
-    /// one with an existential variable or a construction.
+    /// The head of a rule with no existential variable, or `None` for an
+    /// existential rule.
     #[must_use]
     pub fn definite_head(&self) -> Option<&SignedAtom> {
         match &*self.head {
-            [head] if self.existentials == 0 && self.constructions == 0 => Some(head),
+            // The rows of such a rule hold a value that its body does not.
+            #[cfg(feature = "construction-exercise")]
+            _ if self.constructions > 0 => None,
+            [head] if self.existentials == 0 => Some(head),
             _ => None,
         }
     }
@@ -237,11 +226,13 @@ pub struct PreparedTheory {
     pub(crate) scopes: Arena<Scope>,
     pub(crate) scope_names: BTreeMap<Box<str>, ScopeId>,
     pub(crate) rules: Vec<Rule>,
-    /// The position of the first rule that a chase alone evaluates.
+    /// The position of the first rule with an existential variable.
     pub(crate) existential: Option<u32>,
     /// The symbol that builds a triple term, when one is declared.
+    #[cfg(feature = "construction-exercise")]
     pub(crate) constructor: Option<SymbolId>,
     /// The constants that name a triple term, in the order of declaration.
+    #[cfg(feature = "construction-exercise")]
     pub(crate) structures: Vec<NamedStructure>,
     pub(crate) claims: Vec<Claim>,
     pub(crate) queries: Vec<Query>,
@@ -266,7 +257,6 @@ impl PreparedTheory {
             .saturating_add(self.scopes.memory())
             .saturating_add(map_bytes::<(Box<str>, ScopeId)>(self.scope_names.len()))
             .saturating_add(bytes_of::<Rule>(self.rules.capacity()))
-            .saturating_add(bytes_of::<NamedStructure>(self.structures.capacity()))
             .saturating_add(bytes_of::<Claim>(self.claims.capacity()))
             .saturating_add(bytes_of::<Query>(self.queries.capacity()))
             .saturating_add(self.occurrences.memory())
@@ -284,7 +274,8 @@ impl PreparedTheory {
     ///
     /// The claims, the scopes and the order of the declarations leave it
     /// unchanged. A rule more, a rule less and a never-derive declaration
-    /// more or less change it.
+    /// more or less change it. So does a constructor of triple terms, which
+    /// only the `construction-exercise` feature lets a draft declare.
     #[must_use]
     pub const fn program(&self) -> Digest {
         self.program
@@ -310,10 +301,8 @@ impl PreparedTheory {
         &self.rules
     }
 
-    /// The position of the first rule that a chase alone evaluates, or
-    /// `None` when the theory has no such rule. It has an existential
-    /// variable, or its head builds a triple term, which is a value that the
-    /// rule asks to exist.
+    /// The position of the first rule with an existential variable, or
+    /// `None` when the theory has no such rule.
     #[must_use]
     pub const fn existential_rule(&self) -> Option<u32> {
         self.existential
@@ -413,7 +402,13 @@ impl PreparedTheory {
     ///
     /// Returns [`TermError::Handle`] for a handle of another theory.
     pub fn operand(&self, argument: TermId, variables: u32) -> Result<Option<Operand>, TermError> {
-        operand(&self.terms, argument, variables)
+        Ok(match self.terms.term(argument)? {
+            Term::Const(_) => Some(Operand::Constant(argument)),
+            Term::Bound { index, .. } if *index < variables => {
+                Some(Operand::Variable(variables - 1 - index))
+            }
+            _ => None,
+        })
     }
 
     /// Reads the subject, the predicate and the object of an argument that
@@ -426,6 +421,7 @@ impl PreparedTheory {
     /// # Errors
     ///
     /// Returns [`TermError::Handle`] for a handle of another theory.
+    #[cfg(feature = "construction-exercise")]
     pub fn construction(
         &self,
         argument: TermId,
@@ -446,6 +442,7 @@ impl PreparedTheory {
     /// declared. No constant and no triple term is listed twice. A part that
     /// names a triple term itself is listed before the whole, so no triple
     /// term is a part of itself.
+    #[cfg(feature = "construction-exercise")]
     #[must_use]
     pub fn structures(&self) -> &[NamedStructure] {
         &self.structures

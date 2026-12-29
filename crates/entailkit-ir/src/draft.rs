@@ -190,8 +190,10 @@ pub struct TheoryDraft {
     pub(crate) rules: Arena<RuleDecl>,
     pub(crate) forbidden: Arena<SymbolRef>,
     /// The symbols declared to build a triple term.
+    #[cfg(feature = "construction-exercise")]
     pub(crate) constructors: Arena<SymbolRef>,
     /// Constants, each with the triple term it names.
+    #[cfg(feature = "construction-exercise")]
     pub(crate) structures: Arena<(TermRef, TermRef)>,
     pub(crate) claims: Arena<ClaimDecl>,
     pub(crate) queries: Arena<QueryDecl>,
@@ -247,7 +249,9 @@ impl TheoryDraft {
             self.scopes.memory(),
             self.rules.memory(),
             self.forbidden.memory(),
+            #[cfg(feature = "construction-exercise")]
             self.constructors.memory(),
+            #[cfg(feature = "construction-exercise")]
             self.structures.memory(),
             self.claims.memory(),
             self.queries.memory(),
