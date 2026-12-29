@@ -119,8 +119,10 @@ enum Fault {
 /// never derived are each refused by their own [`TheoryError`].
 ///
 /// With the `construction-exercise` feature a draft can also declare a
-/// constructor of triple terms. Admission then refuses each use of it outside
-/// the head of a rule with no existential variable, and each such rule whose
+/// constructor of triple terms. An argument of the head of a rule with no
+/// existential variable can apply it to constants and variables of the body.
+/// Admission refuses every other use with [`TheoryError::Construction`], also
+/// one inside another term, and each rule with a construction whose
 /// conclusions reach its own body. It certifies no more than that. It does
 /// not establish that a chase of the theory ends, and a theory it accepts can
 /// have a rule that no termination criterion covers.
@@ -1292,6 +1294,10 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if self.work(clause_size(rule, nodes)).is_err() {
                 break;
             }
+            #[cfg(feature = "construction-exercise")]
+            if self.work(construction::walked(nodes)).is_err() {
+                break;
+            }
             self.lower_rule(rule, &path, &mut rules);
             #[cfg(feature = "construction-exercise")]
             for place in first..rules.len() {
@@ -1383,7 +1389,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         let existentials = decl.existentials.len();
         if !split {
             #[cfg(feature = "construction-exercise")]
-            if heads.iter().any(|head| self.built(head) > 0) {
+            if heads.iter().any(|head| self.built(head).unwrap_or(0) > 0) {
                 let at = path.clone().field("head");
                 self.report_construction(at, ConstructionFault::Existential);
                 return;
@@ -1654,11 +1660,15 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             key.uint(u64::from(literal.sign == Sign::Negative));
             key.digest(&self.store.digest(literal.term)?);
         }
+        #[cfg(feature = "construction-exercise")]
+        let mut constructions = 0_u32;
+        #[cfg(feature = "construction-exercise")]
+        for head in &head {
+            constructions = constructions.saturating_add(self.built(head)?);
+        }
         Ok(Rule {
             #[cfg(feature = "construction-exercise")]
-            constructions: head
-                .iter()
-                .fold(0, |sum, head| self.built(head).saturating_add(sum)),
+            constructions,
             variables: variables.into(),
             body: body.into(),
             head: head.into(),

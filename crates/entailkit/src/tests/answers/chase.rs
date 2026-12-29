@@ -37,7 +37,8 @@ mod resume;
 /// letters from `u` on are variables and the others constants. A rule is
 /// `body > head`, each a list of atoms with commas. A variable of a head
 /// that its body lacks is existential. With the construction
-/// exercise an operand `(x.y.z)` builds the triple term of its three parts.
+/// exercise an operand `(x.y.z)` builds the triple term of its three parts,
+/// and `f(x.y.z)` is a function of that triple term.
 pub(super) struct Text {
     pub(super) order: Order,
     relations: BTreeMap<Box<str>, (SymbolRef, TermRef)>,
@@ -71,6 +72,16 @@ impl Text {
     }
 
     fn operand(&mut self, word: &str, variables: &BTreeMap<&str, TermRef>) -> TermRef {
+        #[cfg(feature = "construction-exercise")]
+        if let Some(inner) = word.strip_prefix('f').filter(|inner| !inner.is_empty()) {
+            let inner = self.operand(inner, variables);
+            let item = self.order.item;
+            let draft = &mut self.order.draft;
+            let ty = draft.arrow(item, item).unwrap();
+            let function = draft.symbol("f", ty).unwrap();
+            let function = draft.constant(function).unwrap();
+            return draft.apply(function, &[inner]).unwrap();
+        }
         #[cfg(feature = "construction-exercise")]
         if let Some(inner) = word
             .strip_prefix('(')

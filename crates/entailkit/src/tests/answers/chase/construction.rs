@@ -395,6 +395,7 @@ fn misnamed(name: &str, path: &str, found: ConstructionFault) -> super::super::s
         ConstructionFault::Recursive
         | ConstructionFault::Existential
         | ConstructionFault::Place
+        | ConstructionFault::Nested
         | ConstructionFault::Part { .. } => Kind::Unsupported,
         _ => Kind::InvalidInput,
     };
@@ -437,6 +438,51 @@ fn a_construction_outside_its_fragment_is_refused_by_name() {
     stated.fact("q (a.b.c)");
     let expected = misbuilt("claims[0].content", ConstructionFault::Place);
     assert_eq!(stated.order.refused(), [expected]);
+}
+
+/// INVARIANT: a body that holds a construction inside another term is refused
+/// at admission. No evaluator reads such an argument, so an admitted rule
+/// would fail when a question reaches it.
+#[test]
+fn a_nested_construction_in_a_body_is_refused_by_name() {
+    let mut text = text();
+    text.rule("p f(a.b.c) > q a");
+    let expected = misbuilt("rules[0].body[0]", ConstructionFault::Place);
+    assert_eq!(text.order.refused(), [expected]);
+}
+
+/// INVARIANT: a claim that holds a construction inside another term is
+/// refused at admission, whatever is asked.
+#[test]
+fn a_nested_construction_in_a_claim_is_refused_by_name() {
+    let mut text = text();
+    text.fact("p f(a.b.c)");
+    let expected = misbuilt("claims[0].content", ConstructionFault::Place);
+    assert_eq!(text.order.refused(), [expected]);
+}
+
+/// INVARIANT: a head builds a triple term only as a whole argument. One
+/// inside another term is refused at admission.
+#[test]
+fn a_nested_construction_in_a_head_is_refused_by_name() {
+    let mut text = text();
+    text.rule("q x > p f(x.a.b)");
+    let expected = misbuilt("rules[0].head", ConstructionFault::Nested);
+    assert_eq!(text.order.refused(), [expected]);
+}
+
+/// INVARIANT: a rule that would build a larger term from its own conclusion
+/// is refused when the construction stands inside another term, whether the
+/// conclusion reaches its body at once or through another rule.
+#[test]
+fn a_nested_construction_in_a_recursive_rule_is_refused_by_name() {
+    let cases: [&[&str]; 2] = [&["p x > p f(x.a.b)"], &["p x > g f(x.a.b)", "g x > p x"]];
+    for rules in cases {
+        let mut text = text();
+        rules.iter().for_each(|rule| text.rule(rule));
+        let expected = misbuilt("rules[0].head", ConstructionFault::Nested);
+        assert_eq!(text.order.refused(), [expected], "{rules:?}");
+    }
 }
 
 /// INVARIANT: a constructor takes three arguments to the member of a sort. A

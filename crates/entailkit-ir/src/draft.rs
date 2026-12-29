@@ -430,12 +430,13 @@ impl TheoryDraft {
     ///
     /// The head of a rule with no existential variable can then apply the
     /// symbol, as an argument of its atom, to constants and variables of the
-    /// body. Admission refuses the application at any other place and in a
-    /// rule whose conclusions reach its own body. A theory has one such
+    /// body. Admission refuses every other use, also one inside another term,
+    /// and a construction in a rule whose conclusions reach its own body. A theory has one such
     /// symbol.
     ///
-    /// No contract admits a construction, so only the tests of the workspace
-    /// have this method. A chase of such a theory has no proof that it ends.
+    /// Only a build with the `construction-exercise` feature has this method.
+    /// No contract admits a construction, and a chase of such a theory has no
+    /// proof that it ends.
     #[cfg(feature = "construction-exercise")]
     pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
         self.constructors.push(symbol).map(|_| ())
@@ -447,7 +448,7 @@ impl TheoryDraft {
     ///
     /// A constant names one triple term, and a triple term has one name. A
     /// constant that names one is declared before it is a part of another.
-    /// Only the tests of the workspace have this method.
+    /// Only a build with the `construction-exercise` feature has this method.
     #[cfg(feature = "construction-exercise")]
     pub fn names(&mut self, constant: TermRef, term: TermRef) -> Result<(), HandleError> {
         self.structures.push((constant, term)).map(|_| ())

@@ -19,9 +19,16 @@ use crate::draft::Sign;
 use crate::error::{ConstructionFault, TheoryError};
 use crate::theory::{NamedStructure, Rule, SignedAtom, constructed};
 
+/// The most bytes that a walk over the nodes of a term requests.
+pub(super) fn walked(nodes: u64) -> u64 {
+    lists_bytes::<TermId>(1, usize::try_from(nodes).unwrap_or(usize::MAX))
+}
+
 impl<A: Account + ?Sized> Compiler<'_, '_, A> {
-    /// Checks that each argument of an atom that applies the constructor is
-    /// of the head of a rule, with parts that are constants or variables.
+    /// Checks that each use of the constructor in an atom is an argument of
+    /// the head of a rule, applied to parts that are constants or variables.
+    ///
+    /// The check takes a step for each node of the atom.
     pub(super) fn check_constructions(
         &mut self,
         atom: TermId,
@@ -29,8 +36,17 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         head: bool,
         path: &SourcePath,
     ) -> Result<(), Fault> {
+        if self.constructor.is_none() {
+            return Ok(());
+        }
+        let stored = |error: TermError| Fault::Here(Step::Whole, error.into());
+        let nodes = self.store.expanded_size(atom).map_err(stored)?;
+        self.reserve(nodes)?;
+        let mark = self.memory.held();
+        self.work(walked(nodes))?;
         let fault = self.misbuilt(atom, width, head);
-        let fault = fault.map_err(|error| Fault::Here(Step::Whole, error.into()))?;
+        self.memory.rewind(mark, &mut *self.account);
+        let fault = fault.map_err(stored)?;
         if let Some(fault) = fault {
             self.report_construction(path.clone(), fault);
             return Err(Fault::Reported);
@@ -38,7 +54,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         Ok(())
     }
 
-    /// The first fault of a construction among the arguments of an atom.
+    /// The first fault of a use of the constructor in an atom.
     fn misbuilt(
         &self,
         atom: TermId,
@@ -50,12 +66,15 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             return Ok(None);
         };
         for &argument in arguments {
-            let Some(parts) = constructed(&self.store, self.constructor, argument)? else {
+            if self.uses(argument)? == 0 {
                 continue;
-            };
+            }
             if !head {
                 return Ok(Some(ConstructionFault::Place));
             }
+            let Some(parts) = constructed(&self.store, self.constructor, argument)? else {
+                return Ok(Some(ConstructionFault::Nested));
+            };
             for (position, part) in (0_u32..).zip(parts) {
                 let read = match self.store.term(part)? {
                     Term::Const(_) => true,
@@ -68,6 +87,28 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             }
         }
         Ok(None)
+    }
+
+    /// The number of uses of the constructor in a term, at every depth.
+    ///
+    /// The caller holds [`walked`] for the nodes of the term.
+    fn uses(&self, term: TermId) -> Result<u32, TermError> {
+        let mut found = 0_u32;
+        let mut open = alloc::vec![term];
+        while let Some(term) = open.pop() {
+            match self.store.term(term)? {
+                Term::Const(symbol) if Some(*symbol) == self.constructor => {
+                    found = found.saturating_add(1);
+                }
+                Term::Const(_) | Term::Free(_) | Term::Bound { .. } => {}
+                Term::App { head, arguments } => {
+                    open.push(*head);
+                    open.extend(arguments);
+                }
+                Term::Lam { body, .. } => open.push(*body),
+            }
+        }
+        Ok(found)
     }
 
     /// Reads the constructor of triple terms: one symbol, whose type takes
@@ -243,19 +284,13 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         self.memory.rewind(mark, &mut *self.account);
     }
 
-    /// The number of arguments of an atom that build a triple term.
-    pub(super) fn built(&self, atom: &SignedAtom) -> u32 {
-        let arguments = match self.store.term(atom.term) {
-            Ok(Term::App { arguments, .. }) => &**arguments,
-            _ => &[],
-        };
-        let built = arguments.iter().filter(|&&argument| {
-            matches!(
-                constructed(&self.store, self.constructor, argument),
-                Ok(Some(_))
-            )
-        });
-        u32::try_from(built.count()).unwrap_or(u32::MAX)
+    /// The number of triple terms that an atom builds. Admission refuses an
+    /// atom in which a use of the constructor is no argument of the atom, so
+    /// each use builds one.
+    ///
+    /// The caller holds [`walked`] for the nodes of the atom.
+    pub(super) fn built(&self, atom: &SignedAtom) -> Result<u32, TermError> {
+        self.uses(atom.term)
     }
 
     /// Reports a fault of a construction under the name of the constructor.

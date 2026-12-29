@@ -27,6 +27,9 @@ pub enum ConstructionFault {
     Constructor,
     /// The construction stands outside the head of a rule.
     Place,
+    /// The construction stands inside another term in the head of a rule, or
+    /// the head uses the constructor without its three arguments.
+    Nested,
     /// The construction stands in a rule with an existential variable.
     Existential,
     /// A part of the construction is neither a constant nor a variable of
@@ -54,6 +57,7 @@ impl ConstructionFault {
         match self {
             Self::Constructor => "constructor",
             Self::Place => "place",
+            Self::Nested => "nested",
             Self::Existential => "existential",
             Self::Part { .. } => "part",
             Self::Recursive => "recursive",
@@ -78,6 +82,7 @@ impl fmt::Display for ConstructionFault {
         formatter.write_str(match self {
             Self::Constructor => "is not the one constructor of a member from three arguments",
             Self::Place => "is applied outside the head of a rule",
+            Self::Nested => "is used in a head other than as a whole argument",
             Self::Existential => "is applied in a rule with an existential variable",
             Self::Part { position } => {
                 return write!(
@@ -189,6 +194,7 @@ impl TheoryError {
             #[cfg(feature = "construction-exercise")]
             Self::Construction { fault, .. } => match fault {
                 ConstructionFault::Place
+                | ConstructionFault::Nested
                 | ConstructionFault::Existential
                 | ConstructionFault::Part { .. }
                 | ConstructionFault::Recursive => Kind::Unsupported,
