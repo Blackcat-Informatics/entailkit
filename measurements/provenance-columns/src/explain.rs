@@ -176,7 +176,7 @@ impl Walk<'_> {
             *self.spent += 1;
             let plan = state.program.rule(rule);
             let solutions = joined(state, plan, &fact.row, self.spent)?;
-            let mut probe = solutions.probe();
+            let mut probe = solutions.probe(&mut count(self.spent))?;
             for at in 0..solutions.len() as u64 {
                 let mut spend = count(self.spent);
                 let (mut values, mut numbers) = (Vec::new(), Vec::new());

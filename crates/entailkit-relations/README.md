@@ -43,7 +43,9 @@ the account of its caller. A pass spends one step per line of 64 bytes
 brought in. A join also reserves one step per entry of its fixed lists
 before taking them. This covers the runs and pattern, the first positions
 of the variables, the searches and the result column lists. Even a join
-with no run pays for the lists it opens. Each row found or tested counts
+with no run pays for the lists it opens. The solutions a body starts from
+and a reader of finished solutions pay for their width in the same way.
+Each row found or tested counts
 as a join. These counts agree on every target. An operator also holds the
 memory of each list before the list grows, and returns a value whose memory
 is held. The caller gives that back when it drops the value. An operator

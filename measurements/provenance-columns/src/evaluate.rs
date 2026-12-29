@@ -251,7 +251,6 @@ impl<'p> State<'p> {
     /// the settled ones.
     fn derive(&self, plan: &Plan, delta: Option<usize>, tally: &mut Tally) -> Spent<Solutions> {
         let mut spend = count(&mut tally.search);
-        spend.spend(plan.width as u64)?;
         let mut solutions = Solutions::start(plan.width, &mut spend)?;
         for (place, (subgoal, pattern)) in plan.body.iter().zip(&plan.patterns).enumerate() {
             if solutions.is_empty() {
@@ -392,7 +391,7 @@ impl<'p> State<'p> {
             .collect();
         let number = part.solutions.len();
         let mut heights = vec![base; number];
-        let mut probe = part.solutions.probe();
+        let mut probe = part.solutions.probe(&mut count(&mut tally.logging))?;
         for place in read.iter().copied() {
             let mut last = u64::MAX;
             for (at, height) in (0_u64..).zip(&mut heights) {

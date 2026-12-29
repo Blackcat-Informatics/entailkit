@@ -665,7 +665,7 @@ fn reference(
 /// Every solution in order: the value of each variable and the annotation
 /// of the row each literal reads.
 fn solved(solutions: &Solutions, literals: usize) -> Vec<(Vec<Option<u32>>, Vec<u64>)> {
-    let mut probe = solutions.probe();
+    let mut probe = solutions.probe(&mut Free).unwrap();
     let mut all = Vec::new();
     for at in 0..solutions.len() as u64 {
         let values = (0..3).map(|variable| probe.value(variable, at, &mut Free).unwrap());
@@ -819,6 +819,38 @@ fn a_join_reserves_its_buffers_before_use() {
     assert_eq!(attempt(&[&run], 17), (Err(()), 0));
     assert_eq!(attempt(&[&run], 28), (Err(()), 1));
     assert_eq!(attempt(&[&run], 29), (Ok(1), 1));
+
+    // A second run adds one entry to setup and six to the search, so the
+    // first row takes 25 steps. The seek of the second run is one more.
+    let second = run_of(1, &[&[1]], 1);
+    assert_eq!(attempt(&[&run, &second], 24), (Err(()), 0));
+    assert_eq!(attempt(&[&run, &second], 25), (Err(()), 1));
+    assert_eq!(attempt(&[&run, &second], 26), (Err(()), 2));
+}
+
+/// INVARIANT: the solutions a body starts from and the readers of finished
+/// solutions pay for the width of the rule before they take it. An account
+/// one step short of that width gets neither.
+#[test]
+fn a_start_and_a_probe_reserve_the_width_of_the_rule() {
+    let within = |left| {
+        let (steps, joins) = (&mut 0, &mut 0);
+        let counted = Counting { steps, joins };
+        Solutions::start(7, &mut Stepped { left, counted }).is_ok()
+    };
+    assert_eq!((within(6), within(7)), (false, true));
+
+    let run = run_of(1, &[&[1]], 0);
+    let start = Solutions::start(7, &mut Free).unwrap();
+    let found = start.extend(&[Slot::Constant(1)], &[&run], &mut Free);
+    let found = found.unwrap();
+    let within = |left| {
+        let (steps, joins) = (&mut 0, &mut 0);
+        let counted = Counting { steps, joins };
+        found.probe(&mut Stepped { left, counted }).is_ok()
+    };
+    // Seven variables and one literal.
+    assert_eq!((within(7), within(8)), (false, true));
 }
 
 /// INVARIANT: a join that a step ceiling interrupts has counted the rows it

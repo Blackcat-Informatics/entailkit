@@ -80,7 +80,7 @@ pub(crate) fn extend(
             old = (rows, rows * width);
         }
     }
-    let mut probe = solutions.probe();
+    let mut probe = solutions.probe(&mut Unmetered)?;
     for at in 0..u64::try_from(solutions.len())? {
         let mut frame = Frame::default();
         for (var, value) in frame.values[..case.width()].iter_mut().enumerate() {

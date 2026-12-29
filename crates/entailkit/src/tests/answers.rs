@@ -963,17 +963,18 @@ fn an_attempt_stops_below_the_ceiling_its_work_needs_and_decides_nothing() {
 
 /// INVARIANT: an attempt reserves steps for each part before it reads it,
 /// in evaluation and in every check, so its work is the sum over those
-/// parts and none is free. Over the chained theory, evaluation takes 182
+/// parts and none is free. Over the chained theory, evaluation takes 187
 /// steps: 25 to read the question, two rules, three claims and one scope,
 /// to order the relations and to read the chaining rule, 29 to give the
 /// three items ids in the order of their digests, 6 to give the three
 /// patterns of the chaining rule those ids, 28 to state two `lt` facts,
-/// 93 to derive one `chain` fact from them, and 1 for the opposite
-/// relation, which no rule concludes and no claim states. Of the 93, 1
+/// 98 to derive one `chain` fact from them, and 1 for the opposite
+/// relation, which no rule concludes and no claim states. Of the 98, 1
 /// finds no stated `chain` row, 6 open the one application of the
 /// chaining rule (1 for the rule, 3 for its variables and 2 for its body
-/// literals), 22 pay for row traffic, 42 for join buffers and 22 to
-/// store the row and record the fact. The first join reserves 20 entries
+/// literals), 22 pay for row traffic, 42 for join buffers, 5 for a
+/// reader of each variable and literal, and 22 to store the row and
+/// record the fact. The first join reserves 20 entries
 /// and the second 22, with a prefix key and one more result column.
 ///
 /// The question is then sought in the rows: 2 steps for its terms and 3
@@ -1001,14 +1002,14 @@ fn an_attempt_charges_every_part_it_reads_in_evaluation_and_in_checking() {
     assert_eq!(least(&case.request, &model), Some(11));
     assert_eq!(
         forward.attempt.unwrap().work.steps,
-        182 + 5 + 23 + 21 + 2 + 11
+        187 + 5 + 23 + 21 + 2 + 11
     );
 
     let reverse = investigate(theory, &case.reverse);
     assert_eq!(reverse.information, Information::Neither);
     let model = reverse.countermodel.unwrap();
     assert_eq!(least(&case.reverse, &model), Some(62));
-    assert_eq!(reverse.attempt.unwrap().work.steps, 182 + 3 + 22 + 62);
+    assert_eq!(reverse.attempt.unwrap().work.steps, 187 + 3 + 22 + 62);
 }
 
 /// INVARIANT: a cancelled attempt takes no step after the cancellation and

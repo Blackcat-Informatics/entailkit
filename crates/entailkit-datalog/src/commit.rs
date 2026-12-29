@@ -235,7 +235,10 @@ where
         }
         ends.push(end);
     }
-    let probes = parts.iter().map(|part| part.solutions.probe()).collect();
+    let mut probes = Vec::with_capacity(count);
+    for part in &parts {
+        probes.push(part.solutions.probe(account)?);
+    }
     let mut candidates = Candidates {
         parts,
         ends,

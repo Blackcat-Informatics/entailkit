@@ -76,9 +76,10 @@ impl Meter for Log {
 /// INVARIANT: a chase reserves the width of a rule for each buffer of that
 /// width: one for the variables it marks as it opens, one for each atom it
 /// reads, one for the ways the body holds, and one for the test of its
-/// triggers. The two last hold one way as well. The rule has six variables.
-/// The two unary joins each add six entries for a search with no prefix
-/// and seven for the six variables and one annotation of the result.
+/// triggers. The rule has six variables. The two unary joins each add six
+/// entries for a search with no prefix and seven for the six variables and
+/// one annotation of the result. The readers of the ways the body holds
+/// take seven more, one for each variable and one for the body literal.
 #[test]
 fn a_chase_reserves_the_width_of_a_rule_for_each_buffer() {
     let rule = "p x > s x u v w y z z z z";
@@ -98,7 +99,7 @@ fn a_chase_reserves_the_width_of_a_rule_for_each_buffer() {
     )
     .unwrap();
     let reserved = |steps: u64| log.0.iter().filter(|&&size| size == steps).count();
-    assert_eq!((reserved(6), reserved(7)), (5, 4));
+    assert_eq!((reserved(6), reserved(7)), (7, 3));
 }
 
 /// INVARIANT: a row given to an instance has the operands of its relation,

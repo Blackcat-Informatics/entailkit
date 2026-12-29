@@ -59,13 +59,15 @@ pub struct Solutions {
 }
 
 impl Solutions {
-    /// The one way no literal holds, over a number of variables. It is held
-    /// as memory at [`Solutions::memory`].
+    /// The one way no literal holds, over a number of variables. It spends
+    /// one step per variable before it takes their list, and is held as
+    /// memory at [`Solutions::memory`].
     ///
     /// # Errors
     ///
     /// Returns the first stop of the account.
     pub fn start<A: Account + ?Sized>(variables: usize, account: &mut A) -> Result<Self, A::Stop> {
+        account.spend(variables as u64)?;
         account.hold(Quantity::Memory, table(variables, 0))?;
         Ok(Self {
             len: 1,
@@ -110,14 +112,21 @@ impl Solutions {
         self.ordered
     }
 
-    /// A reader of single solutions.
-    #[must_use]
-    pub fn probe(&self) -> Probe<'_> {
-        Probe {
+    /// A reader of single solutions. It spends one step per variable and
+    /// per literal before it takes a reader for each. Their memory is part
+    /// of [`Solutions::memory`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the first stop of the account.
+    pub fn probe<A: Account + ?Sized>(&self, account: &mut A) -> Result<Probe<'_>, A::Stop> {
+        let (values, facts) = (self.values.len(), self.facts.len());
+        account.spend((values as u64).saturating_add(facts as u64))?;
+        Ok(Probe {
             held: self,
-            values: vec![Reader::new(); self.values.len()],
-            facts: vec![Reader::new(); self.facts.len()],
-        }
+            values: vec![Reader::new(); values],
+            facts: vec![Reader::new(); facts],
+        })
     }
 
     /// The values of a variable, one for each solution.
@@ -186,7 +195,6 @@ impl Solutions {
         let roles = self.roles(pattern);
         let roles = roles.filter(|_| !runs.is_empty() && self.len > 0);
         let Some(roles) = roles else {
-            account.spend(variables)?;
             let start = Self::start(self.values.len(), account)?;
             return Ok(Self { len: 0, ..start });
         };

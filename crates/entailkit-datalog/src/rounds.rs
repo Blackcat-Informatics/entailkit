@@ -311,7 +311,6 @@ fn derive(
     lowered: &Lowered,
     delta: Option<usize>,
 ) -> Result<Solutions, Halt> {
-    reader.meter.reserve(plan.width as u64)?;
     let sources = plan
         .body
         .iter()

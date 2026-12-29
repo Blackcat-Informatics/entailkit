@@ -110,7 +110,7 @@ impl Ledger {
         let mut spend = count(&mut tally.logging);
         let words = &mut self.logs[plan.rule as usize].words;
         let before = lines(4 * words.len() as u64);
-        let mut probe = solutions.probe();
+        let mut probe = solutions.probe(&mut spend)?;
         for at in 0..solutions.len() as u64 {
             for variable in 0..narrow(plan.width)? {
                 let value = probe.value(variable, at, &mut spend)?;

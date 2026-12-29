@@ -260,7 +260,10 @@ where
     S: Account<Stop = Infallible>,
 {
     let middle = u32::try_from(arity - 1).expect("a small rule");
-    let mut probes: Vec<_> = parts.iter().map(|part| part.solutions.probe()).collect();
+    let mut probes = Vec::with_capacity(parts.len());
+    for part in parts {
+        probes.push(part.solutions.probe(spend)?);
+    }
     let mut kept = kept.iter();
     let mut entry = |row: &[u32], _: u64, spend: &mut S| -> Spent<()> {
         let number = *kept.next().expect("a candidate for each row");
