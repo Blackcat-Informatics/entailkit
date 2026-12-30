@@ -86,6 +86,42 @@
       "distinguishingCase": "An unfinished group cannot finalize a count"
     },
     {
+      "id": "entailment.simple",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "Identity materialization of an RDF 1.2 graph under simple entailment, with no rule and no axiom",
+      "verification": "Check that the closure equals the input graph under the materialization certificate",
+      "distinguishingCase": "Keep a blank node of the graph under its own label and add no renamed copy"
+    },
+    {
+      "id": "entailment.rdf",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "RDF 1.2 entailment: the rules rdfD1, rdfD1a and rdfD2 with the RDF axioms, those of each rdf:_n the graph names included",
+      "verification": "Check the termination certificate and the chase evidence over the rules, the graph and the admitted axioms",
+      "distinguishingCase": "Assert the axioms of an rdf:_n only when the graph names it"
+    },
+    {
+      "id": "entailment.rdfs",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "RDFS entailment: the RDF and RDFS axioms, those of each rdf:_n the graph names included, with rdfD1, rdfD1a, rdfD2 and rdfs1 to rdfs14a",
+      "verification": "Check the termination certificate and the chase evidence over the rules, the graph and the admitted axioms",
+      "distinguishingCase": "Create one blank node for a literal of a recognized datatype and reuse it for every triple of that literal"
+    },
+    {
+      "id": "entailment.rdfs-six",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "Exactly the RDFS rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11 with no axiom",
+      "verification": "Check that the closure holds every triple of the graph, is closed under the six rules, and has a step that concludes each row",
+      "distinguishingCase": "On a graph where a seventh rule would add a triple, leave that triple out and report the rule as not run"
+    },
+    {
       "id": "entailment.d",
       "component": "entailment",
       "document": "calculi/datalog-and-chase.md",
