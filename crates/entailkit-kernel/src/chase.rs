@@ -792,8 +792,8 @@ impl Firing<'_> {
         reader: &mut Reader<'_>,
         structures: &mut Structures,
     ) -> Result<(), Refusal> {
-        reader.hold(bytes_of::<Value>(self.law.built.len()))?;
-        self.values.reserve_exact(self.law.built.len());
+        let more = self.law.built.len();
+        reader.memory.grow(&mut self.values, more, reader.meter)?;
         for parts in &self.law.built {
             let known = |at: usize| self.values.get(at).copied();
             let value = structures.value(reader, parts, known)?;
@@ -878,8 +878,8 @@ impl Law {
         structures: &Structures,
         tables: &Tables<'_>,
     ) -> Result<bool, Refusal> {
-        reader.hold(bytes_of::<Option<Value>>(self.built.len()))?;
-        binding.reserve_exact(self.built.len());
+        let more = self.built.len();
+        reader.memory.grow(binding, more, reader.meter)?;
         let mut open = Vec::new();
         for (place, parts) in (self.width..).zip(&self.built) {
             let created = parts.iter().any(|part| match *part {

@@ -1285,7 +1285,8 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if self.work(clause_size(rule, nodes)).is_err() {
                 break;
             }
-            if self.work(construction::walked(nodes)).is_err() {
+            // Only a theory with a constructor is walked for its uses.
+            if self.constructor.is_some() && self.work(construction::walked(nodes)).is_err() {
                 break;
             }
             self.lower_rule(rule, &path, &mut rules);
@@ -2028,15 +2029,13 @@ mod tests {
         let item = foreign.base(sort).unwrap();
         let prop = foreign.prop().unwrap();
         let unary = foreign.arrow(item, prop).unwrap();
-        let p = foreign.symbol("p", unary).unwrap();
-        let q = foreign.symbol("q", unary).unwrap();
-        let p = foreign.constant(p).unwrap();
-        let q = foreign.constant(q).unwrap();
-        let [a, b, c] = ["a", "b", "c"].map(|name| {
-            let symbol = foreign.symbol(name, item).unwrap();
-            foreign.constant(symbol).unwrap()
+        let [pa, pb, qc] = [("p", "a"), ("p", "b"), ("q", "c")].map(|(relation, name)| {
+            let relation = foreign.symbol(relation, unary).unwrap();
+            let relation = foreign.constant(relation).unwrap();
+            let name = foreign.symbol(name, item).unwrap();
+            let name = foreign.constant(name).unwrap();
+            foreign.apply(relation, &[name]).unwrap()
         });
-        let [pa, pb, qc] = [(p, a), (p, b), (q, c)].map(|(f, x)| foreign.apply(f, &[x]).unwrap());
         let body = [Literal::positive(pa), Literal::positive(pb)];
         foreign.rule(&[], &body, Literal::positive(qc)).unwrap();
         let foreign = compile(&foreign, &contract, &ceilings, &mut Free).unwrap();

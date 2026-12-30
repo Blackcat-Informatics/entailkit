@@ -104,7 +104,7 @@ Take the map from the values of a chase that sends each constant of the rules to
 
 The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
-A [construction](../calculi/datalog-and-chase.md#constructions) counts as an existential variable of its rule under weak acyclicity: each position that holds one has a greater rank than each position at which the body holds a variable of the head, those inside the triple term included. The parts determine the triple term, so finitely many values below a rank give finitely many triple terms at it. This holds whatever rules build a triple term and whether or not a constant names it. The kernel refuses a certificate of joint acyclicity for a theory with a construction, because the certificate states no reach for it.
+A [construction](../calculi/datalog-and-chase.md#constructions) counts as an existential variable of its rule under weak acyclicity: each position that holds one has a greater rank than each position at which the body holds a variable of the head, those inside the triple term included. The parts determine the triple term, so finitely many values below a rank give finitely many triple terms at it. This holds whatever rules build a triple term and whether or not a constant names it. Weak acyclicity alone covers a construction. The kernel refuses a certificate of every other criterion for a theory with one, because such a certificate states only what the witnesses of one rule do.
 
 ## Chase
 

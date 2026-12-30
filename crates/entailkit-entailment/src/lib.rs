@@ -52,7 +52,6 @@
 //! - A triple term is one constant and states no triple. `rdfD2` types its
 //!   predicate as a property and `rdfs4` its terms as resources. Only the
 //!   rules that put a node inside it also read those terms.
-//! - Only D reads values. It records the membership of each admitted
 //! - D and OWL RL read the values of admitted literal objects. OWL RL
 //!   reports a [`Clash`] for a checked false head. No profile establishes
 //!   unrestricted consistency.

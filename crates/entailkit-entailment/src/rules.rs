@@ -927,9 +927,8 @@ impl Profile {
     ///
     /// It names each part of the regime that the closure leaves out: the
     /// rules that do not run, the axioms of an `rdf:_n` the graph does not
-    /// name, the nodes that a build does not create for the terms inside a
-    /// triple term, and the consistency of the graph. An inconsistent graph entails every triple,
-    /// and its closure is still that of the rules.
+    /// name and the consistency of the graph. An inconsistent graph entails
+    /// every triple, and its closure is still that of the rules.
     #[must_use]
     pub const fn fragment(self) -> &'static str {
         match self {

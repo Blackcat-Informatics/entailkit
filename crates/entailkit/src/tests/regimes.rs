@@ -963,8 +963,7 @@ const LABELS: [&str; 6] = [
     "_:ekeadd85baef95936199068b32cf52dd8eaf75ab9233dd59c5922ec5bac0d2b740",
 ];
 
-/// The node of the literal inside the triple term of that graph, in a build
-/// that creates one.
+/// The node of the literal inside the triple term of that graph.
 const NESTED_LABELS: [&str; 1] =
     ["_:ek7bf104a51d223598000268181b9e2f43a992638f20f79c5bab479fc3b2b503d2"];
 

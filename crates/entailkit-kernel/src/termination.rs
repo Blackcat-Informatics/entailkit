@@ -151,6 +151,9 @@ pub(crate) fn check(
 /// the existential ones, for which the certificate has no entry.
 fn uncovered(reader: &mut Reader<'_>) -> Result<(), Refusal> {
     let theory = reader.theory;
+    if !theory.constructs() {
+        return Ok(());
+    }
     reader.meter.reserve(theory.rules().len() as u64)?;
     for (rule, law) in (0_u32..).zip(theory.rules()) {
         if theory.constructions(law)? > 0 {

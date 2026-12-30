@@ -424,6 +424,13 @@ impl PreparedTheory {
         })
     }
 
+    /// Whether the theory declares a constructor of triple terms. No rule of
+    /// a theory without one builds a triple term.
+    #[must_use]
+    pub const fn constructs(&self) -> bool {
+        self.constructor.is_some()
+    }
+
     /// The number of arguments of the head of a rule of this theory that build
     /// a triple term. A chase alone evaluates a rule that has one. The number
     /// is zero for every rule of a theory with no

@@ -94,7 +94,7 @@ pub fn certify(
         Ok(argument) => argument,
         // The other criteria follow the witnesses of one rule. Two rules can
         // build one triple term, so they do not cover a construction.
-        Err(rule) if builds(theory)? => {
+        Err(rule) if builds(theory, desk)? => {
             return Err(Unsupported::Uncertified { rule }.into());
         }
         Err(_) => {
@@ -327,7 +327,11 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
 }
 
 /// Whether a rule of the theory builds a triple term.
-fn builds(theory: &PreparedTheory) -> Result<bool, Halt> {
+fn builds(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<bool, Halt> {
+    if !theory.constructs() {
+        return Ok(false);
+    }
+    desk.meter.reserve(theory.rules().len() as u64)?;
     for rule in theory.rules() {
         if theory.constructions(rule)? > 0 {
             return Ok(true);
