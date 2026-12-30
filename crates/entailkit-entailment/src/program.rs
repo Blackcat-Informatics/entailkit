@@ -188,8 +188,8 @@ impl<'a> Program<'a> {
     /// [`Profile::Simple`]. The reading also reserves a step for each rule
     /// and, for a rule with a head, one for each of its frames and what the
     /// name of the term or the variable in each place takes. Equal terms of
-    /// the graph and of the rules have one constant, and the output borrows
-    /// the least spelling of a language tag among both.
+    /// the graph and of the rules with a head have one constant, and the
+    /// output borrows the least spelling of a language tag among both.
     ///
     /// # Errors
     ///

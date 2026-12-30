@@ -165,7 +165,7 @@ The closure has this boundary. The fragment of the report names the first three 
 - **Regime.** The graph is read under simple entailment. No rule or axiom of RDF or RDFS runs beside those of the caller.
 - **Withheld conclusions.** A frame with a literal or a triple term as its object, or with an attribute that is no identifier, takes part in the closure. It is left out of the output and counted.
 
-A term of the graph and an equal term of a rule are one constant. The output borrows the lexicographically least tag spelling among both, so a rule that states `"x"@EN` can change the spelling of `"x"@en` in the output, also when it never fires.
+A term of the graph and an equal term of a rule are one constant. The output borrows the lexicographically least tag spelling among the graph and the rules with a head, so such a rule that states `"x"@EN` can change the spelling of `"x"@en` in the output, also when it never fires. The terms of a rule with an empty head are not read.
 
 A stopped run continues through `Engine::resume_rif`. The continuation holds the graph and the rules of its run, so no other pair can be given with it. EntailKit reads no RIF document.
 
