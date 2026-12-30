@@ -19,6 +19,7 @@ allow = [
     "entailkit-rdf",
     "entailkit-relations",
     "entailkit-session",
+    "entailkit-shex",
     "entailkit-terms",
     "entailkit-theories",
     "thin-rust-error",

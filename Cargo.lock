@@ -137,6 +137,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "entailkit-shex"
+version = "0.2.0"
+
+[[package]]
 name = "entailkit-terms"
 version = "0.2.0"
 dependencies = [
