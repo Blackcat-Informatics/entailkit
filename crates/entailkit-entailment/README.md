@@ -69,7 +69,21 @@ The limits of a closure are part of its contract:
   terms of a triple that is only quoted get no type from `rdfD2` or `rdfs4`.
 - Simple, RDF, RDFS and D compute their rule closures even on an
   inconsistent graph. OWL RL refuses a closure on a checked clash.
-- OWL Direct and RIF are outside these profiles.
+- OWL Direct is outside these profiles.
+
+`RifRules` takes the rules of a caller in place of a profile. A rule is a
+conjunction of frames that concludes a conjunction of frames, and a frame
+`object[attribute -> value]` is a triple. A place of a frame holds a
+variable, an identifier or a literal:
+
+- A constant that is a blank node or a triple term is refused, and so is a
+  variable of a head that no frame of the body binds. Each fault names its
+  place.
+- Constants are compared as RDF terms. Two literals of one value and of
+  different lexical forms are two constants.
+- Positional atoms, lists, built-ins, membership, equality, disjunction
+  and existential conditions of RIF Core have no form here. The crate reads
+  no RIF document.
 
 The fragment that a report names states each of these bounds that applies to
 its profile, and its tally counts the conclusions withheld.

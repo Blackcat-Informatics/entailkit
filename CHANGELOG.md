@@ -5,6 +5,17 @@
 
 ## 0.1.2
 
+- `Engine::evaluate_sentences` returns the truth value of closed
+  first-order sentences in a finite structure that the caller supplies,
+  and names the formula and the elements that decide each. The checker
+  accepts each value from a strategy, and `Engine::verify_sentence`
+  checks one again. Function symbols and unexpanded definitions are
+  refused. A value in one structure decides nothing about a theory.
+- `Engine::materialize_rif` closes a graph under definite rules of RIF
+  Core over frames, which the caller states as `RifRules`. The report
+  counts the conclusions of each rule by its position, and
+  `Engine::resume_rif` continues a stopped run. Constants are compared as
+  RDF terms and not by value.
 - `Profile::D` adds datatype materialization for literal objects of a
   graph. It keeps each RDF term and groups spellings by OWL 2 value
   identity. The report gives the finite restrictions of the 32 datatypes

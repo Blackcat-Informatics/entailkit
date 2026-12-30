@@ -77,8 +77,21 @@ literal objects against a [finite datatype map](architecture/calculi/datalog-and
 It preserves the original terms and records one representative for each
 value. [OWL RL](architecture/calculi/datalog-and-chase.md#owl-rl-materialization)
 can report a checked clash in place of a graph. A caller can omit
-built-in consequences from the output. OWL Direct and RIF remain
-outside these profiles.
+built-in consequences from the output. OWL Direct remains outside these
+profiles.
+
+`Engine::materialize_rif` closes a graph under rules that the caller states
+as typed input, within the definite rules of
+[RIF Core](architecture/calculi/datalog-and-chase.md#rif-core-rules) over
+frames. The report counts the conclusions of each rule, and
+`Engine::resume_rif` continues a stopped run. No RIF document is read. OWL
+Direct is not provided.
+
+`Engine::evaluate_sentences` returns the truth value of closed first-order
+sentences in a [finite structure](architecture/calculi/classical-and-higher-order.md#sentences-in-a-finite-structure)
+that the caller supplies, with checked evidence. A false sentence comes
+with the formula and the elements that make it false. A value in one
+structure does not show that a sentence follows from a theory.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,

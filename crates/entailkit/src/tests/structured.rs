@@ -14,7 +14,7 @@ use core::fmt::Write;
 
 use entailkit_core::Arena;
 use entailkit_datalog::Halt;
-use entailkit_entailment::{GraphFault, Unread};
+use entailkit_entailment::{GraphFault, RifFault, Unread};
 use entailkit_ir::Unprepared;
 use entailkit_kernel::Refusal;
 use entailkit_rdf::GraphError;
@@ -788,8 +788,8 @@ fn a_refused_branch_preserves_the_reason_and_the_returned_continuation() {
     assert_eq!(read(&refused), expected);
 }
 
-/// A host can distinguish graph binding errors from faults in a graph
-/// given to a regime and follow the diagnostics of an unread graph.
+/// A host can distinguish graph binding errors from faults in a graph or in
+/// the rules given to a regime and follow the diagnostics of an unread graph.
 #[test]
 fn graph_readers_name_the_fault_and_preserve_its_causes() {
     let faults = Unread::Faults(vec![Diagnostic::new(
@@ -824,6 +824,14 @@ fn graph_readers_name_the_fault_and_preserve_its_causes() {
         (
             &GraphFault::Full(HandleError::Full),
             "graph-fault-full cause=cause:(handle-full)",
+        ),
+        (&RifFault::Blank, "rif-fault-blank"),
+        (&RifFault::TripleTerm, "rif-fault-triple-term"),
+        (
+            &RifFault::Unsafe {
+                variable: "x".into(),
+            },
+            "rif-fault-unsafe variable=identifier:x",
         ),
         (
             &Unread::Stopped(Stop::Cancelled),
@@ -968,6 +976,119 @@ fn a_chase_fault_names_its_question_or_position() {
         (
             &ChaseFault::Active { rule: 11 },
             "chase-active rule=unsigned:11",
+        ),
+    ]);
+}
+
+/// A host reads why a finite structure was refused.
+#[test]
+fn a_fault_of_a_finite_structure_reads_with_a_documented_code() {
+    use crate::finite::{FiniteFault, Unstructured};
+
+    let name = || "f".into();
+    let path = SourcePath::root().field("carriers").index(1);
+    let faults = Unstructured::<Stop>::Faults(vec![Diagnostic::new(
+        Kind::InvalidInput,
+        path,
+        FiniteFault::EmptyDomain,
+    )]);
+    assert_reads(&[
+        (
+            &FiniteFault::Repeated { name: name() },
+            "finite-fault-repeated name=identifier:f",
+        ),
+        (&FiniteFault::EmptyDomain, "finite-fault-empty-domain"),
+        (&FiniteFault::Position, "finite-fault-position"),
+        (
+            &FiniteFault::Uninterpreted { name: name() },
+            "finite-fault-uninterpreted name=identifier:f",
+        ),
+        (
+            &FiniteFault::Element { size: 2, given: 3 },
+            "finite-fault-element size=unsigned:2 given=unsigned:3",
+        ),
+        (
+            &FiniteFault::WrongArity {
+                accepted: 2,
+                given: 3,
+            },
+            "finite-fault-wrong-arity accepted=unsigned:2 given=unsigned:3",
+        ),
+        (&FiniteFault::IllSorted, "finite-fault-ill-sorted"),
+        (
+            &FiniteFault::FreeVariable { name: name() },
+            "finite-fault-free-variable name=identifier:f",
+        ),
+        (
+            &FiniteFault::Function { name: name() },
+            "finite-fault-function name=identifier:f",
+        ),
+        (
+            &FiniteFault::Definition { name: name() },
+            "finite-fault-definition name=identifier:f",
+        ),
+        (&FiniteFault::CeilingReached, "finite-fault-ceiling-reached"),
+        (
+            &Unstructured::Stopped(Stop::Cancelled),
+            "unstructured-stopped cause=cause:(stop-cancelled)",
+        ),
+        (
+            &faults,
+            "unstructured-faults diagnostics=[cause:(diagnostic kind=code:invalid-input \
+             path=[code:carriers unsigned:1] bound=absent cause=cause:(finite-fault-empty-domain))]",
+        ),
+    ]);
+}
+
+/// A host reads why a strategy does not show the value of a sentence.
+#[test]
+fn a_fault_of_a_strategy_reads_with_a_documented_code() {
+    use crate::finite::{StrategyFault, Unsettled};
+
+    let (expected, found) = (Digest::of(b"expected"), Digest::of(b"found"));
+    let identities = format!("expected={} found={}", bytes(&expected), bytes(&found));
+    assert_reads(&[
+        (
+            &Unsettled::Fault(StrategyFault::Unused { choices: 4 }),
+            "unsettled-fault cause=cause:(strategy-fault-unused choices=unsigned:4)",
+        ),
+        (
+            &Unsettled::Stopped(Stop::Cancelled),
+            "unsettled-stopped cause=cause:(stop-cancelled)",
+        ),
+        (
+            &StrategyFault::Law {
+                expected: 1,
+                found: 2,
+            },
+            "strategy-fault-law expected=unsigned:1 found=unsigned:2",
+        ),
+        (
+            &StrategyFault::Structure { expected, found },
+            &format!("strategy-fault-structure {identities}"),
+        ),
+        (
+            &StrategyFault::Sentence { expected, found },
+            &format!("strategy-fault-sentence {identities}"),
+        ),
+        (
+            &StrategyFault::NoSentence { position: 1 },
+            "strategy-fault-no-sentence position=unsigned:1",
+        ),
+        (
+            &StrategyFault::Unanswered { formula: 1 },
+            "strategy-fault-unanswered formula=unsigned:1",
+        ),
+        (
+            &StrategyFault::Choice {
+                formula: 1,
+                choice: 2,
+            },
+            "strategy-fault-choice formula=unsigned:1 choice=unsigned:2",
+        ),
+        (
+            &StrategyFault::Refuted { formula: 1 },
+            "strategy-fault-refuted formula=unsigned:1",
         ),
     ]);
 }

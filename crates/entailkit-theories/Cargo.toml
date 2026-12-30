@@ -3,7 +3,7 @@
 
 [package]
 name = "entailkit-theories"
-description = "Datatype values and membership for the EntailKit logic engine"
+description = "Datatype values and the evaluation of sentences in finite structures for the EntailKit logic engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,9 @@ keywords = ["logic", "reasoning", "datatypes", "owl"]
 categories = ["algorithms", "no-std"]
 
 [dependencies]
+entailkit-core = { workspace = true }
+entailkit-evidence = { workspace = true }
+entailkit-ir = { workspace = true }
 thin-rust-error = { workspace = true }
 
 [lints]
