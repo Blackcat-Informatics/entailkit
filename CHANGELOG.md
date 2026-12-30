@@ -17,6 +17,9 @@
   They are tried after the other three criteria, so a theory that those
   cover keeps its certificate and its identity. A theory that the earlier
   criteria refuse takes more steps before it is refused.
+  The search for joint and restricted joint acyclicity compares each position
+  once, so large rule sets take far fewer steps. A small one can take up to
+  about 1.6 times the steps and slightly more memory than before.
   `Argument::SuperWeak` holds a `Trace` for each existential variable, with
   the operands of the head atoms as `HeadPlace`. `Argument::Summary` holds a
   `Summarized` for each and the rows as `SummaryTable`. `Uncertain::Row`
