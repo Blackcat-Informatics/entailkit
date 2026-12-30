@@ -17,8 +17,8 @@ use entailkit_terms::{Term, TermId, TermStore};
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::{
-    Batch, Change, Records, Relation, Run, Seek, Slot, Solutions, Tiers, Underflow, key, lines,
-    merged,
+    Batch, Change, Probe, Records, Relation, Run, Seek, Slot, Solutions, Tiers, Underflow, key,
+    lines, merged,
 };
 
 /// A host's reading of an error, one event to an entry. A record directly
@@ -421,11 +421,15 @@ fn a_search_and_a_join_step_read_across_the_end_of_a_block() {
         .map(|at| (vec![None, Some(at), None], vec![first + u64::from(at)]))
         .collect();
     assert_eq!(solved(&all, 1), expected);
-    // Besides its search the step spends two lines for the rows of its one
-    // solution, a pass over the second column and the annotations, and the
-    // lines of the two columns it writes.
+    // Six entries for setup, eleven for the keyed search and four for
+    // the solution columns. Traffic also includes two lines for the row
+    // bounds, the second column, annotations and the two output columns.
+    let buffers = 6 + 11 + 4;
     let written = lines(4 * 4097) + lines(8 * 4097);
-    assert_eq!(steps - search, 2 + (128 + 1) + (256 + 1) + written);
+    assert_eq!(
+        steps - search,
+        buffers + 2 + (128 + 1) + (256 + 1) + written
+    );
     assert_eq!(joins, 4097, "one for each row found");
 
     // One row is found, and each row is tested to find it.
@@ -485,7 +489,9 @@ fn a_seek_finds_the_rows_that_begin_with_a_key() {
 
 /// A probe spends a step only when it brings in a line the search did not
 /// probe last. Every search of a column that fits one line therefore costs
-/// one step in all, and so does every read of its annotations.
+/// one step in all, and so does every read of its annotations. A refused
+/// line is not a line brought in: a search and a read of an annotation that
+/// are refused it owe it again until it is paid.
 #[test]
 fn a_probe_spends_a_step_only_for_a_new_line() {
     let rows: Vec<[u32; 1]> = (0..64).map(|at| [at]).collect();
@@ -516,6 +522,25 @@ fn a_probe_spends_a_step_only_for_a_new_line() {
         assert_eq!(note, Some(u64::from(id)));
     }
     assert_eq!(steps, 2);
+
+    let mut seek = Seek::new(&run);
+    let mut account = Stepped {
+        left: 0,
+        counted: Counting {
+            steps: &mut 0,
+            joins: &mut 0,
+        },
+    };
+    for (left, found) in [(0, Err(())), (0, Err(())), (1, Ok((40, 41)))] {
+        account.left = left;
+        assert_eq!(seek.range(&[40], &mut account), found);
+    }
+    assert_eq!(seek.range(&[17], &mut account), Ok((17, 18)));
+    for (left, note) in [(0, Err(())), (0, Err(())), (1, Ok(Some(40)))] {
+        account.left = left;
+        assert_eq!(seek.note(40, &mut account), note);
+    }
+    assert_eq!(seek.note(17, &mut account), Ok(Some(17)));
 }
 
 /// Tiers hold every pushed row, keep the last push apart as the newest run
@@ -786,6 +811,96 @@ impl Account for Stepped<'_> {
     }
 
     fn release(&mut self, _: Quantity, _: u64) {}
+}
+
+/// A join must pay for its rule-sized lists even when it has no run
+/// to read. With one matching row the search must also fit before it
+/// can count that row, and the result must fit before delivery.
+#[test]
+fn a_join_reserves_its_buffers_before_use() {
+    let start = Solutions::start(7, &mut Free).unwrap();
+    let pattern = [Slot::Constant(1)];
+    let run = run_of(1, &[&[1]], 0);
+    let attempt = |runs: &[&Run], left| {
+        let (mut steps, mut joins) = (0, 0);
+        let counted = Counting {
+            steps: &mut steps,
+            joins: &mut joins,
+        };
+        let mut account = Stepped { left, counted };
+        let outcome = start.extend(&pattern, runs, &mut account);
+        (outcome.map(|result| result.len()), joins)
+    };
+    // Seven variable positions twice and the one pattern position.
+    assert_eq!(attempt(&[], 14), (Err(()), 0));
+    assert_eq!(attempt(&[], 15), (Ok(0), 0));
+
+    // Eighteen steps through the first row, then three lines of
+    // traffic and eight result columns.
+    assert_eq!(attempt(&[&run], 17), (Err(()), 0));
+    assert_eq!(attempt(&[&run], 28), (Err(()), 1));
+    assert_eq!(attempt(&[&run], 29), (Ok(1), 1));
+
+    // A second run adds one entry to setup and six to the search, so the
+    // first row takes 25 steps. The seek of the second run is one more.
+    let second = run_of(1, &[&[1]], 1);
+    assert_eq!(attempt(&[&run, &second], 24), (Err(()), 0));
+    assert_eq!(attempt(&[&run, &second], 25), (Err(()), 1));
+    assert_eq!(attempt(&[&run, &second], 26), (Err(()), 2));
+}
+
+/// INVARIANT: the solutions a body starts from and the first read of
+/// finished solutions pay for the width of the rule before they take it. An
+/// account one step short of that width gets neither. Either read can be the
+/// first, and only that one pays the width. A refused read leaves nothing
+/// paid: the width is due again after the width is refused, and the line
+/// after the line is refused.
+#[test]
+fn a_start_and_a_probe_reserve_the_width_of_the_rule() {
+    let within = |left| {
+        let (steps, joins) = (&mut 0, &mut 0);
+        let counted = Counting { steps, joins };
+        Solutions::start(7, &mut Stepped { left, counted }).is_ok()
+    };
+    assert_eq!((within(6), within(7)), (false, true));
+
+    let run = run_of(1, &[&[1]], 0);
+    let start = Solutions::start(7, &mut Free).unwrap();
+    let found = start.extend(&[Slot::Variable(0)], &[&run], &mut Free);
+    let found = found.unwrap();
+    // Tries a read under a ceiling and tells what the ceiling has left.
+    let within = |probe: &mut Probe<'_>, fact: bool, left| {
+        let (steps, joins) = (&mut 0, &mut 0);
+        let counted = Counting { steps, joins };
+        let mut account = Stepped { left, counted };
+        let read = if fact {
+            probe.fact(0, 0, &mut account).map(|note| note == Some(0))
+        } else {
+            let value = probe.value(0, 0, &mut account);
+            value.map(|value| value == Some(1))
+        };
+        read.map(|agrees| (agrees, account.left))
+    };
+    // Seven variables and one literal, then one line for each column.
+    for fact in [false, true] {
+        let mut probe = found.probe();
+        assert_eq!(within(&mut probe, fact, 7), Err(()));
+        assert_eq!(within(&mut probe, fact, 7), Err(()));
+        assert_eq!(within(&mut probe, fact, 8), Err(()));
+        assert_eq!(within(&mut probe, fact, 0), Err(()));
+        assert_eq!(within(&mut probe, fact, 1), Ok((true, 0)));
+        assert_eq!(within(&mut probe, fact, 0), Ok((true, 0)));
+        assert_eq!(within(&mut probe, !fact, 0), Err(()));
+        assert_eq!(within(&mut probe, !fact, 1), Ok((true, 0)));
+        assert_eq!(within(&mut found.probe(), fact, 9), Ok((true, 0)));
+    }
+
+    // Solutions of no width have no list to pay for.
+    let none = Solutions::start(0, &mut Free).unwrap();
+    let mut probe = none.probe();
+    let mut account = Refusing { held: 0, left: 1 };
+    assert_eq!(probe.value(0, 0, &mut account), Ok(None));
+    assert_eq!(probe.fact(0, 0, &mut account), Ok(None));
 }
 
 /// INVARIANT: a join that a step ceiling interrupts has counted the rows it

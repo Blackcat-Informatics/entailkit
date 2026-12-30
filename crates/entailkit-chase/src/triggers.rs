@@ -233,7 +233,7 @@ impl Law {
         satisfied: &mut [bool],
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
-        meter.reserve(1_u64.saturating_add(self.width as u64))?;
+        meter.reserve(1)?;
         let start = Solutions::start(self.width, meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
         let bytes = start.memory();

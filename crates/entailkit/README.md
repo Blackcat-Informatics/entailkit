@@ -90,7 +90,7 @@ reports can differ. A position or a handle in a report is one of its own
 theory.
 
 `Engine::materialize` returns the RDF projection of the checked closure
-of an RDF 1.2 graph under simple entailment, RDF, RDFS, D or a selection of six
+of an RDF 1.2 graph under simple entailment, RDF, RDFS, D, OWL RL or a selection of six
 RDFS rules. A caller fills the triples of the `entailment` module, and the
 crate has no parser. The report states the rules that ran and those that
 did not, the count of each, the axioms and the conclusions that RDF syntax
@@ -117,6 +117,13 @@ and one representative per value in the checked closure. The report
 states the restrictions of each datatype and counts the admitted
 terms, distinct values and objects outside the fragment.
 
+`Profile::OwlRl` uses the same map. A completed run with
+`report.clash` returns a checked certificate, the rule and the
+matched triples in the proof. It delivers no graph. Otherwise the
+completed run separates built-in and domain consequences in its tally.
+`Profile::OwlRlDomain` omits new built-in consequences from the
+output and keeps every asserted triple.
+
 `Engine::materialize_rif` closes a graph under the rules of a caller, which
 are definite rules of RIF Core over frames. `RifRules::new` checks them and
 names the place of each fault. The closure, its certificate and its stops
@@ -131,7 +138,6 @@ choices that show it. The value names the formula that decides the sentence
 and the elements chosen for the variables around it.
 `Engine::verify_sentence` checks a strategy again. The `finite` module holds
 the types. Function symbols and unexpanded definitions are refused by name.
-
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.
 

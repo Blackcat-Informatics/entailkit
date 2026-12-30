@@ -59,13 +59,15 @@ pub struct Solutions {
 }
 
 impl Solutions {
-    /// The one way no literal holds, over a number of variables. It is held
-    /// as memory at [`Solutions::memory`].
+    /// The one way no literal holds, over a number of variables. It spends
+    /// one step per variable before it takes their list, and is held as
+    /// memory at [`Solutions::memory`].
     ///
     /// # Errors
     ///
     /// Returns the first stop of the account.
     pub fn start<A: Account + ?Sized>(variables: usize, account: &mut A) -> Result<Self, A::Stop> {
+        account.spend(variables as u64)?;
         account.hold(Quantity::Memory, table(variables, 0))?;
         Ok(Self {
             len: 1,
@@ -110,13 +112,14 @@ impl Solutions {
         self.ordered
     }
 
-    /// A reader of single solutions.
+    /// A reader of single solutions. It takes no list before its first
+    /// read, which pays for them. Their memory is part of
+    /// [`Solutions::memory`].
     #[must_use]
     pub fn probe(&self) -> Probe<'_> {
         Probe {
             held: self,
-            values: vec![Reader::new(); self.values.len()],
-            facts: vec![Reader::new(); self.facts.len()],
+            readers: None,
         }
     }
 
@@ -136,8 +139,12 @@ impl Solutions {
     /// and a pattern that names a variable the solutions are not over
     /// reads no row.
     ///
-    /// The step counts its result, spends its work and holds the result as
-    /// memory before it allocates it, at [`Solutions::memory`]: the lines each search of a run brings in, the lines of
+    /// The join pays one step per entry of its run list, pattern roles,
+    /// first variable positions, search buffers and result column lists.
+    /// It reserves the work and holds the memory of each group before
+    /// allocation, even when there is no matching run.
+    ///
+    /// Row traffic costs the lines each search of a run brings in, the lines of
     /// the solutions it reads, the lines of the rows it reads from the
     /// runs, the lines of the positions of the rows it finds, written once
     /// and read once, and the lines of the result it writes. It holds one of
@@ -166,10 +173,15 @@ impl Solutions {
         scratch: &mut Scratch,
         account: &mut A,
     ) -> Result<Self, A::Stop> {
+        // One list of candidate runs, one role per pattern slot and the
+        // first position of each variable, including unbound variables.
+        let variables = self.values.len() as u64;
+        let setup = variables.saturating_add(pattern.len() as u64);
+        account.spend(setup.saturating_add(runs.len() as u64))?;
         let listed = bytes_of::<&Run>(runs.len());
         let named = bytes_of::<(Role, u32)>(pattern.len());
         let firsts = bytes_of::<Option<usize>>(self.values.len());
-        scratch.hold(listed + named + firsts, account)?;
+        scratch.hold(listed.saturating_add(named).saturating_add(firsts), account)?;
         let fits = |run: &&Run| !run.is_empty() && run.arity() == pattern.len();
         let mut read = Vec::with_capacity(runs.len());
         read.extend(runs.iter().copied().filter(fits));
@@ -299,6 +311,12 @@ impl Step<'_> {
             .skip(self.prefix)
             .any(|role| !matches!(role, Role::Free(_)));
         let width = self.roles.len() + 1;
+        // A seek per run with a key, spans and readers, then one reader
+        // per column including the annotation. The prefix key is shared.
+        let seek = 1_u64.saturating_add(3_u64.saturating_mul(self.roles.len() as u64));
+        let per_run = seek.saturating_add(width as u64);
+        let buffers = per_run.saturating_mul(self.runs.len() as u64);
+        account.spend(buffers.saturating_add(self.prefix as u64))?;
         let probed = bytes_of::<(Reader, u32)>(width).saturating_mul(self.runs.len() as u64);
         let sought = seeking(self.roles.len()).saturating_mul(self.runs.len() as u64);
         scratch.hold(probed.saturating_add(sought), account)?;
@@ -444,6 +462,8 @@ impl Step<'_> {
         let written =
             (carried + fresh) * lines(4 * found.total) + (literals + 1) * lines(8 * found.total);
         account.spend(lines(BOUNDS * found.bounds.len() as u64) + found.reads + read + written)?;
+        // The column lists have the width of the rule even with no rows.
+        account.spend((held.values.len() as u64).saturating_add(literals + 1))?;
         let listed = table(held.values.len(), held.facts.len() + 1);
         let entries = 4 * (carried + fresh) + 8 * (literals + 1);
         let columns = entries.saturating_mul(found.total);
@@ -536,11 +556,23 @@ impl Step<'_> {
 
 /// A reader of single solutions.
 ///
+/// The first read spends one step per variable and per literal before it
+/// takes the lists that remember their lines. A probe that is never read
+/// spends nothing.
+///
 /// A read spends one step, or none when the read before it of the same
-/// variable or literal brought in the same line.
+/// variable or literal brought in the same line. A refused charge
+/// buys nothing: another try owes the lists or the line it was refused.
 #[derive(Debug)]
 pub struct Probe<'a> {
     held: &'a Solutions,
+    /// The readers of the columns, from the first read on.
+    readers: Option<Readers>,
+}
+
+/// One reader for each column of some solutions.
+#[derive(Debug)]
+struct Readers {
     values: Vec<Reader>,
     facts: Vec<Reader>,
 }
@@ -559,13 +591,28 @@ fn read<T: Copy, A: Account + ?Sized>(
     let Some(&value) = place.and_then(|place| column.get(place)) else {
         return Ok(None);
     };
-    if reader.touch(line(at, width)) > 0 {
-        account.spend(1)?;
-    }
+    reader.touch(line(at, width), account)?;
     Ok(Some(value))
 }
 
 impl Probe<'_> {
+    /// The readers of the columns. The first call reserves the width of
+    /// both lists at once and then takes them. A refused call takes
+    /// neither, and the next one reserves again.
+    fn readers<A: Account + ?Sized>(&mut self, account: &mut A) -> Result<&mut Readers, A::Stop> {
+        match &mut self.readers {
+            Some(readers) => Ok(readers),
+            unopened => {
+                let (values, facts) = (self.held.values.len(), self.held.facts.len());
+                account.spend((values as u64).saturating_add(facts as u64))?;
+                Ok(unopened.insert(Readers {
+                    values: vec![Reader::new(); values],
+                    facts: vec![Reader::new(); facts],
+                }))
+            }
+        }
+    }
+
     /// The value of a variable in the solution at a place, or `None` when
     /// no literal has bound the variable or there is no such solution.
     ///
@@ -581,7 +628,8 @@ impl Probe<'_> {
         let held = self.held;
         let place = usize::try_from(variable).ok();
         let column = place.and_then(|place| held.values.get(place)?.as_deref());
-        let reader = place.and_then(|place| self.values.get_mut(place));
+        let readers = self.readers(account)?;
+        let reader = place.and_then(|place| readers.values.get_mut(place));
         read(column.zip(reader), at, 4, account)
     }
 
@@ -598,6 +646,7 @@ impl Probe<'_> {
         account: &mut A,
     ) -> Result<Option<u64>, A::Stop> {
         let column = self.held.facts.get(literal).map(Vec::as_slice);
-        read(column.zip(self.facts.get_mut(literal)), at, 8, account)
+        let readers = self.readers(account)?;
+        read(column.zip(readers.facts.get_mut(literal)), at, 8, account)
     }
 }

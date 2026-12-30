@@ -331,7 +331,7 @@ impl<'a> Instance<'a> {
             if self.passes.starts.len() != 1 {
                 return Ok(Vec::new());
             }
-            meter.reserve(1_u64.saturating_add(variables as u64))?;
+            meter.reserve(1)?;
             meter.hold(Quantity::Memory, bytes_of::<Solutions>(1))?;
             return Ok(vec![Solutions::start(variables, meter)?]);
         }
@@ -343,7 +343,7 @@ impl<'a> Instance<'a> {
                 meter.reserve(1)?;
                 continue;
             }
-            meter.reserve(1_u64.saturating_add(variables as u64))?;
+            meter.reserve(1)?;
             let mut solutions = Solutions::start(variables, meter)?;
             for (place, pattern) in body.iter().enumerate() {
                 if solutions.is_empty() {

@@ -250,6 +250,7 @@ fn conclude<'g, 'a>(
             certificate = begun.map(|begun| Certificate {
                 theory: begun.theory,
                 grounds,
+                clash: None,
             });
         }
         Err(End::Rejected(rejection)) => {

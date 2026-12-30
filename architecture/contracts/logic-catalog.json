@@ -131,6 +131,15 @@
       "distinguishingCase": "Group decimal 1.0 with integer 1 while keeping float and double 1 distinct"
     },
     {
+      "id": "entailment.owl-rl",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "OWL 2 Profiles Tables 4 to 9 with rdfs6, rdfs8 and rdfs10 on nonempty finite lists and admitted literal objects",
+      "verification": "Check closure of the violation relation and its premises, including equality replacements and inferred types of literals",
+      "distinguishingCase": "Refuse a functional property that equates float 1 with decimal 1 and accept equal integer spellings"
+    },
+    {
       "id": "entailment.rif",
       "component": "entailment",
       "document": "calculi/datalog-and-chase.md",

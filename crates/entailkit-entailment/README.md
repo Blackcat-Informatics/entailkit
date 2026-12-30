@@ -27,6 +27,15 @@ regime and the rules that run:
   direct literal objects. It types the 32 supported datatype names on
   every graph. Literals keep their original spellings. Membership and
   one equality edge per admitted term remain in the checked closure.
+- `OwlRl` runs the 78 rules of OWL 2 Profiles, section 4.3, with
+  `rdfs6`, `rdfs8` and `rdfs10`. It checks a finite closure over
+  nonempty RDF lists and the admitted datatype map. A checked false
+  head returns a certificate, a rule and its matched terms. The result
+  has no RDF output. A run without a clash gives no general consistency
+  verdict. `OwlRlDomain` leaves new reflexive equalities and new
+  triples entirely in the RDF, RDFS, OWL and XML Schema namespaces
+  out of the output. Both selections preserve explicit graph triples
+  in every delivered closure.
 
 Four rules create blank nodes:
 
@@ -58,9 +67,9 @@ The limits of a closure are part of its contract:
   output and counted.
 - A triple term is one constant, and no rule reads the terms inside it. The
   terms of a triple that is only quoted get no type from `rdfD2` or `rdfs4`.
-- No rule finds a graph inconsistent. An inconsistent graph entails every
-  triple, and its closure is that of the rules.
-- OWL RL and OWL Direct are outside these profiles.
+- Simple, RDF, RDFS and D compute their rule closures even on an
+  inconsistent graph. OWL RL refuses a closure on a checked clash.
+- OWL Direct is outside these profiles.
 
 `RifRules` takes the rules of a caller in place of a profile. A rule is a
 conjunction of frames that concludes a conjunction of frames, and a frame
@@ -94,6 +103,6 @@ Code uses `MIT OR Apache-2.0 OR MulanPSL-2.0`. This document uses
 
 The tables of entailment patterns and axiomatic triples follow RDF 1.2
 Semantics, © 2004-2026 World Wide Web Consortium, under the W3C Software
-and Document License, 2023 version. The D rules follow OWL 2 Profiles,
+and Document License, 2023 version. The D and OWL RL rules follow OWL 2 Profiles,
 © 2012 W3C® (MIT, ERCIM, Keio), All Rights Reserved. The package ships
 the license text as `LICENSE-W3C`.

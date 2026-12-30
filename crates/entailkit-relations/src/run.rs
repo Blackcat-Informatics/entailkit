@@ -320,13 +320,7 @@ impl<'a> Seek<'a> {
         row: u64,
         account: &mut A,
     ) -> Result<Option<u64>, A::Stop> {
-        let Some((note, steps)) = self.run.notes.probe(row, &mut self.notes) else {
-            return Ok(None);
-        };
-        if steps > 0 {
-            account.spend(steps)?;
-        }
-        Ok(Some(note))
+        self.run.notes.probe(row, &mut self.notes, account)
     }
 
     /// The rows of a span that hold a value in a column. `hint` is the
@@ -448,12 +442,7 @@ impl Search<'_> {
         at: u64,
         account: &mut A,
     ) -> Result<bool, A::Stop> {
-        let Some((held, steps)) = self.held.probe(at, self.reader) else {
-            return Ok(false);
-        };
-        if steps > 0 {
-            account.spend(steps)?;
-        }
-        Ok(held < bound)
+        let held = self.held.probe(at, self.reader, account)?;
+        Ok(held.is_some_and(|held| held < bound))
     }
 }
