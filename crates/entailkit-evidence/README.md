@@ -19,7 +19,8 @@ lists the rows of some signed relations and proposes that a question does
 not follow. A termination certificate argues, in the form of one
 criterion, that a chase of the rules of a theory ends. A chase lists every row of
 such a run with its pass, the witnesses it created and the steps that
-conclude the rows. Every field is public and the crate checks nothing: holding a
+conclude the rows. A strategy lists the choices that show the truth value of
+a sentence in a finite structure. Every field is public and the crate checks nothing: holding a
 piece of evidence proves nothing.
 
 The crate also names the first obligation a checker finds unmet, the

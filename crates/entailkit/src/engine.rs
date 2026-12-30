@@ -39,8 +39,10 @@ use crate::request::{AdmittedRequest, Asked, Request, RequestError};
 /// [`CHASED`], `explain` to [`FRAGMENT`] alone, `materialize` and
 /// `resume_materialization` to the profiles of the entailment package,
 /// `materialize_rif` and `resume_rif` to the rules that it admits, and
-/// `verify_closure` to the closures of both.
-const OPERATIONS: [Operation; 11] = [
+/// `verify_closure` to the closures of both. `read_structure`,
+/// `evaluate_sentences` and `verify_sentence` are limited to
+/// [`SENTENCES`](crate::finite::SENTENCES).
+const OPERATIONS: [Operation; 14] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -83,6 +85,18 @@ const OPERATIONS: [Operation; 11] = [
     },
     Operation {
         id: "verify_closure",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "read_structure",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "evaluate_sentences",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "verify_sentence",
         status: Status::Limited,
     },
 ];
@@ -936,13 +950,21 @@ fn contract(theory: &PreparedTheory, selection: &Selection, faults: &mut Faults)
 
 /// Compares the size of a theory with the ceilings of a request or a regime.
 pub(crate) fn budgets(theory: &PreparedTheory, ceilings: &ResourceEnvelope, faults: &mut Faults) {
+    let size = (theory.source_units(), theory.expanded_occurrences());
+    fits(size, ceilings, faults);
+}
+
+/// Checks a size in source units and in expanded occurrences against the
+/// ceilings of a request.
+pub(crate) fn fits(
+    (units, occurrences): (u64, u64),
+    ceilings: &ResourceEnvelope,
+    faults: &mut Faults,
+) {
+    let expanded = ceilings.expanded_occurrences;
     let sizes = [
-        ("source_units", ceilings.source_units, theory.source_units()),
-        (
-            "expanded_occurrences",
-            ceilings.expanded_occurrences,
-            theory.expanded_occurrences(),
-        ),
+        ("source_units", ceilings.source_units, units),
+        ("expanded_occurrences", expanded, occurrences),
     ];
     for (name, limit, observed) in sizes {
         if observed > limit {

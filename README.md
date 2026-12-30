@@ -84,6 +84,12 @@ frames. The report counts the conclusions of each rule, and
 `Engine::resume_rif` continues a stopped run. No RIF document is read. The
 OWL regimes are not provided.
 
+`Engine::evaluate_sentences` returns the truth value of closed first-order
+sentences in a [finite structure](architecture/calculi/classical-and-higher-order.md#sentences-in-a-finite-structure)
+that the caller supplies, with checked evidence. A false sentence comes
+with the formula and the elements that make it false. A value in one
+structure does not show that a sentence follows from a theory.
+
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
 `terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`,

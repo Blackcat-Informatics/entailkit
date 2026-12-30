@@ -15,6 +15,9 @@
 //! A prepared theory holds interned content, the [`Occurrence`] of every
 //! use of a term, and a snapshot identity that does not depend on the order
 //! of declaration.
+//!
+//! The module [`finite`] reads closed first-order sentences with a finite
+//! structure to evaluate them in.
 
 #![no_std]
 
@@ -23,6 +26,7 @@ extern crate alloc;
 mod compile;
 mod draft;
 mod error;
+pub mod finite;
 mod theory;
 
 pub use compile::compile;

@@ -33,6 +33,8 @@ A materialization is asked no question, so `information` is `not-evaluated`, and
 
 The report under [rules of a caller](../calculi/datalog-and-chase.md#rif-core-rules) has the same five fields, stop, identities and work. It names no profile, no rule that did not run, no `rdf:_n` and no datatype map, because the regime has none. The identity of its rule contract is a digest of the specifications, the fragment and the rules in order. Its tally counts the conclusions of each rule by its position in the rules of the caller. The counts of axioms and of created nodes are zero.
 
+The report on the [sentences of a finite structure](../calculi/classical-and-higher-order.md#sentences-in-a-finite-structure) has the same five fields. Its `information` is not evaluated, because a value in one structure decides nothing about a theory. It lists the sentences with a checked value from the first, each with its valuation and its strategy. Its `completeness` is complete only when every sentence has one. After a stop, the length of the list is the position of the first sentence without a value.
+
 ## Alternative sets
 
 Give each candidate a stable ID, target, interpretation choices, shared dependencies, exclusions, assumptions, support, opposition, score origin, cost, residuals and a discriminating test. Tag a candidate as witnessed possible, conditionally derived, proposed, still open or excluded. Do not assign a probability by counting returned candidates. Exhaustiveness requires a checked covering argument over the declared domain. Distinguish enumeration completion from the end of one output page.
