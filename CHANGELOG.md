@@ -5,6 +5,12 @@
 
 ## 0.1.2
 
+- `Profile::OwlRl` materializes a graph under the 78 rules of OWL 2 Profiles and
+  three RDFS rules, and `Profile::OwlRlDomain` omits the built-in
+  consequences. A rule with a false head ends the run with a `Clash` that
+  names the rule and gives its checked derivation as `Matched` triples. The
+  report counts built-in and domain consequences apart, and each rule that
+  fired by its count.
 - `Engine::evaluate_sentences` returns the truth value of closed
   first-order sentences in a finite structure that the caller supplies,
   and names the formula and the elements that decide each. The checker
