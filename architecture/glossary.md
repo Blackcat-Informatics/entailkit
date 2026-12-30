@@ -64,6 +64,7 @@
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
 | Termination certificate | An argument in the form of one criterion, from which the kernel establishes that a chase of the rules of a theory ends under one schedule. It names the program, the snapshot and the selected scopes it is for |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
+| Trace | In a certificate of super-weak acyclicity, the operands of head atoms at which the witnesses of one existential variable are written, with the rank of the variable |
 | Trigger | An existential rule with a value for each frontier variable under which its body holds. It is active when no rows satisfy its whole head |
 | Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |
 | Universal support | Positive support at every admitted reading, possibly accompanied by opposition |
