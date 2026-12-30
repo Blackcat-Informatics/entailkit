@@ -173,7 +173,7 @@ For each profile and size, one byte less than the complete peak stops
 delivery. With a grant of 65,536 bytes,
 the largest RDFS graph is unqualified. The cold run stops during
 reading when it requests 67,296 bytes. It returns a continuation and no
-triples. Its process reaches 4,416 KiB resident.
+triples. Its process reaches 4,256 KiB resident.
 
 ## OWL RL on an enterprise graph
 
