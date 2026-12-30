@@ -814,8 +814,9 @@ fn the_order_of_a_graph_changes_nothing() {
     }
 }
 
-/// The identities of the contracts of RDF and RDFS. Their rules create the
-/// nodes of triple terms inside other triple terms in every build.
+/// The identities of the contracts of RDF and RDFS. In every build, the rules
+/// of both put the node of a literal inside a triple term, and those of RDFS
+/// also put the node of a triple term there.
 const CONTRACTS: [&str; 2] = [
     "738de5e22effdeb59ca3de064446776455cd6653dfe7ca754e91c3b94fe2c559",
     "84b8fae50f42528170f517b9d0686ae21b8ae76fcc8115fcd3cb55e6e64bda6a",
