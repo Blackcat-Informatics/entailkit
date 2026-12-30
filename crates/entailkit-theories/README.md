@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# EntailKit datatype theory
+# EntailKit theory procedures
 
-This crate supplies value identity and membership for the datatype map
+This crate evaluates sentences in finite structures and supplies value identity and membership for the datatype map
 of [EntailKit](https://github.com/Blackcat-Informatics/entailkit#readme).
 It takes a datatype and a lexical form and borrows the original text
 when possible. The caller keeps the RDF term. Reserve
@@ -21,9 +21,14 @@ storage order respects [OWL 2 value identity](https://www.w3.org/TR/2012/REC-owl
 Different floating zeros and different time zone offsets remain distinct.
 The order has no meaning for facets or comparisons in queries.
 
+`evaluate` finds the truth value of a closed first-order sentence in an
+admitted finite structure, with the strategy that shows it. The value is a
+proposal, which the kernel of EntailKit checks. The evaluation reserves its
+steps and its memory on the meter of the caller, and its evidence.
+
 The crate uses `no_std` with `alloc` and reports the reason for a failed
 read through `StructuredError` from `thin-rust-error`.
-The crate computes value decisions alone. It neither materializes a graph
+For datatypes the crate computes value decisions alone. It neither materializes a graph
 nor decides consistency.
 
 ## License

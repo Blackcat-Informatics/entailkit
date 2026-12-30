@@ -26,10 +26,10 @@
       "id": "classical.finite-interpretation",
       "component": "kernel",
       "document": "calculi/classical-and-higher-order.md",
-      "status": "planned",
-      "domain": "Explicit finite domains and total functions",
-      "verification": "Check each selected sentence and failing assignment",
-      "distinguishingCase": "A model alone cannot establish universal entailment"
+      "status": "limited",
+      "domain": "Closed first-order sentences with equality over finite nonempty sorts, a denotation for every name and an extension for every relation, with no function symbol",
+      "verification": "Play the strategy of each sentence against every opposing part and element",
+      "distinguishingCase": "Exchange two elements of one tuple and return the element for which an alternating sentence fails"
     },
     {
       "id": "higher-order.program",

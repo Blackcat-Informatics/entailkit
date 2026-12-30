@@ -150,6 +150,9 @@
       "package": "entailkit-theories",
       "stage": "B",
       "dependencies": [
+        "core",
+        "ir",
+        "evidence",
         "sat",
         "constraints"
       ],
@@ -514,6 +517,7 @@
         "datalog",
         "chase",
         "entailment",
+        "theories",
         "investigation"
       ],
       "goal": "Public entry points, strategy registration and result views",

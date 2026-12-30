@@ -8,6 +8,8 @@ The trusted path includes input decoding, typing, primitive inference validation
 
 The kernel covers rules with one head atom and no existential variable in every form of evidence. It covers an [existential rule](../calculi/datalog-and-chase.md#rules-and-admission) in one form, the [chase](#chase). It refuses a derivation, an explanation, an interpretation and a closure of one relation about a theory that holds such a rule, so it accepts no countermodel that violates one.
 
+A [strategy](../calculi/classical-and-higher-order.md#sentences-in-a-finite-structure) is evidence for the truth value of a closed sentence in a supplied finite structure and is about no theory. Its identity covers the version of the criterion, the identities of the structure and of the sentence, the value and the choices.
+
 ## Certificate families
 
 | Family | Reconstruct independently |

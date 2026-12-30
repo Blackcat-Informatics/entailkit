@@ -1,17 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc. <paudley@blackcatinformatics.ca>
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Datatype identity and membership for OWL 2.
+//! Datatype identity and membership for OWL 2, and the evaluation of
+//! first-order sentences in a finite structure.
 //!
 //! [`Value`] has a total order for storage. Two values compare equal exactly
 //! when they are identical in the datatype map. This order says nothing
 //! about a facet, a comparison in a query or the identity of an RDF term.
 //! The two floating zeros and the offsets of time instants matter here.
+//!
+//! [`evaluate`] proposes the truth value of a sentence with the choices that
+//! show it. The kernel checks them.
 
 #![no_std]
 
 extern crate alloc;
 
+mod finite;
 mod grouping;
 mod numbers;
 mod temporal;
@@ -24,6 +29,7 @@ use alloc::borrow::Cow;
 use numbers::Decimal;
 use temporal::{DateTime, Duration};
 
+pub use finite::evaluate;
 pub use grouping::representatives;
 
 /// The rule vocabulary used by the D profile.
