@@ -5,6 +5,11 @@
 
 ## 0.1.2
 
+- `Engine::materialize_rif` closes a graph under definite rules of RIF
+  Core over frames, which the caller states as `RifRules`. The report
+  counts the conclusions of each rule by its position, and
+  `Engine::resume_rif` continues a stopped run. Constants are compared as
+  RDF terms and not by value.
 - `Profile::D` adds datatype materialization for literal objects of a
   graph. It keeps each RDF term and groups spellings by OWL 2 value
   identity. The report gives the finite restrictions of the 32 datatypes

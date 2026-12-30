@@ -185,10 +185,11 @@ impl<'a> Program<'a> {
     /// Reads a graph under the rules of a caller.
     ///
     /// The graph is read as [`Program::read`] reads it under
-    /// [`Profile::Simple`]. The reading also reserves a step for each frame
-    /// of a rule, and for each of its places what the name of the term or
-    /// the variable takes. Equal terms of the graph and of the rules have
-    /// one constant.
+    /// [`Profile::Simple`]. The reading also reserves a step for each rule
+    /// and, for a rule with a head, one for each of its frames and what the
+    /// name of the term or the variable in each place takes. Equal terms of
+    /// the graph and of the rules have one constant, and the output borrows
+    /// the least spelling of a language tag among both.
     ///
     /// # Errors
     ///
@@ -767,6 +768,7 @@ impl<'a, 'm> Reader<'a, 'm> {
     /// States a rule of a caller. Its variables are numbered by their first
     /// place, so their names do not reach the theory.
     fn ruling(&mut self, rule: &RifRule<'a>) -> Result<(), Fault> {
+        self.meter.reserve(1)?;
         // Admission refuses a head of no atom, which concludes nothing.
         if rule.head.is_empty() {
             return Ok(());

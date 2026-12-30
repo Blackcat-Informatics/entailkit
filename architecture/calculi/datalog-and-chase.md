@@ -158,12 +158,14 @@ A rule concludes a conjunction of frames from a conjunction of frames. Each plac
 
 The identity of the rules covers the two specifications, the fragment and each rule in order. It does not depend on the names of the variables or on the case of a language tag. The report names it, and it counts the conclusions of each rule by its position.
 
-The closure has this boundary, which the fragment of the report names:
+The closure has this boundary. The fragment of the report names the first three parts, and its tally counts the last:
 
 - **Values.** RIF interprets a literal by its value, so `1` and `01` of the type `xsd:integer` are one individual. The closure compares constants as RDF terms and joins neither with the other.
-- **Constructs.** Built-ins, membership, subclass, equality, disjunction and existential conditions have no form in the input.
+- **Constructs.** Positional atoms, lists, built-ins, membership, equality, disjunction and existential conditions have no form in the input.
 - **Regime.** The graph is read under simple entailment. No rule or axiom of RDF or RDFS runs beside those of the caller.
 - **Withheld conclusions.** A frame with a literal or a triple term as its object, or with an attribute that is no identifier, takes part in the closure. It is left out of the output and counted.
+
+A term of the graph and an equal term of a rule are one constant. The output borrows the lexicographically least tag spelling among both, so a rule that states `"x"@EN` can change the spelling of `"x"@en` in the output, also when it never fires.
 
 A stopped run continues through `Engine::resume_rif`. The continuation holds the graph and the rules of its run, so no other pair can be given with it. EntailKit reads no RIF document.
 

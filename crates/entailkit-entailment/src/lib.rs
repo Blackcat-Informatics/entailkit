@@ -34,9 +34,9 @@
 //! a [`Frame`]. The rules create no node, so the evaluator closes them, and
 //! [`Program::ruled`] counts the conclusions of each by its position.
 //!
-//! A closure of a profile is bounded in six ways. [`Profile::fragment`] names each bound
-//! of the regime that it covers, and [`Withheld`] counts the conclusions
-//! left out of the output:
+//! A closure of a profile is bounded in six ways. [`Profile::fragment`]
+//! names each bound of the regime that it covers, and [`Withheld`] counts
+//! the conclusions left out of the output:
 //!
 //! - The RDF and RDFS regimes have axioms for every `rdf:_n`. A program
 //!   holds those of the `rdf:_n` the graph names. What follows only from

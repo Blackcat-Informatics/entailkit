@@ -271,6 +271,14 @@ fn a_constant_is_compared_as_an_rdf_term() {
             head: &head,
         }];
         let rules = RifRules::new(&rules).expect("admitted");
+        // Rules with equal terms have one identity.
+        let same = [frame("p", stated)];
+        let same = [RifRule {
+            body: &same,
+            head: &head,
+        }];
+        let same = RifRules::new(&same).expect("admitted");
+        assert_eq!(same.identity() == rules.identity(), matches);
         let graph = [Triple {
             subject: Term::Iri("a"),
             predicate: "p",
@@ -413,6 +421,7 @@ fn a_run_resumed_from_any_ceiling_is_the_uninterrupted_one() {
     for (limit, need) in needs {
         let capped = |amount| super::super::capping(WIDE, limit, amount);
         let mut ceiling = 0;
+        let mut bounded = 0;
         while ceiling < need {
             ceiling = run(&texts, &graph, capped(ceiling), |stopped| {
                 assert!(stopped.triples.is_none() && stopped.certificate.is_none());
@@ -421,7 +430,19 @@ fn a_run_resumed_from_any_ceiling_is_the_uninterrupted_one() {
                     panic!("the run stopped at its ceiling");
                 };
                 assert!(bound.observed > ceiling && bound.observed <= need);
-                assert_ne!(stopped.stratum_status(), Some(StratumStatus::Complete));
+                let partial = stopped
+                    .partial()
+                    .expect("a stopped run has a partial result");
+                let held = partial.record.positions() > 0;
+                let status = if held {
+                    StratumStatus::LowerBound
+                } else {
+                    StratumStatus::Withheld
+                };
+                assert_eq!(stopped.stratum_status(), Some(status));
+                let spend = stopped.report.run.expect("a run").spend;
+                assert_eq!(partial.work.steps, spend.total());
+                bounded += u32::from(held);
                 let continuation = stopped.continuation.expect("a stopped run continues");
                 let done = Engine::new(GRANT).resume_rif(&WIDE, continuation, &Cancellation::new());
                 assert_eq!(result(&done), whole);
@@ -429,11 +450,44 @@ fn a_run_resumed_from_any_ceiling_is_the_uninterrupted_one() {
             });
         }
         assert_eq!(ceiling, need);
+        // The steps also end a run after it has derived a row.
+        assert!(limit.is_some() || bounded > 0);
         assert_eq!(
             run(&texts, &graph, capped(need), |done| result(&done)),
             whole
         );
     }
+}
+
+/// INVARIANT: each rule takes a step of the reading, one that concludes
+/// nothing included, so a ceiling stops the reading of any number of rules.
+#[test]
+fn a_rule_that_concludes_nothing_is_paid_for() {
+    let reading = |texts: &[&str]| {
+        run(texts, &["a p b"], WIDE, |done| {
+            done.report.run.expect("a run").spend.reading
+        })
+    };
+    assert_eq!(reading(&["?x p ?y =>"; 5]), reading(&[]) + 5);
+}
+
+/// INVARIANT: a variable takes a triple term of the graph as its value, and
+/// the triple inside it is no premise.
+#[test]
+fn a_variable_binds_a_triple_term_as_one_value() {
+    let text = Text::new(["?x p ?y => ?x q ?y", "?x inner ?y => ?x q ?y"]);
+    let frames = text.frames();
+    let rules = rules(&frames);
+    let rules = RifRules::new(&rules).expect("admitted");
+    let inner = Triple {
+        subject: Term::Iri("c"),
+        predicate: "inner",
+        object: Term::Iri("d"),
+    };
+    let graph = [super::quoting(&inner)];
+    let done = Engine::new(GRANT).materialize_rif(&graph, &rules, &WIDE, &Cancellation::new());
+    let expected = ["r p <<c inner d>>", "r q <<c inner d>>"];
+    assert_eq!(written(&done).0, lines(expected));
 }
 
 /// COUNTEREXAMPLE: a resumed run above the host grant is refused and returns

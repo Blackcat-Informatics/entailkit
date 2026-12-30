@@ -117,12 +117,14 @@ pub struct RifRules<'a> {
 
 impl<'a> RifRules<'a> {
     /// The fragment that a complete closure under some rules covers.
-    pub const FRAGMENT: &'static str = "definite rules of RIF Core over frames, combined with an RDF graph under simple entailment, with constants compared as RDF terms and not by value, and with no built-in, no membership, no subclass and no equality";
+    pub const FRAGMENT: &'static str = "definite rules of RIF Core over frames, combined with an RDF graph under simple entailment, with constants compared as RDF terms and not by value, and with no positional atom, no list, no built-in, no membership, no equality, no disjunction and no existential condition";
 
     /// Checks some rules.
     ///
-    /// The time is linear in the text of the rules, up to a logarithm of
-    /// the number of variables of a rule.
+    /// The check runs outside every ceiling and cancellation of a run. Its
+    /// time is linear in the text of the rules, up to a logarithm of the
+    /// number of variables of a rule, and it holds a diagnostic for each
+    /// fault. A host that takes rules from elsewhere bounds their size first.
     ///
     /// # Errors
     ///

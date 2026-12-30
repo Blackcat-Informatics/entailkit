@@ -72,8 +72,9 @@ variable, an identifier or a literal:
   place.
 - Constants are compared as RDF terms. Two literals of one value and of
   different spellings are two constants.
-- Built-ins, membership, subclass and equality of RIF Core have no form
-  here. The crate reads no RIF document.
+- Positional atoms, lists, built-ins, membership, equality, disjunction
+  and existential conditions of RIF Core have no form here. The crate reads
+  no RIF document.
 
 The fragment that a report names states each of these bounds that applies to
 its profile, and its tally counts the conclusions withheld.
