@@ -82,7 +82,9 @@ fn token(value: Term<'_>) -> Result<&str, String> {
 
 fn project(profile: Profile, row: Triple<'_>) -> bool {
     match profile {
-        Profile::Simple | Profile::RdfsSix | Profile::D => true,
+        Profile::Simple | Profile::RdfsSix | Profile::D | Profile::OwlRl | Profile::OwlRlDomain => {
+            true
+        }
         Profile::Rdf => {
             row.subject == Term::Iri("http://example.org/ns#b")
                 && row.predicate == TYPE

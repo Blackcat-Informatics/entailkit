@@ -65,3 +65,94 @@ impl Names {
         Ok(graph)
     }
 }
+
+/// Eight organizations and 64 departments, followed by four assertions
+/// per employee. All names and spellings belong to the input host.
+pub(crate) struct Enterprise {
+    organizations: Vec<String>,
+    departments: Vec<String>,
+    staff: Vec<[String; 3]>,
+}
+
+impl Enterprise {
+    pub(crate) fn new(size: usize) -> Result<Self> {
+        if !matches!(size, 1024 | 1_019_572 | 10_000_000) {
+            return Err("expected 1024, 1019572 or 10000000 enterprise triples".into());
+        }
+        let employees = (size - 148) / 4;
+        Ok(Self {
+            organizations: (0..8).map(|i| format!("urn:org:{i}")).collect(),
+            departments: (0..64).map(|i| format!("urn:dept:{i}")).collect(),
+            staff: (0..employees)
+                .map(|i| {
+                    [
+                        format!("urn:employee:{i}"),
+                        format!("E{i:07}"),
+                        format!("Employee {i}"),
+                    ]
+                })
+                .collect(),
+        })
+    }
+
+    pub(crate) fn graph(&self) -> Result<Vec<Triple<'_>>> {
+        use entailkit::entailment::Literal;
+        const PARENT: &str = "urn:parent";
+        const WORKS_IN: &str = "urn:worksIn";
+        const ORG: &str = "urn:Organization";
+        const DEPT: &str = "urn:Department";
+        const PERSON: &str = "urn:Employee";
+        const LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
+        let mut seed = 42;
+        let mut graph = Vec::with_capacity(148 + 4 * self.staff.len());
+        let mut add = |subject, predicate, object| {
+            graph.push(Triple {
+                subject: Term::Iri(subject),
+                predicate,
+                object,
+            });
+        };
+        add(PARENT, RANGE, Term::Iri(ORG));
+        add(WORKS_IN, DOMAIN, Term::Iri(PERSON));
+        add(WORKS_IN, RANGE, Term::Iri(DEPT));
+        add("urn:id", RANGE, Term::Iri(STRING));
+        add(LABEL, RANGE, Term::Iri(STRING));
+        for (i, org) in self.organizations.iter().enumerate() {
+            add(org, TYPE, Term::Iri(ORG));
+            if i > 0 {
+                add(org, PARENT, Term::Iri(&self.organizations[(i - 1) / 2]));
+            }
+        }
+        for dept in &self.departments {
+            add(dept, TYPE, Term::Iri(DEPT));
+            add(
+                dept,
+                PARENT,
+                Term::Iri(choose(&mut seed, &self.organizations)?),
+            );
+        }
+        for [employee, id, label] in &self.staff {
+            add(employee, TYPE, Term::Iri(PERSON));
+            add(
+                employee,
+                WORKS_IN,
+                Term::Iri(choose(&mut seed, &self.departments)?),
+            );
+            for (property, lexical) in [("urn:id", id), (LABEL, label)] {
+                add(
+                    employee,
+                    property,
+                    Term::Literal(Literal {
+                        lexical,
+                        datatype: STRING,
+                        language: None,
+                        direction: None,
+                    }),
+                );
+            }
+        }
+        Ok(graph)
+    }
+}
+
+pub(crate) const STRING: &str = "http://www.w3.org/2001/XMLSchema#string";

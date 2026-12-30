@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Measure one checked closure under D in a fresh Linux process.
+//! Measure one checked closure under D or OWL RL in a fresh Linux process.
 
 use std::error::Error;
 use std::io::Write as _;
 use std::time::Instant;
 
-use entailkit::entailment::{Literal, Profile, Term, Triple};
+use entailkit::entailment::{Literal, Profile, Rule, Term, Triple};
 use entailkit::{
     Cancellation, Completeness, Engine, Evaluation, Grounds, HostGrant, Materialized, Quantity,
     Regime, ResourceEnvelope, ScopeGrant, Stop,
@@ -29,14 +29,14 @@ fn spellings(shape: &str, count: usize) -> Result<Vec<String>, &'static str> {
         return Err("use 1000, 10000 or 100000 literals");
     }
     match shape {
-        "distinct" => Ok((0..count)
+        "distinct" | "clash" => Ok((0..count)
             .map(|i| format!("{i:05}.0000000000000000000000"))
             .collect()),
         // Every perturbation is smaller than half a unit in the last place at 1.
         "shared" => Ok((0..count)
             .map(|i| format!("00001.00000000000000000{i:05}"))
             .collect()),
-        _ => Err("use the distinct or shared family"),
+        _ => Err("use distinct, shared, owl-distinct, owl-clash or owl-shared"),
     }
 }
 
@@ -57,6 +57,7 @@ fn observe(
     result: &Materialized<'_, '_>,
     text: &[String],
     classes: u64,
+    clash: bool,
 ) -> Result<(String, String, String), Box<dyn Error>> {
     let count = text.len();
     let run = result.report.run.as_ref().ok_or("missing account")?;
@@ -64,7 +65,7 @@ fn observe(
         Evaluation::Completed => {
             let certificate = result.certificate.as_ref().ok_or("missing certificate")?;
             let Grounds::Closure(closure) = &certificate.grounds else {
-                return Err("D unexpectedly produced a chase".into());
+                return Err("unexpected chase".into());
             };
             let rows: usize = closure
                 .interpretation
@@ -72,33 +73,33 @@ fn observe(
                 .iter()
                 .map(|table| table.rows.len())
                 .sum();
-            let triples = result.triples.as_ref().ok_or("missing output")?;
             let boundary = result.report.datatypes.ok_or("missing datatype counts")?;
-            let mut expected: std::collections::BTreeSet<_> =
-                text.iter().map(String::as_str).collect();
-            for row in triples.iter().filter(|row| row.predicate == "urn:p") {
-                let Term::Literal(literal) = row.object else {
-                    return Err("a literal became a resource".into());
-                };
-                if !expected.remove(literal.lexical) || row != triple(literal.lexical) {
-                    return Err("changed or repeated input triple".into());
-                }
-            }
             if !matches!(result.report.completeness, Completeness::Complete { .. })
                 || result.continuation.is_some()
-                || !expected.is_empty()
-                || rows != 7 * count + 32
-                || triples.len() != count + 32
                 || boundary.admitted != count as u64
                 || boundary.classes != classes
                 || run.peak.of(Quantity::ProofBytes) != closure.bytes()
+                || result.report.clash.map(|c| c.rule) != clash.then_some(Rule::EqDiff1)
+                || result.triples.is_some() == clash
             {
                 return Err(
                     format!("wrong closure for {count} inputs and {classes} classes").into(),
                 );
             }
+            let outcome =
+                if clash {
+                    if !result.report.matched.iter().any(|m| {
+                        m.terms[1] == Term::Iri("http://www.w3.org/2002/07/owl#differentFrom")
+                    }) {
+                        return Err("no difference in the clash".into());
+                    }
+                    "checked eq-diff1"
+                } else {
+                    validate_output(result, text, rows)?;
+                    "complete"
+                };
             Ok((
-                "complete".into(),
+                outcome.into(),
                 rows.to_string(),
                 closure.bytes().to_string(),
             ))
@@ -127,6 +128,33 @@ fn observe(
     }
 }
 
+fn validate_output(
+    result: &Materialized<'_, '_>,
+    text: &[String],
+    rows: usize,
+) -> Result<(), Box<dyn Error>> {
+    let triples = result.triples.as_ref().ok_or("missing output")?;
+    let count = text.len();
+    let mut expected: std::collections::BTreeSet<_> = text.iter().map(String::as_str).collect();
+    for row in triples.iter().filter(|row| row.predicate == "urn:p") {
+        let Term::Literal(literal) = row.object else {
+            return Err("a literal became a resource".into());
+        };
+        if !expected.remove(literal.lexical) || row != triple(literal.lexical) {
+            return Err("changed or repeated input triple".into());
+        }
+    }
+    if !expected.is_empty() {
+        return Err("missing input".into());
+    }
+    if result.report.profile == Profile::D
+        && (rows != 7 * count + 32 || triples.len() != count + 32)
+    {
+        return Err("wrong D closure size".into());
+    }
+    Ok(())
+}
+
 fn peak_kib() -> Result<u64, Box<dyn Error>> {
     let status = std::fs::read_to_string("/proc/self/status")?;
     let peak = status
@@ -150,12 +178,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let memory = peak.map_or(CAP.memory, |bytes| bytes - 1);
     let resource = ResourceEnvelope { memory, ..CAP };
-    let text = spellings(&shape, count)?;
-    let graph: Vec<_> = text.iter().map(|s| triple(s)).collect();
-    let regime = Regime {
-        profile: Profile::D,
-        resource,
+    let (profile, family) = match shape.strip_prefix("owl-") {
+        Some(family) => (Profile::OwlRl, family),
+        None if shape != "clash" => (Profile::D, shape.as_str()),
+        None => return Err("use owl-clash for the functional property".into()),
     };
+    let text = spellings(family, count)?;
+    let mut graph: Vec<_> = text.iter().map(|s| triple(s)).collect();
+    let clash = family == "clash";
+    if clash {
+        graph[0].predicate = "urn:functional";
+        graph[1].predicate = "urn:functional";
+        graph.push(Triple {
+            subject: Term::Iri("urn:functional"),
+            predicate: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+            object: Term::Iri("http://www.w3.org/2002/07/owl#FunctionalProperty"),
+        });
+    }
+    let regime = Regime { profile, resource };
     let engine = Engine::new(HostGrant {
         resource,
         scopes: ScopeGrant::Any,
@@ -175,8 +215,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         return Err(format!("expected a memory stop requesting {expected} bytes").into());
     }
-    let classes = if shape == "shared" { 1 } else { count as u64 };
-    let (outcome, rows, proof) = observe(&result, &text, classes)?;
+    let classes = if family == "shared" { 1 } else { count as u64 };
+    let (outcome, rows, proof) = observe(&result, &text, classes, clash)?;
     let run = result.report.run.as_ref().ok_or("missing account")?;
     let spend = run.spend;
     #[expect(
