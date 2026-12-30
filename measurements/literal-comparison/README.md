@@ -74,13 +74,13 @@ host and gives no speed ranking.
 ## Results
 
 The engine and the measurement use commit
-`91acd793003930e25650f5bdba2c6ad341f7c9a6` with the lockfile in this
+`11b57a978c28decf619cb38b3d22d7f2131151ab` with the lockfile in this
 directory, including `thin-rust-sha2` 0.1.0. The host runs Linux
 7.3.8-1-cachyos on an AMD Ryzen AI Max+ 395 with 98,487,696 KiB of
 memory. The release compiler is rustc 1.103.0-nightly
 (47a8f579a 2026-12-20) for `x86_64-unknown-linux-gnu`.
 The [observations](results.tsv)
-have SHA-256 `4d4a6b47183303543b1d58c340966c7239a47a798b34a5aeb354b18a0d880875`.
+have SHA-256 `13452299247c02e6a64efe09af6e77e1a833648358466bc253816b44960b6768`.
 
 Both families complete at 1,000 and 10,000 literals. Peak facts equal
 the number of rows in each checked closure. Every probe one byte below
@@ -90,16 +90,16 @@ steps. Proof and peak count bytes. RSS is the process peak in KiB.
 
 | Family | Literals | Peak facts | Search | Check | Total | Proof | Peak | RSS | ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| distinct | 1,000 | 7032 | 92807 | 149798 | 506391 | 329336 | 12262871 | 13076 | 41.1 |
-| shared | 1,000 | 7032 | 92807 | 149798 | 506391 | 329336 | 12262871 | 13160 | 37.8 |
-| distinct | 10,000 | 70032 | 922664 | 1490798 | 5306427 | 3281336 | 129969503 | 95552 | 614.4 |
-| shared | 10,000 | 70032 | 922664 | 1490798 | 5306427 | 3281336 | 129969503 | 95356 | 704.9 |
-| distinct | 100,000 | 700032 | 9735631 | 14900798 | 55695550 | - | 1013538035 | 867120 | 9012.3 |
-| shared | 100,000 | 700032 | 9739471 | 14900798 | 55701310 | - | 1013660915 | 866576 | 7613.2 |
+| distinct | 1,000 | 7032 | 92849 | 149798 | 506433 | 329336 | 12262911 | 12708 | 60.2 |
+| shared | 1,000 | 7032 | 92849 | 149798 | 506433 | 329336 | 12262911 | 13132 | 56.8 |
+| distinct | 10,000 | 70032 | 922706 | 1490798 | 5306469 | 3281336 | 129969543 | 95072 | 864.6 |
+| shared | 10,000 | 70032 | 922706 | 1490798 | 5306469 | 3281336 | 129969543 | 95696 | 834.5 |
+| distinct | 100,000 | 700032 | 9735673 | 14900798 | 55695592 | - | 1013538075 | 865012 | 9005.3 |
+| shared | 100,000 | 700032 | 9739513 | 14900798 | 55701352 | - | 1013660955 | 866320 | 8909.1 |
 
 Both 100,000 literal runs reach 700,032 facts and stop in output.
-The distinct family requests 1,220,024,527 bytes and the shared family
-requests 1,220,147,407 bytes against 1,073,741,824 available. The peak
+The distinct family requests 1,220,024,567 bytes and the shared family
+requests 1,220,147,447 bytes against 1,073,741,824 available. The peak
 column counts the highest amount actually held. Neither run delivers
 a certificate or checked triples. This size remains unqualified.
 
@@ -127,20 +127,20 @@ done
 ```
 
 The [OWL RL observations](owl.tsv) have SHA-256
-`51d957081a53a1a61d3d1f265e2bdf1f51b4730dc984c865586894720e11cb2a`.
+`5b9a78f51ffc7e02d3b18754e51caf8b4e868899b70eb270f4c82f0f0109dfee`.
 The engine and measurement use commit
-`5e8fbdc195734b34ee1fe9a3dd45d57526fb0604` on the same host
+`11b57a978c28decf619cb38b3d22d7f2131151ab` on the same host
 and compiler as the D study. The table gives the stored rows of a
 checked result and the highest number of facts held during any run.
 
 | Family | Literals | Outcome | Rows | Peak facts | Total steps | Peak accounted bytes |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| Distinct | 1,000 | Closure | 47,100 | 47,100 | 4,861,785 | 94,016,328 |
-| One clash | 1,000 | Checked refusal | 47,111 | 47,111 | 4,919,148 | 93,767,031 |
-| Shared | 1,000 | Join limit | — | 1,006,100 | 35,372,716 | 360,452,096 |
-| Distinct | 10,000 | Closure | 510,100 | 510,100 | 50,762,258 | 917,072,816 |
-| One clash | 10,000 | Checked refusal | 510,111 | 510,111 | 51,276,163 | 914,988,533 |
-| Shared | 10,000 | Join limit | — | 90,096 | 10,289,504 | 590,796,002 |
+| Distinct | 1,000 | Closure | 47,100 | 47,100 | 4,886,805 | 94,016,368 |
+| One clash | 1,000 | Checked refusal | 47,111 | 47,111 | 4,944,627 | 93,767,071 |
+| Shared | 1,000 | Join limit | — | 1,006,100 | 35,390,975 | 360,452,136 |
+| Distinct | 10,000 | Closure | 510,100 | 510,100 | 50,787,278 | 917,072,856 |
+| One clash | 10,000 | Checked refusal | 510,111 | 510,111 | 51,301,642 | 914,988,573 |
+| Shared | 10,000 | Join limit | — | 90,096 | 10,301,266 | 590,796,002 |
 | Distinct | 100,000 | Reading memory limit | — | 0 | 25,277,259 | 1,015,085,802 |
 | One clash | 100,000 | Reading memory limit | — | 0 | 25,277,266 | 1,015,087,138 |
 | Shared | 100,000 | Reading memory limit | — | 0 | 25,502,462 | 993,459,138 |

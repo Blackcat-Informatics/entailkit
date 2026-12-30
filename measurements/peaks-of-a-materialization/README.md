@@ -99,7 +99,7 @@ target/release/peaks-of-a-materialization rdfs 2048 65536
 ```
 
 To reproduce the [boundary runs](boundaries.txt)
-SHA-256 `754a9fed2a0132a9cbb82dd9a5f2ef6ebab2700089de871ca5a13fb1c6d144c0`,
+SHA-256 `28538a96d919655029ef59ccc84ac80418b7169b3b223e18eda8d56c6e7d53c7`,
 read the six cold peaks from the full results. Each equals the warm
 peak for the same graph. The smaller grant stops the cold run before
 it can prepare a warm start.
@@ -125,12 +125,12 @@ done < results.txt
 
 ## Native results
 
-The engine is EntailKit 0.1.2 at `ddf47640c9fe94f7684dc970164d9d559fd52d5f`.
+The engine is EntailKit 0.1.2 at `11b57a978c28decf619cb38b3d22d7f2131151ab`.
 The host runs Linux 7.3.8 on an AMD Ryzen AI Max+ 395 with 32 logical
 CPUs and 98,487,696 KiB of memory. The release build uses
 `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on
 `x86_64-unknown-linux-gnu`. The [raw results](results.txt)
-SHA-256 `18a4e5dc8a5f0c0eb45dad3512a86e0df34660b9abe4069160b15b82c2c1e33b`
+SHA-256 `edc4853dda80b6b7b9bba8a7fb4d460aa8ea5d82eacbf70dcfd97df76107c32b`
 include the work counts. Resident memory can vary between processes.
 
 **All four comparisons reject the 1.5 times bound.** Every warm run
@@ -142,24 +142,24 @@ individual contributions.
 
 The six storage and peak columns give bytes. Rows count three dense
 ids per triple and the run's row numbers, without term text. State
-includes justifications. The two search peaks differ by 1,904 bytes in
+includes justifications. The two search peaks differ by 1,944 bytes in
 every case.
 
 | Profile | Instances | Output triples | Rows (ids only) | State | Search | Prefix | Cold | Warm | RSS (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| RDF | 32 | 98 | 896 | 49,329 | 274,432 | 276,336 | 434,462 | 434,462 | 4,560 |
-| RDF | 256 | 546 | 4,326 | 279,456 | 1,400,892 | 1,402,796 | 2,132,609 | 2,132,609 | 5,948 |
-| RDF | 2,048 | 4,130 | 33,510 | 2,122,178 | 10,583,196 | 10,585,100 | 15,888,107 | 15,888,107 | 14,500 |
-| RDFS | 32 | 425 | 2,629 | 131,252 | 583,508 | 585,412 | 1,385,381 | 1,385,381 | 5,148 |
-| RDFS | 256 | 1,719 | 12,537 | 562,046 | 2,075,708 | 2,077,612 | 5,234,435 | 5,234,435 | 6,968 |
-| RDFS | 2,048 | 12,248 | 86,240 | 4,032,090 | 13,808,044 | 13,809,948 | 36,350,679 | 36,350,679 | 26,368 |
+| RDF | 32 | 98 | 896 | 49,329 | 274,432 | 276,376 | 434,502 | 434,502 | 4,672 |
+| RDF | 256 | 546 | 4,326 | 279,456 | 1,400,892 | 1,402,836 | 2,132,649 | 2,132,649 | 5,800 |
+| RDF | 2,048 | 4,130 | 33,510 | 2,122,178 | 10,583,196 | 10,585,140 | 15,888,147 | 15,888,147 | 16,464 |
+| RDFS | 32 | 425 | 2,629 | 131,252 | 583,508 | 585,452 | 1,385,421 | 1,385,421 | 5,236 |
+| RDFS | 256 | 1,719 | 12,537 | 562,046 | 2,075,708 | 2,077,652 | 5,234,475 | 5,234,475 | 7,056 |
+| RDFS | 2,048 | 12,248 | 86,240 | 4,032,090 | 13,808,044 | 13,809,988 | 36,350,719 | 36,350,719 | 26,548 |
 
 | Profile | Instances | Cold / rows | Cold / state | Warm / rows | Warm / state | Text (bytes) | Cold / (rows + text) | Warm / (rows + text) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| RDF | 32 | 484.89 | 8.81 | 484.89 | 8.81 | 1,627 | 172.20 | 172.20 |
-| RDF | 256 | 492.97 | 7.63 | 492.97 | 7.63 | 5,143 | 225.22 | 225.22 |
+| RDF | 32 | 484.94 | 8.81 | 484.94 | 8.81 | 1,627 | 172.22 | 172.22 |
+| RDF | 256 | 492.98 | 7.63 | 492.98 | 7.63 | 5,143 | 225.22 | 225.22 |
 | RDF | 2,048 | 474.13 | 7.49 | 474.13 | 7.49 | 34,863 | 232.37 | 232.37 |
-| RDFS | 32 | 526.96 | 10.56 | 526.96 | 10.56 | 2,488 | 270.74 | 270.74 |
+| RDFS | 32 | 526.98 | 10.56 | 526.98 | 10.56 | 2,488 | 270.75 | 270.75 |
 | RDFS | 256 | 417.52 | 9.31 | 417.52 | 9.31 | 6,004 | 282.32 | 282.32 |
 | RDFS | 2,048 | 421.51 | 9.02 | 421.51 | 9.02 | 35,724 | 298.04 | 298.04 |
 
@@ -207,16 +207,16 @@ done
 ```
 
 The [enterprise measurements](owl.txt) have SHA-256
-`7a6e1f8f3fc02cd8ab590248f0e5e04efb8f228ecaab6817c59ecefc125d171e`.
+`6cf0078153b102a5827a89eac9479fcb8698a1333f9be35ca765aeb15e91ba21`.
 The engine and measurement use commit
-`5e8fbdc195734b34ee1fe9a3dd45d57526fb0604` on the same host
+`11b57a978c28decf619cb38b3d22d7f2131151ab` on the same host
 and compiler as the RDF study.
 
 | Input triples | Employees | Cold outcome | Peak held (bytes) | Request at stop (bytes) | Process peak (KiB) |
 | ---: | ---: | --- | ---: | ---: | ---: |
-| 1,024 | 219 | Checked | 42,475,731 | — | 39,724 |
-| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 961,084 |
-| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,527,992 |
+| 1,024 | 219 | Checked | 42,475,771 | — | 40,924 |
+| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 960,776 |
+| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,526,704 |
 
 Both large cases return incomplete with a continuation, zero search
 facts and no triples or certificate. They remain unqualified for
@@ -225,6 +225,6 @@ peak includes input storage outside the engine's grant.
 
 The control closes to 1,421 RDF triples. The cold and warm results
 agree and the resumed search takes zero steps. Each peak first occurs
-in output at 42,475,731 bytes. That is 3,577.81 times the 11,872
+in output at 42,475,771 bytes. That is 3,577.81 times the 11,872
 row bytes and 4.79 times the 8,859,200 bytes of retained state. All
 four comparisons exceed the factor of 1.5.
