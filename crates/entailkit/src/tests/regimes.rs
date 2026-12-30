@@ -927,7 +927,7 @@ fn a_profile_that_creates_no_node_keeps_its_steps_and_identities() {
         ),
         (
             Profile::RdfsSix,
-            [519, 2634, 234, 1164, 75],
+            [519, 2479, 234, 1164, 75],
             [
                 "5b0348c7787c9de85b912de108e707048de34b84fb4e0afb33a71103f5b01cbf",
                 "78f4876481bc71b434305cb9252d2520dd4a3c0ed1ee7666fd104340a52ab621",
@@ -975,14 +975,14 @@ type Chased = ([u64; 5], [&'static str; 2]);
 /// Those of RDF and RDFS over that graph.
 const CHASED: [Chased; 2] = [
     (
-        [1597, 2398, 469, 1689, 137],
+        [1597, 2316, 469, 1689, 137],
         [
             "7221961d69c3a8ee6302b9c926b71e0c5e6dfce0150fd759a76bd65dbbb04364",
             "fbe5bf82829b073bd803523d3750608d835ae80da67a50ca994017fed10d9f03",
         ],
     ),
     (
-        [5763, 28722, 2509, 111_213, 1075],
+        [5763, 27824, 2509, 111_213, 1075],
         [
             "fe768a7c2ed54ccaeb29209c063736d96dea8e6495daa13b158d0f5efae294c7",
             "4dbb54cdfba2b821b7a371af02253af763b5d4a06a0788d74edc361abcf8589a",

@@ -246,8 +246,7 @@ impl Law {
             batches: Vec::with_capacity(batches.len()),
         };
         for batch in &batches {
-            let probe = batch.probe(meter)?;
-            matches.batches.push((records.len(), probe));
+            matches.batches.push((records.len(), batch.probe()));
             records.extend(batch, &shared, meter)?;
         }
         let sorted = records.sort(meter)?;
@@ -321,7 +320,7 @@ impl Law {
             solutions = next;
         }
         meter.reserve(satisfied.len() as u64)?;
-        let mut probe = solutions.probe(meter)?;
+        let mut probe = solutions.probe();
         for at in 0..solutions.len() as u64 {
             let frontier = probe.fact(0, at, meter)?;
             let place = frontier.and_then(|place| usize::try_from(place).ok());

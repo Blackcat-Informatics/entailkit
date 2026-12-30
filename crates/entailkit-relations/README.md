@@ -44,7 +44,8 @@ brought in. A join also reserves one step per entry of its fixed lists
 before taking them. This covers the runs and pattern, the first positions
 of the variables, the searches and the result column lists. Even a join
 with no run pays for the lists it opens. The solutions a body starts from
-and a reader of finished solutions pay for their width in the same way.
+pay for their width in the same way. A reader of finished solutions pays
+for its width at its first read, and one that is never read pays nothing.
 Each row found or tested counts
 as a join. These counts agree on every target. An operator also holds the
 memory of each list before the list grows, and returns a value whose memory

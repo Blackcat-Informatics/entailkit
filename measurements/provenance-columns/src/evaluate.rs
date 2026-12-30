@@ -391,7 +391,7 @@ impl<'p> State<'p> {
             .collect();
         let number = part.solutions.len();
         let mut heights = vec![base; number];
-        let mut probe = part.solutions.probe(&mut count(&mut tally.logging))?;
+        let mut probe = part.solutions.probe();
         for place in read.iter().copied() {
             let mut last = u64::MAX;
             for (at, height) in (0_u64..).zip(&mut heights) {

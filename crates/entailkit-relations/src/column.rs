@@ -193,12 +193,23 @@ impl Column {
         ((offset as u64) < count).then(|| spot(block, offset, width))
     }
 
-    /// The value at a position, and the steps a reader takes to probe it.
+    /// The value at a position, once its line is paid for.
     #[inline]
-    pub(crate) fn probe(&self, at: u64, reader: &mut Reader) -> Option<(u64, u64)> {
-        let (block, offset) = place(at)?;
-        let (value, width) = self.blocks.get(block)?.read(offset)?;
-        Some((value, reader.touch(spot(block, offset, width))))
+    pub(crate) fn probe<A: Account + ?Sized>(
+        &self,
+        at: u64,
+        reader: &mut Reader,
+        account: &mut A,
+    ) -> Result<Option<u64>, A::Stop> {
+        let held = place(at).and_then(|(block, offset)| {
+            let (value, width) = self.blocks.get(block)?.read(offset)?;
+            Some((value, spot(block, offset, width)))
+        });
+        let Some((value, line)) = held else {
+            return Ok(None);
+        };
+        reader.touch(line, account)?;
+        Ok(Some(value))
     }
 
     /// The steps a reader takes to read the values from one position to

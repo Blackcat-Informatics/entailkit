@@ -78,8 +78,8 @@ impl Meter for Log {
 /// reads, one for the ways the body holds, and one for the test of its
 /// triggers. The rule has six variables. The two unary joins each add six
 /// entries for a search with no prefix and seven for the six variables and
-/// one annotation of the result. The readers of the ways the body holds
-/// take seven more, one for each variable and one for the body literal.
+/// one annotation of the result. The trigger is satisfied, so no way the
+/// body holds is read and its readers reserve nothing.
 #[test]
 fn a_chase_reserves_the_width_of_a_rule_for_each_buffer() {
     let rule = "p x > s x u v w y z z z z";
@@ -99,7 +99,7 @@ fn a_chase_reserves_the_width_of_a_rule_for_each_buffer() {
     )
     .unwrap();
     let reserved = |steps: u64| log.0.iter().filter(|&&size| size == steps).count();
-    assert_eq!((reserved(6), reserved(7)), (7, 3));
+    assert_eq!((reserved(6), reserved(7)), (7, 2));
 }
 
 /// INVARIANT: a row given to an instance has the operands of its relation,
