@@ -7,6 +7,7 @@ use std::env;
 use std::error::Error;
 use std::fs;
 use std::io::{self, Write};
+use std::time::Instant;
 
 use entailkit::entailment::{Profile, Triple};
 use entailkit::{
@@ -221,9 +222,11 @@ fn measure(graph: &[Triple<'_>], regime: Regime) -> Result<String> {
         scopes: ScopeGrant::Any,
     });
     let cancel = Cancellation::new();
+    let start = Instant::now();
     let cold = engine.materialize(graph, &regime, &cancel);
+    let cold_ns = start.elapsed().as_nanos();
     if let Some(result) = refusal(&cold, "cold")? {
-        return Ok(result);
+        return Ok(format!("{result} cold_ns={cold_ns}"));
     }
     let first = complete(&cold)?;
     let triples = cold.triples.as_ref().ok_or("missing cold triples")?;
@@ -239,14 +242,14 @@ fn measure(graph: &[Triple<'_>], regime: Regime) -> Result<String> {
     };
     let stopped = engine.materialize(graph, &limited, &cancel);
     if let Some(result) = refusal(&stopped, "prefix")? {
-        return Ok(result);
+        return Ok(format!("{result} cold_ns={cold_ns}"));
     }
     let (prefix, stop) = boundary(&stopped, &first, steps)?;
     let facts = first.peak.of(Quantity::Facts);
     let continuation = stopped.continuation.ok_or("missing continuation")?;
     let warm = engine.resume_materialization(graph, &regime, continuation, &cancel);
     if let Some(result) = refusal(&warm, "warm")? {
-        return Ok(result);
+        return Ok(format!("{result} cold_ns={cold_ns}"));
     }
     let last = complete(&warm)?;
     if warm.triples != cold.triples
@@ -280,7 +283,7 @@ fn measure(graph: &[Triple<'_>], regime: Regime) -> Result<String> {
         )
     };
     Ok(format!(
-        "output={} facts={facts} rows={rows} state={state} search={search} prefix={} cold={} warm={} cold_ratios={} warm_ratios={} cold_work={} warm_work={} cold_phase={cold_phase:?} warm_phase={warm_phase:?} text={text} cold_with_text={} warm_with_text={}",
+        "output={} facts={facts} rows={rows} state={state} search={search} prefix={} cold={} warm={} cold_ratios={} warm_ratios={} cold_work={} warm_work={} cold_phase={cold_phase:?} warm_phase={warm_phase:?} text={text} cold_with_text={} warm_with_text={} cold_ns={cold_ns}",
         triples.len(),
         peak(&prefix),
         peak(&first),

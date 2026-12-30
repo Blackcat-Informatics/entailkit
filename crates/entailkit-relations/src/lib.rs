@@ -27,8 +27,12 @@
 //!
 //! The package knows no rule and derives nothing. An operator over runs
 //! reserves its work from the [`Account`](entailkit_core::Account) of its
-//! caller. A step is one line of 64 bytes brought in, and [`lines`] counts
-//! the steps of a pass. A row that a join finds or tests is one of
+//! caller. A pass spends one step per line of 64 bytes brought in, as
+//! counted by [`lines`]. A join also spends one step per entry of the
+//! [lists it opens](Solutions::extend) for the pattern, the runs and
+//! the result columns. [`Solutions::start`] and the first read of a
+//! [`Probe`] spend one per entry of the lists they take. A row that a join
+//! finds or tests is one of
 //! [`Quantity::Joins`](entailkit_core::Quantity::Joins).
 //! The count follows the stored sizes, so it is the same on every target.
 //! An operator changes nothing it was given, and it returns the first
