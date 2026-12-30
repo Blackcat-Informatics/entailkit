@@ -25,7 +25,7 @@
 //! A theory with an existential rule is answered by a restricted chase of
 //! the whole theory. The attempt runs only with a
 //! [`TerminationCertificate`] that the checker accepted, under one
-//! [`Criterion`] of three, and refuses other theories as [`Unsupported::Uncertified`].
+//! [`Criterion`] of five, and refuses other theories as [`Unsupported::Uncertified`].
 //! Its evidence is a [`Chase`]: every row with the steps that conclude it,
 //! in which each [`Witness`] is a value of its own kind and no term. No
 //! explanation covers a chase.
@@ -133,10 +133,10 @@ pub mod entailment {
 }
 pub use entailkit_evidence::{
     Argument, Block, BlockStep, Body, Charge, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
-    Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, Information,
-    Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach, SCHEDULE, Spend,
-    Step, Stop, Support, Table, TerminationCertificate, Uncertain, Unsupported, Value, Witness,
-    Work,
+    Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, HeadPlace,
+    Information, Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach,
+    SCHEDULE, Spend, Step, Stop, Summarized, SummaryTable, SummaryValue, Support, Table,
+    TerminationCertificate, Trace, Uncertain, Unsupported, Value, Witness, Work,
 };
 pub use entailkit_ir::{
     Claim, ConstructionFault, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port,

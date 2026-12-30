@@ -34,7 +34,7 @@ pub(super) const MUTUAL: [&str; 2] = ["p x > r x y, p y", "r x y > r y x"];
 
 /// The criterion of some rules, whose certificate the kernel accepts, or
 /// `None` for rules that no criterion covers.
-fn criterion(rules: &[&str]) -> Option<Criterion> {
+pub(super) fn criterion(rules: &[&str]) -> Option<Criterion> {
     let (theory, _) = stated(rules, &[], &[]);
     match certify(&theory, &[], &mut ledger()) {
         Ok(certificate) => {
@@ -81,17 +81,17 @@ fn each_criterion_covers_rules_that_the_one_before_does_not() {
     }
 }
 
-fn constant(name: &str) -> Named {
+pub(super) fn constant(name: &str) -> Named {
     Named::Constant(name.into())
 }
 
-fn row(relation: &str, values: &[&Named]) -> (String, Vec<Named>) {
+pub(super) fn row(relation: &str, values: &[&Named]) -> (String, Vec<Named>) {
     let values = values.iter().map(|&value| value.clone());
     (relation.into(), values.collect())
 }
 
 /// The rows of the checked chase of some rules and facts.
-fn chased(rules: &[&str], facts: &[&str]) -> (Criterion, Rows) {
+pub(super) fn chased(rules: &[&str], facts: &[&str]) -> (Criterion, Rows) {
     let (theory, queries) = stated(rules, facts, &["c a"]);
     let report = ask(&theory, queries[0]);
     assert_eq!(report.evaluation, Evaluation::Completed);
@@ -146,7 +146,7 @@ fn forged(
     let (mut reaches, mut blocks) = match &certificate.argument {
         Argument::Joint(reaches) => (reaches.to_vec(), Vec::new()),
         Argument::Restricted { reaches, blocks } => (reaches.to_vec(), blocks.to_vec()),
-        Argument::Ranks(_) => panic!("expected reaches"),
+        _ => panic!("expected reaches"),
     };
     change(&mut reaches, &mut blocks);
     forged.argument = match &certificate.argument {
@@ -672,4 +672,27 @@ fn the_rdf_rule_with_a_witness_for_each_triple_is_refused() {
     let each = "literal w, t u v w > t u v x, t x type string";
     assert_eq!(criterion(&[each]), None);
     assert_eq!(criterion(&[&[each][..], &RDFS[..]].concat()), None);
+}
+
+/// BOUNDARY: a new position of a reach is compared with each place that a
+/// body reads, and those found before are not compared again. The witness
+/// passes from one constant to the next, so twice the rules make twice the
+/// positions and twice the places. A search that compared every position
+/// again for each new one would take eight times the steps.
+#[test]
+fn a_reach_compares_each_position_once_with_a_place() {
+    let steps = |length: usize| {
+        let copies = (0..length).map(|at| alloc::format!("r x c{at} > r x c{}", at + 1));
+        let mut rules: Vec<String> = copies.collect();
+        rules.push("p x > r y c0, q x y".into());
+        rules.push("q x y, k y > p y".into());
+        let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
+        let (theory, _) = stated(&rules, &[], &[]);
+        let mut spent = ledger();
+        let certificate = certify(&theory, &[], &mut spent).unwrap();
+        assert_eq!(certificate.criterion(), Criterion::JointAcyclicity);
+        spent.work().steps
+    };
+    let (half, whole) = (steps(64), steps(128));
+    assert!(whole < 5 * half, "{half} {whole}");
 }

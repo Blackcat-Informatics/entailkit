@@ -5,10 +5,11 @@
 //! certificate.
 //!
 //! [`certify`] searches for a [`TerminationCertificate`] of the rules of a
-//! theory, and [`chase`] runs only with one. It tries weak acyclicity, joint
-//! acyclicity and restricted joint acyclicity in this order. Rules that no
-//! criterion certifies are refused before any pass. The refusal states that
-//! no certificate was found. It does not state that the chase diverges.
+//! theory, and [`chase`] runs only with one. It tries weak, joint,
+//! restricted joint, super-weak and model-summarizing acyclicity in this
+//! order. Rules that no criterion certifies are refused before any pass. The
+//! refusal states that no certificate was found. It does not state that the
+//! chase diverges.
 //!
 //! The chase follows the schedule
 //! [`SCHEDULE`](entailkit_evidence::SCHEDULE). A pass closes the rows under
@@ -42,6 +43,8 @@ mod blocks;
 mod cycles;
 mod evidence;
 mod joint;
+mod summary;
+mod superweak;
 mod triggers;
 
 use alloc::vec::Vec;

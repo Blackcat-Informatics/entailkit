@@ -15,11 +15,14 @@ use entailkit_ir::ConstructionFault;
 
 use super::super::super::fault;
 use super::super::{investigate, prepared};
+use super::criteria::MUTUAL;
 use super::resume::survey;
+use super::summary::COPIED;
+use super::superweak::DIAGONAL;
 use super::{Text, closure, constant, ledger, ranks, relation, terminating};
 use crate::{
-    Argument, Cause, Chase, Criterion, Information, Kind, PreparedTheory, QueryRef,
-    TerminationCertificate, TheoryError, Uncertain, Unsupported, Value,
+    Cause, Chase, Criterion, Information, Kind, PreparedTheory, QueryRef, TerminationCertificate,
+    TheoryError, Uncertain, Unsupported, Value,
 };
 
 #[cfg(feature = "construction-exercise")]
@@ -148,32 +151,39 @@ fn a_certificate_ranks_a_built_triple_term_above_its_parts() {
 /// BOUNDARY: weak acyclicity alone covers a theory with a construction. Rules
 /// that need another criterion and give the construction no value are refused
 /// with the first rule on a cycle, and the checker refuses a certificate of
-/// the other criterion, because it states no reach for the triple term.
+/// each other criterion, because it states nothing of the triple term.
 /// Without the construction the rules have one.
 #[test]
 fn only_weak_acyclicity_covers_a_construction() {
     let joint = ["p x > r x y", "r x y, q y > p y"];
-    let (_, plain) = certificate(&joint);
-    let argument = plain.unwrap().argument;
-    assert!(matches!(argument, Argument::Joint(_)));
+    let cases: [(&[&str], _); 4] = [
+        (&joint, Criterion::JointAcyclicity),
+        (&MUTUAL, Criterion::RestrictedJointAcyclicity),
+        (&DIAGONAL, Criterion::SuperWeakAcyclicity),
+        (&COPIED, Criterion::ModelSummarizingAcyclicity),
+    ];
+    for (rules, criterion) in cases {
+        let (_, plain) = certificate(rules);
+        let plain = plain.unwrap();
+        assert_eq!(plain.criterion(), criterion);
 
-    let (theory, found) = certificate(&[joint[0], joint[1], "c x > g (x.a.b)"]);
-    let uncertified = Unsupported::Uncertified { rule: 0 };
-    assert_eq!(found.unwrap_err(), uncertified.into());
+        let mut extended = rules.to_vec();
+        extended.push("c x > g (x.a.b)");
+        let (theory, found) = certificate(&extended);
+        let uncertified = Unsupported::Uncertified { rule: 0 };
+        assert_eq!(found.unwrap_err(), uncertified.into(), "{criterion:?}");
 
-    let (_, found) = certificate(&["c x > g (x.a.b)"]);
-    let forged = TerminationCertificate {
-        law: Criterion::JointAcyclicity.law(),
-        program: theory.program(),
-        source: source_identity(&theory, []).unwrap(),
-        argument,
-        ..found.unwrap()
-    };
-    let expected = Uncertain::Unreached {
-        rule: 2,
-        variable: 0,
-    };
-    assert_eq!(terminating(&theory, &forged), Err(expected));
+        let forged = TerminationCertificate {
+            program: theory.program(),
+            source: source_identity(&theory, []).unwrap(),
+            ..plain
+        };
+        let expected = Uncertain::Unreached {
+            rule: u32::try_from(rules.len()).unwrap(),
+            variable: 0,
+        };
+        assert_eq!(terminating(&theory, &forged), Err(expected));
+    }
 }
 
 /// INVARIANT: admission refuses a rule that builds a triple term when what

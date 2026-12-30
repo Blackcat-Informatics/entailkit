@@ -1,34 +1,74 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The check of joint acyclicity, restricted or not.
+//! The check of joint acyclicity, restricted or not, and of super-weak
+//! acyclicity.
 //!
 //! The certificate states where the witnesses of each existential variable
 //! can stand and an order of these variables. The check reads the
 //! obligations of each such reach from every rule and looks up whether the
-//! reach meets them. It extends no reach and looks for no cycle.
+//! reach meets them. It extends no reach and looks for no cycle. The places
+//! of a reach are positions, or the operands of head atoms for super-weak
+//! acyclicity.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_core::{bytes_of, gather_bytes, lists_bytes, map_bytes};
 use entailkit_evidence::{Block, Position, Reach, Uncertain};
+use entailkit_ir::{Rule, SignedAtom};
 
 use crate::block::replayed;
 use crate::termination::{Slot, compatible, places};
 use crate::{Reader, Refusal, count};
 
-/// The positions of a rule by variable.
-struct Law {
+/// A place that a variable stands at in an atom of a rule.
+pub(crate) trait Place: Ord {
+    /// The slot of the signed relation of the atom.
+    fn slot(&self) -> Slot;
+
+    /// The steps to look the place up.
+    fn width(&self) -> u64;
+
+    /// Whether some row can be written at this place of a head and read at
+    /// a place of a body.
+    fn feeds(&self, reader: &mut Reader<'_>, read: &Self) -> Result<bool, Refusal>;
+}
+
+impl Place for Position {
+    fn slot(&self) -> Slot {
+        (self.sign, self.relation, self.slot)
+    }
+
+    fn width(&self) -> u64 {
+        self.constants.len() as u64
+    }
+
+    fn feeds(&self, reader: &mut Reader<'_>, read: &Self) -> Result<bool, Refusal> {
+        reader.meter.reserve(read.width().saturating_add(1))?;
+        Ok(compatible(self, read))
+    }
+}
+
+/// What a certificate states of one existential variable.
+pub(crate) struct Stated<'a, P> {
+    pub(crate) rule: u32,
+    pub(crate) variable: u32,
+    pub(crate) rank: u32,
+    pub(crate) places: &'a [P],
+}
+
+/// The places of a rule by variable.
+struct Law<P> {
     universals: u32,
     existentials: u32,
-    body: BTreeMap<u32, Vec<Position>>,
-    head: BTreeMap<u32, Vec<Position>>,
+    body: BTreeMap<u32, Vec<P>>,
+    head: BTreeMap<u32, Vec<P>>,
 }
 
 /// The reach of each existential variable, by its rule and its ordinal,
 /// with its entry in the certificate.
-type Reaches<'a> = BTreeMap<(u32, u32), (u32, &'a Reach)>;
+type Reaches<'s, 'a, P> = BTreeMap<(u32, u32), (u32, &'s Stated<'a, P>)>;
 
 /// Checks the reaches of a certificate and the blocks they rest on.
 pub(crate) fn check(
@@ -36,13 +76,38 @@ pub(crate) fn check(
     reaches: &[Reach],
     blocks: &[Block],
 ) -> Result<(), Refusal> {
-    uncovered(reader)?;
     let blocked = replayed(reader, blocks)?;
-    let laws = laws(reader)?;
-    let listed = listed(reader, &laws, reaches)?;
+    reader.hold(bytes_of::<Stated<'_, Position>>(reaches.len()))?;
+    let stated = reaches.iter().map(|reach| Stated {
+        rule: reach.rule,
+        variable: reach.variable,
+        rank: reach.rank,
+        places: &reach.positions,
+    });
+    let stated: Vec<_> = stated.collect();
+    let read = |reader: &mut Reader<'_>, _: u32, rule: &Rule, atoms: &[SignedAtom]| {
+        places(reader, atoms, rule)
+    };
+    closed(reader, &stated, &blocked, read)
+}
+
+/// The rule and the ordinal of an existential variable, and the rule and the
+/// universal variable that a block keeps its witnesses from.
+type Blocked = BTreeSet<(u32, u32, u32, u32)>;
+
+/// Checks that what a certificate states of each existential variable is
+/// closed under every rule but where a block excuses it.
+pub(crate) fn closed<'t, P: Place>(
+    reader: &mut Reader<'t>,
+    stated: &[Stated<'_, P>],
+    blocked: &Blocked,
+    places: impl Fn(&mut Reader<'t>, u32, &'t Rule, &'t [SignedAtom]) -> Result<Vec<(u32, P)>, Refusal>,
+) -> Result<(), Refusal> {
+    let laws = laws(reader, places)?;
+    let listed = listed(reader, &laws, stated)?;
     let heads = laws.iter().flat_map(|law| law.head.values().flatten());
-    reader.hold(gather_bytes::<&Position>(heads.clone().count()))?;
-    let written: BTreeSet<&Position> = heads.collect();
+    reader.hold(gather_bytes::<&P>(heads.clone().count()))?;
+    let written: BTreeSet<&P> = heads.collect();
     for (&(rule, variable), &(entry, reach)) in &listed {
         let mark = reader.mark();
         let sites = Sites::read(reader, &written, entry, reach)?;
@@ -75,36 +140,24 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// Refuses a rule that builds a triple term. The certificate states no reach
-/// for the construction, which counts as the variable after the existential
-/// ones: two rules can build one triple term, and a reach is of one rule.
-fn uncovered(reader: &mut Reader<'_>) -> Result<(), Refusal> {
+/// Reads the places of every rule.
+fn laws<'t, P: Place>(
+    reader: &mut Reader<'t>,
+    places: impl Fn(&mut Reader<'t>, u32, &'t Rule, &'t [SignedAtom]) -> Result<Vec<(u32, P)>, Refusal>,
+) -> Result<Vec<Law<P>>, Refusal> {
     let theory = reader.theory;
-    reader.meter.reserve(theory.rules().len() as u64)?;
-    for (rule, law) in (0_u32..).zip(theory.rules()) {
-        if theory.constructions(law)? > 0 {
-            let variable = law.existentials;
-            return Err(Uncertain::Unreached { rule, variable }.into());
-        }
-    }
-    Ok(())
-}
-
-/// Reads the positions of every rule.
-fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
-    let theory = reader.theory;
-    reader.hold(bytes_of::<Law>(theory.rules().len()))?;
+    reader.hold(bytes_of::<Law<P>>(theory.rules().len()))?;
     let mut laws = Vec::with_capacity(theory.rules().len());
-    for rule in theory.rules() {
+    for (number, rule) in (0_u32..).zip(theory.rules()) {
         reader.meter.reserve(1)?;
         let mut read = |atoms| -> Result<_, Refusal> {
-            let mut held: BTreeMap<u32, Vec<Position>> = BTreeMap::new();
-            let places = places(reader, atoms, rule)?;
-            let lists = map_bytes::<(u32, Vec<Position>)>(places.len());
-            let listed = lists_bytes::<Position>(places.len(), places.len());
+            let mut held: BTreeMap<u32, Vec<P>> = BTreeMap::new();
+            let places = places(reader, number, rule, atoms)?;
+            let lists = map_bytes::<(u32, Vec<P>)>(places.len());
+            let listed = lists_bytes::<P>(places.len(), places.len());
             reader.hold(lists.saturating_add(listed))?;
-            for (variable, position) in places {
-                held.entry(variable).or_default().push(position);
+            for (variable, place) in places {
+                held.entry(variable).or_default().push(place);
             }
             Ok(held)
         };
@@ -119,12 +172,14 @@ fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
 }
 
 /// Checks that each existential variable of the rules has one reach.
-fn listed<'a>(
+fn listed<'s, 'a, P>(
     reader: &mut Reader<'_>,
-    laws: &[Law],
-    reaches: &'a [Reach],
-) -> Result<Reaches<'a>, Refusal> {
-    reader.hold(map_bytes::<((u32, u32), (u32, &Reach))>(reaches.len()))?;
+    laws: &[Law<P>],
+    reaches: &'s [Stated<'a, P>],
+) -> Result<Reaches<'s, 'a, P>, Refusal> {
+    reader.hold(map_bytes::<((u32, u32), (u32, &Stated<'_, P>))>(
+        reaches.len(),
+    ))?;
     let mut listed = Reaches::new();
     for (entry, reach) in reaches.iter().enumerate() {
         reader.meter.reserve(1)?;
@@ -147,54 +202,49 @@ fn listed<'a>(
     Ok(listed)
 }
 
-/// The positions of one reach.
-struct Sites<'a> {
+/// The places of one reach.
+struct Sites<'a, P> {
     entry: u32,
-    held: BTreeSet<&'a Position>,
-    slots: BTreeMap<Slot, Vec<&'a Position>>,
+    held: BTreeSet<&'a P>,
+    slots: BTreeMap<Slot, Vec<&'a P>>,
 }
 
-impl<'a> Sites<'a> {
-    /// Reads a reach, whose positions are different and each written by some
+impl<'a, P: Place> Sites<'a, P> {
+    /// Reads a reach, whose places are different and each written by some
     /// head.
     fn read(
         reader: &mut Reader<'_>,
-        written: &BTreeSet<&Position>,
+        written: &BTreeSet<&P>,
         entry: u32,
-        reach: &'a Reach,
+        reach: &Stated<'a, P>,
     ) -> Result<Self, Refusal> {
-        let number = reach.positions.len();
-        let slots = map_bytes::<(Slot, Vec<&Position>)>(number);
-        let listed = lists_bytes::<&Position>(number, number).saturating_add(slots);
-        reader.hold(map_bytes::<&Position>(number).saturating_add(listed))?;
+        let number = reach.places.len();
+        let slots = map_bytes::<(Slot, Vec<&P>)>(number);
+        let listed = lists_bytes::<&P>(number, number).saturating_add(slots);
+        reader.hold(map_bytes::<&P>(number).saturating_add(listed))?;
         let mut sites = Self {
             entry,
             held: BTreeSet::new(),
             slots: BTreeMap::new(),
         };
-        for position in &reach.positions {
-            let width = position.constants.len() as u64;
-            reader.meter.reserve(width.saturating_add(1))?;
-            if !written.contains(position) || !sites.held.insert(position) {
+        for place in reach.places {
+            reader.meter.reserve(place.width().saturating_add(1))?;
+            if !written.contains(place) || !sites.held.insert(place) {
                 return Err(Uncertain::Reach { entry }.into());
             }
-            let slot = (position.sign, position.relation, position.slot);
-            sites.slots.entry(slot).or_default().push(position);
+            sites.slots.entry(place.slot()).or_default().push(place);
         }
         Ok(sites)
     }
 
     /// Whether a witness of the reach can stand at every one of some
-    /// positions at once.
-    fn cover(&self, reader: &mut Reader<'_>, read: &[Position]) -> Result<bool, Refusal> {
-        for position in read {
-            let slot = (position.sign, position.relation, position.slot);
-            let width = position.constants.len() as u64;
+    /// places at once.
+    fn cover(&self, reader: &mut Reader<'_>, read: &[P]) -> Result<bool, Refusal> {
+        for place in read {
             let mut covered = false;
             reader.meter.reserve(1)?;
-            for held in self.slots.get(&slot).into_iter().flatten() {
-                reader.meter.reserve(width.saturating_add(1))?;
-                covered = compatible(held, position);
+            for held in self.slots.get(&place.slot()).into_iter().flatten() {
+                covered = held.feeds(reader, place)?;
                 if covered {
                     break;
                 }
@@ -206,17 +256,20 @@ impl<'a> Sites<'a> {
         Ok(true)
     }
 
-    /// Checks that the reach holds the positions at which a rule writes one
+    /// Checks that the reach holds the places at which a rule writes one
     /// of its witnesses.
     fn hold<'p>(
         &self,
         reader: &mut Reader<'_>,
         rule: u32,
-        written: impl Iterator<Item = &'p Position>,
-    ) -> Result<(), Refusal> {
-        for position in written {
+        written: impl Iterator<Item = &'p P>,
+    ) -> Result<(), Refusal>
+    where
+        P: 'p,
+    {
+        for place in written {
             reader.meter.reserve(1)?;
-            if !self.held.contains(position) {
+            if !self.held.contains(place) {
                 let entry = self.entry;
                 return Err(Uncertain::Escape { entry, rule }.into());
             }

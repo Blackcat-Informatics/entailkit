@@ -51,6 +51,17 @@ pub(crate) struct Held {
     place: (u32, u32),
 }
 
+impl Held {
+    /// What a row of a summary holds, which has no pass.
+    pub(crate) const fn summary(table: u32, row: u32) -> Self {
+        Self {
+            pass: 0,
+            concluded: true,
+            place: (table, row),
+        }
+    }
+}
+
 /// The rows of one signed relation.
 pub(crate) type Rows<'a> = BTreeMap<&'a [Value], Held>;
 
@@ -115,7 +126,7 @@ pub(crate) fn closed<'a>(
 /// An atom of a rule: its signed relation and its operands.
 pub(crate) struct Atom {
     pub(crate) node: Node,
-    operands: Vec<Operand>,
+    pub(crate) operands: Vec<Operand>,
 }
 
 impl Atom {
@@ -145,7 +156,11 @@ impl Atom {
     }
 
     /// The row of the atom when each variable has its value.
-    fn under(&self, reader: &mut Reader<'_>, values: &[Value]) -> Result<Box<[Value]>, Refusal> {
+    pub(crate) fn under(
+        &self,
+        reader: &mut Reader<'_>,
+        values: &[Value],
+    ) -> Result<Box<[Value]>, Refusal> {
         self.row(reader, Value::Constant, values)
     }
 
@@ -172,15 +187,15 @@ impl Atom {
 }
 
 /// A rule read for the check.
-struct Law {
-    identity: Digest,
+pub(crate) struct Law {
+    pub(crate) identity: Digest,
     /// The number of variables, the universal ones first.
-    width: usize,
-    universals: usize,
+    pub(crate) width: usize,
+    pub(crate) universals: usize,
     /// The universal variables that the head uses, ascending.
-    frontier: Vec<usize>,
-    body: Vec<Atom>,
-    head: Vec<Atom>,
+    pub(crate) frontier: Vec<usize>,
+    pub(crate) body: Vec<Atom>,
+    pub(crate) head: Vec<Atom>,
     /// The triple terms that the head builds. The head holds each as a
     /// variable after those of the rule.
     built: Vec<[Operand; 3]>,
@@ -239,7 +254,7 @@ impl Structures {
 
 /// Reads every rule. A rule whose body does not bind one of its universal
 /// variables is not covered.
-fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
+pub(crate) fn laws(reader: &mut Reader<'_>) -> Result<Vec<Law>, Refusal> {
     let theory = reader.theory;
     reader.hold(bytes_of::<Law>(theory.rules().len()))?;
     let mut laws = Vec::with_capacity(theory.rules().len());
@@ -972,7 +987,7 @@ struct Frame<'a> {
 
 /// The ways some atoms hold together in the rows up to a pass, one at a
 /// time.
-struct Ways<'a> {
+pub(crate) struct Ways<'a> {
     atoms: &'a [Atom],
     tables: &'a Tables<'a>,
     limit: u32,
@@ -982,13 +997,13 @@ struct Ways<'a> {
 
 impl<'a> Ways<'a> {
     /// The bytes that the ways of some atoms request.
-    fn memory(atoms: &[Atom]) -> u64 {
+    pub(crate) fn memory(atoms: &[Atom]) -> u64 {
         let known = atoms.iter().map(|atom| atom.operands.len()).sum();
         let frames = bytes_of::<Frame<'_>>(atoms.len());
         frames.saturating_add(bytes_of::<(Value, usize)>(known))
     }
 
-    fn open(atoms: &'a [Atom], tables: &'a Tables<'a>, limit: u32) -> Self {
+    pub(crate) fn open(atoms: &'a [Atom], tables: &'a Tables<'a>, limit: u32) -> Self {
         Self {
             atoms,
             tables,
@@ -1005,7 +1020,7 @@ impl<'a> Ways<'a> {
     ///
     /// An atom that is opened costs a step and one for each operand, and a
     /// row that is read costs the same.
-    fn next(
+    pub(crate) fn next(
         &mut self,
         reader: &mut Reader<'_>,
         binding: &mut [Option<Value>],

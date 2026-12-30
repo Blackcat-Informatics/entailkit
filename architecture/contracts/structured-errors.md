@@ -219,6 +219,7 @@ A continuation record identifies the snapshot and question and reports the work 
 | `uncertain-block` | `Uncertain::Block` | `entry` unsigned |
 | `uncertain-replay` | `Uncertain::Replay` | `entry` unsigned, `step` unsigned |
 | `uncertain-open` | `Uncertain::Open` | `entry` unsigned |
+| `uncertain-row` | `Uncertain::Row` | `table` unsigned, `row` unsigned |
 
 ## Checking a chase
 
