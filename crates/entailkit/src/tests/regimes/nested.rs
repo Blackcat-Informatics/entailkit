@@ -180,6 +180,43 @@ fn a_built_triple_term_is_read_as_what_it_states() {
     );
 }
 
+/// INVARIANT: the predicate of a triple term is a property, and a triple term
+/// states no triple. Under RDF `rdfD2` types the predicate as a property. Under
+/// RDFS `rdfs4` types the three parts as resources, and a domain of the
+/// predicate types the subject only once the graph states that triple.
+#[test]
+fn a_predicate_inside_a_triple_term_is_a_property_and_states_no_triple() {
+    let inner = about("s", "q", Term::Iri("o"));
+    let around = about("r", "p", Term::Triple(&inner));
+    let rdf = written(&complete(Profile::Rdf, &[around]));
+    assert!(rdf.contains("q rdf:type rdf:Property"), "{rdf:?}");
+    assert!(
+        !rdf.contains("s q o"),
+        "a triple term states no triple: {rdf:?}"
+    );
+    assert!(!rdf.contains("s rdf:type rdfs:Resource"));
+
+    let rdfs = written(&complete(Profile::Rdfs, &[around]));
+    for part in ["s", "q", "o"] {
+        assert!(
+            rdfs.contains(&format!("{part} rdf:type rdfs:Resource")),
+            "{part} is a resource: {rdfs:?}"
+        );
+    }
+    assert!(rdfs.contains("q rdf:type rdf:Property"));
+
+    let domain = about(
+        "q",
+        "http://www.w3.org/2000/01/rdf-schema#domain",
+        Term::Iri("C"),
+    );
+    let open = written(&complete(Profile::Rdfs, &[around, domain]));
+    assert!(!open.contains("s rdf:type C"), "{open:?}");
+    let stated = about("s", "q", Term::Iri("o"));
+    let closed = written(&complete(Profile::Rdfs, &[around, domain, stated]));
+    assert!(closed.contains("s rdf:type C"), "{closed:?}");
+}
+
 /// INVARIANT: the output follows the content of a graph and not its order,
 /// when the rules build triple terms.
 #[test]
