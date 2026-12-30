@@ -25,6 +25,8 @@ macro_rules! rdfs {
     };
 }
 
+pub(crate) mod rl;
+
 /// What every `rdf:_n` starts with.
 const MEMBER_PREFIX: &str = rdf!("_");
 
@@ -117,11 +119,161 @@ pub enum Rule {
     DtDiff,
     /// A literal typed outside its value space witnesses a contradiction.
     DtNotType,
+    /// eq-ref of OWL 2 Profiles, section 4.3.
+    EqRef,
+    /// eq-sym of OWL 2 Profiles, section 4.3.
+    EqSym,
+    /// eq-trans of OWL 2 Profiles, section 4.3.
+    EqTrans,
+    /// eq-rep-s of OWL 2 Profiles, section 4.3.
+    EqRepS,
+    /// eq-rep-p of OWL 2 Profiles, section 4.3.
+    EqRepP,
+    /// eq-rep-o of OWL 2 Profiles, section 4.3.
+    EqRepO,
+    /// eq-diff1 of OWL 2 Profiles, section 4.3.
+    EqDiff1,
+    /// eq-diff2 of OWL 2 Profiles, section 4.3.
+    EqDiff2,
+    /// eq-diff3 of OWL 2 Profiles, section 4.3.
+    EqDiff3,
+    /// prp-ap of OWL 2 Profiles, section 4.3.
+    PrpAp,
+    /// prp-dom of OWL 2 Profiles, section 4.3.
+    PrpDom,
+    /// prp-rng of OWL 2 Profiles, section 4.3.
+    PrpRng,
+    /// prp-fp of OWL 2 Profiles, section 4.3.
+    PrpFp,
+    /// prp-ifp of OWL 2 Profiles, section 4.3.
+    PrpIfp,
+    /// prp-irp of OWL 2 Profiles, section 4.3.
+    PrpIrp,
+    /// prp-symp of OWL 2 Profiles, section 4.3.
+    PrpSymp,
+    /// prp-asyp of OWL 2 Profiles, section 4.3.
+    PrpAsyp,
+    /// prp-trp of OWL 2 Profiles, section 4.3.
+    PrpTrp,
+    /// prp-spo1 of OWL 2 Profiles, section 4.3.
+    PrpSpo1,
+    /// prp-spo2 of OWL 2 Profiles, section 4.3.
+    PrpSpo2,
+    /// prp-eqp1 of OWL 2 Profiles, section 4.3.
+    PrpEqp1,
+    /// prp-eqp2 of OWL 2 Profiles, section 4.3.
+    PrpEqp2,
+    /// prp-pdw of OWL 2 Profiles, section 4.3.
+    PrpPdw,
+    /// prp-adp of OWL 2 Profiles, section 4.3.
+    PrpAdp,
+    /// prp-inv1 of OWL 2 Profiles, section 4.3.
+    PrpInv1,
+    /// prp-inv2 of OWL 2 Profiles, section 4.3.
+    PrpInv2,
+    /// prp-key of OWL 2 Profiles, section 4.3.
+    PrpKey,
+    /// prp-npa1 of OWL 2 Profiles, section 4.3.
+    PrpNpa1,
+    /// prp-npa2 of OWL 2 Profiles, section 4.3.
+    PrpNpa2,
+    /// cls-thing of OWL 2 Profiles, section 4.3.
+    ClsThing,
+    /// cls-nothing1 of OWL 2 Profiles, section 4.3.
+    ClsNothing1,
+    /// cls-nothing2 of OWL 2 Profiles, section 4.3.
+    ClsNothing2,
+    /// cls-int1 of OWL 2 Profiles, section 4.3.
+    ClsInt1,
+    /// cls-int2 of OWL 2 Profiles, section 4.3.
+    ClsInt2,
+    /// cls-uni of OWL 2 Profiles, section 4.3.
+    ClsUni,
+    /// cls-com of OWL 2 Profiles, section 4.3.
+    ClsCom,
+    /// cls-svf1 of OWL 2 Profiles, section 4.3.
+    ClsSvf1,
+    /// cls-svf2 of OWL 2 Profiles, section 4.3.
+    ClsSvf2,
+    /// cls-avf of OWL 2 Profiles, section 4.3.
+    ClsAvf,
+    /// cls-hv1 of OWL 2 Profiles, section 4.3.
+    ClsHv1,
+    /// cls-hv2 of OWL 2 Profiles, section 4.3.
+    ClsHv2,
+    /// cls-maxc1 of OWL 2 Profiles, section 4.3.
+    ClsMaxc1,
+    /// cls-maxc2 of OWL 2 Profiles, section 4.3.
+    ClsMaxc2,
+    /// cls-maxqc1 of OWL 2 Profiles, section 4.3.
+    ClsMaxqc1,
+    /// cls-maxqc2 of OWL 2 Profiles, section 4.3.
+    ClsMaxqc2,
+    /// cls-maxqc3 of OWL 2 Profiles, section 4.3.
+    ClsMaxqc3,
+    /// cls-maxqc4 of OWL 2 Profiles, section 4.3.
+    ClsMaxqc4,
+    /// cls-oo of OWL 2 Profiles, section 4.3.
+    ClsOo,
+    /// cax-sco of OWL 2 Profiles, section 4.3.
+    CaxSco,
+    /// cax-eqc1 of OWL 2 Profiles, section 4.3.
+    CaxEqc1,
+    /// cax-eqc2 of OWL 2 Profiles, section 4.3.
+    CaxEqc2,
+    /// cax-dw of OWL 2 Profiles, section 4.3.
+    CaxDw,
+    /// cax-adc of OWL 2 Profiles, section 4.3.
+    CaxAdc,
+    /// scm-cls of OWL 2 Profiles, section 4.3.
+    ScmCls,
+    /// scm-sco of OWL 2 Profiles, section 4.3.
+    ScmSco,
+    /// scm-eqc1 of OWL 2 Profiles, section 4.3.
+    ScmEqc1,
+    /// scm-eqc2 of OWL 2 Profiles, section 4.3.
+    ScmEqc2,
+    /// scm-op of OWL 2 Profiles, section 4.3.
+    ScmOp,
+    /// scm-dp of OWL 2 Profiles, section 4.3.
+    ScmDp,
+    /// scm-spo of OWL 2 Profiles, section 4.3.
+    ScmSpo,
+    /// scm-eqp1 of OWL 2 Profiles, section 4.3.
+    ScmEqp1,
+    /// scm-eqp2 of OWL 2 Profiles, section 4.3.
+    ScmEqp2,
+    /// scm-dom1 of OWL 2 Profiles, section 4.3.
+    ScmDom1,
+    /// scm-dom2 of OWL 2 Profiles, section 4.3.
+    ScmDom2,
+    /// scm-rng1 of OWL 2 Profiles, section 4.3.
+    ScmRng1,
+    /// scm-rng2 of OWL 2 Profiles, section 4.3.
+    ScmRng2,
+    /// scm-hv of OWL 2 Profiles, section 4.3.
+    ScmHv,
+    /// scm-svf1 of OWL 2 Profiles, section 4.3.
+    ScmSvf1,
+    /// scm-svf2 of OWL 2 Profiles, section 4.3.
+    ScmSvf2,
+    /// scm-avf1 of OWL 2 Profiles, section 4.3.
+    ScmAvf1,
+    /// scm-avf2 of OWL 2 Profiles, section 4.3.
+    ScmAvf2,
+    /// scm-int of OWL 2 Profiles, section 4.3.
+    ScmInt,
+    /// scm-uni of OWL 2 Profiles, section 4.3.
+    ScmUni,
 }
 
 impl Rule {
     /// The name of the rule in the specification.
     #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one specification identifier per rule"
+    )]
     pub const fn id(self) -> &'static str {
         match self {
             Self::RdfD1 => "rdfD1",
@@ -147,6 +299,79 @@ impl Rule {
             Self::DtEq => "dt-eq",
             Self::DtDiff => "dt-diff",
             Self::DtNotType => "dt-not-type",
+            Self::EqRef => "eq-ref",
+            Self::EqSym => "eq-sym",
+            Self::EqTrans => "eq-trans",
+            Self::EqRepS => "eq-rep-s",
+            Self::EqRepP => "eq-rep-p",
+            Self::EqRepO => "eq-rep-o",
+            Self::EqDiff1 => "eq-diff1",
+            Self::EqDiff2 => "eq-diff2",
+            Self::EqDiff3 => "eq-diff3",
+            Self::PrpAp => "prp-ap",
+            Self::PrpDom => "prp-dom",
+            Self::PrpRng => "prp-rng",
+            Self::PrpFp => "prp-fp",
+            Self::PrpIfp => "prp-ifp",
+            Self::PrpIrp => "prp-irp",
+            Self::PrpSymp => "prp-symp",
+            Self::PrpAsyp => "prp-asyp",
+            Self::PrpTrp => "prp-trp",
+            Self::PrpSpo1 => "prp-spo1",
+            Self::PrpSpo2 => "prp-spo2",
+            Self::PrpEqp1 => "prp-eqp1",
+            Self::PrpEqp2 => "prp-eqp2",
+            Self::PrpPdw => "prp-pdw",
+            Self::PrpAdp => "prp-adp",
+            Self::PrpInv1 => "prp-inv1",
+            Self::PrpInv2 => "prp-inv2",
+            Self::PrpKey => "prp-key",
+            Self::PrpNpa1 => "prp-npa1",
+            Self::PrpNpa2 => "prp-npa2",
+            Self::ClsThing => "cls-thing",
+            Self::ClsNothing1 => "cls-nothing1",
+            Self::ClsNothing2 => "cls-nothing2",
+            Self::ClsInt1 => "cls-int1",
+            Self::ClsInt2 => "cls-int2",
+            Self::ClsUni => "cls-uni",
+            Self::ClsCom => "cls-com",
+            Self::ClsSvf1 => "cls-svf1",
+            Self::ClsSvf2 => "cls-svf2",
+            Self::ClsAvf => "cls-avf",
+            Self::ClsHv1 => "cls-hv1",
+            Self::ClsHv2 => "cls-hv2",
+            Self::ClsMaxc1 => "cls-maxc1",
+            Self::ClsMaxc2 => "cls-maxc2",
+            Self::ClsMaxqc1 => "cls-maxqc1",
+            Self::ClsMaxqc2 => "cls-maxqc2",
+            Self::ClsMaxqc3 => "cls-maxqc3",
+            Self::ClsMaxqc4 => "cls-maxqc4",
+            Self::ClsOo => "cls-oo",
+            Self::CaxSco => "cax-sco",
+            Self::CaxEqc1 => "cax-eqc1",
+            Self::CaxEqc2 => "cax-eqc2",
+            Self::CaxDw => "cax-dw",
+            Self::CaxAdc => "cax-adc",
+            Self::ScmCls => "scm-cls",
+            Self::ScmSco => "scm-sco",
+            Self::ScmEqc1 => "scm-eqc1",
+            Self::ScmEqc2 => "scm-eqc2",
+            Self::ScmOp => "scm-op",
+            Self::ScmDp => "scm-dp",
+            Self::ScmSpo => "scm-spo",
+            Self::ScmEqp1 => "scm-eqp1",
+            Self::ScmEqp2 => "scm-eqp2",
+            Self::ScmDom1 => "scm-dom1",
+            Self::ScmDom2 => "scm-dom2",
+            Self::ScmRng1 => "scm-rng1",
+            Self::ScmRng2 => "scm-rng2",
+            Self::ScmHv => "scm-hv",
+            Self::ScmSvf1 => "scm-svf1",
+            Self::ScmSvf2 => "scm-svf2",
+            Self::ScmAvf1 => "scm-avf1",
+            Self::ScmAvf2 => "scm-avf2",
+            Self::ScmInt => "scm-int",
+            Self::ScmUni => "scm-uni",
         }
     }
 }
@@ -210,6 +435,24 @@ pub(crate) enum Relation {
     Membership,
     /// A literal and the first term of its value in content order.
     Representative,
+    Triple,
+    Violation,
+    Nonmember,
+    Zero,
+    One,
+    CardinalityZero,
+    CardinalityOne,
+    PairAt,
+    ItemList,
+    Cell,
+    Item,
+    Pair,
+    Chain,
+    Every,
+    Common,
+    KeyList,
+    PathList,
+    ClassList,
 }
 
 impl Relation {
@@ -228,6 +471,24 @@ impl Relation {
             Self::PropositionNode => "proposition-node",
             Self::Membership => "value-member",
             Self::Representative => "value-representative",
+            Self::Triple => "triple",
+            Self::Violation => "rl-violation",
+            Self::Nonmember => "value-outside",
+            Self::Zero => "value-zero",
+            Self::One => "value-one",
+            Self::CardinalityZero => "cardinality-zero",
+            Self::CardinalityOne => "cardinality-one",
+            Self::PairAt => "pair-at",
+            Self::ItemList => "item-list",
+            Self::Cell => "list-cell",
+            Self::Item => "list-item",
+            Self::Pair => "list-pair",
+            Self::Chain => "property-path",
+            Self::Every => "intersection-member",
+            Self::Common => "shared-key",
+            Self::KeyList => "key-list",
+            Self::PathList => "path-list",
+            Self::ClassList => "class-list",
         }
     }
 
@@ -240,6 +501,11 @@ impl Relation {
                 | Self::TripleTermParts
                 | Self::Membership
                 | Self::Representative
+                | Self::Nonmember
+                | Self::Zero
+                | Self::One
+                | Self::CardinalityZero
+                | Self::CardinalityOne
         )
     }
 }
@@ -624,11 +890,24 @@ pub enum Profile {
     RdfsSix,
     /// Table 8 of OWL 2 Profiles on literal objects of the graph.
     D,
+    /// OWL 2 RL/RDF with the three RDFS extensions and all RDF output.
+    OwlRl,
+    /// Omit new reflexive equalities and new triples solely in the RDF,
+    /// RDFS, OWL and XML Schema namespaces. Keep explicit graph triples.
+    OwlRlDomain,
 }
 
 impl Profile {
     /// Every profile.
-    pub const ALL: [Self; 5] = [Self::Simple, Self::Rdf, Self::Rdfs, Self::RdfsSix, Self::D];
+    pub const ALL: [Self; 7] = [
+        Self::Simple,
+        Self::Rdf,
+        Self::Rdfs,
+        Self::RdfsSix,
+        Self::D,
+        Self::OwlRl,
+        Self::OwlRlDomain,
+    ];
 
     /// The name of the profile.
     #[must_use]
@@ -639,6 +918,8 @@ impl Profile {
             Self::Rdfs => "rdfs",
             Self::RdfsSix => "rdfs-six",
             Self::D => "d",
+            Self::OwlRl => "owl-rl",
+            Self::OwlRlDomain => "owl-rl-domain",
         }
     }
 
@@ -653,6 +934,9 @@ impl Profile {
     pub const fn fragment(self) -> &'static str {
         match self {
             Self::Simple => "simple entailment",
+            Self::OwlRl | Self::OwlRlDomain => {
+                "OWL 2 Profiles section 4.3 with rdfs6, rdfs8 and rdfs10, nonempty finite RDF lists, opaque triple terms, admitted literal objects and differences only between equated values"
+            }
             Self::D => {
                 "OWL 2 Profiles Table 8 over admitted literal objects, with one equality representative per value and differences only between equated terms"
             }
@@ -671,6 +955,7 @@ impl Profile {
     pub const fn rules(self) -> &'static [Rule] {
         match self {
             Self::Simple => &[],
+            Self::OwlRl | Self::OwlRlDomain => rl::RULES,
             Self::D => &[
                 Rule::DtType1,
                 Rule::DtType2,
@@ -710,11 +995,11 @@ impl Profile {
         }
     }
 
-    /// The finite datatype map for value reasoning, empty outside D.
+    /// The finite datatype map for value reasoning, empty outside D and OWL RL.
     #[must_use]
     pub const fn datatype_map(self) -> &'static [Datatype] {
         match self {
-            Self::D => &Datatype::ALL,
+            Self::D | Self::OwlRl | Self::OwlRlDomain => &Datatype::ALL,
             Self::Simple | Self::Rdf | Self::Rdfs | Self::RdfsSix => &[],
         }
     }
@@ -723,7 +1008,9 @@ impl Profile {
     #[must_use]
     pub const fn unrun(self) -> &'static [Rule] {
         match self {
-            Self::Simple | Self::Rdf | Self::Rdfs | Self::D => &[],
+            Self::Simple | Self::Rdf | Self::Rdfs | Self::D | Self::OwlRl | Self::OwlRlDomain => {
+                &[]
+            }
             Self::RdfsSix => &[
                 Rule::RdfD1,
                 Rule::RdfD1a,
@@ -751,7 +1038,9 @@ impl Profile {
     #[must_use]
     pub fn identity(self) -> Digest {
         let mut key = KeyWriter::digesting(Domain::Regime, VERSION);
-        if self == Self::D {
+        if self.datatype_map().is_empty() {
+            key.text(SPECIFICATION).text(self.id());
+        } else {
             key.text(PROFILES)
                 .text(self.id())
                 .text(SYNTAX)
@@ -762,8 +1051,6 @@ impl Profile {
             for datatype in self.datatype_map() {
                 key.text(datatype.iri()).text(datatype.restriction());
             }
-        } else {
-            key.text(SPECIFICATION).text(self.id());
         }
         key.uint(self.clauses().count() as u64);
         for clause in self.clauses() {
@@ -800,7 +1087,18 @@ impl Profile {
                 .text(rebuild.image.name())
                 .uint(rebuild.holds as u64);
         }
+        if self.is_rl() {
+            rl::identify(&mut key);
+        }
         key.sum()
+    }
+
+    pub(crate) const fn is_rl(self) -> bool {
+        matches!(self, Self::OwlRl | Self::OwlRlDomain)
+    }
+
+    pub(crate) fn laws(self) -> &'static [rl::Law] {
+        if self.is_rl() { rl::LAWS } else { &[] }
     }
 
     /// Whether some rule of the profile creates a node. The closure of such
@@ -822,6 +1120,8 @@ impl Profile {
         let parts: [&[Clause]; 4] = match self {
             Self::Simple => [&[], &[], &[], &[]],
             Self::D => [&DT_TYPES, &DT_VALUES, &[], &[]],
+            // The clauses of `rdfs6`, `rdfs8` and `rdfs10`.
+            Self::OwlRl | Self::OwlRlDomain => [&DT_TYPES, &DT_VALUES, &RDFS_RULES[11..14], &[]],
             Self::Rdf => [&RDF_RULES, &[], &[], REPLACED.get(..1).unwrap_or_default()],
             Self::Rdfs => [&RDF_RULES, &SIX, &RDFS_RULES, &REPLACED],
             Self::RdfsSix => [&SIX, &[], &[], &[]],
@@ -832,7 +1132,7 @@ impl Profile {
     /// How the rules that run put their nodes inside a triple term.
     pub(crate) const fn rebuilds(self) -> &'static [Rebuild] {
         match self {
-            Self::Simple | Self::D | Self::RdfsSix => &[],
+            Self::Simple | Self::D | Self::RdfsSix | Self::OwlRl | Self::OwlRlDomain => &[],
             Self::Rdf => REBUILDS.split_at(1).0,
             Self::Rdfs => &REBUILDS,
         }
@@ -852,7 +1152,7 @@ impl Profile {
     /// The axioms that do not depend on the graph.
     pub(crate) fn axioms(self) -> impl Iterator<Item = &'static Axiom> {
         let parts: [&[Axiom]; 2] = match self {
-            Self::Simple | Self::RdfsSix | Self::D => [&[], &[]],
+            Self::Simple | Self::RdfsSix | Self::D | Self::OwlRl | Self::OwlRlDomain => [&[], &[]],
             Self::Rdf => [&RDF_AXIOMS, &[]],
             Self::Rdfs => [&RDF_AXIOMS, &RDFS_AXIOMS],
         };
@@ -862,7 +1162,7 @@ impl Profile {
     /// The predicate and the object of each axiom of an `rdf:_n`.
     pub(crate) fn member_axioms(self) -> impl Iterator<Item = &'static [&'static str; 2]> {
         let parts: [&[[&str; 2]]; 2] = match self {
-            Self::Simple | Self::RdfsSix | Self::D => [&[], &[]],
+            Self::Simple | Self::RdfsSix | Self::D | Self::OwlRl | Self::OwlRlDomain => [&[], &[]],
             Self::Rdf => [&RDF_MEMBER_AXIOMS, &[]],
             Self::Rdfs => [&RDF_MEMBER_AXIOMS, &RDFS_MEMBER_AXIOMS],
         };

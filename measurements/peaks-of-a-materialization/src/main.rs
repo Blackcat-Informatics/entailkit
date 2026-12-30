@@ -23,15 +23,16 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let [profile, size, cap] = args.as_slice() else {
-        return Err("usage: peaks-of-a-materialization rdf|rdfs 32|256|2048 bytes".into());
+        return Err("usage: peaks-of-a-materialization rdf|rdfs|owl-rl size bytes".into());
     };
     let profile = match profile.as_str() {
         "rdf" => Profile::Rdf,
         "rdfs" => Profile::Rdfs,
-        _ => return Err("expected rdf or rdfs".into()),
+        "owl-rl" => Profile::OwlRl,
+        _ => return Err("expected rdf, rdfs or owl-rl".into()),
     };
     let size = size.parse()?;
-    if !matches!(size, 32 | 256 | 2048) {
+    if profile != Profile::OwlRl && !matches!(size, 32 | 256 | 2048) {
         return Err("expected 32, 256 or 2048 instances".into());
     }
     let memory = cap.parse()?;
@@ -39,8 +40,19 @@ fn main() -> Result<()> {
         memory,
         ..ResourceEnvelope::UNBOUNDED
     };
-    let names = graph::Names::new(size);
-    let graph = names.graph()?;
+    let names;
+    let company;
+    let graph = if profile == Profile::OwlRl {
+        company = graph::Enterprise::new(size)?;
+        let graph = company.graph()?;
+        if graph.len() != size {
+            return Err("wrong number of enterprise triples".into());
+        }
+        graph
+    } else {
+        names = graph::Names::new(size);
+        names.graph()?
+    };
     let result = measure(&graph, Regime { profile, resource })?;
     #[expect(
         clippy::disallowed_methods,
@@ -89,7 +101,19 @@ fn refusal(done: &Materialized<'_, '_>, stage: &str) -> Result<Option<String>> {
             return Err("inconsistent reasons for a memory stop".into());
         }
         let charge = unfinished.charge;
-        return Ok(Some(format!("unqualified {stage} {charge:?} {bound}")));
+        let mut label = format!("unqualified {stage} {charge:?} {bound}");
+        if done.report.profile == Profile::OwlRl {
+            use std::fmt::Write as _;
+            let run = done.report.run.ok_or("missing stopped account")?;
+            write!(
+                label,
+                " peak={} facts={} work={}",
+                run.peak.of(Quantity::Memory),
+                run.peak.of(Quantity::Facts),
+                costs(&run),
+            )?;
+        }
+        return Ok(Some(label));
     }
     Ok(None)
 }

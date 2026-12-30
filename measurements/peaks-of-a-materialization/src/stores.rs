@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use entailkit::entailment::{Term, Triple, Triples};
 use entailkit::{Amounts, Cancellation, Quantity, Regime, Run, Selection, Stop};
 use entailkit_chase::{State, certify, chase};
-use entailkit_datalog::Halt;
+use entailkit_datalog::{Halt, Materialization};
 use entailkit_entailment::Program;
 use entailkit_evidence::{Aside, Meter};
 use entailkit_ir::compile;
@@ -39,8 +39,19 @@ pub(crate) fn search(
     let theory = compile(program.draft(), &contract, &regime.resource, meter)
         .map_err(|error| format!("theory refused: {error:?}"))?;
     program.admitted(meter);
-    if Some(theory.snapshot()) != prefix.snapshot || !Program::creates_nodes(&theory) {
-        return Err("expected the same theory with a chase".into());
+    if Some(theory.snapshot()) != prefix.snapshot {
+        return Err("expected the same theory".into());
+    }
+    if !Program::creates_nodes(&theory) {
+        let mut state = Materialization::default();
+        let result = Program::derive(&theory, &mut state, meter);
+        if result.err() != Some(Halt::Stopped(stop))
+            || ledger.spend() != prefix.spend
+            || state.facts() != prefix.peak.of(Quantity::Facts)
+        {
+            return Err("Datalog and public run differ at the evidence boundary".into());
+        }
+        return Ok((ledger.levels().peak().of(Quantity::Memory), state.memory()));
     }
     let premises = Program::premises(&theory);
     let certificate = certify(&theory, &premises, meter)
@@ -62,8 +73,15 @@ pub(crate) fn rows(triples: &Triples<'_>) -> Result<(u64, u64)> {
     let mut ids = BTreeMap::new();
     let mut id = |term| -> Result<u32> {
         let key = match term {
-            Term::Iri(iri) => (false, iri),
-            Term::Blank(label) => (true, label),
+            Term::Iri(iri) => (0_u8, iri),
+            Term::Blank(label) => (1, label),
+            Term::Literal(literal)
+                if literal.datatype == crate::graph::STRING
+                    && literal.language.is_none()
+                    && literal.direction.is_none() =>
+            {
+                (2, literal.lexical)
+            }
             _ => return Err("unexpected literal or triple term in the closure".into()),
         };
         let next = u32::try_from(ids.len())?;
@@ -95,6 +113,8 @@ pub(crate) fn rows(triples: &Triples<'_>) -> Result<(u64, u64)> {
     if run.rows() != triples.len() as u64 {
         return Err("row count differs from checked output".into());
     }
+    // The enterprise schema names xsd:string as a range. The dictionary
+    // therefore already counts the single literal datatype as an IRI.
     let text = ids.keys().map(|(_, name)| name.len() as u64).sum();
     Ok((run.memory(), text))
 }

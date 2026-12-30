@@ -126,8 +126,9 @@ pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// reads and returns.
 pub mod entailment {
     pub use entailkit_entailment::{
-        Boundary, Built, Datatype, Direction, Fired, Frame, GraphFault, Literal, Profile, RifFault,
-        RifRule, RifRules, RifTerm, Rule, SPECIFICATION, Tally, Term, Triple, Triples, Withheld,
+        Boundary, Built, Clash, Datatype, Direction, Fired, Frame, GraphFault, Literal, Matched,
+        Profile, RifFault, RifRule, RifRules, RifTerm, Rule, SPECIFICATION, Tally, Term, Triple,
+        Triples, Withheld,
     };
 }
 pub use entailkit_evidence::{

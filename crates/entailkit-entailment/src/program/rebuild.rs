@@ -8,7 +8,7 @@ use alloc::format;
 use entailkit_core::{HandleError, bytes_of};
 use entailkit_ir::{Part, TermRef, TheoryDraft};
 
-use super::{Fault, Reader, boxed};
+use super::{Fault, Reader, rule_bytes};
 use crate::rules::{Profile, Relation};
 
 /// The symbol that builds a triple term from its parts. No name of a constant
@@ -31,7 +31,7 @@ impl Reader<'_, '_> {
         self.declare(Part::Constructor, 0, |draft| draft.constructor(constructor))?;
         let constructor = self.declare(Part::Term, 0, |draft| draft.constant(constructor))?;
         // The triple term, its parts and what takes the place of its object.
-        let (variables, terms) = self.variables(5)?;
+        let (variables, terms) = self.bind(5)?;
         let &[whole, subject, predicate, object, put] = &terms[..] else {
             return Err(HandleError::Full.into());
         };
@@ -51,10 +51,10 @@ impl Reader<'_, '_> {
                 let inner = self.apply(before, &[object, put])?;
                 let head = self.apply(images, &[whole, built])?;
                 let at = self.apply(images, &[whole, put])?;
-                self.declare(Part::Rule, boxed(5, 2), |draft| {
+                self.declare(Part::Rule, rule_bytes(5, 2), |draft| {
                     draft.rule(&variables, &[parts, inner], head)
                 })?;
-                self.declare(Part::Rule, boxed(2, 1), |draft| {
+                self.declare(Part::Rule, rule_bytes(2, 1), |draft| {
                     draft.rule(&[variables[0], variables[4]], &[at], listed)
                 })?;
                 before = images;

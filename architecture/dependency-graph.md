@@ -38,7 +38,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `planner` | session | Costing, fragment routing and legal action scheduling via descriptors | No solver imports or semantic authority |
 | `investigation` | planner, inference, kernel | Branch control, gaps, alternatives and next actions | No silent change of envelope |
 | `rdf` | core, ir | Loss-aware RDF 1.2 views and term bindings | No compulsory serialization of native inputs |
-| `entailment` | rdf, core, terms, ir, evidence, datalog, chase, theories | RDF, RDFS, D, OWL and RIF regimes | No universal claim from profile coverage |
+| `entailment` | rdf, core, terms, ir, evidence, datalog, chase, theories | Simple, RDF, RDFS, D, OWL RL and RIF Core regimes, with OWL Direct planned | No universal claim from profile coverage |
 | `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No general SPARQL evaluator and no call to one |
 | `shacl` | sparql | Constraint evaluation, rule execution and structured findings | No conflation of validation with entailment |
 | `shex` | rdf, session, kernel | Schema preparation, neighborhood matching and evidence | No hidden recursion through host stack |

@@ -13,7 +13,8 @@ use entailkit_contract::{
 use entailkit_core::{Amounts, Digest, Quantity, Scratch, SourcePath, bytes_of};
 use entailkit_datalog::Halt;
 use entailkit_entailment::{
-    Boundary, Datatype, Profile, Program, Results, Rule, Tally, Triple, Triples, Unread, same_graph,
+    Boundary, Clash, Datatype, Matched, Profile, Program, Results, Rule, Tally, Triple, Triples,
+    Unread, same_graph,
 };
 use entailkit_evidence::{
     Charge, Chase, Closure, Completeness, Evaluation, Information, Meter, Preservation, Spend,
@@ -97,11 +98,10 @@ pub struct MaterializationReport<'a> {
     pub input: Input,
     /// How the run ended.
     pub evaluation: Evaluation,
-    /// Whether the output is every triple of the fragment it names, besides
-    /// the conclusions that `tally` counts as withheld. The fragment is
-    /// [`Profile::fragment`], which names what it leaves out of the regime:
-    /// it does not state that the graph is consistent. It is complete only when
-    /// the checker accepted the closure and the output was delivered.
+    /// Whether the result covers [`Profile::fragment`]. A complete
+    /// result delivers the selected projection of the checked closure or
+    /// a checked OWL RL refusal. Inspect `clash` before using the output.
+    /// Absence of a clash makes no claim of unrestricted consistency.
     pub completeness: Completeness,
     /// How the closure of the evaluated theory transfers to the graph.
     pub preservation: Preservation,
@@ -112,6 +112,12 @@ pub struct MaterializationReport<'a> {
     pub profile: Profile,
     /// The identity of the rule contract, which is [`Profile::identity`].
     pub rules: Digest,
+    /// The checked false head of a refused OWL RL materialization.
+    /// Such a run returns a certificate and no RDF output.
+    pub clash: Option<Clash>,
+    /// Typed triple steps on the checked paths to the false head, in
+    /// derivation order. Empty when there is no clash.
+    pub matched: Vec<Matched<'a>>,
     /// The rules of the regime that did not run.
     pub unrun: &'static [Rule],
     /// Each `rdf:_n` whose axioms the run asserted: those the graph names,
@@ -125,14 +131,13 @@ pub struct MaterializationReport<'a> {
     /// recognized its graph.
     pub members: Vec<&'a str>,
     /// Each datatype with its [finite restriction](Datatype::restriction).
-    /// Empty for a profile other than D.
+    /// Empty outside D and OWL RL.
     pub datatype_map: &'static [Datatype],
-    /// Distinct literal objects and admitted values in a complete D closure.
-    /// Absent for every other profile and for runs without output.
+    /// Literal objects and admitted values in a checked D or OWL RL result.
     pub datatypes: Option<Boundary>,
     /// Where the triples of the output come from, with the count of each
-    /// rule and of the conclusions withheld. It is present exactly when the
-    /// output is.
+    /// rule and of the conclusions withheld. On a clash only the counts of
+    /// claims and rules apply. The run projects no rows.
     pub tally: Option<Tally>,
     /// What remains of a run that stopped.
     pub unfinished: Option<Unfinished>,
@@ -155,6 +160,8 @@ pub struct Certificate {
     pub theory: PreparedTheory,
     /// The rows, with the steps that conclude each.
     pub grounds: Grounds,
+    /// The checked violation to which the report refers, if any.
+    pub clash: Option<Clash>,
 }
 
 /// What shows that the rows of a materialization are those that follow.
@@ -371,7 +378,7 @@ pub struct Materialized<'g, 'a> {
     /// with a checked closure. See [`Materialized::partial`] for supported
     /// facts of a stopped run.
     pub triples: Option<Triples<'a>>,
-    /// The evidence of the closure, when `triples` is present.
+    /// The evidence of a checked closure or a checked refusal.
     pub certificate: Option<Certificate>,
     /// What the run did.
     pub report: MaterializationReport<'a>,
@@ -405,7 +412,10 @@ impl Materialized<'_, '_> {
 impl Engine {
     /// Returns the RDF projection of the checked closure for the selected
     /// fragment. The report counts conclusions that RDF syntax excludes,
-    /// including types and equalities with a literal subject under D.
+    /// including types and equalities with a literal subject under D
+    /// or OWL RL. A false head under OWL RL returns a checked refusal.
+    /// The report names its rule, proof step and matched terms. The RDF
+    /// output and the continuation are absent.
     ///
     /// The graph, the axioms and the rules of the profile are admitted as
     /// one theory. The evaluator of [`Engine::investigate`] derives its
@@ -432,7 +442,7 @@ impl Engine {
     /// bytes of the regime.
     ///
     /// A graph that is no RDF 1.2 graph, an ill-typed object in the D
-    /// fragment, ceilings above the host grant and
+    /// or OWL RL fragment, ceilings above the host grant and
     /// a theory above a size ceiling give a report with the diagnostics and
     /// no output.
     #[must_use]
@@ -578,7 +588,9 @@ impl Engine {
     /// The check reads the theory and the grounds of the certificate and
     /// nothing else, under the step ceiling of the host grant. It shows
     /// that the rows are exactly the triples that follow from that theory,
-    /// up to the choice of the new blank nodes.
+    /// up to the choice of the new blank nodes. For OWL RL this checks
+    /// the whole violation table and the reported clash, including its
+    /// absence. The returned statement names [`Program::root`].
     ///
     /// # Errors
     ///
@@ -590,8 +602,28 @@ impl Engine {
         let quantities = resource.quantities();
         let mut ledger = Ledger::new(resource.steps, quantities, &Cancellation::new());
         opened(&mut ledger).map_err(Refusal::Stopped)?;
-        let Certificate { theory, grounds } = certificate;
-        Ok(accept(theory, grounds, &mut ledger)?)
+        let Certificate {
+            theory,
+            grounds,
+            clash,
+        } = certificate;
+        let checked = accept(theory, grounds, &mut ledger)?;
+        let expected = match grounds {
+            Grounds::Closure(closure) => {
+                Program::clash(theory, closure, &mut ledger).map_err(|e| match e {
+                    Halt::Stopped(stop) => Unverified::Stopped(stop),
+                    Halt::Failed(err) => Unverified::Mismatch(err),
+                    Halt::Unsupported(part) => {
+                        Unverified::Mismatch(crate::Mismatch::Unsupported(part))
+                    }
+                })?
+            }
+            Grounds::Chase(_) => None,
+        };
+        if *clash != expected {
+            return Err(Unverified::Mismatch(crate::Mismatch::Conclusion));
+        }
+        Ok(checked)
     }
 
     /// Checks the ceilings of a regime against the host grant, and resolves
@@ -707,12 +739,13 @@ fn foreign(error: RequestError) -> End {
 }
 
 /// The coverage of the output of a run, by its evidence or its partial facts.
+/// The evidence of a clash comes with no output.
 fn coverage(
     certificate: Option<&Certificate>,
     partial: Option<PartialFacts<'_>>,
 ) -> Option<StratumStatus> {
     match certificate {
-        Some(_) => Some(StratumStatus::Complete),
+        Some(held) => held.clash.is_none().then_some(StratumStatus::Complete),
         None => partial.map(|partial| partial.status),
     }
 }
@@ -723,7 +756,10 @@ fn accept(
     grounds: &Grounds,
     meter: &mut dyn Meter,
 ) -> Result<Closed, Refusal> {
-    let relation = Program::relation(theory)?;
+    if Program::creates_nodes(theory) != matches!(grounds, Grounds::Chase(_)) {
+        return Err(crate::Mismatch::Foreign.into());
+    }
+    let relation = Program::root(theory)?;
     let premises = Program::premises(theory);
     match grounds {
         Grounds::Closure(closure) => check_closure(theory, relation, &premises, closure, meter),
@@ -901,6 +937,33 @@ fn account(
     })
 }
 
+/// The report of a run before its end is read.
+fn initial<'a>(
+    profile: Profile,
+    run: Option<&Run>,
+    members: Vec<&'a str>,
+) -> MaterializationReport<'a> {
+    MaterializationReport {
+        input: Input::Valid,
+        evaluation: Evaluation::Completed,
+        completeness: Completeness::Unknown,
+        preservation: Preservation::Exact,
+        information: Information::NotEvaluated,
+        profile,
+        rules: profile.identity(),
+        clash: None,
+        matched: Vec::new(),
+        unrun: profile.unrun(),
+        members,
+        datatype_map: profile.datatype_map(),
+        datatypes: None,
+        tally: None,
+        unfinished: None,
+        closure: None,
+        run: run.copied(),
+    }
+}
+
 /// The result of a run under a profile.
 fn conclude<'g, 'a>(regime: &Regime, ran: Ran<'g, 'a, Rule>) -> Materialized<'g, 'a> {
     let Ran {
@@ -916,23 +979,7 @@ fn conclude<'g, 'a>(regime: &Regime, ran: Ran<'g, 'a, Rule>) -> Materialized<'g,
         STRATEGY
     };
     let run = account(&regime.resource, strategy, &read, &meter);
-    let mut report = MaterializationReport {
-        input: Input::Valid,
-        evaluation: Evaluation::Completed,
-        completeness: Completeness::Unknown,
-        preservation: Preservation::Exact,
-        information: Information::NotEvaluated,
-        profile,
-        rules: profile.identity(),
-        unrun: profile.unrun(),
-        members: read.members,
-        datatype_map: profile.datatype_map(),
-        datatypes: None,
-        tally: None,
-        unfinished: None,
-        closure: None,
-        run,
-    };
+    let mut report = initial(profile, run.as_ref(), read.members);
     let (mut triples, mut certificate, mut continuation) = (None, None, None);
     match end {
         Ok(done) => {
@@ -942,11 +989,16 @@ fn conclude<'g, 'a>(regime: &Regime, ran: Ran<'g, 'a, Rule>) -> Materialized<'g,
             report.tally = Some(done.results.tally);
             report.datatypes = done.results.datatypes;
             report.closure = Some(done.identity);
-            triples = Some(done.results.triples);
+            report.clash = done.results.clash;
+            report.matched = done.results.matched;
+            if report.clash.is_none() {
+                triples = Some(done.results.triples);
+            }
             let grounds = done.grounds;
             certificate = begun.map(|begun| Certificate {
                 theory: begun.theory,
                 grounds,
+                clash: report.clash,
             });
         }
         Err(End::Rejected(rejection)) => {

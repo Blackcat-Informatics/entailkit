@@ -3,7 +3,23 @@
 
 //! Exact decimal magnitudes and the two IEEE formats.
 
-use crate::{Data, Datatype as D, Unread};
+use crate::{Data, Datatype as D, Unread, Value};
+
+impl Value<'static> {
+    /// The integer zero, equal to any decimal denoting zero.
+    pub const INTEGER_ZERO: Self = Self(Data::Number(Decimal {
+        negative: false,
+        whole: "",
+        fraction: "",
+    }));
+
+    /// The integer one, equal to any decimal denoting one.
+    pub const INTEGER_ONE: Self = Self(Data::Number(Decimal {
+        negative: false,
+        whole: "1",
+        fraction: "",
+    }));
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Decimal<'a> {

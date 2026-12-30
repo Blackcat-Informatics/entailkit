@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Value premises of the D profile. The terms keep their RDF identities.
+//! Value premises of D and OWL RL. The terms keep their RDF identities.
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use core::borrow::Borrow;
 
-use entailkit_core::{Scratch, bytes_of};
+use entailkit_core::{HandleError, Scratch, bytes_of, map_bytes};
 use entailkit_evidence::Meter;
-use entailkit_ir::TermRef;
+use entailkit_ir::{Part, TermRef};
 use entailkit_rdf::Literal;
 use entailkit_theories::{Datatype, Unread, Value, representatives};
 
 use super::{Fault, GraphFault, Reader, Relation};
 
-/// Counts of distinct direct literal objects in the D profile.
+/// Counts of distinct direct literal objects in D and OWL RL.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Boundary {
     /// Literal terms outside the map, including tagged literals.
@@ -134,20 +135,40 @@ impl<'a> Values<'a> {
 
     /// Lists the memberships and one representative edge per term.
     /// The reader reserves each premise before it enters the draft.
-    pub(super) fn state(mut self, reader: &mut Reader<'a, '_>) -> Result<Boundary, Fault> {
-        let result = self.premises(reader);
+    pub(super) fn state(
+        mut self,
+        reader: &mut Reader<'a, '_>,
+        rl: bool,
+    ) -> Result<Boundary, Fault> {
+        let result = self.premises(reader, rl);
         self.discard(reader.meter);
         result
     }
 
-    fn premises(&mut self, reader: &mut Reader<'a, '_>) -> Result<Boundary, Fault> {
+    fn premises(&mut self, reader: &mut Reader<'a, '_>, rl: bool) -> Result<Boundary, Fault> {
         let first = self.roots(reader.meter)?;
+        if rl {
+            self.discriminators(reader, &first)?;
+        }
         for (i, (&root, entry)) in first.iter().zip(&self.entries).enumerate() {
             reader.meter.reserve(Datatype::ALL.len() as u64 + 1)?;
             for datatype in Datatype::ALL {
-                if entry.value.member(datatype) == Some(true) {
-                    let name = reader.iri(datatype.iri())?;
-                    reader.given(Relation::Membership, &[entry.term, name])?;
+                let relation = match entry.value.member(datatype) {
+                    Some(true) => Relation::Membership,
+                    Some(false) if rl => Relation::Nonmember,
+                    _ => continue,
+                };
+                let name = reader.iri(datatype.iri())?;
+                reader.given(relation, &[entry.term, name])?;
+            }
+            if rl {
+                // Match the rule constants by value without adding
+                // synthetic literal terms to the graph or its counts.
+                reader.meter.reserve(2)?;
+                if entry.value == Value::INTEGER_ZERO {
+                    reader.given(Relation::CardinalityZero, &[entry.term])?;
+                } else if entry.value == Value::INTEGER_ONE {
+                    reader.given(Relation::CardinalityOne, &[entry.term])?;
                 }
             }
             self.boundary.classes += u64::from(root == i);
@@ -156,4 +177,92 @@ impl<'a> Values<'a> {
         }
         Ok(self.boundary)
     }
+
+    /// Number the distinct values in order of the names of their least
+    /// terms. Unequal numbers differ at a bit. The two bit relations
+    /// therefore witness a difference without enumerating pairs. Both
+    /// literal positions are bound by sameAs before a rule probes them.
+    fn discriminators(
+        &mut self,
+        reader: &mut Reader<'a, '_>,
+        first: &[usize],
+    ) -> Result<(), Fault> {
+        let before = self.memory.held();
+        reader.meter.reserve(first.len() as u64)?;
+        self.memory
+            .hold(map_bytes::<(TermRef, u32)>(first.len()), reader.meter)?;
+        let mut numbers = BTreeMap::new();
+        for &root in first {
+            numbers.insert(self.entries[root].term, 0_u32);
+        }
+        let mut count = 0_u32;
+        for constant in reader.constants.values() {
+            reader.meter.reserve(1)?;
+            if let Some(n) = numbers.get_mut(constant) {
+                *n = count;
+                count = count.checked_add(1).ok_or(HandleError::Full)?;
+            }
+        }
+        // All class numbers fit in a term handle. A position is a private
+        // constant of the theory. It never occurs in an RDF triple.
+        for bit in 0..count.saturating_sub(1).bit_width() {
+            reader.meter.reserve(1)?;
+            let ty = reader.ty;
+            let name = BIT_NAMES[bit as usize];
+            let symbol = reader.declare(Part::Symbol, name.len() as u64, |draft| {
+                draft.symbol(name, ty)
+            })?;
+            let place = reader.declare(Part::Term, 0, |draft| draft.constant(symbol))?;
+            for (entry, &root) in self.entries.iter().zip(first) {
+                reader.meter.reserve(1)?;
+                let n = numbers
+                    .get(&self.entries[root].term)
+                    .ok_or(HandleError::Full)?;
+                let relation = if n & (1 << bit) == 0 {
+                    Relation::Zero
+                } else {
+                    Relation::One
+                };
+                reader.given(relation, &[entry.term, place])?;
+            }
+        }
+        drop(numbers);
+        self.memory.rewind(before, reader.meter);
+        Ok(())
+    }
 }
+
+const BIT_NAMES: [&str; 32] = [
+    "rl-value-bit-0",
+    "rl-value-bit-1",
+    "rl-value-bit-2",
+    "rl-value-bit-3",
+    "rl-value-bit-4",
+    "rl-value-bit-5",
+    "rl-value-bit-6",
+    "rl-value-bit-7",
+    "rl-value-bit-8",
+    "rl-value-bit-9",
+    "rl-value-bit-10",
+    "rl-value-bit-11",
+    "rl-value-bit-12",
+    "rl-value-bit-13",
+    "rl-value-bit-14",
+    "rl-value-bit-15",
+    "rl-value-bit-16",
+    "rl-value-bit-17",
+    "rl-value-bit-18",
+    "rl-value-bit-19",
+    "rl-value-bit-20",
+    "rl-value-bit-21",
+    "rl-value-bit-22",
+    "rl-value-bit-23",
+    "rl-value-bit-24",
+    "rl-value-bit-25",
+    "rl-value-bit-26",
+    "rl-value-bit-27",
+    "rl-value-bit-28",
+    "rl-value-bit-29",
+    "rl-value-bit-30",
+    "rl-value-bit-31",
+];

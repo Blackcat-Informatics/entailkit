@@ -5,8 +5,9 @@
 //! the rules of a caller.
 //!
 //! A [`Profile`] names a regime and the rules that run under it: simple
-//! entailment, RDF, RDFS, the six RDFS rules of [`Profile::RdfsSix`] or
-//! the datatype rules of [`Profile::D`].
+//! entailment, RDF, RDFS, the six RDFS rules of [`Profile::RdfsSix`],
+//! the datatype rules of [`Profile::D`] or the OWL RL rules of
+//! [`Profile::OwlRl`] and [`Profile::OwlRlDomain`].
 //! [`Program::read`] states a graph, the axioms and the rules of a profile
 //! as one typed theory over a relation of three operands. The rules of RDFS
 //! quantify over predicates, so a predicate is an operand like the subject
@@ -52,15 +53,16 @@
 //!   predicate as a property and `rdfs4` its terms as resources. Only the
 //!   rules that put a node inside it also read those terms.
 //! - Only D reads values. It records the membership of each admitted
-//!   literal object and one representative of its value. No profile
-//!   establishes consistency.
+//! - D and OWL RL read the values of admitted literal objects. OWL RL
+//!   reports a [`Clash`] for a checked false head. No profile establishes
+//!   unrestricted consistency.
 //!
 //! Language tags compare without regard to ASCII case. The literals
 //! `"x"@en` and `"x"@EN` name one constant and join in rules. The lexical
 //! form, datatype and base direction must match exactly.
 //!
 //! RDF and RDFS recognize `rdf:langString`, `rdf:dirLangString` and
-//! `xsd:string`. D uses [`Datatype::ALL`] with each
+//! `xsd:string`. D and OWL RL use [`Datatype::ALL`] with each
 //! [restriction](Datatype::restriction).
 
 #![no_std]
@@ -77,6 +79,6 @@ pub use entailkit_rdf::{Built, Direction, Literal, Term, Triple};
 pub use entailkit_theories::Datatype;
 pub use output::Triples;
 pub use program::{Boundary, GraphFault, Program, Unread, same_graph};
-pub use results::{Fired, Results, Tally, Withheld};
+pub use results::{Clash, Fired, Matched, Results, Tally, Withheld};
 pub use rif::{Frame, RifFault, RifRule, RifRules, RifTerm};
 pub use rules::{Profile, Rule, SPECIFICATION};

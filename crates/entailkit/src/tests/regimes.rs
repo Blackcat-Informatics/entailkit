@@ -5,7 +5,7 @@
 //! points.
 //!
 //! A graph is written as lines of three words. A word is a prefixed name of
-//! the RDF or RDFS vocabulary, a blank node `_:label`, a literal `"text"`
+//! the RDF, RDFS, OWL or XSD vocabulary, a blank node `_:label`, a literal `"text"`
 //! or any other text, which is an identifier as it stands.
 
 use alloc::collections::BTreeSet;
@@ -27,6 +27,7 @@ use crate::{
 
 mod datatypes;
 mod nested;
+mod owl;
 mod resumed;
 mod rif;
 
@@ -48,9 +49,11 @@ const GRANT: HostGrant = HostGrant {
 };
 
 fn full(word: &str) -> String {
-    match (word.strip_prefix("rdf:"), word.strip_prefix("rdfs:")) {
-        (Some(name), _) => format!("{RDF}{name}"),
-        (_, Some(name)) => format!("{RDFS}{name}"),
+    match word.split_once(':') {
+        Some(("rdf", name)) => format!("{RDF}{name}"),
+        Some(("rdfs", name)) => format!("{RDFS}{name}"),
+        Some(("owl", name)) => format!("http://www.w3.org/2002/07/owl#{name}"),
+        Some(("xsd", name)) => format!("http://www.w3.org/2001/XMLSchema#{name}"),
         _ => word.into(),
     }
 }
@@ -81,6 +84,12 @@ fn read([subject, predicate, object]: &[String; 3]) -> Triple<'_> {
 }
 
 fn term(word: &str) -> Term<'_> {
+    if let Some(lexical) = word.strip_suffix("^^xsd:nonNegativeInteger") {
+        return Term::Literal(Literal {
+            datatype: crate::entailment::Datatype::NonNegativeInteger.iri(),
+            ..plain(lexical)
+        });
+    }
     if let Some(label) = word.strip_prefix("_:") {
         return Term::Blank(label);
     }
@@ -842,6 +851,14 @@ fn the_identity_of_a_rule_contract_is_stable() {
         (
             Profile::D,
             "b155baf75494a3a8043eb23832ce04923b6fc134fbe8afb1f64c714286298f7d",
+        ),
+        (
+            Profile::OwlRl,
+            "173e50c5251bf84e9b455d708957697007feeb1d56a449bf1a100f03f6c46ee7",
+        ),
+        (
+            Profile::OwlRlDomain,
+            "4fb0e536de6179267dc384a8ab09e6bdef71ca427a3d21f4826c3a3ab2fdadf9",
         ),
     ];
     let found = Profile::ALL.map(|profile| (profile, profile.identity().to_string()));
