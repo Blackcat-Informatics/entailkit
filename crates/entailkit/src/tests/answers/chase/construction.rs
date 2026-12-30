@@ -429,9 +429,10 @@ fn a_certificate_ranks_a_built_triple_term_above_its_parts() {
 }
 
 /// BOUNDARY: weak acyclicity alone covers a theory with a construction. Rules
-/// that need another criterion are refused with the first rule on a cycle, and
-/// the checker refuses a certificate of the other criterion, because it states
-/// no reach for the triple term. Without the construction the rules have one.
+/// that need another criterion and give the construction no value are refused
+/// with the first rule on a cycle, and the checker refuses a certificate of
+/// the other criterion, because it states no reach for the triple term.
+/// Without the construction the rules have one.
 #[test]
 fn only_weak_acyclicity_covers_a_construction() {
     let joint = ["p x > r x y", "r x y, q y > p y"];
@@ -439,7 +440,7 @@ fn only_weak_acyclicity_covers_a_construction() {
     let argument = plain.unwrap().argument;
     assert!(matches!(argument, Argument::Joint(_)));
 
-    let (theory, found) = certificate(&[joint[0], joint[1], "p x > g (x.a.b)"]);
+    let (theory, found) = certificate(&[joint[0], joint[1], "c x > g (x.a.b)"]);
     let uncertified = Unsupported::Uncertified { rule: 0 };
     assert_eq!(found.unwrap_err(), uncertified.into());
 
@@ -501,6 +502,42 @@ fn a_recursive_construction_is_refused_by_name() {
     assert!(text.order.prepare().is_ok());
 }
 
+/// INVARIANT: admission refuses a construction from the values of a recursion
+/// that creates witnesses without end, though no conclusion of the
+/// construction reaches its body. Every construction such values reach is
+/// refused, one behind another construction included. A check of the
+/// relations alone would also refuse the last theory, whose recursion passes
+/// on no witness, and that one ends.
+#[test]
+fn a_construction_from_endless_witnesses_is_refused_by_name() {
+    let endless = ["p x > r x y", "r x y > p y"];
+    let mut text = text();
+    for rule in endless {
+        text.rule(rule);
+    }
+    for rule in ["p x > g (x.a.b)", "g x > k (x.a.z)", "c x > h (x.a.b)"] {
+        text.rule(rule);
+    }
+    let expected = ["rules[2].head", "rules[3].head"];
+    let expected = expected.map(|path| misbuilt(path, ConstructionFault::Unbounded));
+    assert_eq!(text.order.refused(), expected);
+
+    let (theory, found) = certificate(&["p x > r x y", "r x y > p x", "p x > g (x.a.b)"]);
+    assert!(terminating(&theory, &found.unwrap()).is_ok());
+}
+
+/// INVARIANT: a construction with a witness of its own rule as a part is
+/// refused when its conclusions reach its body. Each pass would make a witness
+/// for the triple term of the pass before.
+#[test]
+fn a_recursive_construction_from_its_own_witness_is_refused_by_name() {
+    let mut text = text();
+    text.rule("q x > g (x.a.y)");
+    text.rule("g x > q x");
+    let expected = misbuilt("rules[0].head", ConstructionFault::Recursive);
+    assert_eq!(text.order.refused(), [expected]);
+}
+
 /// A refusal of a construction of the constructor.
 fn misbuilt(path: &str, found: ConstructionFault) -> super::super::super::Fault {
     misnamed(NAME, path, found)
@@ -510,6 +547,7 @@ fn misbuilt(path: &str, found: ConstructionFault) -> super::super::super::Fault 
 fn misnamed(name: &str, path: &str, found: ConstructionFault) -> super::super::super::Fault {
     let kind = match found {
         ConstructionFault::Recursive
+        | ConstructionFault::Unbounded
         | ConstructionFault::Place
         | ConstructionFault::Nested
         | ConstructionFault::Part { .. } => Kind::Unsupported,

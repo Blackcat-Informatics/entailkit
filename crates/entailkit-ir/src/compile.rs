@@ -121,11 +121,15 @@ enum Fault {
 /// to constants, variables of the body and existential variables of the rule.
 /// Admission refuses every other use with `TheoryError::Construction`, also
 /// one inside another term, and each rule with a construction whose
-/// conclusions reach its own body. A `names` declaration must name an item,
+/// conclusions reach its own body. It also refuses, with
+/// `ConstructionFault::Unbounded`, a construction from values that a recursion
+/// of other rules can create without end, by the flows of weak acyclicity. A
+/// `names` declaration must name an item,
 /// a constant of the type that the constructor results in, and any other name
 /// is refused with `ConstructionFault::Name`. Admission certifies no more than
-/// that. It does not establish that a chase of the theory ends, and a theory it
-/// accepts can have a rule that no termination criterion covers.
+/// that. It does not establish that a chase of the whole theory ends, and a
+/// theory it accepts can have a recursion, apart from every construction, that
+/// no termination criterion covers.
 ///
 /// It then lowers the signature and the terms that a rule, a claim or a
 /// query reaches, and closes each rule over its variables. Each of those

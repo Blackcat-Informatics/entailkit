@@ -19,6 +19,8 @@ use crate::draft::Sign;
 use crate::error::{ConstructionFault, TheoryError};
 use crate::theory::{NamedStructure, Rule, SignedAtom, constructed};
 
+mod flow;
+
 /// The most bytes that a walk over the nodes of a term requests.
 pub(super) fn walked(nodes: u64) -> u64 {
     lists_bytes::<TermId>(1, usize::try_from(nodes).unwrap_or(usize::MAX))
@@ -26,7 +28,8 @@ pub(super) fn walked(nodes: u64) -> u64 {
 
 impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     /// Checks that each use of the constructor in an atom is an argument of
-    /// the head of a rule, applied to parts that are constants or variables.
+    /// the head of a rule, applied to parts that are constants or variables of
+    /// the rule.
     ///
     /// The check takes a step for each node of the atom.
     pub(super) fn check_constructions(
@@ -222,18 +225,44 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     }
 
     /// Refuses each rule with a construction whose conclusions reach a
-    /// relation that its body reads, through any rules.
+    /// relation that its body reads, through any rules. When there is none,
+    /// refuses each rule whose construction is made from values that another
+    /// recursion creates without end.
     ///
     /// The walk from one head takes a step for each rule it reads and one
-    /// for each literal of those.
+    /// for each literal of those. Only a theory with an existential rule takes
+    /// the steps of the second search, since no other rule creates a value.
     pub(super) fn check_recursion(&mut self, rules: &[Rule]) {
         let building = core::mem::take(&mut self.constructions);
         let listed = bytes_of::<(u32, usize)>(building.capacity());
         if !building.is_empty() && !self.spent() {
             self.walk_constructions(rules, &building);
+            let creates = rules.iter().any(|rule| rule.existentials > 0);
+            if creates && self.diagnostics.is_empty() {
+                self.check_ends(rules, &building);
+            }
         }
         drop(building);
         self.account.release(Quantity::Memory, listed);
+    }
+
+    /// Refuses each construction made from values without end.
+    fn check_ends(&mut self, rules: &[Rule], building: &[(u32, usize)]) {
+        let mark = self.memory.held();
+        match self.endless(rules) {
+            Ok(endless) => {
+                for &(clause, place) in building {
+                    if endless.get(place) == Some(&true) {
+                        let path = SourcePath::root().field("rules").index(clause);
+                        self.report_construction(path.field("head"), ConstructionFault::Unbounded);
+                    }
+                }
+            }
+            Err(Fault::Here(_, error)) => self.report(SourcePath::root(), error),
+            // The account or the step ceiling refused.
+            Err(Fault::Part(..) | Fault::Reported) => {}
+        }
+        self.memory.rewind(mark, &mut *self.account);
     }
 
     /// Walks from the head of each rule that builds a triple term.

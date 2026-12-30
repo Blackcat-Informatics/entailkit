@@ -31,14 +31,17 @@ pub enum ConstructionFault {
     /// the head uses the constructor without its three arguments. One that is
     /// a part of another construction is a [`Part`](Self::Part) fault.
     Nested,
-    /// A part of the construction is neither a constant nor a variable of
-    /// the body.
+    /// A part of the construction is neither a constant, a variable of the
+    /// body nor an existential variable of the rule.
     Part {
         /// The position of the part.
         position: u32,
     },
     /// What the rule concludes reaches its own body.
     Recursive,
+    /// The rule reads values that a recursion of other rules can create
+    /// without end, so the construction is not shown to end.
+    Unbounded,
     /// A declared name is no constant of the type that the constructor
     /// results in, or what it names is not the constructor applied to three
     /// constants. The constructor itself is no name.
@@ -60,6 +63,7 @@ impl ConstructionFault {
             Self::Nested => "nested",
             Self::Part { .. } => "part",
             Self::Recursive => "recursive",
+            Self::Unbounded => "unbounded",
             Self::Name => "name",
             Self::Renamed => "renamed",
             Self::Circular => "circular",
@@ -85,10 +89,11 @@ impl fmt::Display for ConstructionFault {
             Self::Part { position } => {
                 return write!(
                     formatter,
-                    "has a part {position} that is neither a constant nor a body variable"
+                    "has a part {position} that is neither a constant nor a variable of the rule"
                 );
             }
             Self::Recursive => "is applied in a rule whose conclusions reach its body",
+            Self::Unbounded => "is applied to values that a recursion can create without end",
             Self::Name => "is not applied to three constants under the name of an item",
             Self::Renamed => "gives a second name or a second triple term",
             Self::Circular => "names a part of an earlier triple term or of itself",
@@ -194,7 +199,8 @@ impl TheoryError {
                 ConstructionFault::Place
                 | ConstructionFault::Nested
                 | ConstructionFault::Part { .. }
-                | ConstructionFault::Recursive => Kind::Unsupported,
+                | ConstructionFault::Recursive
+                | ConstructionFault::Unbounded => Kind::Unsupported,
                 ConstructionFault::Constructor
                 | ConstructionFault::Name
                 | ConstructionFault::Renamed
