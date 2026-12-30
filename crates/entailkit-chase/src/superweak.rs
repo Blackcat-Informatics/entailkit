@@ -58,15 +58,21 @@ impl Ord for Occurrence<'_> {
     }
 }
 
-/// Argues that the rules are super-weakly acyclic.
-pub(crate) fn argue(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Argument, Halt> {
+/// Argues that the rules are super-weakly acyclic, or returns `None` for
+/// rules that are not.
+pub(crate) fn argue(
+    theory: &PreparedTheory,
+    desk: &mut Desk<'_>,
+) -> Result<Option<Argument>, Halt> {
+    let start = desk.memory.held();
     let read = |position: u32, rule, atoms, desk: &mut Desk<'_>| {
         occurrences(theory, (position, rule), atoms, desk)
     };
     let analysis = Analysis::read(theory, read, desk)?;
-    let found = match analysis.reaches(None, desk)? {
-        Ok(found) => found,
-        Err(rule) => return Err(Unsupported::Uncertified { rule }.into()),
+    let Ok(found) = analysis.reaches(None, desk)? else {
+        drop(analysis);
+        desk.memory.rewind(start, desk.meter);
+        return Ok(None);
     };
     // The list moves to a space of its own number.
     let listed = bytes_of::<Trace>(found.len()).saturating_mul(2);
@@ -86,7 +92,7 @@ pub(crate) fn argue(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Argu
             rank: found.rank,
         });
     }
-    Ok(Argument::SuperWeak(traces.into()))
+    Ok(Some(Argument::SuperWeak(traces.into())))
 }
 
 /// Each variable of some atoms of a rule with the operand it stands at.

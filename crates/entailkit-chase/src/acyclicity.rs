@@ -26,7 +26,7 @@ use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::cycles::Steps;
-use crate::{joint, superweak};
+use crate::{joint, summary, superweak};
 
 /// Searches for a certificate that the chase of the rules of a theory ends,
 /// and binds it to the asserted claims of the selected scopes.
@@ -36,11 +36,13 @@ use crate::{joint, superweak};
 ///
 /// The criteria are tried in one order, and the certificate is stated under
 /// the first that the rules satisfy: weak acyclicity, joint acyclicity,
-/// restricted joint acyclicity and super-weak acyclicity. The first three
+/// restricted joint acyclicity, super-weak acyclicity and model-summarizing
+/// acyclicity. The first three
 /// are over positions refined by constants, and each covers every theory
-/// that one before it covers. The last is over the atoms of the rules. It
-/// covers every jointly acyclic theory, and neither it nor the restricted
-/// criterion covers all that the other does.
+/// that one before it covers. The fourth is over the atoms of the rules and
+/// covers every jointly acyclic theory. The fifth evaluates the rules and
+/// covers every theory that the fourth covers. The restricted criterion
+/// covers theories that neither of these does.
 ///
 /// The whole theory is read and no question, because a certificate about
 /// some of the rules does not hold for all of them. The proposal is checked
@@ -53,7 +55,9 @@ use crate::{joint, superweak};
 /// attributed to [`Charge::Reading`]: a step for each entry of a rule read,
 /// for each position, for each edge, and for each operand of two positions
 /// compared. The search for a block takes the steps of the evaluation of
-/// the rules with no existential variable over the rows of two rules.
+/// the rules with no existential variable over the rows of two rules. A
+/// summary takes the steps of an evaluation over every row of the constants
+/// of the rules, whose number is reserved before the first is made.
 ///
 /// A stopped search leaves nothing behind. A later call starts it again and
 /// ends with the same certificate or the same refusal.
@@ -88,8 +92,10 @@ pub fn certify(
         argument
     } else if let Some(argument) = joint::argue(theory, desk)? {
         argument
+    } else if let Some(argument) = superweak::argue(theory, desk)? {
+        argument
     } else {
-        superweak::argue(theory, desk)?
+        summary::argue(theory, desk)?
     };
     let certificate = TerminationCertificate {
         law: 0,

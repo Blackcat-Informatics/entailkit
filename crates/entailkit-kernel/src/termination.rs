@@ -5,8 +5,8 @@
 //!
 //! The check reads the positions of every rule from the theory. For weak
 //! acyclicity it looks up the rank the certificate gives each, and compares
-//! ranks. It computes no rank and looks for no cycle. The modules `joint` and
-//! `superweak` hold the checks of the other criteria.
+//! ranks. It computes no rank and looks for no cycle. The modules `joint`,
+//! `superweak` and `summary` hold the checks of the other criteria.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -19,7 +19,7 @@ use entailkit_evidence::{
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
-use crate::{Reader, Refusal, count, joint, superweak};
+use crate::{Reader, Refusal, count, joint, summary, superweak};
 
 /// A checked statement that the chase of the rules of one theory ends under
 /// the schedule [`SCHEDULE`] from one source.
@@ -85,6 +85,13 @@ impl Terminating {
 ///   operand and the two atoms have a common instance, their variables apart.
 ///   Each existential variable stands for a term over the variables that its
 ///   rule shares between body and head.
+/// - **Model-summarizing acyclicity:** Each existential variable has one
+///   value with a rank. Take the rows that the certificate lists, with every
+///   row over the constants of the rules, or over one value where the rules
+///   have none. For each way a
+///   body holds in these rows, the head holds with the values of the
+///   existential variables, and each of them has a greater rank than every
+///   such value that the head uses from the body.
 ///
 /// Every reservation is attributed to
 /// [`Charge::Checking`](entailkit_evidence::Charge::Checking).
@@ -119,6 +126,7 @@ pub(crate) fn check(
         Argument::Joint(reaches) => joint::check(reader, reaches, &[])?,
         Argument::Restricted { reaches, blocks } => joint::check(reader, reaches, blocks)?,
         Argument::SuperWeak(traces) => superweak::check(reader, traces)?,
+        Argument::Summary { witnesses, tables } => summary::check(reader, witnesses, tables)?,
     }
     reader.rewind(mark);
     Ok(Terminating {

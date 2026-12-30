@@ -146,7 +146,7 @@ fn forged(
     let (mut reaches, mut blocks) = match &certificate.argument {
         Argument::Joint(reaches) => (reaches.to_vec(), Vec::new()),
         Argument::Restricted { reaches, blocks } => (reaches.to_vec(), blocks.to_vec()),
-        Argument::Ranks(_) | Argument::SuperWeak(_) => panic!("expected reaches"),
+        _ => panic!("expected reaches"),
     };
     change(&mut reaches, &mut blocks);
     forged.argument = match &certificate.argument {

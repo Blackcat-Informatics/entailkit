@@ -390,7 +390,8 @@ fn a_chase_has_the_rows_of_the_enumerating_reference() {
 /// INVARIANT: the same holds for the rules of [`wide_space`]. An engine that
 /// read a constant of a rule as a variable, that lost a sign or that mixed
 /// two existential variables would differ from the reference. Some of the
-/// programs have a certificate under super-weak acyclicity alone.
+/// programs have a certificate under super-weak or model-summarizing
+/// acyclicity alone.
 #[test]
 fn a_chase_with_constants_and_two_variables_has_the_rows_of_the_reference() {
     let atoms = [

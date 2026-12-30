@@ -24,6 +24,8 @@ const BLOCK: u64 = 14;
 const BLOCK_STEP: u64 = 15;
 const TRACE: u64 = 17;
 const HEAD_PLACE: u64 = 18;
+const SUMMARIZED: u64 = 19;
+const SUMMARY_ROW: u64 = 20;
 
 /// The schedule a certificate is stated for and a chase follows.
 ///
@@ -55,6 +57,10 @@ pub enum Criterion {
     /// literal only where one row can be an instance of both, with each
     /// witness distinct from every value it is created for.
     SuperWeakAcyclicity,
+    /// Model-summarizing acyclicity: in the closure of every row over the
+    /// constants of the rules, with one constant in place of all witnesses
+    /// of an existential variable, no such constant depends on itself.
+    ModelSummarizingAcyclicity,
 }
 
 impl Criterion {
@@ -66,6 +72,7 @@ impl Criterion {
             Self::JointAcyclicity => "joint-acyclicity",
             Self::RestrictedJointAcyclicity => "restricted-joint-acyclicity",
             Self::SuperWeakAcyclicity => "super-weak-acyclicity",
+            Self::ModelSummarizingAcyclicity => "model-summarizing-acyclicity",
         }
     }
 
@@ -78,7 +85,8 @@ impl Criterion {
             Self::WeakAcyclicity
             | Self::JointAcyclicity
             | Self::RestrictedJointAcyclicity
-            | Self::SuperWeakAcyclicity => 1,
+            | Self::SuperWeakAcyclicity
+            | Self::ModelSummarizingAcyclicity => 1,
         }
     }
 }
@@ -153,6 +161,45 @@ pub struct Trace {
     /// A bound on the number of witnesses that a witness of the variable
     /// rests on, one on another.
     pub rank: u32,
+}
+
+/// The constant that stands for all witnesses of one existential variable in
+/// a summary, with its place in the order of these variables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Summarized {
+    /// The position of the rule in the theory. Rules of one identity are one
+    /// rule, and any of their positions names it.
+    pub rule: u32,
+    /// The ordinal of the variable among the existential variables of the
+    /// rule.
+    pub variable: u32,
+    /// A bound on the number of witnesses that a witness of the variable
+    /// rests on, one on another.
+    pub rank: u32,
+}
+
+/// A value of a row of a summary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SummaryValue {
+    /// A constant of the rules.
+    Constant(TermId),
+    /// Every constant, in a summary of rules that hold none.
+    Other,
+    /// The witnesses of one existential variable, by its entry in the
+    /// argument.
+    Witness(u32),
+}
+
+/// The rows of one relation with one sign in a summary that hold a witness.
+/// Every row without one is in the summary and is not listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SummaryTable {
+    /// The sign the rows hold with.
+    pub sign: Sign,
+    /// The relation, which some rule body reads with that sign.
+    pub relation: SymbolId,
+    /// The rows.
+    pub rows: Box<[Box<[SummaryValue]>]>,
 }
 
 /// A value of a block. A variable stands for the value that a firing gives
@@ -270,6 +317,24 @@ pub enum Argument {
     /// A witness is a term over the values its rule was fired with, so it is
     /// none of these values, no constant and no witness of another variable.
     SuperWeak(Box<[Trace]>),
+    /// [`Criterion::ModelSummarizingAcyclicity`]: a model of the rules that
+    /// every chase of them maps into.
+    ///
+    /// The model holds every row over the constants of the rules and the rows
+    /// that are listed. Any constant of the rules stands for all that no rule
+    /// holds, and rules without a constant have one value for them. Every
+    /// rule holds in it with one value for all witnesses of an existential
+    /// variable. The map that takes each constant and each witness to its
+    /// value takes every row of a chase to a row of the model. When a rule
+    /// fires in the model over a value of witnesses, each existential
+    /// variable of the rule has a greater rank than that value. By induction
+    /// on the rank, each existential variable has finitely many witnesses.
+    Summary {
+        /// Each existential variable of the rules.
+        witnesses: Box<[Summarized]>,
+        /// The rows that hold a witness.
+        tables: Box<[SummaryTable]>,
+    },
 }
 
 /// The identity of what a chase starts from: the snapshot of a theory and
@@ -327,11 +392,13 @@ impl TerminationCertificate {
             Argument::Joint(_) => Criterion::JointAcyclicity,
             Argument::Restricted { .. } => Criterion::RestrictedJointAcyclicity,
             Argument::SuperWeak(_) => Criterion::SuperWeakAcyclicity,
+            Argument::Summary { .. } => Criterion::ModelSummarizingAcyclicity,
         }
     }
 
     /// The number of entries a reader of the certificate reads: one for
-    /// each rank, reach, position, block, step, trace and place, and one for
+    /// each rank, reach, position, block, step, trace, place and witness and
+    /// each row and table of a summary, and one for
     /// each constant, value and row these name.
     #[must_use]
     pub fn entries(&self) -> usize {
@@ -356,6 +423,11 @@ impl TerminationCertificate {
                 sites(reaches) + steps.chain(heads).sum::<usize>()
             }
             Argument::SuperWeak(traces) => traces.iter().map(|trace| 1 + trace.places.len()).sum(),
+            Argument::Summary { witnesses, tables } => {
+                let rows = tables.iter().flat_map(|table| &table.rows);
+                let rows = rows.map(|row| 1 + row.len()).sum::<usize>();
+                witnesses.len() + tables.len() + rows
+            }
         }
     }
 
@@ -389,6 +461,21 @@ impl TerminationCertificate {
             }
             Argument::SuperWeak(traces) => {
                 set(&digests(traces, |trace| traced(theory, trace))?, key);
+            }
+            Argument::Summary { witnesses, tables } => {
+                let created = |held: &Summarized| {
+                    let mut entry = opened(SUMMARIZED);
+                    entry.digest(&named(theory, held.rule)?.identity);
+                    entry.uint(u64::from(held.variable));
+                    entry.uint(u64::from(held.rank));
+                    Ok(entry.finish().digest())
+                };
+                set(&digests(witnesses, created)?, key);
+                let mut rows = BTreeSet::new();
+                for table in tables {
+                    rows.extend(summary(theory, witnesses, table)?);
+                }
+                set(&rows, key);
             }
         }
         Ok(())
@@ -467,6 +554,36 @@ fn traced(theory: &PreparedTheory, trace: &Trace) -> Result<Digest, Mismatch> {
     Ok(entry.finish().digest())
 }
 
+/// The digests of the rows of a table of a summary.
+fn summary(
+    theory: &PreparedTheory,
+    witnesses: &[Summarized],
+    table: &SummaryTable,
+) -> Result<BTreeSet<Digest>, Mismatch> {
+    let relation = theory.terms().symbol_digest(table.relation);
+    let relation = relation.map_err(|_error| Mismatch::Foreign)?;
+    digests(&table.rows, |row| {
+        let mut entry = opened(SUMMARY_ROW);
+        entry.uint(u64::from(table.sign == Sign::Negative));
+        entry.digest(&relation).uint(row.len() as u64);
+        for value in row {
+            match *value {
+                SummaryValue::Constant(term) => {
+                    let term = content(theory, term, Mismatch::Foreign)?;
+                    entry.uint(0).digest(&term)
+                }
+                SummaryValue::Other => entry.uint(1),
+                SummaryValue::Witness(place) => {
+                    let held = at(witnesses, place, Mismatch::Foreign)?;
+                    let rule = &named(theory, held.rule)?.identity;
+                    entry.uint(2).digest(rule).uint(u64::from(held.variable))
+                }
+            };
+        }
+        Ok(entry.finish().digest())
+    })
+}
+
 /// The digest of a block. The digest of a step covers those of the steps it
 /// rests on, so the order of the steps does not change it.
 fn blocked(theory: &PreparedTheory, block: &Block) -> Result<Digest, Mismatch> {
@@ -528,7 +645,7 @@ fn rest(steps: &[Digest], rows: &[Support], entry: &mut KeyWriter) -> Result<(),
 /// An entry is named by its position in the ranks, in the reaches, in the
 /// blocks or in the traces, and a rule by its position in the theory. The
 /// trace of a super-weak argument is a reach here, and its places are the
-/// positions of the reach.
+/// positions of the reach. So is a witness of a summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Uncertain {
     /// The certificate is stated under another version of its criterion.
@@ -628,6 +745,14 @@ pub enum Uncertain {
         /// The entry of the block.
         entry: u32,
     },
+    /// A row of a summary is listed twice, does not fit a relation that some
+    /// rule body reads, or holds no witness of the summary.
+    Row {
+        /// The table.
+        table: u32,
+        /// The row in the table.
+        row: u32,
+    },
 }
 
 impl StructuredError for Uncertain {
@@ -671,6 +796,10 @@ impl StructuredError for Uncertain {
             "step" => Unsigned(u128::from(*step)),
         },
         Open { entry } => "uncertain-open" { "entry" => Unsigned(u128::from(*entry)) },
+        Row { table, row } => "uncertain-row" {
+            "table" => Unsigned(u128::from(*table)),
+            "row" => Unsigned(u128::from(*row)),
+        },
     }
 }
 
@@ -732,6 +861,10 @@ impl fmt::Display for Uncertain {
             Self::Open { entry } => write!(
                 formatter,
                 "block {entry} does not satisfy the head of its rule"
+            ),
+            Self::Row { table, row } => write!(
+                formatter,
+                "row {row} of summary table {table} is repeated, holds no witness, or is of no relation a body reads"
             ),
         }
     }

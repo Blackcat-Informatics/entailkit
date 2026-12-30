@@ -17,8 +17,8 @@ use entailkit_ir::Sign;
 use entailkit_terms::TermId;
 
 use crate::certificate::{
-    Argument, Block, BlockStep, HeadPlace, Placeholder, Position, Rank, Reach, Support,
-    TerminationCertificate, Trace,
+    Argument, Block, BlockStep, HeadPlace, Placeholder, Position, Rank, Reach, Summarized,
+    SummaryTable, SummaryValue, Support, TerminationCertificate, Trace,
 };
 use crate::chase::{Chase, ChaseRow, ChaseStep, ChaseTable, Value, Witness};
 use crate::proof::{Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table};
@@ -157,6 +157,16 @@ impl Argument {
             Self::SuperWeak(traces) => {
                 let places = traces.iter().map(|trace| trace.places.len()).sum();
                 bytes_of::<Trace>(traces.len()) + bytes_of::<HeadPlace>(places)
+            }
+            Self::Summary { witnesses, tables } => {
+                let rows = tables.iter().map(|table| {
+                    let values = table.rows.iter().map(|row| row.len()).sum();
+                    bytes_of::<Box<[SummaryValue]>>(table.rows.len())
+                        + bytes_of::<SummaryValue>(values)
+                });
+                bytes_of::<Summarized>(witnesses.len())
+                    + bytes_of::<SummaryTable>(tables.len())
+                    + rows.sum::<u64>()
             }
         }
     }

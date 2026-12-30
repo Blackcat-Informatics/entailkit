@@ -61,6 +61,7 @@
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
 | Structured error | A failure as a host reads it: a stable code for its variant and its fields as typed values, with a nested error as a cause. Its message is for people and carries no contract |
+| Summary | A model of the rules of a theory with one value for all witnesses of an existential variable, into which every chase of them maps. A certificate of model-summarizing acyclicity lists it |
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
 | Termination certificate | An argument in the form of one criterion, from which the kernel establishes that a chase of the rules of a theory ends under one schedule. It names the program, the snapshot and the selected scopes it is for |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |

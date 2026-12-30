@@ -18,7 +18,7 @@ use super::super::budget::{answer, attempt, open, rejected, scopes};
 use super::super::recursion::resumed;
 use super::super::{WIDE, asked, capped, engine, investigate, prepared};
 use super::criteria::MUTUAL;
-use super::superweak::DIAGONAL;
+use super::summary::COPIED;
 use super::{Text, closure, ledger, stated};
 use crate::held::{Chased, Held};
 use crate::{
@@ -42,11 +42,11 @@ pub(super) fn survey(query: QueryRef) -> Request {
 
 /// A theory whose certificate holds ranks, one whose certificate holds blocks
 /// and takes a search over pairs of rules, and one whose certificate holds
-/// traces and follows a search that found no block, each with a request.
+/// a summary and follows every other search, each with a request.
 fn chases() -> [(PreparedTheory, Request); 3] {
     let (ranked, asks) = stated(&RULES, &FACTS, &["e a"]);
     let (blocked, others) = stated(&MUTUAL, &["p a", "p b"], &["r a b"]);
-    let (traced, last) = stated(&DIAGONAL, &["p a", "p b"], &["r a b"]);
+    let (traced, last) = stated(&COPIED, &["p a", "p b"], &["r a b"]);
     [
         (ranked, survey(asks[0])),
         (blocked, survey(others[0])),

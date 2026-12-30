@@ -14,6 +14,7 @@ use super::super::recursion::resumed;
 use super::super::{WIDE, asked, engine, investigate, prepared, refused};
 use super::criteria::{JOINT, MUTUAL};
 use super::resume::{FACTS, RULES, halfway, survey};
+use super::summary::COPIED;
 use super::superweak::DIAGONAL;
 use super::{Text, closure, ledger, relation, stated};
 use crate::{
@@ -145,13 +146,13 @@ fn evidence_does_not_pass_to_another_selection_or_question() {
 }
 
 /// INVARIANT: evidence replays from the admitted inputs, under each of the
-/// four criteria and when it comes from a resumed attempt, whose evidence
+/// five criteria and when it comes from a resumed attempt, whose evidence
 /// is that of an uninterrupted one. The replay takes steps of the checker
 /// alone. A verification that chased the theory again, or that looked for
 /// the certificate again, would take steps of reading and of search.
 #[test]
 fn stored_evidence_replays_without_a_search() {
-    let cases: [(&[&str], &[&str], Criterion); 4] = [
+    let cases: [(&[&str], &[&str], Criterion); 5] = [
         (&RULES, &FACTS, Criterion::WeakAcyclicity),
         (&JOINT, &["p a", "p b"], Criterion::JointAcyclicity),
         (
@@ -160,6 +161,11 @@ fn stored_evidence_replays_without_a_search() {
             Criterion::RestrictedJointAcyclicity,
         ),
         (&DIAGONAL, &["p a", "p b"], Criterion::SuperWeakAcyclicity),
+        (
+            &COPIED,
+            &["p a", "p b"],
+            Criterion::ModelSummarizingAcyclicity,
+        ),
     ];
     for (rules, facts, criterion) in cases {
         let (theory, queries) = stated(rules, facts, &["p a"]);

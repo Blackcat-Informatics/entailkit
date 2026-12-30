@@ -915,6 +915,10 @@ fn a_termination_fault_identifies_the_failed_obligation() {
             "uncertain-replay entry=unsigned:1 step=unsigned:4",
         ),
         (
+            &Uncertain::Row { table: 2, row: 6 },
+            "uncertain-row table=unsigned:2 row=unsigned:6",
+        ),
+        (
             &Uncertain::Open { entry: 8 },
             "uncertain-open entry=unsigned:8",
         ),

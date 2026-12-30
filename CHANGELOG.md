@@ -6,11 +6,16 @@
 ## 0.1.2
 
 - A chase also runs under super-weak acyclicity, which compares whole atoms
-  in place of positions. It is tried after the other three criteria, so a
-  theory that they cover keeps its certificate and its identity.
+  in place of positions, and under model-summarizing acyclicity, which
+  evaluates the rules with one constant for all witnesses of a variable.
+  They are tried after the other three criteria, so a theory that those
+  cover keeps its certificate and its identity. A theory that the earlier
+  criteria refuse takes more steps before it is refused.
   `Argument::SuperWeak` holds a `Trace` for each existential variable, with
-  the operands of the head atoms as `HeadPlace`. An exhaustive match on
-  `Argument` needs an arm for it.
+  the operands of the head atoms as `HeadPlace`. `Argument::Summary` holds a
+  `Summarized` for each and the rows as `SummaryTable`. `Uncertain::Row`
+  names a row that does not belong there. An exhaustive match on `Argument`
+  or `Uncertain` needs an arm for each.
 - `Engine::materialize_rif` closes a graph under definite rules of RIF
   Core over frames, which the caller states as `RifRules`. The report
   counts the conclusions of each rule by its position, and

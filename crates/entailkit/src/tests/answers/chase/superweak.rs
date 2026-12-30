@@ -25,8 +25,8 @@ pub(super) const DIAGONAL: [&str; 2] = ["p x > r x y, r y x, s x y", "r x x > p 
 /// INVARIANT: the criterion covers rules that no other covers, because it
 /// compares whole atoms. The value may pass more rules behind the literal
 /// that no witness meets. A rule that copies the row before that literal
-/// hides which operands were equal, and the rules are refused although their
-/// chase ends. With a row that holds the witness twice the chase does not
+/// hides which operands were equal, and the next criterion covers the rules.
+/// With a row that holds the witness twice the chase does not
 /// end, so an analysis that skipped the literal for its shape would certify
 /// an endless one.
 #[test]
@@ -38,7 +38,10 @@ fn a_repeated_operand_parts_a_witness_from_its_member() {
             &[DIAGONAL[0], "r x x > d x", "d x > e x", "e x > p x"],
             held,
         ),
-        (&[DIAGONAL[0], "r x y > e x y", "e x x > p x"], None),
+        (
+            &[DIAGONAL[0], "r x y > e x y", "e x x > p x"],
+            Some(Criterion::ModelSummarizingAcyclicity),
+        ),
         (&["p x > r x y, r y x, s x y, r y y", DIAGONAL[1]], None),
         (&[DIAGONAL[0], "r x y > p x"], None),
     ];

@@ -91,6 +91,15 @@ By induction on the steps of a chase, a witness stands only at positions of its 
 
 By induction on the steps of a chase, each row that holds a witness is an instance of a head atom that its trace names. The rest of the argument is that of joint acyclicity.
 
+**Model-summarizing acyclicity.** The argument is one entry with a rank for each existential variable of the rules, and the rows of a model of the rules that hold a witness. A value of a row is a constant, the entry of an existential variable, or one value for every constant where no rule holds one. The kernel makes the rows without a witness itself: every row over the constants of the rules, for each relation that a body reads. It reserves their number before it makes the first. It checks that:
+
+- each existential variable of each rule has one entry, and no entry is of anything else. Rules of one identity are one rule
+- each listed row is of a relation that a body reads, holds a witness and is listed once
+- for each way the body of a rule holds in the rows, the head holds with the entries of the existential variables. Head atoms of a relation that no body reads are left out
+- when the head uses a value of the body that is an entry, each existential variable of the rule has a higher rank than that entry.
+
+Take the map from the values of a chase that sends each constant of the rules to itself, every other constant to one of these and each witness to the entry of its variable. By induction on the steps of the chase, it sends each row to a row of the model. A witness that is created for another then has a higher rank, and each existential variable has finitely many witnesses. A list that leaves out a row fails the check of the rule that gives the row, so a summary of fewer claims is not accepted.
+
 The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
 ## Chase

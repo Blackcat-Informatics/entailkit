@@ -17,9 +17,10 @@ depend on the order of the rules, the claims or the triggers.
 
 The limits are part of the contract:
 
-- Four criteria are implemented: weak acyclicity, joint acyclicity and
-  restricted joint acyclicity, over positions refined by constants, and
-  super-weak acyclicity, over the atoms of the rules. They are
+- Five criteria are implemented: weak acyclicity, joint acyclicity and
+  restricted joint acyclicity, over positions refined by constants,
+  super-weak acyclicity, over the atoms of the rules, and model-summarizing
+  acyclicity, over the rows that the rules give. They are
   tried in this order, and the certificate names the first that covers the
   rules. A theory that none covers is refused before the first pass, and the
   refusal does not state that a chase diverges.
