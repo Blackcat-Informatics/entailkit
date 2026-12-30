@@ -578,7 +578,6 @@ struct Readers {
 }
 
 /// Reads one place of one column of elements of one width for a reader.
-/// The reader moves to the line of the place once the line is paid for.
 fn read<T: Copy, A: Account + ?Sized>(
     column: Option<(&[T], &mut Reader)>,
     at: u64,
@@ -592,11 +591,7 @@ fn read<T: Copy, A: Account + ?Sized>(
     let Some(&value) = place.and_then(|place| column.get(place)) else {
         return Ok(None);
     };
-    let mut moved = *reader;
-    if moved.touch(line(at, width)) > 0 {
-        account.spend(1)?;
-        *reader = moved;
-    }
+    reader.touch(line(at, width), account)?;
     Ok(Some(value))
 }
 

@@ -3,6 +3,8 @@
 
 //! The unit of work: one line of memory brought in.
 
+use entailkit_core::Account;
+
 /// The bytes of one line of memory.
 const LINE: u64 = 64;
 
@@ -36,10 +38,20 @@ impl Reader {
         Self { last: u64::MAX }
     }
 
-    /// The steps of a probe of one line.
+    /// Probes one line. It spends one step unless the reader touched that
+    /// line last. The reader moves only once the line is paid for, so a
+    /// refused line is owed again.
     #[inline]
-    pub(crate) fn touch(&mut self, line: u64) -> u64 {
-        self.pass(line, line)
+    pub(crate) fn touch<A: Account + ?Sized>(
+        &mut self,
+        line: u64,
+        account: &mut A,
+    ) -> Result<(), A::Stop> {
+        if self.last != line {
+            account.spend(1)?;
+            self.last = line;
+        }
+        Ok(())
     }
 
     /// The steps of a pass in order from one line through another.

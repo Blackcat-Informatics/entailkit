@@ -489,7 +489,9 @@ fn a_seek_finds_the_rows_that_begin_with_a_key() {
 
 /// A probe spends a step only when it brings in a line the search did not
 /// probe last. Every search of a column that fits one line therefore costs
-/// one step in all, and so does every read of its annotations.
+/// one step in all, and so does every read of its annotations. A refused
+/// line is not a line brought in: a search and a read of an annotation that
+/// are refused it owe it again until it is paid.
 #[test]
 fn a_probe_spends_a_step_only_for_a_new_line() {
     let rows: Vec<[u32; 1]> = (0..64).map(|at| [at]).collect();
@@ -520,6 +522,25 @@ fn a_probe_spends_a_step_only_for_a_new_line() {
         assert_eq!(note, Some(u64::from(id)));
     }
     assert_eq!(steps, 2);
+
+    let mut seek = Seek::new(&run);
+    let mut account = Stepped {
+        left: 0,
+        counted: Counting {
+            steps: &mut 0,
+            joins: &mut 0,
+        },
+    };
+    for (left, found) in [(0, Err(())), (0, Err(())), (1, Ok((40, 41)))] {
+        account.left = left;
+        assert_eq!(seek.range(&[40], &mut account), found);
+    }
+    assert_eq!(seek.range(&[17], &mut account), Ok((17, 18)));
+    for (left, note) in [(0, Err(())), (0, Err(())), (1, Ok(Some(40)))] {
+        account.left = left;
+        assert_eq!(seek.note(40, &mut account), note);
+    }
+    assert_eq!(seek.note(17, &mut account), Ok(Some(17)));
 }
 
 /// Tiers hold every pushed row, keep the last push apart as the newest run
