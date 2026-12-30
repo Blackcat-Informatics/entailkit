@@ -3,4 +3,4 @@
 
 """EntailKit name registration. The package has no engine behavior."""
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"

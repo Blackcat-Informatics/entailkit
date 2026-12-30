@@ -3,7 +3,41 @@
 
 # Changelog
 
-## 0.1.2
+## 0.2.0
+
+This release breaks the 0.1.1 interface of ten library crates. The fourteen
+library crates share the version 0.2.0. A caller writes `entailkit = "0.2.0"`.
+
+Breaking changes against 0.1.1, by crate:
+
+- `entailkit`: a struct literal of `Attempt`, `Run`, `Certificate`,
+  `MaterializationReport` and others needs the new fields. `Certificate`
+  loses `closure`. `Materialized` takes two lifetimes. `Continuation`,
+  `Refused`, `Outcome` and `Report` no longer implement `Clone`. A match on
+  `RequestError` needs the arms `OtherProfile` and `OtherGraph`. `Measure`
+  has no defined discriminants.
+- `entailkit-contract`: a struct literal of `ResourceEnvelope` needs the
+  fields `joins`, `facts`, `term_bytes`, `proof_bytes` and `memory`.
+- `entailkit-core`: a match on `Domain` needs the arms `Partial` and `Quoted`.
+- `entailkit-datalog`: `spend` is removed. `Instance::pattern` takes
+  `&mut self`.
+- `entailkit-entailment`: a match on `Profile`, `Rule` or `GraphFault` needs
+  the new arms. A struct literal of `Tally`, `Results` or `Fired` needs the new
+  fields. `Program::derive` takes one more argument.
+- `entailkit-evidence`: each implementation of `Meter` adds `hold` and
+  `release`. A match on `Uncertain`, `Argument`, `Value` or `ChaseFault` needs
+  the new arms. A struct literal of `Chase` needs `quoted`.
+- `entailkit-ir`: `compile` takes a fourth argument. A match on `TheoryError`
+  needs the arm `Construction`.
+- `entailkit-rdf`: a match on `Term` needs the arm `Built`.
+- `entailkit-relations`: `Tiers::install`, `Tiers::replace` and
+  `Solutions::start` take one more argument.
+- `entailkit-session`: `Ledger::new`, `Ledger::carrying` and `Budget::open`
+  take one more argument. A struct literal of `Balance` needs the new fields.
+
+`entailkit-chase`, `entailkit-kernel` and `entailkit-terms` have no change of
+their public interface against 0.1.1. `entailkit-theories` is published for
+the first time at this version.
 
 - `Profile::OwlRl` materializes a graph under the 78 rules of OWL 2 Profiles and
   three RDFS rules, and `Profile::OwlRlDomain` omits the built-in
