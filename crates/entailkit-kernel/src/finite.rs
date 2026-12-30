@@ -143,9 +143,13 @@ impl Valuation {
 /// Checks that a strategy shows the truth value of a sentence.
 ///
 /// `sentence` is a position among the sentences of the structure. The check
-/// takes a step for each formula it visits and one for each of its
-/// arguments, all attributed to [`Charge::Checking`]. The valuation is held
-/// as memory at [`Valuation::memory`].
+/// takes one step to begin and one for each line of 64 bytes of the elements
+/// of the variables. It takes a step for each formula it visits, for each
+/// argument, for each element a range is played for, for the end of each such
+/// range and for the end of each quantifier. It takes one for each element
+/// chosen before the decisive formula. All are attributed to
+/// [`Charge::Checking`]. The valuation is held as memory at
+/// [`Valuation::memory`].
 ///
 /// # Errors
 ///
@@ -160,9 +164,8 @@ pub fn check_sentence(
     meter.attribute(Charge::Checking);
     meter.reserve(1)?;
     let at = sentence as usize;
-    let sentences = structure.sentences().iter();
-    let mut sentences = sentences.zip(structure.input().sentences).skip(at);
-    let Some((&identity, &root)) = sentences.next() else {
+    let identity = structure.sentences().get(at);
+    let Some((&identity, &root)) = identity.zip(structure.input().sentences.get(at)) else {
         return Err(StrategyFault::NoSentence { position: sentence }.into());
     };
     if strategy.law != SATISFACTION {
@@ -182,7 +185,9 @@ pub fn check_sentence(
     }
     let variables = structure.input().variables.len();
     let mut memory = Scratch::default();
-    memory.hold(bytes_of::<Option<u32>>(variables), meter)?;
+    let table = bytes_of::<Option<u32>>(variables);
+    meter.reserve(table.div_ceil(64))?;
+    memory.hold(table, meter)?;
     let mut play = Play {
         structure,
         choices: &strategy.choices,
@@ -197,6 +202,7 @@ pub fn check_sentence(
     play.ask(root, strategy.holds)?;
     play.run()?;
     let (decisive, value) = play.decisive.unwrap_or((root, strategy.holds));
+    play.innermost()?;
     let Play {
         line,
         meter,
@@ -243,7 +249,7 @@ struct Play<'p, 'a> {
     open: Vec<Open>,
     /// The first formula that rests on no single choice, once it is reached.
     decisive: Option<(u32, bool)>,
-    /// The elements chosen before the decisive formula.
+    /// The elements chosen before the decisive formula, outermost first.
     line: Vec<Binding>,
     meter: &'p mut dyn Meter,
     memory: Scratch,
@@ -270,6 +276,20 @@ impl Play<'_, '_> {
             return Err(StrategyFault::Choice { formula, choice });
         }
         Ok(choice)
+    }
+
+    /// Leaves the last binding of each variable in the line. Every scope has
+    /// ended, so no variable has an element, and the table marks those seen.
+    fn innermost(&mut self) -> Result<(), Stop> {
+        self.meter.reserve(self.line.len() as u64)?;
+        let assigned = &mut self.assigned;
+        self.line.reverse();
+        self.line.retain(|binding| {
+            let seen = &mut assigned[binding.variable as usize];
+            seen.replace(binding.element).is_none()
+        });
+        self.line.reverse();
+        Ok(())
     }
 
     /// Records the decisive formula when it is reached for the first time.
@@ -407,7 +427,6 @@ impl Play<'_, '_> {
         let element = self.choose(at, below as usize)?;
         self.assigned[variable as usize] = Some(element);
         if self.decisive.is_none() {
-            self.line.retain(|earlier| earlier.variable != variable);
             self.memory.grow(&mut self.line, 1, self.meter)?;
             self.line.push(Binding { variable, element });
         }

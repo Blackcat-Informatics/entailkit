@@ -6,10 +6,11 @@
 use alloc::boxed::Box;
 use core::fmt;
 
-use entailkit_core::{Digest, Domain, KeyWriter, bytes_of};
+use entailkit_core::{Digest, Domain, KeyWriter};
 use thin_rust_error::StructuredError;
 
 use crate::identity::VERSION;
+use crate::proof_size;
 
 /// The version of the criterion that a [`Strategy`] is stated under: the
 /// truth conditions of classical first-order logic with equality, and the
@@ -62,7 +63,8 @@ impl Strategy {
         key.sum()
     }
 
-    /// The size of the content: the choices and the two identities.
+    /// The size of the content, at [`proof_size`]: an entry for each choice
+    /// and the two identities.
     #[must_use]
     pub fn bytes(&self) -> u64 {
         Self::size(self.choices.len())
@@ -71,7 +73,7 @@ impl Strategy {
     /// The size of a strategy of some choices.
     #[must_use]
     pub const fn size(choices: usize) -> u64 {
-        bytes_of::<u32>(choices).saturating_add(bytes_of::<Digest>(2) + 5)
+        proof_size(choices as u64, 2)
     }
 }
 

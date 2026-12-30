@@ -19,8 +19,9 @@ const LINE: usize = 16;
 /// the first that settles its value, so the element it chooses is the least
 /// one. Its time is at most the product of the sizes of the domains of the
 /// nested quantifiers times the size of the sentence. It takes a step for
-/// each formula it visits, for each argument and for each line of 64 bytes
-/// of choices it moves, attributed to [`Charge::Search`]. The size of the
+/// each formula it enters, for each value that a part returns, for each
+/// argument and for each line of 64 bytes of the elements of the variables
+/// and of the choices it moves, attributed to [`Charge::Search`]. The size of the
 /// strategy is held as [`Quantity::ProofBytes`], and its choices as memory.
 ///
 /// # Errors
@@ -40,7 +41,9 @@ pub fn evaluate(
     let root = structure.input().sentences[sentence as usize];
     let variables = structure.input().variables.len();
     let mut memory = Scratch::default();
-    memory.hold(bytes_of::<Option<u32>>(variables), meter)?;
+    let table = bytes_of::<Option<u32>>(variables);
+    meter.reserve(table.div_ceil(64))?;
+    memory.hold(table, meter)?;
     let mut evaluator = Evaluator {
         structure,
         assigned: alloc::vec![None; variables],

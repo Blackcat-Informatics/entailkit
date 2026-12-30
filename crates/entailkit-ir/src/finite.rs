@@ -508,9 +508,10 @@ impl<'a, A: Account + ?Sized> Reader<'_, 'a, A> {
         held.map_err(End::Stopped)
     }
 
-    /// Records a fault, whose path and name are held first.
+    /// Records a fault and holds its path. A name it carries is held before.
     fn fault(&mut self, path: SourcePath, cause: FiniteFault) -> Result<(), End<A::Stop>> {
         self.spend(1)?;
+        self.hold(path.memory())?;
         let grown = self.memory.grow(&mut self.faults, 1, self.account);
         grown.map_err(End::Stopped)?;
         let diagnostic = Diagnostic::new(cause.kind(), path, cause);
@@ -559,7 +560,7 @@ impl<'a, A: Account + ?Sized> Reader<'_, 'a, A> {
     }
 
     fn whole(&mut self) -> Result<Structure<'a>, End<A::Stop>> {
-        // A path is made before its fault is recorded.
+        // The path of the fault in progress, before it is recorded.
         self.hold(bytes_of::<Segment>(16))?;
         let input = self.input;
         self.distinct("carriers", input.carriers.iter().map(|sort| sort.name))?;

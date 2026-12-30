@@ -455,6 +455,228 @@ fn identities_ignore_order_sharing_and_variable_names() {
     assert_eq!(strategies[0], strategies[1]);
 }
 
+/// INVARIANT: an identity covers each part of the content. A value is bound
+/// to its input through these digests alone, so two inputs of one digest
+/// would share evidence.
+#[test]
+fn identities_differ_with_each_part_of_the_content() {
+    let relations = [Relation {
+        name: "r",
+        arguments: &[0, 0],
+        extension: Some(&[&[0, 1]]),
+    }];
+    let names = [("a", 0), ("b", 1)].map(|(name, element)| Name {
+        name,
+        sort: 0,
+        denotes: Some(element),
+    });
+    let closed = |arguments| {
+        [
+            Formula::Atom {
+                relation: 0,
+                arguments,
+            },
+            Formula::ForAll {
+                variable: 1,
+                body: 0,
+            },
+            Formula::ForAll {
+                variable: 0,
+                body: 1,
+            },
+        ]
+    };
+    let formulas = closed(&[V(0), V(1)]);
+    let input = FiniteInput {
+        carriers: THINGS,
+        names: &names,
+        relations: &relations,
+        variables: XYZ,
+        formulas: &formulas,
+        sentences: &[2],
+        ..FiniteInput::default()
+    };
+    let structure = read(input);
+
+    let mut moved = names;
+    moved[0].denotes = Some(2);
+    let moved = read(FiniteInput {
+        names: &moved,
+        ..input
+    });
+    let wider = [Carrier {
+        size: 4,
+        ..THINGS[0]
+    }];
+    let wider = read(FiniteInput {
+        carriers: &wider,
+        ..input
+    });
+    for other in [&moved, &wider] {
+        assert_ne!(other.identity(), structure.identity());
+        assert_eq!(other.sentences(), structure.sentences());
+    }
+
+    let mut sentences = Vec::from([structure.sentences()[0]]);
+    let arguments: [&[Argument]; 3] = [&[V(1), V(0)], &[V(0), N(0)], &[V(0), N(1)]];
+    for arguments in arguments {
+        let formulas = closed(arguments);
+        let other = read(FiniteInput {
+            formulas: &formulas,
+            ..input
+        });
+        assert_eq!(other.identity(), structure.identity());
+        assert!(!sentences.contains(&other.sentences()[0]), "{arguments:?}");
+        sentences.push(other.sentences()[0]);
+    }
+}
+
+/// BOUNDARY: each variable ranges over its own sort, an atom with no argument
+/// holds or fails as a whole, and an equation between two sorts is refused.
+#[test]
+fn each_variable_ranges_over_its_own_sort() {
+    let variables = [
+        Variable { name: "x", sort: 0 },
+        Variable { name: "p", sort: 1 },
+    ];
+    let relations = [
+        Relation {
+            name: "has",
+            arguments: &[0, 1],
+            extension: Some(&[&[0, 0], &[1, 1], &[2, 0]]),
+        },
+        Relation {
+            name: "open",
+            arguments: &[],
+            extension: Some(&[&[]]),
+        },
+    ];
+    let formulas = [
+        Formula::Atom {
+            relation: 0,
+            arguments: &[V(0), V(1)],
+        },
+        Formula::Atom {
+            relation: 1,
+            arguments: &[],
+        },
+        Formula::And(&[0, 1]),
+        Formula::Exists {
+            variable: 1,
+            body: 2,
+        },
+        Formula::ForAll {
+            variable: 0,
+            body: 3,
+        },
+        Formula::ForAll {
+            variable: 1,
+            body: 0,
+        },
+        Formula::Exists {
+            variable: 0,
+            body: 5,
+        },
+    ];
+    let input = FiniteInput {
+        carriers: &SORTS[..2],
+        relations: &relations,
+        variables: &variables,
+        formulas: &formulas,
+        sentences: &[4, 6],
+        ..FiniteInput::default()
+    };
+    let structure = read(input);
+    let settled = settled(&structure);
+    let values: Vec<_> = settled.iter().map(|it| it.valuation.holds()).collect();
+    assert_eq!(values, [true, false]);
+    // The least element of the second sort for each of the three things.
+    assert_eq!(*settled[0].strategy.choices, [0, 1, 0]);
+
+    let refused = faults(FiniteInput {
+        formulas: &[Formula::Equal(V(0), V(1))],
+        sentences: &[],
+        ..input
+    });
+    let expected = ("formulas[0].second".into(), FiniteFault::IllSorted);
+    assert_eq!(refused, [expected]);
+}
+
+/// REGRESSION: work that grows with the input takes steps and every path of
+/// a refusal is held as memory. A table of the variables that took no step
+/// for its size, or paths that only the allocator saw, would pass a ceiling
+/// that they exceed. A variable that is bound again is listed once, at the
+/// place of its inner quantifier.
+#[test]
+fn a_ceiling_covers_the_variables_and_the_paths() {
+    let formulas = [
+        Formula::And(&[]),
+        Formula::Exists {
+            variable: 0,
+            body: 0,
+        },
+        Formula::Exists {
+            variable: 1,
+            body: 1,
+        },
+        Formula::Exists {
+            variable: 0,
+            body: 2,
+        },
+    ];
+    let spent = |variables: &[Variable<'_>]| {
+        let structure = read(FiniteInput {
+            carriers: THINGS,
+            variables,
+            formulas: &formulas,
+            sentences: &[3],
+            ..FiniteInput::default()
+        });
+        let report = open().evaluate_sentences(
+            &structure,
+            &ResourceEnvelope::UNBOUNDED,
+            &Cancellation::new(),
+        );
+        let [sentence] = &report.settled[..] else {
+            panic!("there is one sentence");
+        };
+        let bound = [(1, 0), (0, 0)].map(|(variable, element)| Binding { variable, element });
+        assert_eq!(sentence.valuation.assignment(), bound);
+        report.spend
+    };
+    let (few, many) = (spent(&[XYZ[0]; 8]), spent(&vec![XYZ[0]; 808]));
+    // Eight elements of eight bytes fill a line.
+    assert_eq!(many.search - few.search, 100);
+    assert_eq!(many.checking - few.checking, 100);
+
+    // Each element is outside its sort, and its path has five segments.
+    let rows: Vec<&[u32]> = vec![&[3, 3, 3, 3]; 256];
+    let relations = [Relation {
+        name: "r",
+        arguments: &[0, 0, 0, 0],
+        extension: Some(&rows),
+    }];
+    let input = FiniteInput {
+        carriers: THINGS,
+        relations: &relations,
+        ..FiniteInput::default()
+    };
+    let refused = faults(input);
+    assert_eq!(refused.len(), 1024);
+    assert_eq!(refused[1023].0, "relations[0].extension[255][3]");
+    let path = size_of::<crate::Segment>() * 5;
+    let kept = size_of::<crate::Diagnostic<FiniteFault>>() + path;
+    let resource = ResourceEnvelope {
+        memory: 1024 * kept as u64,
+        ..ResourceEnvelope::UNBOUNDED
+    };
+    let stopped = engine(resource).read_structure(input, &Cancellation::new());
+    assert!(matches!(
+        stopped,
+        Err(Unstructured::Stopped(Stop::BudgetExhausted(_)))
+    ));
+}
+
 /// INVARIANT: the checker refuses every strategy that differs from an
 /// accepted one in one field, and never searches for a better choice.
 #[test]
