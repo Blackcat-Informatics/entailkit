@@ -22,7 +22,7 @@ use alloc::vec::Vec;
 use entailkit_core::{Digest, Quantity, Scratch, bytes_of};
 use entailkit_datalog::{Halt, Instance, Passes, Pattern};
 use entailkit_evidence::{
-    Argument, Mismatch, Summarized, SummaryTable, SummaryValue, Unsupported, Value, proof_size,
+    Argument, Mismatch, Summarized, SummaryTable, SummaryValue, Unsupported, Value,
     witness_identity,
 };
 use entailkit_ir::{PreparedTheory, Sign, SignedAtom};
@@ -388,7 +388,7 @@ impl<'l> Summary<'l> {
         instance: &Instance<'_>,
         desk: &mut Desk<'_>,
     ) -> Result<Vec<SummaryTable>, Halt> {
-        let read = instance.tables(desk.meter)?;
+        let read = instance.working_tables(desk.meter)?;
         let mut tables = Vec::new();
         for table in &read {
             if !self.domain.read.contains_key(&(table.sign, table.relation)) {
@@ -431,12 +431,6 @@ impl<'l> Summary<'l> {
         let listed = listed.sum::<u64>();
         let listed = listed.saturating_add(bytes_of::<entailkit_evidence::ChaseTable>(read.len()));
         desk.meter.release(Quantity::Memory, listed);
-        let entries = read.iter().map(|table| {
-            let rows = table.rows.iter().map(|row| 1 + row.values.len() as u64);
-            1 + rows.sum::<u64>()
-        });
-        desk.meter
-            .release(Quantity::ProofBytes, proof_size(entries.sum(), 0));
         desk.memory
             .hold(bytes_of::<SummaryTable>(tables.len()), desk.meter)?;
         Ok(tables)

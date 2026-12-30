@@ -25,7 +25,7 @@
 //! A theory with an existential rule is answered by a restricted chase of
 //! the whole theory. The attempt runs only with a
 //! [`TerminationCertificate`] that the checker accepted, under one
-//! [`Criterion`] of three, and refuses other theories as [`Unsupported::Uncertified`].
+//! [`Criterion`] of five, and refuses other theories as [`Unsupported::Uncertified`].
 //! Its evidence is a [`Chase`]: every row with the steps that conclude it,
 //! in which each [`Witness`] is a value of its own kind and no term. No
 //! explanation covers a chase.

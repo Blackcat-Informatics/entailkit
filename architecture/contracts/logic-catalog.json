@@ -144,7 +144,7 @@
       "component": "chase",
       "document": "calculi/datalog-and-chase.md",
       "status": "limited",
-      "domain": "Datalog-first schedule and rules that one of three termination criteria certifies",
+      "domain": "Datalog-first schedule and rules that one of five termination criteria certifies",
       "verification": "Check the program, source, criterion, blocks, witnesses, derivations and triggers",
       "distinguishingCase": "Reassess the union of separately certified programs"
     },

@@ -14,7 +14,8 @@ use super::criteria::{chased, constant, criterion, row};
 use super::reference::{Named, Rows};
 use super::{WIDE, asked, certified, investigate, proposal, stated, terminating};
 use crate::{
-    Argument, Criterion, Evaluation, Stop, Summarized, SummaryTable, SummaryValue, Uncertain,
+    Argument, Criterion, Evaluation, Quantity, Stop, Summarized, SummaryTable, SummaryValue,
+    Uncertain,
 };
 
 /// The diagonal rules with a rule between that copies each row. What the
@@ -209,4 +210,19 @@ fn a_critical_instance_above_the_ceiling_is_not_begun() {
         "{:?}",
         report.evaluation
     );
+}
+
+/// INVARIANT: the critical rows of a summary are no evidence. Six constants
+/// give the relation of two operands 36 such rows, more than the evidence
+/// has entries. A search that counted them would stop under a ceiling that
+/// the evidence of the chase fits.
+#[test]
+fn critical_rows_count_toward_no_ceiling_on_the_evidence() {
+    let wide = " > k a b c d f g";
+    let rules = [COPIED[0], COPIED[1], COPIED[2], wide];
+    let (theory, queries) = stated(&rules, &["p a"], &["p b"]);
+    let report = investigate(&theory, &asked(queries[0], &["survey"], WIDE.steps));
+    assert_eq!(report.evaluation, Evaluation::Completed);
+    let peak = report.attempt.unwrap().peak.of(Quantity::ProofBytes);
+    assert_eq!(peak, report.closure.unwrap().bytes());
 }

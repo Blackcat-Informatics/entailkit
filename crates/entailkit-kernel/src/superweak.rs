@@ -136,8 +136,13 @@ impl Place for Occurrence<'_> {
 ///
 /// Two operands hold one value in each such row when the head has one term at
 /// both, when the body has, and when a third operand holds the value of
-/// each. The check walks from every operand to all that hold its value and
-/// compares what they are.
+/// each. The check walks from an operand to all that hold its value. No row
+/// is an instance of both atoms when the terms at these operands can never
+/// be one value.
+///
+/// A witness is a term over all variables its rule shares between body and
+/// head. It is no constant, no witness of another variable and none of the
+/// values of these variables.
 fn meet(
     reader: &mut Reader<'_>,
     head: &[Operand],
@@ -147,52 +152,41 @@ fn meet(
     let width = head.len();
     let walk = bytes_of::<usize>(width).saturating_add(bytes_of::<bool>(width));
     reader.hold(walk)?;
-    let atoms = || head.iter().zip(body);
+    let witness = |operand: &Operand| match *operand {
+        Operand::Variable(variable) if variable >= universals => Some(variable),
+        _ => None,
+    };
+    let atoms = || head.iter().zip(body).enumerate();
+    let mut seen = vec![false; width];
     let mut open = Vec::with_capacity(width);
-    for (start, first) in atoms().enumerate() {
-        let mut seen = vec![false; width];
-        open.push((start, first));
-        if let Some(seen) = seen.get_mut(start) {
-            *seen = true;
+    for (start, first) in atoms() {
+        reader.meter.reserve(1)?;
+        match seen.get_mut(start) {
+            Some(seen) if !*seen => *seen = true,
+            _ => continue,
         }
-        while let Some((_, reached)) = open.pop() {
+        open.push(first);
+        let (made, mut constant) = (witness(first.0), None);
+        while let Some(reached) = open.pop() {
             reader.meter.reserve((width as u64).saturating_add(1))?;
-            if apart(first, reached, universals) {
+            if witness(reached.0) != made {
                 return Ok(false);
             }
-            for ((place, next), seen) in atoms().enumerate().zip(&mut seen) {
+            for operand in [reached.0, reached.1] {
+                if let Operand::Constant(term) = operand {
+                    if made.is_some() || constant.is_some_and(|held| held != term) {
+                        return Ok(false);
+                    }
+                    constant = Some(term);
+                }
+            }
+            for ((_, next), seen) in atoms().zip(&mut seen) {
                 if !*seen && (next.0 == reached.0 || next.1 == reached.1) {
                     *seen = true;
-                    open.push((place, next));
+                    open.push(next);
                 }
             }
         }
     }
     Ok(true)
-}
-
-/// Whether what stands at two operands of a row, each a term of the head and
-/// one of the body, can never be one value.
-///
-/// A witness is a term over all variables its rule shares between body and
-/// head. It is no constant, no witness of another variable and none of the
-/// values of these variables.
-fn apart(left: (&Operand, &Operand), right: (&Operand, &Operand), universals: u32) -> bool {
-    let witness = |operand: &Operand| match *operand {
-        Operand::Variable(variable) if variable >= universals => Some(variable),
-        _ => None,
-    };
-    let constant = |(head, body): (&Operand, &Operand)| {
-        [*head, *body]
-            .into_iter()
-            .filter_map(|operand| match operand {
-                Operand::Constant(term) => Some(term),
-                Operand::Variable(_) => None,
-            })
-    };
-    if let Some(made) = witness(left.0) {
-        return witness(right.0) != Some(made)
-            || constant(left).chain(constant(right)).next().is_some();
-    }
-    constant(left).any(|held| constant(right).any(|other| other != held))
 }

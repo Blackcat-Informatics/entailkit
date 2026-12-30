@@ -639,12 +639,34 @@ impl<'a> Instance<'a> {
 
     /// The rows of every signed relation that has one, each with the pass
     /// that added it. The relations are in the order of their content. The
-    /// list and each table, at [`ChaseTable::memory`], are held as memory.
+    /// list and each table, at [`ChaseTable::memory`], are held as memory,
+    /// and their entries as bytes of evidence.
     ///
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
     pub fn tables<'m>(&self, meter: &mut (dyn Meter + 'm)) -> Result<Box<[ChaseTable]>, Halt> {
+        self.listed_tables(true, meter)
+    }
+
+    /// The tables of [`Instance::tables`] for a reader that states no
+    /// evidence of them. They are held as memory alone.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
+    pub fn working_tables<'m>(
+        &self,
+        meter: &mut (dyn Meter + 'm),
+    ) -> Result<Box<[ChaseTable]>, Halt> {
+        self.listed_tables(false, meter)
+    }
+
+    fn listed_tables<'m>(
+        &self,
+        stated: bool,
+        meter: &mut (dyn Meter + 'm),
+    ) -> Result<Box<[ChaseTable]>, Halt> {
         let mut memory = Scratch::default();
         let number = self.program.nodes.len();
         // The tables move to a space of their own number.
@@ -661,12 +683,14 @@ impl<'a> Instance<'a> {
                 |row: &[u32], fact: u64, meter: &mut (dyn Meter + 'm)| -> Result<(), Halt> {
                     let entries = 1_u64.saturating_add(row.len() as u64);
                     meter.reserve(entries)?;
-                    if !filled {
-                        // The table of the first row is an entry of its own.
-                        meter.hold(Quantity::ProofBytes, proof_size(1, 0))?;
-                        filled = true;
+                    if stated {
+                        if !filled {
+                            // The table of the first row is an entry of its own.
+                            meter.hold(Quantity::ProofBytes, proof_size(1, 0))?;
+                            filled = true;
+                        }
+                        meter.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
                     }
-                    meter.hold(Quantity::ProofBytes, proof_size(entries, 0))?;
                     memory.hold(bytes_of::<Value>(row.len()), meter)?;
                     let values = listed(row.iter().map(|&id| self.value(id)))?;
                     let begun = self
