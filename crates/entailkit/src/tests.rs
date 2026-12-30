@@ -1073,6 +1073,8 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
             "verify",
             "materialize",
             "resume_materialization",
+            "materialize_rif",
+            "resume_rif",
             "verify_closure"
         ]
     );

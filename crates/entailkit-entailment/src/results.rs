@@ -6,6 +6,7 @@
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::iter::repeat_n;
 
 use entailkit_core::{Digest, Quantity, Scratch, bytes_of, key_bytes, lists_bytes};
 use entailkit_datalog::Halt;
@@ -15,14 +16,17 @@ use entailkit_rdf::Term;
 use entailkit_terms::{SymbolId, Term as Stored, TermError, TermId};
 
 use crate::output::{Node, Triples, label, shared};
-use crate::program::Program;
+use crate::program::{Laws, Program};
 use crate::rules::Rule;
 
 /// A rule that ran and what it added.
+///
+/// `R` names the rule: a [`Rule`] of a profile, or the position of a rule of
+/// a caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Fired {
+pub struct Fired<R = Rule> {
     /// The rule.
-    pub rule: Rule,
+    pub rule: R,
     /// The conclusions whose derivation in the closure ends with the rule,
     /// withheld ones included. A conclusion that several rules reach counts
     /// for one of them, so a rule with no conclusion of its own has zero.
@@ -62,27 +66,27 @@ impl Withheld {
 /// The triples of the output are `graph`, `axioms` and every conclusion of
 /// `fired`, less those `withheld`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tally {
+pub struct Tally<R = Rule> {
     /// The number of distinct RDF triples in the graph. Triples that
     /// differ only in the ASCII case of a language tag count once.
     pub graph: u64,
     /// The axioms that the graph does not state.
     pub axioms: u64,
-    /// Each rule that ran, in the order of [`Rule`].
-    pub fired: Vec<Fired>,
+    /// Each rule that ran, in the order of [`Rule`] or of the caller.
+    pub fired: Vec<Fired<R>>,
     /// The conclusions that the output leaves out.
     pub withheld: Withheld,
 }
 
 /// What a closure gives a caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Results<'a> {
+pub struct Results<'a, R = Rule> {
     /// The triples of the closure that RDF 1.2 syntax can state, the graph
     /// included, each once. Their order follows their content and not the
     /// order of the graph.
     pub triples: Triples<'a>,
     /// Where they come from.
-    pub tally: Tally,
+    pub tally: Tally<R>,
     /// Literal counts for D, absent for every other profile.
     pub datatypes: Option<crate::Boundary>,
 }
@@ -129,28 +133,28 @@ impl<'a> Program<'a> {
         meter: &mut dyn Meter,
     ) -> Result<Results<'a>, Halt> {
         meter.attribute(Charge::Output);
-        let mut reading = Reading::open(self, theory, Vec::new(), meter)?;
-        for step in &closure.derivation.steps {
-            meter.reserve(1)?;
-            match step {
-                Step::Claim(claim) => reading.claim(*claim)?,
-                Step::Rule { rule, .. } => reading.fired(*rule)?.concluded += 1,
-            }
-        }
-        for table in &closure.interpretation.tables {
-            if (table.sign, table.relation) != (Sign::Positive, reading.relation) {
-                continue;
-            }
-            for row in &table.rows {
-                meter.reserve(4)?;
-                let &[subject, predicate, object] = &**row else {
-                    return Err(FOREIGN);
-                };
-                let values = [subject, predicate, object].map(Value::Constant);
-                reading.row(&values, meter)?;
-            }
-        }
-        Ok(reading.close(meter))
+        Reading::of_profile(self, theory, Vec::new(), meter)?.closed(closure, meter)
+    }
+
+    /// Reads the triples and the counts of a closure that a checker accepted
+    /// for `theory`, of a program that [`Program::of_rules`] read. A count
+    /// names its rule by position.
+    ///
+    /// The pairing of the program and the theory, the steps and the withheld
+    /// conclusions are those of [`Program::results`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`Halt`] of [`Program::results`], and a failed one for a
+    /// program of a profile.
+    pub fn ruled(
+        &self,
+        theory: &PreparedTheory,
+        closure: &Closure,
+        meter: &mut dyn Meter,
+    ) -> Result<Results<'a, u32>, Halt> {
+        meter.attribute(Charge::Output);
+        Reading::of_rules(self, theory, meter)?.closed(closure, meter)
     }
 
     /// Reads the triples and the counts of a chase that a checker accepted
@@ -202,7 +206,7 @@ impl<'a> Program<'a> {
         }
         drop(identities);
         scratch.end(meter);
-        let mut reading = Reading::open(self, theory, labels, meter)?;
+        let mut reading = Reading::of_profile(self, theory, labels, meter)?;
         for step in &chase.steps {
             meter.reserve(1)?;
             match step {
@@ -245,36 +249,94 @@ fn at<T>(entries: &[T], position: u32) -> Option<&T> {
 }
 
 /// The counts and the triples read so far.
-struct Reading<'p, 'a> {
+struct Reading<'p, 'a, R> {
     program: &'p Program<'a>,
     theory: &'p PreparedTheory,
     /// The relation of the triples.
     relation: SymbolId,
     /// The rule that each clause of the theory states.
-    clauses: Vec<Rule>,
+    clauses: Vec<R>,
     /// The label of each witness.
     labels: Vec<Arc<str>>,
     known: BTreeMap<Value, Node<'a>>,
-    results: Results<'a>,
+    results: Results<'a, R>,
     /// The memory of what the results do not keep.
     memory: Scratch,
 }
 
-impl<'p, 'a> Reading<'p, 'a> {
-    fn open(
+/// What names a rule in the counts of a program.
+trait Named: Copy {
+    /// The counts of the rule.
+    fn among(self, fired: &mut [Fired<Self>]) -> Option<&mut Fired<Self>>;
+}
+
+impl Named for Rule {
+    fn among(self, fired: &mut [Fired]) -> Option<&mut Fired> {
+        fired.iter_mut().find(|fired| fired.rule == self)
+    }
+}
+
+/// The position of a rule of a caller, which is that of its counts.
+impl Named for u32 {
+    fn among(self, fired: &mut [Fired<Self>]) -> Option<&mut Fired<Self>> {
+        fired.get_mut(usize::try_from(self).ok()?)
+    }
+}
+
+impl<'p, 'a> Reading<'p, 'a, Rule> {
+    fn of_profile(
         program: &'p Program<'a>,
         theory: &'p PreparedTheory,
         labels: Vec<Arc<str>>,
         meter: &mut dyn Meter,
     ) -> Result<Self, Halt> {
-        let rules = program.profile.rules();
-        meter.hold(Quantity::Memory, bytes_of::<Fired>(rules.len()))?;
+        let Laws::Profile(profile) = program.laws else {
+            return Err(FOREIGN);
+        };
+        let clauses = (
+            profile.clauses().count(),
+            profile.clauses().map(|clause| clause.rule),
+        );
+        let rules = profile.rules().iter().copied();
+        Self::open(program, theory, labels, rules, clauses, meter)
+    }
+}
+
+impl<'p, 'a> Reading<'p, 'a, u32> {
+    /// A head of several frames states one clause of the theory for each, in
+    /// their order.
+    fn of_rules(
+        program: &'p Program<'a>,
+        theory: &'p PreparedTheory,
+        meter: &mut dyn Meter,
+    ) -> Result<Self, Halt> {
+        let Laws::Rif(rules) = program.laws else {
+            return Err(FOREIGN);
+        };
+        let rules = rules.rules();
+        let count = u32::try_from(rules.len()).ok().ok_or(FOREIGN)?;
+        let clauses = (0..count).zip(rules);
+        let clauses = clauses.flat_map(|(at, rule)| repeat_n(at, rule.head.len()));
+        let clauses = (theory.rules().len(), clauses);
+        // The reading takes a step for each rule, whose counts it opens.
+        meter.reserve(u64::from(count))?;
+        Self::open(program, theory, Vec::new(), 0..count, clauses, meter)
+    }
+}
+
+impl<'p, 'a, R: Named> Reading<'p, 'a, R> {
+    fn open(
+        program: &'p Program<'a>,
+        theory: &'p PreparedTheory,
+        labels: Vec<Arc<str>>,
+        rules: impl ExactSizeIterator<Item = R>,
+        (count, clauses): (usize, impl Iterator<Item = R>),
+        meter: &mut dyn Meter,
+    ) -> Result<Self, Halt> {
+        meter.hold(Quantity::Memory, bytes_of::<Fired<R>>(rules.len()))?;
         let mut memory = Scratch::default();
-        memory.hold(
-            lists_bytes::<Rule>(1, program.profile.clauses().count()),
-            meter,
-        )?;
-        let fired = |&rule: &Rule| Fired {
+        memory.hold(lists_bytes::<R>(1, count), meter)?;
+        let fired = |rule| Fired {
             rule,
             concluded: 0,
             created: 0,
@@ -283,11 +345,7 @@ impl<'p, 'a> Reading<'p, 'a> {
             program,
             theory,
             relation: Program::relation(theory).map_err(Halt::Failed)?,
-            clauses: program
-                .profile
-                .clauses()
-                .map(|clause| clause.rule)
-                .collect(),
+            clauses: clauses.collect(),
             labels,
             memory,
             known: BTreeMap::new(),
@@ -297,11 +355,36 @@ impl<'p, 'a> Reading<'p, 'a> {
                 tally: Tally {
                     graph: 0,
                     axioms: 0,
-                    fired: program.profile.rules().iter().map(fired).collect(),
+                    fired: rules.map(fired).collect(),
                     withheld: Withheld::default(),
                 },
             },
         })
+    }
+
+    /// Reads the steps and the rows of a closure to the end.
+    fn closed(mut self, closure: &Closure, meter: &mut dyn Meter) -> Result<Results<'a, R>, Halt> {
+        for step in &closure.derivation.steps {
+            meter.reserve(1)?;
+            match step {
+                Step::Claim(claim) => self.claim(*claim)?,
+                Step::Rule { rule, .. } => self.fired(*rule)?.concluded += 1,
+            }
+        }
+        for table in &closure.interpretation.tables {
+            if (table.sign, table.relation) != (Sign::Positive, self.relation) {
+                continue;
+            }
+            for row in &table.rows {
+                meter.reserve(4)?;
+                let &[subject, predicate, object] = &**row else {
+                    return Err(FOREIGN);
+                };
+                let values = [subject, predicate, object].map(Value::Constant);
+                self.row(&values, meter)?;
+            }
+        }
+        Ok(self.close(meter))
     }
 
     /// Counts a claim. Only a claim about a triple counts.
@@ -317,10 +400,9 @@ impl<'p, 'a> Reading<'p, 'a> {
     }
 
     /// The counts of the rule that a clause of the theory states.
-    fn fired(&mut self, clause: u32) -> Result<&mut Fired, Halt> {
+    fn fired(&mut self, clause: u32) -> Result<&mut Fired<R>, Halt> {
         let rule = *at(&self.clauses, clause).ok_or(FOREIGN)?;
-        let mut fired = self.results.tally.fired.iter_mut();
-        fired.find(|fired| fired.rule == rule).ok_or(FOREIGN)
+        rule.among(&mut self.results.tally.fired).ok_or(FOREIGN)
     }
 
     /// Adds the triple of a row, or counts it as withheld.
@@ -365,7 +447,7 @@ impl<'p, 'a> Reading<'p, 'a> {
         Ok(node)
     }
 
-    fn close(self, meter: &mut dyn Meter) -> Results<'a> {
+    fn close(self, meter: &mut dyn Meter) -> Results<'a, R> {
         let Self {
             results,
             labels,

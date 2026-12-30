@@ -131,6 +131,15 @@
       "distinguishingCase": "Group decimal 1.0 with integer 1 while keeping float and double 1 distinct"
     },
     {
+      "id": "entailment.rif",
+      "component": "entailment",
+      "document": "calculi/datalog-and-chase.md",
+      "status": "limited",
+      "domain": "Definite rules of RIF Core over frames, stated by the caller, with an RDF 1.2 graph under simple entailment and constants compared as RDF terms",
+      "verification": "Check that the closure holds every triple of the graph, is closed under the rules, and has a step that concludes each row",
+      "distinguishingCase": "Withhold a frame whose object is a literal from the output and still derive what follows from it"
+    },
+    {
       "id": "chase.restricted",
       "component": "chase",
       "document": "calculi/datalog-and-chase.md",

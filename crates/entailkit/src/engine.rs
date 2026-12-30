@@ -36,10 +36,11 @@ use crate::request::{AdmittedRequest, Asked, Request, RequestError};
 /// An operation is listed as available only when it can be called and its
 /// result does not rest on an unchecked search. `investigate`, `resume` and
 /// `verify` are limited to the fragments named by [`FRAGMENT`] and
-/// [`CHASED`], `explain` to [`FRAGMENT`] alone, and `materialize`,
-/// `resume_materialization` and `verify_closure` to the profiles of the
-/// entailment package.
-const OPERATIONS: [Operation; 9] = [
+/// [`CHASED`], `explain` to [`FRAGMENT`] alone, `materialize` and
+/// `resume_materialization` to the profiles of the entailment package,
+/// `materialize_rif` and `resume_rif` to the rules that it admits, and
+/// `verify_closure` to the closures of both.
+const OPERATIONS: [Operation; 11] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -70,6 +71,14 @@ const OPERATIONS: [Operation; 9] = [
     },
     Operation {
         id: "resume_materialization",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "materialize_rif",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "resume_rif",
         status: Status::Limited,
     },
     Operation {

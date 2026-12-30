@@ -75,7 +75,14 @@ of the closure. A stopped run exposes its [partial facts](architecture/calculi/d
 blank node run through the restricted chase. D checks the values of
 literal objects against a [finite datatype map](architecture/calculi/datalog-and-chase.md#datatype-materialization).
 It preserves the original terms and records one representative for each
-value. The OWL and RIF regimes are not provided.
+value.
+
+`Engine::materialize_rif` closes a graph under rules that the caller states
+as typed input, within the definite rules of
+[RIF Core](architecture/calculi/datalog-and-chase.md#rif-core-rules) over
+frames. The report counts the conclusions of each rule, and
+`Engine::resume_rif` continues a stopped run. No RIF document is read. The
+OWL regimes are not provided.
 
 The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,

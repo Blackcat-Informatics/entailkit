@@ -61,6 +61,8 @@
 //! out. [`Engine::verify_closure`] checks its [`Certificate`] again, and
 //! [`Engine::resume_materialization`] continues a run that stopped. The
 //! [`entailment`] module holds the regimes and the terms of a graph.
+//! [`Engine::materialize_rif`] closes a graph under the
+//! [`RifRules`](entailment::RifRules) of a caller in the same way.
 //!
 //! [`Engine::discover`] lists the operations and semantic alternatives
 //! with the status of each.
@@ -92,7 +94,7 @@ pub use investigation::{
 };
 pub use materialize::{
     Certificate, Grounds, MaterializationContinuation, MaterializationReport, Materialized, Regime,
-    Run, Unfinished,
+    RifContinuation, RifMaterialized, RifReport, Run, Unfinished,
 };
 pub use partial::{PartialFacts, StratumStatus};
 pub use rejection::{Cause, Rejection};
@@ -117,8 +119,8 @@ pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// reads and returns.
 pub mod entailment {
     pub use entailkit_entailment::{
-        Boundary, Datatype, Direction, Fired, GraphFault, Literal, Profile, Rule, SPECIFICATION,
-        Tally, Term, Triple, Triples, Withheld,
+        Boundary, Datatype, Direction, Fired, Frame, GraphFault, Literal, Profile, RifFault,
+        RifRule, RifRules, RifTerm, Rule, SPECIFICATION, Tally, Term, Triple, Triples, Withheld,
     };
 }
 pub use entailkit_evidence::{
