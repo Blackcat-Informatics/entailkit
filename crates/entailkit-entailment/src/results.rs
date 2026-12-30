@@ -205,8 +205,14 @@ impl<'a> Program<'a> {
     /// establish it: a closure of another program whose terms this program
     /// can name is read with the counts of this program.
     ///
-    /// The reading reserves a step for each step of the derivation and four
-    /// for each row, charged to [`Charge::Output`].
+    /// The reading reserves a step for each step of the derivation. When
+    /// `theory` names the violation relation, [`Program::clash`] reserves one
+    /// more step for each step of the derivation. A clash ends the reading
+    /// after its premises are traced: a step for each step up to the clash, a
+    /// step for each premise of each needed rule step, and four for each
+    /// needed step that concludes a triple of the reading. Without a clash,
+    /// the reading reserves four for each row. All of it is charged to
+    /// [`Charge::Output`].
     ///
     /// # Errors
     ///
