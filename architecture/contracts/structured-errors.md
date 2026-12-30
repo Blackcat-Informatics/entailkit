@@ -10,7 +10,7 @@ A host that handles a failure reads its code and its fields, never its text. The
   - A `code` is a name that the libraries choose, such as a ceiling, a facet or a kind. The values of each `code` field are fixed and listed in the tables, except two. The `id` of a `descriptor` is the stable identifier of a registered alternative, and `Engine::discover` returns each one. A code in the `path` of a `diagnostic` names a field of the input.
   - An `identifier` is a name that the caller supplied, such as a symbol, a variable or a scope. Inspection neither parses nor normalizes it.
   - A `bytes` field holds the 32 bytes of a content digest.
-  - Follow `cause` through the layers of one failure. The codes `rejection`, `unread-faults` and `unprepared-faults` hold their errors in the list `diagnostics`. Each entry is a `diagnostic` with its own `cause`. A `record` holds a nested value such as a bound or a descriptor.
+  - Follow `cause` through the layers of one failure. The codes `rejection`, `unread-faults`, `unprepared-faults` and `unstructured-faults` hold their errors in the list `diagnostics`. Each entry is a `diagnostic` with its own `cause`. A `record` holds a nested value such as a bound or a descriptor.
 - A generation number names one arena within one process. A host compares two for equality and never stores one.
 - A visit reads the error in place. It leaves the error unchanged, and a host can skip a nested value, stop or fail without a second visit.
 - Only `TermError` returns a nested error from `source`, the `HandleError` of `term-handle`. A host that wants the structure reads the `cause` field and does not rely on `source`.
@@ -132,6 +132,19 @@ A continuation record identifies the snapshot and question and reports the work 
 | `graph-fault-full` | `GraphFault::Full` | `cause` cause `handle-*` |
 | `unread-stopped` | `Unread::Stopped` | `cause` cause `stop-*` |
 | `unread-faults` | `Unread::Faults` | `diagnostics` list of causes, each a `diagnostic` with a `graph-fault-*` cause, in graph order |
+| `finite-fault-repeated` | `FiniteFault::Repeated` | `name` identifier |
+| `finite-fault-empty-domain` | `FiniteFault::EmptyDomain` | none |
+| `finite-fault-position` | `FiniteFault::Position` | none |
+| `finite-fault-uninterpreted` | `FiniteFault::Uninterpreted` | `name` identifier |
+| `finite-fault-element` | `FiniteFault::Element` | `size` unsigned, `given` unsigned |
+| `finite-fault-wrong-arity` | `FiniteFault::WrongArity` | `accepted` unsigned, `given` unsigned |
+| `finite-fault-ill-sorted` | `FiniteFault::IllSorted` | none |
+| `finite-fault-free-variable` | `FiniteFault::FreeVariable` | `name` identifier |
+| `finite-fault-function` | `FiniteFault::Function` | `name` identifier |
+| `finite-fault-definition` | `FiniteFault::Definition` | `name` identifier |
+| `finite-fault-ceiling-reached` | `FiniteFault::CeilingReached` | none |
+| `unstructured-stopped` | `Unstructured::Stopped` | `cause` cause supplied by the account, such as `stop-*` |
+| `unstructured-faults` | `Unstructured::Faults` | `diagnostics` list of causes, each a `diagnostic` with a `finite-fault-*` cause, in the order of the checks |
 | `underflow` | `Underflow` | `row` list of records `handle`, the terms of the row in order, `held` unsigned, `weight` signed |
 
 ## Checking and stopping
@@ -140,6 +153,16 @@ A continuation record identifies the snapshot and question and reports the work 
 |---|---|---|
 | `stop-budget-exhausted` | `Stop::BudgetExhausted` | `bound` record `bound` |
 | `stop-cancelled` | `Stop::Cancelled` | none |
+| `unsettled-fault` | `Unsettled::Fault` | `cause` cause `strategy-fault-*` |
+| `unsettled-stopped` | `Unsettled::Stopped` | `cause` cause `stop-*` |
+| `strategy-fault-law` | `StrategyFault::Law` | `expected` unsigned, `found` unsigned |
+| `strategy-fault-structure` | `StrategyFault::Structure` | `expected` bytes, `found` bytes |
+| `strategy-fault-sentence` | `StrategyFault::Sentence` | `expected` bytes, `found` bytes |
+| `strategy-fault-no-sentence` | `StrategyFault::NoSentence` | `position` unsigned |
+| `strategy-fault-unanswered` | `StrategyFault::Unanswered` | `formula` unsigned |
+| `strategy-fault-choice` | `StrategyFault::Choice` | `formula` unsigned, `choice` unsigned |
+| `strategy-fault-refuted` | `StrategyFault::Refuted` | `formula` unsigned |
+| `strategy-fault-unused` | `StrategyFault::Unused` | `choices` unsigned |
 | `mismatch-snapshot` | `Mismatch::Snapshot` | `expected` bytes, `found` bytes |
 | `mismatch-foreign` | `Mismatch::Foreign` | none |
 | `mismatch-length` | `Mismatch::Length` | none |

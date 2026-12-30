@@ -64,6 +64,12 @@
 //! [`Engine::materialize_rif`] closes a graph under the
 //! [`RifRules`](entailment::RifRules) of a caller in the same way.
 //!
+//! [`Engine::read_structure`] admits a finite structure with closed
+//! first-order sentences, and [`Engine::evaluate_sentences`] returns the
+//! truth value of each with the strategy that shows it.
+//! [`Engine::verify_sentence`] checks a strategy again. The [`finite`]
+//! module holds their types.
+//!
 //! [`Engine::discover`] lists the operations and semantic alternatives
 //! with the status of each.
 //!
@@ -78,6 +84,7 @@
 extern crate alloc;
 
 mod engine;
+pub mod finite;
 mod held;
 mod investigation;
 mod materialize;

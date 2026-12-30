@@ -60,6 +60,7 @@
 | Snapshot | An immutable selected generation of evidence and dependencies |
 | Standard model | A typed model with the full function spaces required by the selected standard semantics |
 | Standpoint | A named perspective with an admitted family of interpretations |
+| Strategy | The choices that show the truth value of a sentence in a finite structure, from which the kernel answers every choice of the other side |
 | Structured error | A failure as a host reads it: a stable code for its variant and its fields as typed values, with a nested error as a cause. Its message is for people and carries no contract |
 | Summary | A model of the rules of a theory with one value for all witnesses of an existential variable, into which every chase of them maps. A certificate of model-summarizing acyclicity lists it |
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |

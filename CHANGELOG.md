@@ -5,6 +5,12 @@
 
 ## 0.1.2
 
+- `Engine::evaluate_sentences` returns the truth value of closed
+  first-order sentences in a finite structure that the caller supplies,
+  and names the formula and the elements that decide each. The checker
+  accepts each value from a strategy, and `Engine::verify_sentence`
+  checks one again. Function symbols and unexpanded definitions are
+  refused. A value in one structure decides nothing about a theory.
 - A chase also runs under super-weak acyclicity, which compares whole atoms
   in place of positions, and under model-summarizing acyclicity, which
   evaluates the rules with one constant for all witnesses of a variable.

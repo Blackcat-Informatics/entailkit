@@ -17,9 +17,27 @@ A finite table of sampled functions proves neither of those conditions on its ow
 
 - Use incremental CDCL with watched literals, scoped assumptions, learned clauses, assignment checks and independently replayed refutations. Combine congruence closure, arithmetic and finite-domain constraints through justified shared equalities. Check combination prerequisites.
 - Compile first-order formulas with reversible source maps. Track equisatisfiable transformations separately from equivalence. Use ordered resolution, superposition, indexing, redundant-clause checks and model search. Reconstruct witness terms and original conclusions after Skolemization.
-- For a supplied finite interpretation, type-check carriers and total functions, then evaluate closed formulas under ordered n-ary argument tuples and alternating quantifiers. Report an assignment or quantifier strategy explaining failure. Keep finite satisfaction independent of theoremhood.
+- For a supplied finite interpretation, [evaluate closed sentences](#sentences-in-a-finite-structure) and return the strategy that shows each value. Keep finite satisfaction independent of theoremhood. Total functions over the domains are planned.
 - Normalize by checked beta and eta conversion. Solve Miller patterns using transactional flex-rigid and flex-flex steps. Verify principal solutions within the fragment. Use bounded imitation and projection outside it. Retain unresolved equations and search branches.
 - Use scoped hereditary Harrop goals, focused search and lambda-superposition. Preserve eigenvariables, local hypotheses and type substitutions in table keys. Every proof replays independently. Saturation without a valid completeness argument reports open search.
+
+## Sentences in a finite structure
+
+`Engine::read_structure` admits a structure with sentences over its signature, `Engine::evaluate_sentences` returns a checked truth value for each sentence, and `Engine::verify_sentence` checks the evidence for one again. A value concerns the supplied structure. It shows neither that the sentence follows from a theory nor that it contradicts one.
+
+**Input.** Each sort has a finite nonempty domain, whose elements are the numbers below its size. Each name denotes one element, and two names can denote the same one. Each relation has a list of sorts for its arguments and an extension of ordered tuples, and it holds of no other tuple. An empty extension is an interpretation. A formula is an atom, an equation, a negation, a conjunction or a disjunction of any number of parts, an implication, an equivalence or a quantifier over one sort. A formula names its parts by position, so formulas can share a part, and each part stands before every formula that uses it. A quantifier binds its variable in its body, where an inner quantifier over the same variable takes precedence.
+
+**Refusals.** Admission names the place of each fault: a name with no element, a relation with no extension, an empty domain, an element outside its domain, a wrong arity or sort, a variable that is free in a sentence, a position that names nothing and a name declared twice. A source states the function symbols and the unexpanded definitions that it uses, and each is refused by name. The size of the input and the size of its sentences as trees are bounded by the ceilings of the host grant.
+
+**Identity.** The identity of a structure covers its sorts, names and relations, whatever their order. The identity of a sentence covers its content with each variable named by its quantifier, so renamed variables and shared parts do not change it. A value names both, with the version of the criterion.
+
+**Strategy.** One side defends the value of a sentence and the other attacks it. The defender chooses the element of a true existential or a false universal, the part of a true disjunction or a false conjunction, the side that settles a true implication, and which case of an equivalence holds. Everywhere else the attacker can choose any part or element. A strategy lists the choices of the defender alone, in the order in which the evaluation ends them. It has one number for each choice that a play can reach, and it can be as long as the product of the domains of the quantifiers that the attacker chooses for.
+
+**Check.** The kernel reads the choices from the last to the first and visits every part and element that the attacker can choose. It compares each atom and equation that it reaches with the structure. It refuses a choice outside its formula, a missing choice, a choice that is left and an atom with the other value. The check chooses nothing, so its steps count the plays against the strategy and not the alternatives that the evaluation tried.
+
+**Explanation.** A value states the decisive formula: the first one from the outside that rests on more than one choice, or an atom or an equation. It also states the elements chosen for the variables around that formula. For a false sentence that says that for every `x` there is some `y`, the decisive formula is the part about `y`, with the element of `x` that has none.
+
+**Stops.** The evaluation, the checks and the evidence of all sentences share one account. A run that reaches a ceiling or is cancelled returns the values that it checked and gives the sentence in progress neither value.
 
 ## Acceptance
 

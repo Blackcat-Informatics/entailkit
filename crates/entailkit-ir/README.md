@@ -22,6 +22,10 @@ hold and the bytes of its names. A diagnostic takes steps, and nothing is
 lowered or reported after the step ceiling is passed. A rule set can read
 its own conclusions. The crate plans no execution.
 
+The module `finite` admits a finite structure with closed first-order
+sentences. The structure borrows its input, and each part keeps its
+position there. A diagnostic names each fault by the same positions.
+
 The crate is `no_std` and compiles for `wasm32-unknown-unknown`. Beside
 the EntailKit workspace it takes only first-party foundation packages of
 `thin-rust`, from crates.io. Its public errors report their codes and
