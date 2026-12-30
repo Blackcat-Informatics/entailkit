@@ -124,14 +124,14 @@ pub(crate) fn constructions(
     constructor: Option<SymbolId>,
     rule: &Rule,
 ) -> Result<u32, TermError> {
-    if constructor.is_none() {
-        return Ok(0);
-    }
     let mut count = 0_u32;
     for atom in &rule.head {
         let Term::App { arguments, .. } = terms.term(atom.term)? else {
             continue;
         };
+        if constructor.is_none() {
+            continue;
+        }
         for &argument in arguments {
             let built = constructed(terms, constructor, argument)?.is_some();
             count = count.saturating_add(u32::from(built));
@@ -438,8 +438,8 @@ impl PreparedTheory {
 
     /// The head of a rule of this theory that creates no value: one with
     /// neither an existential variable nor a triple term that its head
-    /// builds. Returns `None` for any other rule, which a chase alone
-    /// evaluates.
+    /// builds. Returns `None` for a rule that creates a value, and for a rule
+    /// of another theory, whose head this theory cannot read.
     #[must_use]
     pub fn definite_head<'r>(&self, rule: &'r Rule) -> Option<&'r SignedAtom> {
         let head = rule.definite_head()?;

@@ -2013,4 +2013,61 @@ mod tests {
         assert_eq!(theory.expanded_occurrences(), 12);
         assert_eq!(theory.occurrences().count(), 12);
     }
+
+    /// INVARIANT: a rule of another theory is refused by its handle, even in
+    /// a theory with no constructor, so that its head is never read as a
+    /// definite rule of this theory. The local rule of the same theory is
+    /// read as definite.
+    #[test]
+    fn a_rule_of_another_theory_is_refused_and_its_local_control_is_read() {
+        let contract = Selection::signed_rules().resolve().unwrap();
+        let ceilings = ResourceEnvelope::UNBOUNDED;
+
+        let mut foreign = TheoryDraft::new();
+        let sort = foreign.sort("item").unwrap();
+        let item = foreign.base(sort).unwrap();
+        let prop = foreign.prop().unwrap();
+        let unary = foreign.arrow(item, prop).unwrap();
+        let p = foreign.symbol("p", unary).unwrap();
+        let q = foreign.symbol("q", unary).unwrap();
+        let p = foreign.constant(p).unwrap();
+        let q = foreign.constant(q).unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|name| {
+            let symbol = foreign.symbol(name, item).unwrap();
+            foreign.constant(symbol).unwrap()
+        });
+        let [pa, pb, qc] = [(p, a), (p, b), (q, c)].map(|(f, x)| foreign.apply(f, &[x]).unwrap());
+        let body = [Literal::positive(pa), Literal::positive(pb)];
+        foreign.rule(&[], &body, Literal::positive(qc)).unwrap();
+        let foreign = compile(&foreign, &contract, &ceilings, &mut Free).unwrap();
+        let [foreign_rule] = foreign.rules() else {
+            panic!("the foreign theory states one rule");
+        };
+
+        let mut local = TheoryDraft::new();
+        let sort = local.sort("item").unwrap();
+        let item = local.base(sort).unwrap();
+        let prop = local.prop().unwrap();
+        let unary = local.arrow(item, prop).unwrap();
+        let p = local.symbol("p", unary).unwrap();
+        let p = local.constant(p).unwrap();
+        let a = local.symbol("a", item).unwrap();
+        let a = local.constant(a).unwrap();
+        let pa = local.apply(p, &[a]).unwrap();
+        local
+            .rule(&[], &[Literal::positive(pa)], Literal::positive(pa))
+            .unwrap();
+        let local = compile(&local, &contract, &ceilings, &mut Free).unwrap();
+        let [own_rule] = local.rules() else {
+            panic!("the local theory states one rule");
+        };
+
+        assert!(matches!(
+            local.constructions(foreign_rule),
+            Err(entailkit_terms::TermError::Handle(_))
+        ));
+        assert!(local.definite_head(foreign_rule).is_none());
+        assert!(matches!(local.constructions(own_rule), Ok(0)));
+        assert!(local.definite_head(own_rule).is_some());
+    }
 }

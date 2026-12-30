@@ -20,9 +20,10 @@
 //! decides nothing, calls no checker and holds no chase.
 //!
 //! Four rules create blank nodes. `rdfD1` creates one for each literal of a
-//! recognized datatype that is an object of a triple of the graph, and
-//! `rdfs14` one for each such triple term. Each triple with the term as its
-//! object also holds with the node in its place. `rdfD1a` creates one node
+//! recognized datatype that appears in the graph, and `rdfs14` one for each
+//! triple term that does, including a triple term inside another triple term.
+//! Each triple with the term as its object also holds with the node in its
+//! place. `rdfD1a` creates one node
 //! of each recognized datatype and `rdfs14a` one proposition, whatever the
 //! graph holds. A relation beside that of the triples names what each node
 //! is for, so one term has one node and the chase ends. [`Triples`] owns the
