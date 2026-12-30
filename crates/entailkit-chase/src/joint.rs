@@ -307,7 +307,9 @@ impl<'a, P: Place> Analysis<'a, P> {
         let mut open: Vec<&P> = Vec::new();
         desk.memory.grow(&mut open, created.len(), desk.meter)?;
         open.extend(created);
-        let mut followed = BTreeSet::new();
+        // The body places of a reader that no site feeds yet. A reader is
+        // followed when its last one is met.
+        let mut unmet: BTreeMap<(usize, u32), Vec<&P>> = BTreeMap::new();
         while let Some(found) = open.pop() {
             desk.meter.reserve(1)?;
             let place = found.slot();
@@ -330,12 +332,19 @@ impl<'a, P: Place> Analysis<'a, P> {
                     continue;
                 };
                 let reader = (number, variable);
-                if followed.contains(&reader) || !covers(&reached.sites, &shared.read, desk)? {
+                if !unmet.contains_key(&reader) {
+                    let places = bytes_of::<&P>(shared.read.len());
+                    desk.memory
+                        .enter::<((usize, u32), Vec<&P>), _>(unmet.len(), desk.meter)?;
+                    desk.memory.hold(places, desk.meter)?;
+                    desk.meter.reserve(shared.read.len() as u64)?;
+                }
+                let places = unmet
+                    .entry(reader)
+                    .or_insert_with(|| shared.read.iter().collect());
+                if places.is_empty() || !meets(found, places, desk)? {
                     continue;
                 }
-                desk.memory
-                    .enter::<(usize, u32), _>(followed.len(), desk.meter)?;
-                followed.insert(reader);
                 if !law.created.is_empty() {
                     if let Some(blocks) = blocks.as_deref_mut() {
                         let firing = Firing {
@@ -362,21 +371,18 @@ impl<'a, P: Place> Analysis<'a, P> {
     }
 }
 
-/// Whether some row written at one of the sites can be read at each of some
-/// places.
-fn covers<P: Place>(sites: &Sites<P>, read: &[P], desk: &mut Desk<'_>) -> Result<bool, Halt> {
-    for place in read {
-        let held = sites.get(&place.slot());
-        let mut found = false;
-        for site in held.into_iter().flatten() {
-            if site.feeds(place, desk)? {
-                found = true;
-                break;
-            }
-        }
-        if !found {
-            return Ok(false);
+/// Takes out the places that a row written at a new site can be read at, and
+/// says whether none is left.
+fn meets<P: Place>(site: &P, unmet: &mut Vec<&P>, desk: &mut Desk<'_>) -> Result<bool, Halt> {
+    let slot = site.slot();
+    let mut place = 0;
+    while let Some(&read) = unmet.get(place) {
+        desk.meter.reserve(1)?;
+        if read.slot() == slot && site.feeds(read, desk)? {
+            unmet.swap_remove(place);
+        } else {
+            place += 1;
         }
     }
-    Ok(true)
+    Ok(unmet.is_empty())
 }

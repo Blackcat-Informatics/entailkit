@@ -37,7 +37,7 @@ pub(crate) fn check(
     let laws = laws(reader)?;
     let created = created(reader, &laws, witnesses)?;
     let atoms = laws.iter().map(|law| law.body.len()).sum();
-    reader.hold(map_bytes::<(Node, usize)>(atoms))?;
+    reader.hold(gather_bytes::<(Node, usize)>(atoms))?;
     let bodies = laws.iter().flat_map(|law| &law.body);
     let read: Read = bodies
         .map(|atom| (atom.node, atom.operands.len()))
@@ -46,8 +46,10 @@ pub(crate) fn check(
     let other = Value::Witness(count(witnesses.len()));
     let critical = critical(reader, &laws, &read, other)?;
     let listed = listed(reader, &read, witnesses.len(), tables)?;
+    // Each relation has a map of its rows, whose first node is its own.
     let number = critical.len().saturating_add(listed.len());
-    reader.hold(map_bytes::<(&[Value], Held)>(number))?;
+    let first = map_bytes::<(&[Value], Held)>(1).saturating_mul(read.len() as u64);
+    reader.hold(first.saturating_add(map_bytes::<(&[Value], Held)>(number)))?;
     reader.hold(map_bytes::<(Node, Rows<'_>)>(read.len()))?;
     let mut held = Tables::new();
     for (node, row) in &critical {
@@ -143,7 +145,8 @@ fn critical(
         reader.hold((rows as u64).saturating_mul(bytes_of::<Value>(arity)))?;
         number = number.saturating_add(rows);
     }
-    reader.hold(bytes_of::<Critical>(number))?;
+    let widest = read.values().copied().max().unwrap_or_default();
+    reader.hold(bytes_of::<Critical>(number).saturating_add(bytes_of::<usize>(widest)))?;
     let mut rows = Vec::with_capacity(number);
     for (&node, &arity) in read {
         let mut places = vec![0_usize; arity];

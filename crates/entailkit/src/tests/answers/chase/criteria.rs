@@ -673,3 +673,26 @@ fn the_rdf_rule_with_a_witness_for_each_triple_is_refused() {
     assert_eq!(criterion(&[each]), None);
     assert_eq!(criterion(&[&[each][..], &RDFS[..]].concat()), None);
 }
+
+/// BOUNDARY: a new position of a reach is compared with each place that a
+/// body reads, and those found before are not compared again. The witness
+/// passes from one constant to the next, so twice the rules make twice the
+/// positions and twice the places. A search that compared every position
+/// again for each new one would take eight times the steps.
+#[test]
+fn a_reach_compares_each_position_once_with_a_place() {
+    let steps = |length: usize| {
+        let copies = (0..length).map(|at| alloc::format!("r x c{at} > r x c{}", at + 1));
+        let mut rules: Vec<String> = copies.collect();
+        rules.push("p x > r y c0, q x y".into());
+        rules.push("q x y, k y > p y".into());
+        let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
+        let (theory, _) = stated(&rules, &[], &[]);
+        let mut account = ledger();
+        let certificate = certify(&theory, &[], &mut account).unwrap();
+        assert_eq!(certificate.criterion(), Criterion::JointAcyclicity);
+        account.work().steps
+    };
+    let (half, whole) = (steps(64), steps(128));
+    assert!(whole < 5 * half, "{half} {whole}");
+}

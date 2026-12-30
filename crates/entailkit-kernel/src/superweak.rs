@@ -150,7 +150,7 @@ fn meet(
     universals: u32,
 ) -> Result<bool, Refusal> {
     let width = head.len();
-    let walk = bytes_of::<usize>(width).saturating_add(bytes_of::<bool>(width));
+    let walk = bytes_of::<(&Operand, &Operand)>(width).saturating_add(bytes_of::<bool>(width));
     reader.hold(walk)?;
     let witness = |operand: &Operand| match *operand {
         Operand::Variable(variable) if variable >= universals => Some(variable),
