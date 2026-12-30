@@ -31,7 +31,12 @@ witnesses, its steps and its rows, in one pass over each and over the ways
 a rule body holds in the rows. It is the one form of evidence about a
 theory with an existential rule.
 
-The check covers atoms whose arguments are constants or rule variables. It
+A strategy for a closed first-order sentence in a finite structure is
+checked against every part and every element that the other side can choose.
+The check reads a choice where the strategy has to make one and compares
+each atom it reaches with the structure.
+
+The check of evidence about a theory covers atoms whose arguments are constants or rule variables. It
 reserves every step, every row it compares and the memory of its tables on
 the meter of its caller before it takes them. It sizes its tables from the
 evidence and the theory it is given, and trusts no size that a search

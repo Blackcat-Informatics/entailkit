@@ -18,6 +18,7 @@ use crate::{
 
 mod answers;
 mod clauses;
+mod finite;
 mod graph;
 mod regimes;
 mod structured;
@@ -1073,7 +1074,12 @@ fn discovery_advertises_the_operations_and_the_one_selection_that_answer() {
             "verify",
             "materialize",
             "resume_materialization",
-            "verify_closure"
+            "materialize_rif",
+            "resume_rif",
+            "verify_closure",
+            "read_structure",
+            "evaluate_sentences",
+            "verify_sentence"
         ]
     );
     assert_eq!(ids(false), [] as [&str; 0]);

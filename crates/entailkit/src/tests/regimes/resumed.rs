@@ -214,7 +214,7 @@ fn a_chain_of_stops_ends_as_one_run_and_shares_one_ceiling() {
             assert!(carried.steps <= ceiling);
             stops += 1;
 
-            let kept = continuation.taken().held;
+            let kept = continuation.kept.taken().held;
             let admitted = continuation.snapshot().is_some();
             assert_eq!(kept.of(Quantity::TermBytes) > 0, admitted);
             let cancellation = Cancellation::new();
@@ -596,7 +596,7 @@ fn a_resumed_run_without_room_copies_no_member() {
         let stopped = capped(profile, &graph, need - 1).continuation;
         let mut continuation = stopped.expect("a stopped run continues");
         assert!(continuation.snapshot().is_some());
-        let taken = continuation.taken();
+        let taken = continuation.kept.taken();
         let level = taken.held.of(Quantity::Memory) + entailkit_session::CONTROL;
         let cases = [
             (Some(Quantity::Memory), level - 1),

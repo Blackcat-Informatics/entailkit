@@ -15,6 +15,8 @@
 //! theory ends under one [`SCHEDULE`], whatever the claims, and a [`Chase`]
 //! proposes the rows of a model that such a chase reaches, with the steps
 //! that conclude them.
+//! A [`Strategy`] proposes the truth value of a closed sentence in a finite
+//! structure and is about no theory.
 //! [`Evidence::identity`] identifies what a piece of evidence states by the
 //! content of the theory, with no handle and no position.
 //!
@@ -30,6 +32,7 @@ extern crate alloc;
 
 mod certificate;
 mod chase;
+mod finite;
 mod identity;
 mod memory;
 mod mismatch;
@@ -44,6 +47,7 @@ pub use certificate::{
 pub use chase::{
     Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
 };
+pub use finite::{SATISFACTION, Strategy, StrategyFault};
 pub use memory::source_size;
 pub use mismatch::Mismatch;
 pub use proof::{
