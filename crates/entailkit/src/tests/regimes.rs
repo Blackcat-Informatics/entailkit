@@ -814,8 +814,8 @@ fn the_order_of_a_graph_changes_nothing() {
     }
 }
 
-/// The identities of the contracts of RDF and RDFS. A build that puts created
-/// nodes inside triple terms states more clauses.
+/// The identities of the contracts of RDF and RDFS. Their rules create the
+/// nodes of triple terms inside other triple terms in every build.
 const CONTRACTS: [&str; 2] = [
     "738de5e22effdeb59ca3de064446776455cd6653dfe7ca754e91c3b94fe2c559",
     "84b8fae50f42528170f517b9d0686ae21b8ae76fcc8115fcd3cb55e6e64bda6a",
@@ -1607,9 +1607,9 @@ fn a_literal_has_one_node_whatever_the_number_of_its_triples() {
     }
 }
 
-/// COUNTEREXAMPLE: `rdfD1` has a premise that is a literal, that it is the
-/// object of a triple of the graph and that its datatype is recognized. A build
-/// that puts a node inside a triple term also gives one to a literal there. Each
+/// COUNTEREXAMPLE: `rdfD1` has a premise that is a literal, that appears in
+/// the graph and that its datatype is recognized. A literal inside a triple
+/// term also gets a node in every build. Each
 /// recognized datatype gives the node its own type. A rule that typed the
 /// literal of an unknown datatype would conclude what the regime does not
 /// entail.
@@ -1793,8 +1793,8 @@ fn swap(chase: &mut Chase, one: u32, other: u32) {
 
 /// INVARIANT: `rdfs14` creates one node for a triple term, which is a
 /// proposition and stands in each triple that has the triple term as its
-/// object. A triple term inside another has one only in a build that puts it
-/// in its place, and neither has a node of any other kind. An implementation for
+/// object. A triple term inside another has one too, and neither has a node
+/// of any other kind. An implementation for
 /// each occurrence would create two nodes for the outer one.
 #[test]
 fn a_triple_term_has_one_node_that_is_a_proposition() {

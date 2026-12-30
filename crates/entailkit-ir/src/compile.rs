@@ -2064,7 +2064,9 @@ mod tests {
 
         assert!(matches!(
             local.constructions(foreign_rule),
-            Err(entailkit_terms::TermError::Handle(_))
+            Err(entailkit_terms::TermError::Handle(
+                entailkit_core::HandleError::ForeignGeneration { .. }
+            ))
         ));
         assert!(local.definite_head(foreign_rule).is_none());
         assert!(matches!(local.constructions(own_rule), Ok(0)));
