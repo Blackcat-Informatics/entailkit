@@ -129,7 +129,7 @@ A closure has this boundary. The fragment that the report names states each boun
 
 [RDF 1.2 literal equality](https://www.w3.org/TR/2026/CRD-rdf12-concepts-20261116/#dfn-literal-term-equality) ignores ASCII case in language tags alone. The lexical form, datatype and base direction must match exactly. The literals `"x"@en` and `"x"@EN` name one constant, including inside a triple term. Their triples join in rules, and a triple stated in both spellings counts once. The output borrows the lexicographically least tag spelling present for each term so that input order cannot change it.
 
-OWL RL, OWL Direct and RIF are not provided.
+OWL RL and OWL Direct are not provided.
 
 ### Datatype materialization
 
@@ -145,6 +145,27 @@ The two relations below are stated at admission and no rule derives them. The ke
 - `value-representative(l,r)` supplies `dt-eq` with one edge to the first term of the same value in datatype and lexical order, including the edge from the representative to itself. Sharing a representative expresses the entire equivalence class. A balanced merge groups `n` values in at most `n log₂ n` comparisons. No table of pairs is needed.
 
 A difference under `dt-diff` is stored only for equated terms with distinct values. The clash under `dt-not-type` requires a type triple for a literal outside the asserted type. Neither guard can hold in D. A literal cannot be an RDF subject, and D produces only equalities of identical values and types supported by membership. A functional property or inferred range can supply other premises under OWL RL. D alone neither interprets unions of data ranges nor decides their capacity.
+
+### RIF Core rules
+
+`Engine::materialize_rif` returns the closure of a graph under rules that the caller states as typed input. The rules are definite rules of [RIF Core](https://www.w3.org/TR/2013/REC-rif-core-20130205/) over frames. Under the [combination with RDF](https://www.w3.org/TR/2013/REC-rif-rdf-owl-20130205/), a frame `o[p -> v]` holds exactly when the triple `o p v` does. A frame is therefore an atom of the ternary relation that every regime uses, and the evaluator and the checker are those of a profile that creates no node.
+
+A rule concludes a conjunction of frames from a conjunction of frames. Each place holds a variable, an identifier or a literal. A variable can stand in the place of the attribute. An empty body states facts, and an empty head concludes nothing. `RifRules::new` checks the rules once and reports every fault with its place:
+
+- **Blank nodes.** A blank node is no constant of a rule. A label in a rule would not be that of the graph. The caller states a local constant of RIF as an identifier.
+- **Triple terms.** RIF Core has no triple term, so none is a constant of a rule. A variable can take one of the graph as its value.
+- **Safety.** A frame of the body binds each variable of the head.
+
+The identity of the rules covers the two specifications, the fragment and each rule in order. It does not depend on the names of the variables or on the case of a language tag. The report names it, and it counts the conclusions of each rule by its position.
+
+The closure has this boundary, which the fragment of the report names:
+
+- **Values.** RIF interprets a literal by its value, so `1` and `01` of the type `xsd:integer` are one individual. The closure compares constants as RDF terms and joins neither with the other.
+- **Constructs.** Built-ins, membership, subclass, equality, disjunction and existential conditions have no form in the input.
+- **Regime.** The graph is read under simple entailment. No rule or axiom of RDF or RDFS runs beside those of the caller.
+- **Withheld conclusions.** A frame with a literal or a triple term as its object, or with an attribute that is no identifier, takes part in the closure. It is left out of the output and counted.
+
+A stopped run continues through `Engine::resume_rif`. The continuation holds the graph and the rules of its run, so no other pair can be given with it. EntailKit reads no RIF document.
 
 ### Checking the closure
 

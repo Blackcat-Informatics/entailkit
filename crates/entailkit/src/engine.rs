@@ -39,7 +39,7 @@ use crate::request::{AdmittedRequest, Asked, Request, RequestError};
 /// [`CHASED`], `explain` to [`FRAGMENT`] alone, and `materialize`,
 /// `resume_materialization` and `verify_closure` to the profiles of the
 /// entailment package.
-const OPERATIONS: [Operation; 9] = [
+const OPERATIONS: [Operation; 11] = [
     Operation {
         id: "prepare",
         status: Status::Available,
@@ -70,6 +70,14 @@ const OPERATIONS: [Operation; 9] = [
     },
     Operation {
         id: "resume_materialization",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "materialize_rif",
+        status: Status::Limited,
+    },
+    Operation {
+        id: "resume_rif",
         status: Status::Limited,
     },
     Operation {

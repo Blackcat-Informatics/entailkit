@@ -14,7 +14,7 @@ use core::fmt::Write;
 
 use entailkit_core::Arena;
 use entailkit_datalog::Halt;
-use entailkit_entailment::{GraphFault, Unread};
+use entailkit_entailment::{GraphFault, RifFault, Unread};
 use entailkit_ir::Unprepared;
 use entailkit_kernel::Refusal;
 use entailkit_rdf::GraphError;
@@ -788,8 +788,8 @@ fn a_refused_branch_preserves_the_reason_and_the_returned_continuation() {
     assert_eq!(read(&refused), expected);
 }
 
-/// A host can distinguish graph binding errors from faults in a graph
-/// given to a regime and follow the diagnostics of an unread graph.
+/// A host can distinguish graph binding errors from faults in a graph or in
+/// the rules given to a regime and follow the diagnostics of an unread graph.
 #[test]
 fn graph_readers_name_the_fault_and_preserve_its_causes() {
     let faults = Unread::Faults(vec![Diagnostic::new(
@@ -824,6 +824,14 @@ fn graph_readers_name_the_fault_and_preserve_its_causes() {
         (
             &GraphFault::Full(HandleError::Full),
             "graph-fault-full cause=cause:(handle-full)",
+        ),
+        (&RifFault::Blank, "rif-fault-blank"),
+        (&RifFault::TripleTerm, "rif-fault-triple-term"),
+        (
+            &RifFault::Unsafe {
+                variable: "x".into(),
+            },
+            "rif-fault-unsafe variable=identifier:x",
         ),
         (
             &Unread::Stopped(Stop::Cancelled),

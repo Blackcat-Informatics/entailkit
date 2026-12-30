@@ -117,6 +117,13 @@ and one representative per value in the checked closure. The report
 states the restrictions of each datatype and counts the admitted
 terms, distinct values and objects outside the fragment.
 
+`Engine::materialize_rif` closes a graph under the rules of a caller, which
+are definite rules of RIF Core over frames. `RifRules::new` checks them and
+names the place of each fault. The closure, its certificate and its stops
+are those of the other regimes, and the report counts the conclusions of
+each rule by its position. Constants are compared as RDF terms and not by
+value. `Engine::resume_rif` continues a stopped run.
+
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.
 
