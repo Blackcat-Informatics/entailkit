@@ -42,7 +42,6 @@ use crate::theory::{
     Site,
 };
 
-#[cfg(feature = "construction-exercise")]
 mod construction;
 
 /// The layout version of claim and theory keys and of the key of a rule
@@ -116,17 +115,18 @@ enum Fault {
 /// body uses or the head does not, and a head of a relation that is declared
 /// never derived are each refused by their own [`TheoryError`].
 ///
-/// With the `construction-exercise` feature a draft can also declare a
+/// A draft can also declare a
 /// constructor of triple terms. An argument of the head of a rule can apply it
 /// to constants, variables of the body and existential variables of the rule.
 /// Admission refuses every other use with `TheoryError::Construction`, also
 /// one inside another term, and each rule with a construction whose
 /// conclusions reach its own body. It also refuses, with
 /// `ConstructionFault::Unbounded`, a construction from values that a recursion
-/// of other rules can create without end, by the flows of weak acyclicity. A
-/// `names` declaration must name an item,
-/// a constant of the type that the constructor results in, and any other name
-/// is refused with `ConstructionFault::Name`. Admission certifies no more than
+/// of other rules can create without end, by the flows of weak acyclicity.
+/// With the `construction-exercise` feature a draft can also state the name of
+/// a triple term. A `names` declaration must name an item, a constant of the
+/// type that the constructor results in, and any other name is refused with
+/// `ConstructionFault::Name`. Admission certifies no more than
 /// that. It does not establish that a chase of the whole theory ends, and a
 /// theory it accepts can have a recursion, apart from every construction, that
 /// no termination criterion covers.
@@ -196,10 +196,8 @@ pub fn compile<A: Account + ?Sized>(
         variables: Vec::with_capacity(draft.variables.len()),
         terms: Vec::with_capacity(draft.terms.len()),
         forbidden: BTreeSet::new(),
-        #[cfg(feature = "construction-exercise")]
         constructor: None,
-        #[cfg(feature = "construction-exercise")]
-        constructions: Vec::new(),
+        building: Vec::new(),
         occurrences: Arena::new(),
         expanded: 0,
         steps: 0,
@@ -207,7 +205,6 @@ pub fn compile<A: Account + ?Sized>(
     };
     compiler.lower_signature();
     compiler.stand()?;
-    #[cfg(feature = "construction-exercise")]
     compiler.lower_constructor();
     compiler.lower_terms();
     compiler.stand()?;
@@ -219,9 +216,7 @@ pub fn compile<A: Account + ?Sized>(
     compiler.stand()?;
     let rules = compiler.lower_rules();
     compiler.stand()?;
-    #[cfg(feature = "construction-exercise")]
     compiler.check_recursion(&rules);
-    #[cfg(feature = "construction-exercise")]
     compiler.stand()?;
     let claims = compiler.lower_claims(&scopes);
     compiler.stand()?;
@@ -239,6 +234,8 @@ pub fn compile<A: Account + ?Sized>(
     }
     let boxed = compiler.boxed;
     compiler.naming(scopes.table.len(), rules.len(), claims.len());
+    #[cfg(not(feature = "construction-exercise"))]
+    compiler.naming_structures(0);
     #[cfg(feature = "construction-exercise")]
     compiler.naming_structures(structures.len());
     #[cfg(feature = "construction-exercise")]
@@ -258,14 +255,10 @@ pub fn compile<A: Account + ?Sized>(
     );
     let snapshot = snapshot.map_err(whole)?;
     let program = compiler.program(&rules).map_err(whole)?;
-    #[cfg(feature = "construction-exercise")]
-    let existential = (0_u32..)
-        .zip(&rules)
-        .find_map(|(position, rule)| rule.definite_head().is_none().then_some(position));
-    #[cfg(not(feature = "construction-exercise"))]
-    let existential = (0_u32..)
-        .zip(&rules)
-        .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
+    let existential = (0_u32..).zip(&rules).find_map(|(position, rule)| {
+        let creates = rule.existentials > 0 || compiler.constructions(rule) > 0;
+        creates.then_some(position)
+    });
     compiler.memory.end(compiler.account);
     Ok(PreparedTheory {
         existential,
@@ -274,7 +267,6 @@ pub fn compile<A: Account + ?Sized>(
         scopes,
         scope_names,
         rules,
-        #[cfg(feature = "construction-exercise")]
         constructor: compiler.constructor,
         #[cfg(feature = "construction-exercise")]
         structures,
@@ -415,7 +407,6 @@ fn source_units(draft: &TheoryDraft) -> u64 {
         draft.scopes.len(),
         draft.rules.len(),
         draft.forbidden.len(),
-        #[cfg(feature = "construction-exercise")]
         draft.constructors.len(),
         #[cfg(feature = "construction-exercise")]
         draft.structures.len(),
@@ -470,9 +461,8 @@ fn weight(error: &TheoryError) -> u64 {
         | TheoryError::UnboundHeadVariable { name }
         | TheoryError::ExistentialInBody { name }
         | TheoryError::ExistentialNotInHead { name }
-        | TheoryError::ForbiddenHead { relation: name } => name.len(),
-        #[cfg(feature = "construction-exercise")]
-        TheoryError::Construction {
+        | TheoryError::ForbiddenHead { relation: name }
+        | TheoryError::Construction {
             constructor: name, ..
         } => name.len(),
         _ => 0,
@@ -642,12 +632,10 @@ struct Compiler<'draft, 'a, A: Account + ?Sized> {
     /// The relations that no rule may derive.
     forbidden: BTreeSet<SymbolId>,
     /// The symbol that builds a triple term.
-    #[cfg(feature = "construction-exercise")]
     constructor: Option<SymbolId>,
     /// The rules that build one, each by the position of its clause in the
     /// draft and its own.
-    #[cfg(feature = "construction-exercise")]
-    constructions: Vec<(u32, usize)>,
+    building: Vec<(u32, usize)>,
     occurrences: Arena<Occurrence>,
     /// The occurrences counted against the ceiling.
     expanded: u64,
@@ -1097,7 +1085,6 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if literal.sign == Sign::Negative && !self.explicit_negation {
                 return Err(Fault::Here(Step::Whole, TheoryError::NegationNotSelected));
             }
-            #[cfg(feature = "construction-exercise")]
             {
                 let head = matches!(site, Site::RuleHead { .. });
                 self.check_constructions(atom.0, telescope.len(), head, &path)?;
@@ -1298,19 +1285,20 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if self.work(clause_size(rule, nodes)).is_err() {
                 break;
             }
-            #[cfg(feature = "construction-exercise")]
             if self.work(construction::walked(nodes)).is_err() {
                 break;
             }
             self.lower_rule(rule, &path, &mut rules);
-            #[cfg(feature = "construction-exercise")]
             for place in first..rules.len() {
-                if rules.get(place).is_some_and(|rule| rule.constructions > 0) {
-                    let grown = grow(&mut self.constructions, 1, &mut *self.account);
+                if rules
+                    .get(place)
+                    .is_some_and(|rule| self.constructions(rule) > 0)
+                {
+                    let grown = grow(&mut self.building, 1, &mut *self.account);
                     if self.asked(grown).is_err() {
                         return rules;
                     }
-                    self.constructions.push((position, place));
+                    self.building.push((position, place));
                 }
             }
             let added = rules.iter().skip(first).map(Rule::boxed);
@@ -1658,15 +1646,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             key.uint(u64::from(literal.sign == Sign::Negative));
             key.digest(&self.store.digest(literal.term)?);
         }
-        #[cfg(feature = "construction-exercise")]
-        let mut constructions = 0_u32;
-        #[cfg(feature = "construction-exercise")]
-        for head in &head {
-            constructions = constructions.saturating_add(self.built(head)?);
-        }
         Ok(Rule {
-            #[cfg(feature = "construction-exercise")]
-            constructions,
             variables: variables.into(),
             body: body.into(),
             head: head.into(),
@@ -1837,8 +1817,12 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 key.digest(digest);
             }
         }
-        #[cfg(feature = "construction-exercise")]
-        self.name_structures(structures, &mut key)?;
+        if self.name_constructor(&mut key)? {
+            #[cfg(not(feature = "construction-exercise"))]
+            key.uint(0);
+            #[cfg(feature = "construction-exercise")]
+            self.name_structures(structures, &mut key)?;
+        }
         Ok(key.finish().digest())
     }
 
@@ -1853,7 +1837,6 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 key.digest(digest);
             }
         }
-        #[cfg(feature = "construction-exercise")]
         if let Some(constructor) = self.constructor {
             key.digest(&self.store.symbol_digest(constructor)?);
         }

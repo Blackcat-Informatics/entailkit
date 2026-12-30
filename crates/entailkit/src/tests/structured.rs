@@ -658,7 +658,6 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
 /// and the code of its fault, with the position of the part when one part is
 /// at fault and `absent` otherwise. A fault of a triple term in the evidence
 /// names it or its step.
-#[cfg(feature = "construction-exercise")]
 #[test]
 fn a_refused_construction_reads_with_its_documented_fields() {
     use entailkit_ir::ConstructionFault;

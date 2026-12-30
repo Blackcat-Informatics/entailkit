@@ -97,10 +97,8 @@ pub struct MaterializationReport<'a> {
     /// Whether the output is every triple of the fragment it names, besides
     /// the conclusions that `tally` counts as withheld. The fragment is
     /// [`Profile::fragment`], which names what it leaves out of the regime:
-    /// it does not state that the graph is consistent, and without the
-    /// `construction-exercise` feature it gives no node to a term that is only
-    /// inside a triple term. It is complete only when the checker accepted the
-    /// closure and the output was delivered.
+    /// it does not state that the graph is consistent. It is complete only when
+    /// the checker accepted the closure and the output was delivered.
     pub completeness: Completeness,
     /// How the closure of the evaluated theory transfers to the graph.
     pub preservation: Preservation,

@@ -263,8 +263,14 @@ fn existential(rule: u32) -> Refusal {
 }
 
 /// The head of the rule at a position, which every check of a rule reads.
-fn head(rule: &Rule, position: u32) -> Result<&SignedAtom, Refusal> {
-    rule.definite_head().ok_or_else(|| existential(position))
+fn head<'r>(
+    theory: &PreparedTheory,
+    rule: &'r Rule,
+    position: u32,
+) -> Result<&'r SignedAtom, Refusal> {
+    theory
+        .definite_head(rule)
+        .ok_or_else(|| existential(position))
 }
 
 /// A length or a position as a diagnostic states it.
@@ -391,7 +397,6 @@ impl Reader<'_> {
     /// Reads the arguments of an atom of the head of a rule with `width`
     /// variables. An argument that builds a triple term is read as a variable
     /// after those of the rule and of `built`, and its parts are added there.
-    #[cfg(feature = "construction-exercise")]
     fn head(
         &mut self,
         atom: &SignedAtom,

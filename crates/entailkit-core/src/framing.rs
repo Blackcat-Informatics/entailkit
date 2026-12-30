@@ -46,7 +46,6 @@ pub enum Domain {
     /// The result of a stopped evaluation at a particular consumption.
     Partial,
     /// A triple term that a rule builds from three values.
-    #[cfg(feature = "construction-exercise")]
     Quoted,
 }
 
@@ -70,7 +69,6 @@ impl Domain {
             Self::Program => 13,
             Self::Source => 14,
             Self::Partial => 15,
-            #[cfg(feature = "construction-exercise")]
             Self::Quoted => 16,
         }
     }

@@ -106,7 +106,7 @@ The kernel reads each part once. The pass of a claim is zero, that of a rule ste
 - for each way the body of a rule with an existential variable or a construction holds, some rows of pass `r + 1` or before satisfy the whole head
 - no rows of the passes before a firing satisfy its whole head.
 
-In the [construction exercise](../calculi/datalog-and-chase.md#constructions) the evidence also lists the triple terms that rules built, and its identity covers them. A trigger fires each rule with a construction, and it creates no witness for the triple term. The rule `p(s, o, r) → q(⟨s, o, r⟩)` thus gives its head in the pass after the one of its body. The kernel then also checks that:
+Where a theory has a [construction](../calculi/datalog-and-chase.md#constructions) the evidence also lists the triple terms that rules built, and its identity covers them. A trigger fires each rule with a construction, and it creates no witness for the triple term. The rule `p(s, o, r) → q(⟨s, o, r⟩)` thus gives its head in the pass after the one of its body. The kernel then also checks that:
 
 - each listed triple term is made of earlier values, equals no other and no triple term that a constant names, and is built by a firing
 - each firing of a rule with a construction concludes the triple term with the parts its substitution gives.

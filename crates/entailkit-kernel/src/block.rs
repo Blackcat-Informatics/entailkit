@@ -132,7 +132,7 @@ impl Replay {
             .meter
             .reserve(1_u64.saturating_add(step.substitution.len() as u64))?;
         let law = at(reader.theory.rules(), step.rule);
-        let Some(law) = law.filter(|law| law.definite_head().is_some()) else {
+        let Some(law) = law.filter(|law| reader.theory.definite_head(law).is_some()) else {
             return Ok(None);
         };
         let fits = step.substitution.len() == law.variables.len();

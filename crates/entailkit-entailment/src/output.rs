@@ -68,7 +68,6 @@ pub(crate) enum Node<'a> {
     Blank(Arc<str>),
     /// A triple term of the graph with a created node in place of the object
     /// at a depth, as [`Built`](entailkit_rdf::Built) states it.
-    #[cfg(feature = "construction-exercise")]
     Built(&'a Triple<'a>, usize, Arc<str>),
 }
 
@@ -85,7 +84,6 @@ impl<'a> Node<'a> {
         match self {
             Self::Given(term) => *term,
             Self::Blank(label) => Term::Blank(label),
-            #[cfg(feature = "construction-exercise")]
             Self::Built(within, depth, node) => Term::Built(entailkit_rdf::Built {
                 within,
                 depth: *depth,

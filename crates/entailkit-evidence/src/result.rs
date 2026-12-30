@@ -54,16 +54,11 @@ impl fmt::Display for Unsupported {
                 formatter,
                 "no body literal of rule {rule} binds its variable {variable}"
             ),
-            #[cfg(feature = "construction-exercise")]
             Self::Existential { rule } => {
                 write!(
                     formatter,
                     "rule {rule} has an existential variable or a construction"
                 )
-            }
-            #[cfg(not(feature = "construction-exercise"))]
-            Self::Existential { rule } => {
-                write!(formatter, "rule {rule} has an existential variable")
             }
             Self::Uncertified { rule } => write!(
                 formatter,

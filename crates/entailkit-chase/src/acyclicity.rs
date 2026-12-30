@@ -86,8 +86,7 @@ pub fn certify(
         Ok(argument) => argument,
         // The other criteria follow the witnesses of one rule. Two rules can
         // build one triple term, so they do not cover a construction.
-        #[cfg(feature = "construction-exercise")]
-        Err(rule) if theory.rules().iter().any(|rule| rule.constructions > 0) => {
+        Err(rule) if builds(theory)? => {
             return Err(Unsupported::Uncertified { rule }.into());
         }
         Err(_) => joint::argue(theory, desk)?,
@@ -240,7 +239,6 @@ impl Graph {
         }
         desk.discard(head_bytes);
         let created = heads.split_off(&rule.universals());
-        #[cfg(feature = "construction-exercise")]
         for variable in parts(theory, rule, &mut scratch, desk)? {
             heads.entry(variable).or_default();
         }
@@ -312,9 +310,18 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     left.constants.iter().zip(&right.constants).all(agree)
 }
 
+/// Whether a rule of the theory builds a triple term.
+fn builds(theory: &PreparedTheory) -> Result<bool, Halt> {
+    for rule in theory.rules() {
+        if theory.constructions(rule)? > 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The universal variables that the triple terms of a head are made of, each
 /// with room for an entry of its own among the targets.
-#[cfg(feature = "construction-exercise")]
 fn parts(
     theory: &PreparedTheory,
     rule: &Rule,
@@ -322,11 +329,12 @@ fn parts(
     desk: &mut Desk<'_>,
 ) -> Result<BTreeSet<u32>, Halt> {
     let mut parts = BTreeSet::new();
-    if rule.constructions == 0 {
+    let constructions = theory.constructions(rule)?;
+    if constructions == 0 {
         return Ok(parts);
     }
     let width = u32::try_from(rule.variables.len()).unwrap_or(u32::MAX);
-    let most = usize::try_from(rule.constructions).unwrap_or(usize::MAX);
+    let most = usize::try_from(constructions).unwrap_or(usize::MAX);
     let most = most.saturating_mul(3);
     let entries = map_bytes::<u32>(most).saturating_add(map_bytes::<(u32, Vec<usize>)>(most));
     scratch.hold(entries, desk.meter)?;
@@ -355,7 +363,6 @@ pub(crate) fn places(
 ) -> Result<Vec<(u32, Position)>, Halt> {
     let width = u32::try_from(rule.variables.len()).unwrap_or(u32::MAX);
     let mut places = Vec::new();
-    #[cfg(feature = "construction-exercise")]
     let mut built = width;
     for atom in atoms {
         let arguments = theory.arguments(atom.term)?;
@@ -367,7 +374,6 @@ pub(crate) fn places(
         let mut constants = Vec::with_capacity(arguments.len());
         let mut variables = Vec::with_capacity(arguments.len());
         for (slot, &argument) in (0_u32..).zip(arguments) {
-            #[cfg(feature = "construction-exercise")]
             if theory.construction(argument, width)?.is_some() {
                 constants.push(None);
                 variables.push((slot, built));

@@ -213,7 +213,6 @@ impl<'a> Ranked<'a> {
         let read = map_bytes::<(u32, u32)>(body.len());
         reader.hold(gather_bytes::<u32>(head.len()).saturating_add(read))?;
         let used: BTreeSet<u32> = head.iter().map(|(variable, _)| *variable).collect();
-        #[cfg(feature = "construction-exercise")]
         let used = parted(reader, law, used)?;
         let mut ranks: BTreeMap<u32, u32> = BTreeMap::new();
         for (variable, position) in &body {
@@ -290,13 +289,12 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
 
 /// Adds the variables that the triple terms of a head are made of to those
 /// that the head uses.
-#[cfg(feature = "construction-exercise")]
 fn parted(
     reader: &mut Reader<'_>,
     law: &Rule,
     mut used: BTreeSet<u32>,
 ) -> Result<BTreeSet<u32>, Refusal> {
-    if law.constructions == 0 {
+    if reader.theory.constructions(law)? == 0 {
         return Ok(used);
     }
     let mut built = Vec::new();
@@ -320,14 +318,10 @@ pub(crate) fn places(
     law: &Rule,
 ) -> Result<Places, Refusal> {
     let mut places = Places::new();
-    #[cfg(feature = "construction-exercise")]
     let mut built = Vec::new();
     for atom in atoms {
         // The operands stay held with the places until the caller is done.
-        #[cfg(feature = "construction-exercise")]
         let operands = reader.head(atom, count(law.variables.len()), &mut built)?;
-        #[cfg(not(feature = "construction-exercise"))]
-        let operands = reader.pattern(atom, count(law.variables.len()))?;
         let constant = |operand: &Operand| match *operand {
             Operand::Constant(term) => Some(term),
             Operand::Variable(_) => None,

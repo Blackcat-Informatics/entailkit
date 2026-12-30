@@ -155,7 +155,7 @@ fn cone<'a>(reader: &mut Reader<'a>, goal: Node) -> Result<Cone<'a>, Refusal> {
     let mut read = 1;
     for (position, rule) in reader.theory.rules().iter().enumerate() {
         reader.meter.reserve(1)?;
-        let head = crate::head(rule, count(position))?;
+        let head = crate::head(reader.theory, rule, count(position))?;
         let node = (head.sign, head.relation);
         heads.entry(node).or_default().push((count(position), rule));
         read += rule.body.len();
@@ -305,7 +305,7 @@ impl<'a> Law<'a> {
             rule: position,
             variables: rule.variables.len(),
             body,
-            head: reader.pattern(crate::head(rule, position)?, width)?,
+            head: reader.pattern(crate::head(reader.theory, rule, position)?, width)?,
             holds: levels.get(&node),
             goal: asked.then_some(&*goal.arguments),
             levels: number,

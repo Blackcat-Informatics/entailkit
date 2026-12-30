@@ -77,10 +77,9 @@ pub struct State {
 
 impl State {
     /// The fact record through the last whole step. The witness identities
-    /// in it correspond to [`State::witnesses`] in order. With the
-    /// `construction-exercise` feature the identities also include those of
-    /// the triple terms that rules built, which the record lists by number.
-    /// The others then correspond to the witnesses in order.
+    /// in it correspond to [`State::witnesses`] in order,
+    /// apart from the identities of the triple terms that rules built, which
+    /// the record lists by number.
     #[must_use]
     pub fn record(&self) -> entailkit_datalog::FactRecord<'_> {
         self.passes.record()

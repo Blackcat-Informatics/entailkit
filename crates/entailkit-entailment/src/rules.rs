@@ -198,11 +198,9 @@ pub(crate) enum Relation {
     TripleTermParts,
     /// A triple term of the graph, and the triple term with the node of a
     /// literal in place of the literal inside it.
-    #[cfg(feature = "construction-exercise")]
     LiteralImage,
     /// A triple term of the graph, and the triple term with the node of a
     /// triple term in place of the triple term inside it.
-    #[cfg(feature = "construction-exercise")]
     TripleTermImage,
     /// The datatype and the node that was created for it.
     DatatypeNode,
@@ -224,9 +222,7 @@ impl Relation {
             Self::TripleTerm => "triple-term",
             Self::TripleTermNode => "triple-term-node",
             Self::TripleTermParts => "triple-term-parts",
-            #[cfg(feature = "construction-exercise")]
             Self::LiteralImage => "literal-image",
-            #[cfg(feature = "construction-exercise")]
             Self::TripleTermImage => "triple-term-image",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
@@ -467,7 +463,6 @@ const RDFS_RULES: [Clause; 17] = [
 /// node at that depth: at depth zero from the node, and at each other depth
 /// from what the clause of the depth before built for the object. A second
 /// clause lists it as an image of the triple term it is made from.
-#[cfg(feature = "construction-exercise")]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Rebuild {
     /// The rule that creates the node.
@@ -481,7 +476,6 @@ pub(crate) struct Rebuild {
     pub(crate) holds: usize,
 }
 
-#[cfg(feature = "construction-exercise")]
 impl Rebuild {
     /// The number of depths at which a graph can hold the replaced term, for
     /// one whose triple terms nest to a number of levels.
@@ -490,7 +484,6 @@ impl Rebuild {
     }
 }
 
-#[cfg(feature = "construction-exercise")]
 const REBUILDS: [Rebuild; 2] = [
     Rebuild {
         rule: Rule::RdfD1,
@@ -508,13 +501,10 @@ const REBUILDS: [Rebuild; 2] = [
 
 /// The clauses that put a triple term with a node inside it in place of the
 /// triple term it is made from.
-#[cfg(feature = "construction-exercise")]
 const REPLACED: [Clause; 2] = [
     replace(REBUILDS[0].rule, REBUILDS[0].image),
     replace(REBUILDS[1].rule, REBUILDS[1].image),
 ];
-#[cfg(not(feature = "construction-exercise"))]
-const REPLACED: [Clause; 0] = [];
 
 /// An axiomatic triple.
 type Axiom = [&'static str; 3];
@@ -666,21 +656,11 @@ impl Profile {
             Self::D => {
                 "OWL 2 Profiles Table 8 over admitted literal objects, with one equality representative per value and differences only between equated terms"
             }
-            #[cfg(feature = "construction-exercise")]
             Self::Rdf => {
                 "RDF entailment with one node for each literal of a recognized datatype of the graph, with the axioms of each rdf:_n of the graph and of no other and with no check that the graph is consistent"
             }
-            #[cfg(feature = "construction-exercise")]
             Self::Rdfs => {
                 "RDFS entailment with one node for each literal of a recognized datatype and each triple term of the graph, with the axioms of each rdf:_n of the graph and of no other and with no check that the graph is consistent"
-            }
-            #[cfg(not(feature = "construction-exercise"))]
-            Self::Rdf => {
-                "RDF entailment with one node for each literal of a recognized datatype that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no node for a term that is only inside a triple term and with no check that the graph is consistent"
-            }
-            #[cfg(not(feature = "construction-exercise"))]
-            Self::Rdfs => {
-                "RDFS entailment with one node for each literal of a recognized datatype and each triple term that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no node for a term that is only inside a triple term and with no check that the graph is consistent"
             }
             Self::RdfsSix => "the rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11",
         }
@@ -814,7 +794,6 @@ impl Profile {
             }
         }
         // The clauses that a graph adds follow from these fields.
-        #[cfg(feature = "construction-exercise")]
         for rebuild in self.rebuilds() {
             key.text(rebuild.rule.id())
                 .text(rebuild.node.name())
@@ -851,7 +830,6 @@ impl Profile {
     }
 
     /// How the rules that run put their nodes inside a triple term.
-    #[cfg(feature = "construction-exercise")]
     pub(crate) const fn rebuilds(self) -> &'static [Rebuild] {
         match self {
             Self::Simple | Self::D | Self::RdfsSix => &[],
@@ -864,16 +842,10 @@ impl Profile {
     /// for a graph whose triple terms nest to a number of levels.
     pub(crate) fn stated(self, levels: usize) -> impl Iterator<Item = Rule> {
         let fixed = self.clauses().map(|clause| clause.rule);
-        #[cfg(feature = "construction-exercise")]
         let built = self.rebuilds().iter().flat_map(move |rebuild| {
             let clauses = rebuild.depths(levels).saturating_mul(2);
             core::iter::repeat_n(rebuild.rule, clauses)
         });
-        #[cfg(not(feature = "construction-exercise"))]
-        let built = {
-            let _ = levels;
-            core::iter::empty()
-        };
         fixed.chain(built)
     }
 

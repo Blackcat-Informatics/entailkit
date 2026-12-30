@@ -29,7 +29,7 @@ use entailkit_terms::TermId;
 
 use crate::Halt;
 use crate::commit::{earliest, identity, room, runs};
-use crate::program::{Node, Program, Reader};
+use crate::program::{Node, Program, Reader, named_terms};
 use crate::propose::{Witnesses, forget, witness};
 use crate::rounds::{Lowered, extended, lower, lowered, run};
 use crate::state::{Entry, Materialization, Origin, SETTLED};
@@ -76,7 +76,6 @@ impl Pattern {
 
 /// The subject, the predicate and the object of a triple term that the head
 /// of a rule builds: the id of a constant or a variable of the rule each.
-#[cfg(feature = "construction-exercise")]
 pub type Construction = [Slot<u32>; 3];
 
 /// How a row of an [`Instance`] came to hold.
@@ -295,7 +294,6 @@ impl<'a> Instance<'a> {
     /// # Errors
     ///
     /// Returns the errors of [`Instance::pattern`].
-    #[cfg(feature = "construction-exercise")]
     pub fn head(
         &mut self,
         atom: &SignedAtom,
@@ -317,7 +315,6 @@ impl<'a> Instance<'a> {
         read
     }
 
-    #[cfg(feature = "construction-exercise")]
     fn built(
         &self,
         atom: &SignedAtom,
@@ -505,14 +502,12 @@ impl<'a> Instance<'a> {
         let dictionary = &self.passes.state.dictionary;
         let witness = dictionary.witness(id).map(Value::Witness);
         let constant = dictionary.constant(id).map(Value::Constant);
-        #[cfg(feature = "construction-exercise")]
         let witness = witness.or(dictionary.built(id).map(Value::Quoted));
         constant.or(witness).ok_or(Halt::Failed(Mismatch::Foreign))
     }
 
     /// The triple terms that rules built, in the order of their ids: the id
     /// of each with those of its subject, its predicate and its object.
-    #[cfg(feature = "construction-exercise")]
     #[must_use]
     pub fn quoted(&self) -> &[(u32, [u32; 3])] {
         &self.passes.state.dictionary.quoted
@@ -521,27 +516,25 @@ impl<'a> Instance<'a> {
     /// Every triple term with an id: those that constants name, and then
     /// those that rules built, as [`Instance::quoted`] gives them. No two have
     /// the same parts.
-    #[cfg(feature = "construction-exercise")]
     pub fn structures(&self) -> impl Iterator<Item = (u32, [u32; 3])> {
         let dictionary = &self.passes.state.dictionary;
-        let named = self.theory.structures().iter().filter_map(|named| {
-            let [subject, predicate, object] = named.parts;
+        let named = named_terms(self.theory).filter_map(|(name, parts)| {
+            let [subject, predicate, object] = parts;
             let parts = [
                 dictionary.id(subject)?,
                 dictionary.id(predicate)?,
                 dictionary.id(object)?,
             ];
-            let id = dictionary.id(named.name)?;
+            let id = dictionary.id(name)?;
             Some((id, parts))
         });
         named.chain(dictionary.quoted.iter().copied())
     }
 
     /// The number of the triple terms of [`Instance::structures`], at most.
-    #[cfg(feature = "construction-exercise")]
     #[must_use]
     pub fn structured(&self) -> usize {
-        self.theory.structures().len() + self.quoted().len()
+        named_terms(self.theory).len() + self.quoted().len()
     }
 
     /// Gives a variable of some solutions the triple term that has some
@@ -554,7 +547,6 @@ impl<'a> Instance<'a> {
     /// # Errors
     ///
     /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
-    #[cfg(feature = "construction-exercise")]
     pub fn construct(
         &self,
         solutions: &Solutions,
@@ -605,7 +597,6 @@ impl<'a> Instance<'a> {
     /// # Errors
     ///
     /// Returns the errors of [`Instance::add`].
-    #[cfg(feature = "construction-exercise")]
     pub fn add_built(
         &mut self,
         witnesses: &[Digest],

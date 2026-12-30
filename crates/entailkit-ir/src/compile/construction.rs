@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! The admission of a constructor of triple terms, in a build with the
-//! `construction-exercise` feature.
+//! The admission of a constructor of triple terms. The names of triple terms
+//! are of the `construction-exercise` feature alone.
 
+#[cfg(feature = "construction-exercise")]
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -17,7 +18,9 @@ use entailkit_terms::{SymbolId, Term, TermError, TermId, Type};
 use super::{Compiler, Fault, Step, diagnostic, slot};
 use crate::draft::Sign;
 use crate::error::{ConstructionFault, TheoryError};
-use crate::theory::{NamedStructure, Rule, SignedAtom, constructed};
+#[cfg(feature = "construction-exercise")]
+use crate::theory::NamedStructure;
+use crate::theory::{Rule, SignedAtom, constructed, constructions};
 
 mod flow;
 
@@ -159,6 +162,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
 
     /// Reads the constants that name a triple term. A name has the type that
     /// the constructor results in, so the constructor itself is none.
+    #[cfg(feature = "construction-exercise")]
     pub(super) fn lower_structures(&mut self) -> Vec<NamedStructure> {
         let draft = self.draft;
         let mut structures = Vec::new();
@@ -233,7 +237,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
     /// for each literal of those. Only a theory with an existential rule takes
     /// the steps of the second search, since no other rule creates a value.
     pub(super) fn check_recursion(&mut self, rules: &[Rule]) {
-        let building = core::mem::take(&mut self.constructions);
+        let building = core::mem::take(&mut self.building);
         let listed = bytes_of::<(u32, usize)>(building.capacity());
         if !building.is_empty() && !self.spent() {
             self.walk_constructions(rules, &building);
@@ -315,13 +319,10 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         self.memory.rewind(mark, &mut *self.account);
     }
 
-    /// The number of triple terms that an atom builds. Admission refuses an
-    /// atom in which a use of the constructor is no argument of the atom, so
-    /// each use builds one.
-    ///
-    /// The caller holds [`walked`] for the nodes of the atom.
-    pub(super) fn built(&self, atom: &SignedAtom) -> Result<u32, TermError> {
-        self.uses(atom.term)
+    /// The number of triple terms that the head of a rule builds. Every handle
+    /// of the rule is of the store, so none is refused.
+    pub(super) fn constructions(&self, rule: &Rule) -> u32 {
+        constructions(&self.store, self.constructor, rule).unwrap_or(u32::MAX)
     }
 
     /// Reports a fault of a construction under the name of the constructor.
@@ -351,21 +352,28 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         let _ = self.work(sets.saturating_add(key));
     }
 
-    /// Adds the constructor and the triple terms that have a name to the key
-    /// of a theory. The list of the relations that are never derived is stated
-    /// before them, also when it is empty.
-    pub(super) fn name_structures(
-        &self,
-        structures: &[NamedStructure],
-        key: &mut KeyWriter,
-    ) -> Result<(), TheoryError> {
+    /// Adds the constructor to the key of a theory, and returns whether there
+    /// is one. The list of the relations that are never derived is stated before
+    /// it, also when it is empty. The caller states the list of the triple terms
+    /// that have a name after it.
+    pub(super) fn name_constructor(&self, key: &mut KeyWriter) -> Result<bool, TheoryError> {
         let Some(constructor) = self.constructor else {
-            return Ok(());
+            return Ok(false);
         };
         if self.forbidden.is_empty() {
             key.uint(0);
         }
         key.digest(&self.store.symbol_digest(constructor)?);
+        Ok(true)
+    }
+
+    /// Adds the triple terms that have a name to the key of a theory.
+    #[cfg(feature = "construction-exercise")]
+    pub(super) fn name_structures(
+        &self,
+        structures: &[NamedStructure],
+        key: &mut KeyWriter,
+    ) -> Result<(), TheoryError> {
         let mut named = BTreeSet::new();
         for &NamedStructure { name, parts } in structures {
             let [subject, predicate, object] = parts;

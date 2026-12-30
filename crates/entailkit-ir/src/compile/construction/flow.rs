@@ -118,7 +118,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 places = places.saturating_add(width);
                 operands = operands.saturating_add(width.saturating_mul(width));
             }
-            let built = usize::try_from(rule.constructions).unwrap_or(usize::MAX);
+            let built = usize::try_from(self.constructions(rule)).unwrap_or(usize::MAX);
             parts = parts.saturating_add(built.saturating_mul(3));
         }
         self.reserve((places as u64).saturating_add(operands as u64))?;

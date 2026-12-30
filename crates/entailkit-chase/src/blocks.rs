@@ -240,7 +240,6 @@ impl Presumed {
             Value::Constant(term) => Ok(Placeholder::Constant(term)),
             Value::Witness(issued) => self.names.get(&issued).copied().ok_or(FAULT),
             // The instance of a block is given no triple term.
-            #[cfg(feature = "construction-exercise")]
             Value::Quoted(_) => Err(FAULT),
         };
         let listed = bytes_of::<Placeholder>(ids.len());

@@ -102,7 +102,6 @@ pub struct NamedStructure {
 
 /// The parts of an argument that applies a constructor, or `None` for any
 /// other argument.
-#[cfg(feature = "construction-exercise")]
 pub(crate) fn constructed(
     terms: &TermStore,
     constructor: Option<SymbolId>,
@@ -117,6 +116,28 @@ pub(crate) fn constructed(
     let applied = *terms.term(*head)? == Term::Const(constructor);
     let parts = <[TermId; 3]>::try_from(&**arguments).ok();
     Ok(parts.filter(|_| applied))
+}
+
+/// The number of arguments of the head of a rule that build a triple term.
+pub(crate) fn constructions(
+    terms: &TermStore,
+    constructor: Option<SymbolId>,
+    rule: &Rule,
+) -> Result<u32, TermError> {
+    if constructor.is_none() {
+        return Ok(0);
+    }
+    let mut count = 0_u32;
+    for atom in &rule.head {
+        let Term::App { arguments, .. } = terms.term(atom.term)? else {
+            continue;
+        };
+        for &argument in arguments {
+            let built = constructed(terms, constructor, argument)?.is_some();
+            count = count.saturating_add(u32::from(built));
+        }
+    }
+    Ok(count)
 }
 
 /// An atom of a prepared theory with its sign.
@@ -149,10 +170,6 @@ pub struct Rule {
     pub head: Box<[SignedAtom]>,
     /// The number of existential variables.
     pub existentials: u32,
-    /// The number of arguments of the head that build a triple term. A chase
-    /// alone evaluates a rule that has one.
-    #[cfg(feature = "construction-exercise")]
-    pub constructions: u32,
     /// The content identity of the rule. Rules that differ only in the
     /// names of their variables have one identity.
     pub identity: Digest,
@@ -166,13 +183,12 @@ impl Rule {
     }
 
     /// The head of a rule with no existential variable, or `None` for an
-    /// existential rule.
+    /// existential rule. A rule does not know the constructor of its theory:
+    /// [`PreparedTheory::definite_head`] also excludes a rule whose head
+    /// builds a triple term.
     #[must_use]
     pub fn definite_head(&self) -> Option<&SignedAtom> {
         match &*self.head {
-            // The rows of such a rule hold a value that its body does not.
-            #[cfg(feature = "construction-exercise")]
-            _ if self.constructions > 0 => None,
             [head] if self.existentials == 0 => Some(head),
             _ => None,
         }
@@ -228,7 +244,6 @@ pub struct PreparedTheory {
     /// The position of the first rule with an existential variable.
     pub(crate) existential: Option<u32>,
     /// The symbol that builds a triple term, when one is declared.
-    #[cfg(feature = "construction-exercise")]
     pub(crate) constructor: Option<SymbolId>,
     /// The constants that name a triple term, in the order of declaration.
     #[cfg(feature = "construction-exercise")]
@@ -273,8 +288,7 @@ impl PreparedTheory {
     ///
     /// The claims, the scopes and the order of the declarations leave it
     /// unchanged. A rule more, a rule less and a never-derive declaration
-    /// more or less change it. So does a constructor of triple terms, which
-    /// only the `construction-exercise` feature lets a draft declare.
+    /// more or less change it. So does a constructor of triple terms.
     #[must_use]
     pub const fn program(&self) -> Digest {
         self.program
@@ -410,6 +424,28 @@ impl PreparedTheory {
         })
     }
 
+    /// The number of arguments of the head of a rule of this theory that build
+    /// a triple term. A chase alone evaluates a rule that has one. The number
+    /// is zero for every rule of a theory with no
+    /// [`constructor`](crate::TheoryDraft::constructor).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TermError::Handle`] for a rule of another theory.
+    pub fn constructions(&self, rule: &Rule) -> Result<u32, TermError> {
+        constructions(&self.terms, self.constructor, rule)
+    }
+
+    /// The head of a rule of this theory that creates no value: one with
+    /// neither an existential variable nor a triple term that its head
+    /// builds. Returns `None` for any other rule, which a chase alone
+    /// evaluates.
+    #[must_use]
+    pub fn definite_head<'r>(&self, rule: &'r Rule) -> Option<&'r SignedAtom> {
+        let head = rule.definite_head()?;
+        matches!(self.constructions(rule), Ok(0)).then_some(head)
+    }
+
     /// Reads the subject, the predicate and the object of an argument that
     /// builds a triple term in the head of a rule with `variables`
     /// variables. Returns `None` for any other argument.
@@ -420,7 +456,6 @@ impl PreparedTheory {
     /// # Errors
     ///
     /// Returns [`TermError::Handle`] for a handle of another theory.
-    #[cfg(feature = "construction-exercise")]
     pub fn construction(
         &self,
         argument: TermId,

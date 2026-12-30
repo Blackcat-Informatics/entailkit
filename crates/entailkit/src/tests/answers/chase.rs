@@ -25,7 +25,6 @@ use crate::{
 };
 
 mod binding;
-#[cfg(feature = "construction-exercise")]
 mod construction;
 mod criteria;
 mod instance;
@@ -44,7 +43,6 @@ pub(super) struct Text {
     relations: BTreeMap<Box<str>, (SymbolRef, TermRef)>,
     constants: BTreeMap<Box<str>, TermRef>,
     /// The symbol that builds a triple term, once a test declares it.
-    #[cfg(feature = "construction-exercise")]
     constructor: Option<TermRef>,
 }
 
@@ -54,7 +52,6 @@ impl Text {
             order: Order::new(),
             relations: BTreeMap::new(),
             constants: BTreeMap::new(),
-            #[cfg(feature = "construction-exercise")]
             constructor: None,
         }
     }
@@ -72,7 +69,6 @@ impl Text {
     }
 
     fn operand(&mut self, word: &str, variables: &BTreeMap<&str, TermRef>) -> TermRef {
-        #[cfg(feature = "construction-exercise")]
         if let Some(inner) = word.strip_prefix('f').filter(|inner| !inner.is_empty()) {
             let inner = self.operand(inner, variables);
             let item = self.order.item;
@@ -82,7 +78,6 @@ impl Text {
             let function = draft.constant(function).unwrap();
             return draft.apply(function, &[inner]).unwrap();
         }
-        #[cfg(feature = "construction-exercise")]
         if let Some(inner) = word
             .strip_prefix('(')
             .and_then(|inner| inner.strip_suffix(')'))
@@ -814,7 +809,6 @@ fn by_hand(
         question: Some(theory.terms().digest(goal).unwrap()),
         certificate: certify(theory, &[survey], &mut ledger()).unwrap(),
         witnesses: witnesses.iter().map(witness).collect(),
-        #[cfg(feature = "construction-exercise")]
         quoted: [].into(),
         steps: steps.into(),
         tables: rows.iter().map(table).collect(),

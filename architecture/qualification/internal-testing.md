@@ -21,13 +21,12 @@ For the engine's proof checker include arbitrary input truncation, incorrect rul
 
 The [workspace gates](https://github.com/Blackcat-Informatics/entailkit/blob/main/README.md) currently define `make precommit`, `make check`, `make portable` and `make test`. Retain the required hook and hosted workflow. Use narrow affected behavior checks during development. Keep expensive corpora and all external oracle work in [release certification](release-certification.md). Routine tests use committed small fixtures or deterministic local construction. They never regenerate the donor corpus.
 
-The tests of [constructions](../calculi/datalog-and-chase.md#constructions), and those of the [regimes](../calculi/datalog-and-chase.md#entailment-regimes) that put a node inside a triple term, need the `construction-exercise` feature, which is experimental and off by default. `make test` and `make clippy-all` select it. A focused run names it:
+The tests of [constructions](../calculi/datalog-and-chase.md#constructions), and those of the [regimes](../calculi/datalog-and-chase.md#entailment-regimes) that put a node inside a triple term, run in every build. The tests of a triple term that a constant names need the `construction-exercise` feature, which is experimental and off by default. `make test` and `make clippy-all` select it. A focused run names it:
 
 ```sh
-cargo test --locked -p entailkit --features construction-exercise construction
-cargo test --locked -p entailkit --features construction-exercise regimes::nested
+cargo test --locked -p entailkit --features construction-exercise construction::named
 ```
 
-Without the feature these filters select no test, so their success shows nothing about constructions.
+Without the feature that filter selects no test, so its success shows nothing about names.
 
 [Architecture index](../README.md)

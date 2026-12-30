@@ -95,7 +95,6 @@ pub(crate) struct Dictionary {
     /// of each with those of its subject, its predicate and its object. No
     /// two have the same parts, and no constant names one. Their identities
     /// are in the list of the witnesses.
-    #[cfg(feature = "construction-exercise")]
     pub(crate) quoted: Vec<(u32, [u32; 3])>,
 }
 
@@ -104,7 +103,6 @@ impl Dictionary {
     pub(crate) fn memory(&self) -> u64 {
         let constants = bytes_of::<TermId>(self.constants.capacity());
         let ranks = bytes_of::<u32>(self.ranks.capacity());
-        #[cfg(feature = "construction-exercise")]
         let ranks = ranks + bytes_of::<(u32, [u32; 3])>(self.quoted.capacity());
         constants + ranks + bytes_of::<Digest>(self.witnesses.capacity())
     }
@@ -130,21 +128,18 @@ impl Dictionary {
         let place = id.checked_sub(constants)?;
         let issued = usize::try_from(place).ok()? < self.witnesses.len();
         // The triple terms issued before the witness are none.
-        #[cfg(feature = "construction-exercise")]
         let place = place.checked_sub(u32::try_from(self.place(id).err()?).ok()?)?;
         issued.then_some(place)
     }
 
     /// The place among the triple terms of the one with an id, or `None`
     /// for the id of any other value.
-    #[cfg(feature = "construction-exercise")]
     pub(crate) fn built(&self, id: u32) -> Option<u32> {
         u32::try_from(self.place(id).ok()?).ok()
     }
 
     /// The place of an id among the triple terms, or the number of those
     /// issued before it.
-    #[cfg(feature = "construction-exercise")]
     fn place(&self, id: u32) -> Result<usize, usize> {
         self.quoted.binary_search_by_key(&id, |&(id, _)| id)
     }
@@ -194,7 +189,6 @@ pub struct FactRecord<'a> {
     /// The triple terms that rules built, whose identities are among those of
     /// the witnesses, by their numbers and those of their subject, predicate
     /// and object.
-    #[cfg(feature = "construction-exercise")]
     pub quoted: &'a [(u32, [u32; 3])],
     nodes: &'a [Node],
     entries: &'a [Option<Entry>],
@@ -272,7 +266,6 @@ impl Materialization {
             scopes: &self.selection,
             constants: &self.dictionary.constants,
             witnesses: &self.dictionary.witnesses,
-            #[cfg(feature = "construction-exercise")]
             quoted: &self.dictionary.quoted,
             nodes: &self.nodes,
             entries: &self.facts,

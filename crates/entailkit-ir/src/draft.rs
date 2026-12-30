@@ -190,7 +190,6 @@ pub struct TheoryDraft {
     pub(crate) rules: Arena<RuleDecl>,
     pub(crate) forbidden: Arena<SymbolRef>,
     /// The symbols declared to build a triple term.
-    #[cfg(feature = "construction-exercise")]
     pub(crate) constructors: Arena<SymbolRef>,
     /// Constants, each with the triple term it names.
     #[cfg(feature = "construction-exercise")]
@@ -221,7 +220,6 @@ pub enum Part {
     /// The relations that are never derived.
     Forbidden,
     /// The constructors.
-    #[cfg(feature = "construction-exercise")]
     Constructor,
     /// The claims.
     Claim,
@@ -252,7 +250,6 @@ impl TheoryDraft {
             self.scopes.memory(),
             self.rules.memory(),
             self.forbidden.memory(),
-            #[cfg(feature = "construction-exercise")]
             self.constructors.memory(),
             #[cfg(feature = "construction-exercise")]
             self.structures.memory(),
@@ -287,7 +284,6 @@ impl TheoryDraft {
             Part::Scope => self.scopes.grow(1, account),
             Part::Rule => self.rules.grow(1, account),
             Part::Forbidden => self.forbidden.grow(1, account),
-            #[cfg(feature = "construction-exercise")]
             Part::Constructor => self.constructors.grow(1, account),
             Part::Claim => self.claims.grow(1, account),
             Part::Query => self.queries.grow(1, account),
@@ -436,15 +432,13 @@ impl TheoryDraft {
     /// The head of a rule can then apply the symbol, as an argument of its
     /// atom, to constants, variables of the body and existential variables of
     /// the rule. Admission refuses every other use, also one inside another term,
-    /// and a construction in a rule whose conclusions reach its own body. A
-    /// [`names`](Self::names) declaration must name an item, a constant of the
-    /// type that the symbol results in, and any other name is refused with
-    /// [`ConstructionFault::Name`](crate::ConstructionFault::Name). A theory
-    /// has one such symbol.
+    /// a construction in a rule whose conclusions reach its own body, and one
+    /// from values that a recursion can create without end. Each refusal is a
+    /// [`TheoryError::Construction`](crate::TheoryError::Construction) that
+    /// names the fault. A theory has one such symbol.
     ///
-    /// Only a build with the `construction-exercise` feature has this method.
-    /// No logic of the logic catalog admits a construction.
-    #[cfg(feature = "construction-exercise")]
+    /// The RDF and RDFS regimes state their created nodes inside a triple term
+    /// with this method. No logic of the logic catalog admits a construction.
     pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
         self.constructors.push(symbol).map(|_| ())
     }

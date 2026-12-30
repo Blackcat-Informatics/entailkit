@@ -151,5 +151,5 @@ fn infer(
         }
         reader.rewind(mark);
     }
-    reader.instance(crate::head(law, rule)?, substitution)
+    reader.instance(crate::head(reader.theory, law, rule)?, substitution)
 }

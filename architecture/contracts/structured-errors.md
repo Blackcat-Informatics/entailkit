@@ -87,7 +87,7 @@ A continuation record identifies the snapshot and question and reports the work 
 | `theory-existential-in-body` | `TheoryError::ExistentialInBody` | `name` identifier |
 | `theory-existential-not-in-head` | `TheoryError::ExistentialNotInHead` | `name` identifier |
 | `theory-forbidden-head` | `TheoryError::ForbiddenHead` | `relation` identifier |
-| `theory-construction` | `TheoryError::Construction`, construction exercise only | `constructor` identifier, `fault` code `constructor`, `place`, `nested`, `part`, `recursive`, `unbounded`, `name`, `renamed` or `circular`, `position` unsigned or `absent` |
+| `theory-construction` | `TheoryError::Construction` | `constructor` identifier, `fault` code `constructor`, `place`, `nested`, `part`, `recursive` or `unbounded`, and with the `construction-exercise` feature also `name`, `renamed` or `circular`, `position` unsigned or `absent` |
 | `theory-outside-fragment` | `TheoryError::OutsideFragment` | `fragment` code `variable-head` |
 | `theory-ceiling-reached` | `TheoryError::CeilingReached` | none |
 
@@ -213,10 +213,10 @@ A continuation record identifies the snapshot and question and reports the work 
 | `chase-pass` | `ChaseFault::Pass` | `step` unsigned |
 | `chase-satisfied` | `ChaseFault::Satisfied` | `step` unsigned |
 | `chase-active` | `ChaseFault::Active` | `rule` unsigned |
-| `chase-part` | `ChaseFault::Part`, construction exercise only | `quoted` unsigned |
-| `chase-same` | `ChaseFault::Same`, construction exercise only | `quoted` unsigned |
-| `chase-unbuilt` | `ChaseFault::Unbuilt`, construction exercise only | `quoted` unsigned |
-| `chase-unnamed` | `ChaseFault::Unnamed`, construction exercise only | `step` unsigned |
+| `chase-part` | `ChaseFault::Part` | `quoted` unsigned |
+| `chase-same` | `ChaseFault::Same` | `quoted` unsigned |
+| `chase-unbuilt` | `ChaseFault::Unbuilt` | `quoted` unsigned |
+| `chase-unnamed` | `ChaseFault::Unnamed` | `step` unsigned |
 
 ## Dependency
 

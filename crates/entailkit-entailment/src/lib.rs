@@ -28,7 +28,7 @@
 //! is for, so one term has one node and the chase ends. [`Triples`] owns the
 //! labels.
 //!
-//! A closure is bounded in six ways. [`Profile::fragment`] names each bound
+//! A closure is bounded in five ways. [`Profile::fragment`] names each bound
 //! of the regime that it covers, and [`Withheld`] counts the conclusions
 //! left out of the output:
 //!
@@ -39,14 +39,11 @@
 //!   triples. The patterns of the specification are informative and leave
 //!   the number open. The results for each triple follow by simple
 //!   entailment.
-//! - A term that stands only inside a triple term has no node. A build with
-//!   the `construction-exercise` feature has one for it, and builds each
-//!   triple term with the node in its place.
 //! - The closure is taken over triples with any term in any place. RDF
 //!   syntax admits only some of them, and the output holds those alone.
 //! - A triple term is one constant and states no triple. `rdfD2` types its
-//!   predicate as a property and `rdfs4` its terms as resources. No other
-//!   rule of the default build reads the terms inside it.
+//!   predicate as a property and `rdfs4` its terms as resources. Only the
+//!   rules that put a node inside it also read those terms.
 //! - Only D reads values. It records the membership of each admitted
 //!   literal object and one representative of its value. No profile
 //!   establishes consistency.
@@ -68,9 +65,7 @@ mod program;
 mod results;
 mod rules;
 
-#[cfg(feature = "construction-exercise")]
-pub use entailkit_rdf::Built;
-pub use entailkit_rdf::{Direction, Literal, Term, Triple};
+pub use entailkit_rdf::{Built, Direction, Literal, Term, Triple};
 pub use entailkit_theories::Datatype;
 pub use output::Triples;
 pub use program::{Boundary, GraphFault, Program, Unread, same_graph};

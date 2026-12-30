@@ -26,7 +26,6 @@ use crate::{
 };
 
 mod datatypes;
-#[cfg(feature = "construction-exercise")]
 mod nested;
 mod resumed;
 
@@ -109,7 +108,6 @@ fn line(triple: &Triple<'_>) -> String {
         Term::Blank(label) => format!("_:{label}"),
         Term::Literal(literal) => format!("\"{}\"", literal.lexical),
         Term::Triple(inner) => format!("<<{}>>", line(inner)),
-        #[cfg(feature = "construction-exercise")]
         Term::Built(built) => format!("<<{}>>", line(&built.triple())),
     };
     let predicate = word(Term::Iri(triple.predicate));
@@ -169,7 +167,6 @@ fn label(triple: &Triple<'_>, labels: &mut BTreeSet<String>) {
                 labels.insert(name.to_string());
             }
             Term::Triple(inner) => label(inner, labels),
-            #[cfg(feature = "construction-exercise")]
             Term::Built(built) => label(&built.triple(), labels),
             Term::Iri(_) | Term::Literal(_) => {}
         }
@@ -819,12 +816,6 @@ fn the_order_of_a_graph_changes_nothing() {
 
 /// The identities of the contracts of RDF and RDFS. A build that puts created
 /// nodes inside triple terms states more clauses.
-#[cfg(not(feature = "construction-exercise"))]
-const CONTRACTS: [&str; 2] = [
-    "4137d5ca31516da6fe0834c1d8672b921300a8f26896f810b10c013ddcc58868",
-    "3850afc002fcd61d88c6c5d4131a00035074c8331ce4cd549b8ea8fae9254d53",
-];
-#[cfg(feature = "construction-exercise")]
 const CONTRACTS: [&str; 2] = [
     "738de5e22effdeb59ca3de064446776455cd6653dfe7ca754e91c3b94fe2c559",
     "84b8fae50f42528170f517b9d0686ae21b8ae76fcc8115fcd3cb55e6e64bda6a",
@@ -955,9 +946,6 @@ const LABELS: [&str; 6] = [
 
 /// The node of the literal inside the triple term of that graph, in a build
 /// that creates one.
-#[cfg(not(feature = "construction-exercise"))]
-const NESTED_LABELS: [&str; 0] = [];
-#[cfg(feature = "construction-exercise")]
 const NESTED_LABELS: [&str; 1] =
     ["_:ek7bf104a51d223598000268181b9e2f43a992638f20f79c5bab479fc3b2b503d2"];
 
@@ -966,24 +954,6 @@ const NESTED_LABELS: [&str; 1] =
 type Chased = ([u64; 5], [&'static str; 2]);
 
 /// Those of RDF and RDFS over that graph.
-#[cfg(not(feature = "construction-exercise"))]
-const CHASED: [Chased; 2] = [
-    (
-        [1211, 1293, 373, 1137, 116],
-        [
-            "60d16189e37ae5c05218c61c5fc139b8099c710fb2e79ccb3c09275334203380",
-            "a02fb1f777492faadbc7590c7d4eaeaf67f77d50e5dc80ff683a4dcec02901fa",
-        ],
-    ),
-    (
-        [5255, 22926, 2371, 104_882, 1034],
-        [
-            "6ab35f8f1d932934438da2a5804d66af719693a2f416ea6e9d5c8e74047fc7d0",
-            "e7eac64bf3cc434c535106f4f7bbe65dd408583847968930c5ac0182b497e015",
-        ],
-    ),
-];
-#[cfg(feature = "construction-exercise")]
 const CHASED: [Chased; 2] = [
     (
         [1597, 2398, 469, 1689, 137],
@@ -1679,7 +1649,7 @@ fn no_node_is_created_without_a_literal_of_a_recognized_datatype() {
         Term::Literal(unknown),
         Term::Triple(&inner),
     ] {
-        let nested = cfg!(feature = "construction-exercise") && matches!(term, Term::Triple(_));
+        let nested = matches!(term, Term::Triple(_));
         assert_eq!(of(term), both[usize::from(!nested)..]);
     }
 }
@@ -1842,8 +1812,7 @@ fn a_triple_term_has_one_node_that_is_a_proposition() {
     let done = complete(Profile::Rdfs, &graph);
     let premise_free = [(Rule::RdfD1a, 3), (Rule::Rdfs14a, 1)];
     let mut both = premise_free.to_vec();
-    let nested = u64::from(cfg!(feature = "construction-exercise"));
-    both.insert(1, (Rule::Rdfs14, 1 + nested));
+    both.insert(1, (Rule::Rdfs14, 2));
     assert_eq!(creating(&done), both);
     let nodes = node_at(&done, "a p ");
     assert_eq!(nodes.len(), 1);

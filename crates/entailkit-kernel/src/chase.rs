@@ -91,30 +91,14 @@ pub(crate) fn closed<'a>(
     }
     termination::check(reader, &chase.certificate)?;
     let laws = laws(reader)?;
-    #[cfg(feature = "construction-exercise")]
     let mut structures = created(reader, &laws, chase)?;
-    #[cfg(not(feature = "construction-exercise"))]
-    witnesses(reader, &laws, &chase.witnesses)?;
     let mut tables = read(reader, chase)?;
-    let done = replay(
-        reader,
-        &laws,
-        chase,
-        #[cfg(feature = "construction-exercise")]
-        &mut structures,
-        &mut tables,
-    )?;
+    let done = replay(reader, &laws, chase, &mut structures, &mut tables)?;
     founded(reader, &tables)?;
     claims(reader, &tables)?;
     let mark = reader.mark();
     for (rule, law) in (0_u32..).zip(&laws) {
-        law.closed(
-            reader,
-            rule,
-            #[cfg(feature = "construction-exercise")]
-            &structures,
-            &tables,
-        )?;
+        law.closed(reader, rule, &structures, &tables)?;
         reader.rewind(mark);
     }
     let firings = done.iter().filter_map(|done| match done {
@@ -122,12 +106,7 @@ pub(crate) fn closed<'a>(
         Done::Row(..) => None,
     });
     for firing in firings {
-        firing.eligible(
-            reader,
-            #[cfg(feature = "construction-exercise")]
-            &structures,
-            &tables,
-        )?;
+        firing.eligible(reader, &structures, &tables)?;
         reader.rewind(mark);
     }
     Ok(tables)
@@ -153,7 +132,6 @@ impl Atom {
 
     /// Reads an atom of a head. A triple term that it builds stands as a
     /// variable after those of the rule, and its parts are added to `built`.
-    #[cfg(feature = "construction-exercise")]
     fn head(
         reader: &mut Reader<'_>,
         atom: &SignedAtom,
@@ -205,12 +183,10 @@ struct Law {
     head: Vec<Atom>,
     /// The triple terms that the head builds. The head holds each as a
     /// variable after those of the rule.
-    #[cfg(feature = "construction-exercise")]
     built: Vec<[Operand; 3]>,
 }
 
 /// The triple terms of the theory and of the evidence by their parts.
-#[cfg(feature = "construction-exercise")]
 struct Structures {
     values: BTreeMap<[Value; 3], Value>,
     /// The parts of each triple term.
@@ -219,7 +195,6 @@ struct Structures {
     built: Vec<bool>,
 }
 
-#[cfg(feature = "construction-exercise")]
 impl Structures {
     /// The triple term that a construction builds from the values of the
     /// variables of its rule, or `None` when neither the theory nor the
@@ -285,11 +260,7 @@ fn law(reader: &mut Reader<'_>, position: u32, rule: &Rule) -> Result<Law, Refus
         }
         Ok(read)
     };
-    #[cfg(not(feature = "construction-exercise"))]
-    let (body, head) = (read(&rule.body)?, read(&rule.head)?);
-    #[cfg(feature = "construction-exercise")]
     let body = read(&rule.body)?;
-    #[cfg(feature = "construction-exercise")]
     let (head, built) = building(reader, rule, width)?;
     let universals = rule.universals();
     let place = |variable: u32| usize::try_from(variable).ok();
@@ -308,7 +279,6 @@ fn law(reader: &mut Reader<'_>, position: u32, rule: &Rule) -> Result<Law, Refus
             .collect()
     };
     let (bound, used) = (variables(&body), variables(&head));
-    #[cfg(feature = "construction-exercise")]
     let used = parted(reader, used, &built)?;
     reader.meter.reserve(u64::from(universals))?;
     if let Some(variable) = (0..universals).find(|variable| !bound.contains(variable)) {
@@ -325,13 +295,11 @@ fn law(reader: &mut Reader<'_>, position: u32, rule: &Rule) -> Result<Law, Refus
         frontier,
         body,
         head,
-        #[cfg(feature = "construction-exercise")]
         built,
     })
 }
 
 /// Reads the head of a rule with the triple terms that it builds.
-#[cfg(feature = "construction-exercise")]
 fn building(
     reader: &mut Reader<'_>,
     rule: &Rule,
@@ -346,7 +314,6 @@ fn building(
 }
 
 /// Adds the variables that some triple terms are made of to those of a head.
-#[cfg(feature = "construction-exercise")]
 fn parted(
     reader: &mut Reader<'_>,
     mut used: BTreeSet<u32>,
@@ -372,9 +339,12 @@ pub(crate) fn at<T>(entries: &[T], position: u32) -> Option<&T> {
 /// The two lists are read together, because a witness can be made for a
 /// triple term and a triple term of a witness. A triple term is read once
 /// every value it names is, so no value rests on itself.
-#[cfg(feature = "construction-exercise")]
 fn created(reader: &mut Reader<'_>, laws: &[Law], chase: &Chase) -> Result<Structures, Refusal> {
+    #[cfg(feature = "construction-exercise")]
     let named = reader.theory.structures();
+    // A theory names no triple term without the feature.
+    #[cfg(not(feature = "construction-exercise"))]
+    let named: [(); 0] = [];
     let number = named.len().saturating_add(chase.quoted.len());
     let entries = (named.len() as u64).saturating_add(chase.quoted.len() as u64);
     reader.meter.reserve(entries.saturating_mul(4))?;
@@ -382,17 +352,20 @@ fn created(reader: &mut Reader<'_>, laws: &[Law], chase: &Chase) -> Result<Struc
     let mapped = map_bytes::<([Value; 3], Value)>(number);
     reader.hold(mapped.saturating_mul(2))?;
     reader.hold(bytes_of::<bool>(chase.quoted.len()))?;
-    let named = named.iter().map(|named| {
-        (
-            named.parts.map(Value::Constant),
-            Value::Constant(named.name),
-        )
-    });
     let mut structures = Structures {
-        values: named.clone().collect(),
-        parts: named.map(|(parts, name)| (name, parts)).collect(),
+        values: BTreeMap::new(),
+        parts: BTreeMap::new(),
         built: Vec::with_capacity(chase.quoted.len()),
     };
+    #[cfg(feature = "construction-exercise")]
+    for named in named {
+        let (name, parts) = (
+            Value::Constant(named.name),
+            named.parts.map(Value::Constant),
+        );
+        structures.values.insert(parts, name);
+        structures.parts.insert(name, parts);
+    }
     quoted(&mut structures, &chase.quoted, 0)?;
     witnesses(
         reader,
@@ -410,7 +383,6 @@ fn created(reader: &mut Reader<'_>, laws: &[Law], chase: &Chase) -> Result<Struc
 
 /// Reads the next triple terms, up to the first that names a value that is
 /// not read. Each is equal to none before it.
-#[cfg(feature = "construction-exercise")]
 fn quoted(
     structures: &mut Structures,
     listed: &[[Value; 3]],
@@ -446,8 +418,8 @@ fn witnesses(
     reader: &mut Reader<'_>,
     laws: &[Law],
     witnesses: &[Witness],
-    #[cfg(feature = "construction-exercise")] triples: &[[Value; 3]],
-    #[cfg(feature = "construction-exercise")] structures: &mut Structures,
+    triples: &[[Value; 3]],
+    structures: &mut Structures,
 ) -> Result<(), Refusal> {
     let mark = reader.mark();
     reader.hold(map_bytes::<(Digest, u32, &[Value])>(witnesses.len()))?;
@@ -457,12 +429,10 @@ fn witnesses(
         reader.meter.reserve(entries)?;
         let witness = count(position);
         let law = at(laws, held.rule);
-        #[cfg(feature = "construction-exercise")]
         let read = count(structures.built.len());
         let earlier = |value: &Value| match *value {
             Value::Constant(_) => true,
             Value::Witness(other) => other < witness,
-            #[cfg(feature = "construction-exercise")]
             Value::Quoted(other) => other < read,
         };
         let fits = |law: &&Law| {
@@ -477,7 +447,6 @@ fn witnesses(
         if !listed.insert((law.identity, held.variable, &*held.frontier)) {
             return Err(ChaseFault::Twin { witness }.into());
         }
-        #[cfg(feature = "construction-exercise")]
         quoted(structures, triples, witness.saturating_add(1))?;
     }
     reader.rewind(mark);
@@ -549,7 +518,7 @@ fn replay<'a>(
     reader: &mut Reader<'_>,
     laws: &'a [Law],
     chase: &Chase,
-    #[cfg(feature = "construction-exercise")] structures: &mut Structures,
+    structures: &mut Structures,
     tables: &mut Tables<'_>,
 ) -> Result<Vec<Done<'a>>, Refusal> {
     let listed = bytes_of::<Done<'_>>(chase.steps.len());
@@ -582,7 +551,6 @@ fn replay<'a>(
                 if law.width != law.universals {
                     return Err(ChaseFault::Kind { step: position }.into());
                 }
-                #[cfg(feature = "construction-exercise")]
                 if !law.built.is_empty() {
                     return Err(ChaseFault::Kind { step: position }.into());
                 }
@@ -597,12 +565,7 @@ fn replay<'a>(
                 premises,
             } => {
                 let law = applied(reader, position, laws, *rule, substitution)?;
-                #[cfg(feature = "construction-exercise")]
                 if law.width == law.universals && law.built.is_empty() {
-                    return Err(ChaseFault::Kind { step: position }.into());
-                }
-                #[cfg(not(feature = "construction-exercise"))]
-                if law.width == law.universals {
                     return Err(ChaseFault::Kind { step: position }.into());
                 }
                 let pass = matched(reader, position, law, substitution, premises, &done)?;
@@ -616,7 +579,6 @@ fn replay<'a>(
                     pass: pass.saturating_add(1),
                 };
                 firing.creates(reader, *rule, witnesses, chase, &mut created)?;
-                #[cfg(feature = "construction-exercise")]
                 firing.builds(reader, structures)?;
                 Done::Fired(firing)
             }
@@ -639,7 +601,6 @@ fn replay<'a>(
         let witness = count(orphan);
         return Err(ChaseFault::Orphan { witness }.into());
     }
-    #[cfg(feature = "construction-exercise")]
     if let Some(unbuilt) = structures.built.iter().position(|&built| !built) {
         let quoted = count(unbuilt);
         return Err(ChaseFault::Unbuilt { quoted }.into());
@@ -811,7 +772,6 @@ impl Firing<'_> {
 
     /// Adds the triple terms that the head builds to the values of a firing.
     /// Each is one that the theory names or that the evidence lists.
-    #[cfg(feature = "construction-exercise")]
     fn builds(
         &mut self,
         reader: &mut Reader<'_>,
@@ -840,7 +800,7 @@ impl Firing<'_> {
     fn eligible(
         &self,
         reader: &mut Reader<'_>,
-        #[cfg(feature = "construction-exercise")] structures: &Structures,
+        structures: &Structures,
         tables: &Tables<'_>,
     ) -> Result<(), Refusal> {
         let step = self.step;
@@ -860,14 +820,10 @@ impl Firing<'_> {
         let mut binding: Vec<Option<Value>> = Vec::with_capacity(self.law.width);
         binding.extend(known.map(Some));
         let before = self.pass.saturating_sub(1);
-        if self.law.satisfied(
-            reader,
-            &mut binding,
-            before,
-            #[cfg(feature = "construction-exercise")]
-            structures,
-            tables,
-        )? {
+        if self
+            .law
+            .satisfied(reader, &mut binding, before, structures, tables)?
+        {
             return Err(ChaseFault::Satisfied { step }.into());
         }
         Ok(())
@@ -882,12 +838,11 @@ impl Law {
         reader: &mut Reader<'_>,
         binding: &mut Vec<Option<Value>>,
         limit: u32,
-        #[cfg(feature = "construction-exercise")] structures: &Structures,
+        structures: &Structures,
         tables: &Tables<'_>,
     ) -> Result<bool, Refusal> {
         binding.truncate(self.universals);
         binding.resize(self.width, None);
-        #[cfg(feature = "construction-exercise")]
         if !self.built.is_empty() {
             return self.built_satisfied(reader, binding, limit, structures, tables);
         }
@@ -900,7 +855,6 @@ impl Law {
     /// A triple term of known parts has one value. It is in no row when
     /// neither the theory nor the evidence has it. One with a part that is an
     /// existential variable is read from a row and compared by its parts.
-    #[cfg(feature = "construction-exercise")]
     fn built_satisfied(
         &self,
         reader: &mut Reader<'_>,
@@ -954,7 +908,7 @@ impl Law {
         &self,
         reader: &mut Reader<'_>,
         rule: u32,
-        #[cfg(feature = "construction-exercise")] structures: &Structures,
+        structures: &Structures,
         tables: &Tables<'_>,
     ) -> Result<(), Refusal> {
         reader.meter.reserve(self.width as u64)?;
@@ -965,7 +919,6 @@ impl Law {
         let mut binding = vec![None; self.width];
         let mut ways = Ways::open(&self.body, tables, u32::MAX);
         while let Some(latest) = ways.next(reader, &mut binding)? {
-            #[cfg(feature = "construction-exercise")]
             if !self.built.is_empty() {
                 reader.meter.reserve(self.width as u64)?;
                 let (mut known, mark) = (binding.clone(), reader.mark());
@@ -981,14 +934,7 @@ impl Law {
                 reader.meter.reserve(self.width as u64)?;
                 let mut known = binding.clone();
                 let next = latest.saturating_add(1);
-                if !self.satisfied(
-                    reader,
-                    &mut known,
-                    next,
-                    #[cfg(feature = "construction-exercise")]
-                    structures,
-                    tables,
-                )? {
+                if !self.satisfied(reader, &mut known, next, structures, tables)? {
                     return Err(ChaseFault::Active { rule }.into());
                 }
                 continue;

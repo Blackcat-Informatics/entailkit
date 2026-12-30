@@ -11,14 +11,11 @@ use alloc::vec::Vec;
 use entailkit_core::{
     Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes, total,
 };
-#[cfg(feature = "construction-exercise")]
-use entailkit_datalog::Construction;
-use entailkit_datalog::{Halt, Instance, Pattern};
-#[cfg(feature = "construction-exercise")]
-use entailkit_evidence::quoted_identity;
-use entailkit_evidence::{Meter, Mismatch, Unsupported, Value, Witness, witness_identity};
+use entailkit_datalog::{Construction, Halt, Instance, Pattern};
+use entailkit_evidence::{
+    Meter, Mismatch, Unsupported, Value, Witness, quoted_identity, witness_identity,
+};
 use entailkit_ir::PreparedTheory;
-#[cfg(feature = "construction-exercise")]
 use entailkit_ir::Rule;
 use entailkit_relations::{Probe, Records, Run, Slot, Solutions};
 
@@ -36,7 +33,6 @@ pub(crate) struct Law {
     head: Vec<Pattern>,
     /// The triple terms that the head builds. The head holds each as a
     /// variable after those of the rule.
-    #[cfg(feature = "construction-exercise")]
     built: Vec<Construction>,
 }
 
@@ -51,12 +47,7 @@ pub(crate) fn laws(
     let mut found = BTreeMap::new();
     for (position, rule) in (0_u32..).zip(theory.rules()) {
         meter.reserve(1)?;
-        #[cfg(feature = "construction-exercise")]
-        if rule.definite_head().is_some() || found.contains_key(&rule.identity) {
-            continue;
-        }
-        #[cfg(not(feature = "construction-exercise"))]
-        if rule.existentials == 0 || found.contains_key(&rule.identity) {
+        if theory.definite_head(rule).is_some() || found.contains_key(&rule.identity) {
             continue;
         }
         let width = rule.variables.len();
@@ -70,12 +61,8 @@ pub(crate) fn laws(
             }
             Ok(read)
         };
-        #[cfg(not(feature = "construction-exercise"))]
-        let (body, head) = (read(&rule.body)?, read(&rule.head)?);
-        #[cfg(feature = "construction-exercise")]
         let body = read(&rule.body)?;
-        #[cfg(feature = "construction-exercise")]
-        let (head, built) = if rule.constructions == 0 {
+        let (head, built) = if theory.constructions(rule)? == 0 {
             (read(&rule.head)?, Vec::new())
         } else {
             building(rule, instance, memory, meter)?
@@ -86,7 +73,6 @@ pub(crate) fn laws(
         let listed = lists_bytes::<u32>(1, width);
         memory.hold(sets.saturating_add(listed), meter)?;
         let (bound, used) = (variables(&body), variables(&head));
-        #[cfg(feature = "construction-exercise")]
         let used = parted(used, &built, memory, meter)?;
         let universals = rule.universals();
         if let Some(variable) = (0..universals).find(|variable| !bound.contains(variable)) {
@@ -101,7 +87,6 @@ pub(crate) fn laws(
             frontier: used.range(..universals).copied().collect(),
             body,
             head,
-            #[cfg(feature = "construction-exercise")]
             built,
         };
         found.insert(rule.identity, law);
@@ -113,7 +98,6 @@ pub(crate) fn laws(
 }
 
 /// Reads the head of a rule that builds triple terms, with those.
-#[cfg(feature = "construction-exercise")]
 fn building(
     rule: &Rule,
     instance: &mut Instance<'_>,
@@ -132,7 +116,6 @@ fn building(
 }
 
 /// Adds the variables that some triple terms are made of to those of a head.
-#[cfg(feature = "construction-exercise")]
 fn parted(
     mut used: BTreeSet<u32>,
     built: &[Construction],
@@ -169,7 +152,6 @@ pub(crate) struct Trigger<'a> {
     /// The id of the witness of each existential variable.
     pub(crate) witnesses: Vec<u32>,
     /// The id of each triple term that the head builds.
-    #[cfg(feature = "construction-exercise")]
     built: Vec<u32>,
 }
 
@@ -178,13 +160,11 @@ impl Trigger<'_> {
     fn value(&self, variable: u32) -> Option<u32> {
         let place = usize::try_from(variable).ok()?;
         let values = self.substitution.iter().chain(&self.witnesses);
-        #[cfg(feature = "construction-exercise")]
         let values = values.chain(&self.built);
         values.copied().nth(place)
     }
 
     /// The ids of the parts of a triple term that the head builds.
-    #[cfg(feature = "construction-exercise")]
     fn parts(&self, [subject, predicate, object]: Construction) -> Option<[u32; 3]> {
         let id = |slot| match slot {
             Slot::Constant(id) => Some(id),
@@ -292,7 +272,6 @@ impl Law {
                 substitution,
                 premises,
                 witnesses: Vec::with_capacity(self.width.saturating_sub(self.universals)),
-                #[cfg(feature = "construction-exercise")]
                 built: Vec::new(),
             });
         }
@@ -316,17 +295,13 @@ impl Law {
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
         meter.reserve(1)?;
-        #[cfg(feature = "construction-exercise")]
         let start = Solutions::start(self.width.saturating_add(self.built.len()), meter)?;
-        #[cfg(not(feature = "construction-exercise"))]
-        let start = Solutions::start(self.width, meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
         let bytes = start.memory();
         drop(start);
         meter.release(Quantity::Memory, bytes);
         // A triple term that has no id is in no row. A part that is a new
         // variable takes its value from each triple term that has the others.
-        #[cfg(feature = "construction-exercise")]
         for (variable, &parts) in (0_u32..).zip(&self.built) {
             if solutions.is_empty() {
                 break;
@@ -476,7 +451,6 @@ impl Fired {
             let trigger = active.get_mut(place).ok_or(fault)?;
             trigger.witnesses.push(id);
         }
-        #[cfg(feature = "construction-exercise")]
         let (identities, quoted) = {
             let number = u32::try_from(created.len()).map_err(|_overflow| fault)?;
             let next = first.checked_add(number).ok_or(fault)?;
@@ -495,10 +469,7 @@ impl Fired {
                 heads.push((place, atom));
             }
         }
-        #[cfg(feature = "construction-exercise")]
         instance.add_built(&identities, &quoted, &rows, meter)?;
-        #[cfg(not(feature = "construction-exercise"))]
-        instance.add(&identities, &rows, meter)?;
         let fired = active.iter().map(|trigger| {
             let values = trigger
                 .law
@@ -530,7 +501,6 @@ impl Fired {
 /// order of their identities, which are added to the list. Returns the new
 /// ones. Each rests on values of earlier passes and on the witnesses that the
 /// list opens with.
-#[cfg(feature = "construction-exercise")]
 fn build(
     active: &mut [Trigger<'_>],
     next: u32,

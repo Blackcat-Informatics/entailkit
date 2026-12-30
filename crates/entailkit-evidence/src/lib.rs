@@ -41,10 +41,9 @@ pub use certificate::{
     Argument, Block, BlockStep, Criterion, Placeholder, Position, Rank, Reach, SCHEDULE, Support,
     TerminationCertificate, Uncertain, source_identity,
 };
-#[cfg(feature = "construction-exercise")]
-pub use chase::quoted_identity;
 pub use chase::{
-    Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
+    Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, quoted_identity,
+    witness_identity,
 };
 pub use memory::source_size;
 pub use mismatch::Mismatch;

@@ -43,7 +43,6 @@ impl PartialEq for Literal<'_> {
 /// A term borrows its text. Comparing and formatting a triple term follow
 /// its nesting.
 #[derive(Debug, Clone, Copy, Eq)]
-#[cfg_attr(not(feature = "construction-exercise"), derive(PartialEq))]
 pub enum Term<'a> {
     /// An identifier.
     Iri(&'a str),
@@ -57,8 +56,8 @@ pub enum Term<'a> {
     /// A triple term with a blank node in place of a term inside it. It is
     /// equal to the triple term of the same content.
     ///
-    /// Only a build with the `construction-exercise` feature has this case.
-    #[cfg(feature = "construction-exercise")]
+    /// The output of the RDF and RDFS regimes states a created node inside a
+    /// triple term of the graph with this case.
     Built(Built<'a>),
 }
 
@@ -67,14 +66,12 @@ impl<'a> Term<'a> {
     pub(crate) const fn content(self) -> Option<Triple<'a>> {
         match self {
             Self::Triple(inner) => Some(*inner),
-            #[cfg(feature = "construction-exercise")]
             Self::Built(built) => Some(built.triple()),
             Self::Iri(_) | Self::Blank(_) | Self::Literal(_) => None,
         }
     }
 }
 
-#[cfg(feature = "construction-exercise")]
 impl PartialEq for Term<'_> {
     fn eq(&self, other: &Self) -> bool {
         match (*self, *other) {
@@ -94,10 +91,7 @@ impl PartialEq for Term<'_> {
 /// nests.
 ///
 /// It borrows the triple term it is made from, so it holds no nested value of
-/// its own at any depth.
-///
-/// Only a build with the `construction-exercise` feature has this type.
-#[cfg(feature = "construction-exercise")]
+/// its own at any depth. [`triple`](Self::triple) gives its content.
 #[derive(Debug, Clone, Copy)]
 pub struct Built<'a> {
     /// The content of the triple term it is made from.
@@ -110,7 +104,6 @@ pub struct Built<'a> {
     pub node: &'a str,
 }
 
-#[cfg(feature = "construction-exercise")]
 impl<'a> Built<'a> {
     /// The content of the triple term.
     #[must_use]
@@ -148,14 +141,12 @@ impl<'a> Built<'a> {
     }
 }
 
-#[cfg(feature = "construction-exercise")]
 impl PartialEq for Built<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.triple() == other.triple()
     }
 }
 
-#[cfg(feature = "construction-exercise")]
 impl Eq for Built<'_> {}
 
 /// An RDF 1.2 triple, or the content of a triple term.

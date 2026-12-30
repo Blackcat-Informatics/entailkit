@@ -10,8 +10,6 @@ use alloc::vec::Vec;
 use core::fmt::{self, Write as _};
 use core::mem::take;
 
-#[cfg(not(feature = "construction-exercise"))]
-use entailkit_core::gather_bytes;
 use entailkit_core::{
     Diagnostic, HandleError, Kind, Quantity, Scratch, SourcePath, SourceRef, bytes_of, entered,
     grow, map_bytes,
@@ -31,7 +29,6 @@ use crate::output::is_reserved;
 use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member, is_recognized};
 
 mod datatype;
-#[cfg(feature = "construction-exercise")]
 mod rebuild;
 pub use datatype::Boundary;
 use datatype::Values;
@@ -644,9 +641,8 @@ impl<'a, 'm> Reader<'a, 'm> {
         Ok(())
     }
 
-    /// States what the rules read of the terms of the graph. A term has a node
-    /// when it is an object of a triple of the graph. One that is only inside a
-    /// triple term has one when the build has rules that put it in its place.
+    /// States what the rules read of the terms of the graph, those inside a
+    /// triple term included.
     fn objects(&mut self, profile: Profile) -> Result<(), Fault> {
         let literals = profile.reads(Relation::Literal);
         let quoted = profile.reads(Relation::TripleTerm);
@@ -655,13 +651,6 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         self.meter.reserve(self.terms.len() as u64)?;
         let mark = self.memory.held();
-        #[cfg(not(feature = "construction-exercise"))]
-        let objects: BTreeSet<TermRef> = {
-            self.meter.reserve(self.rows.len() as u64)?;
-            self.memory
-                .hold(gather_bytes::<TermRef>(self.rows.len()), self.meter)?;
-            self.rows.iter().map(|&[_, _, object]| object).collect()
-        };
         let mut stated = Vec::new();
         for (name, term) in &self.terms {
             let datatype = match term {
@@ -671,16 +660,11 @@ impl<'a, 'm> Reader<'a, 'm> {
                 term if quoted && content(*term).is_some() => None,
                 _ => continue,
             };
-            let constant = self.constants.get(name);
-            #[cfg(not(feature = "construction-exercise"))]
-            let constant = constant.filter(|held| objects.contains(held));
-            if let Some(&constant) = constant {
+            if let Some(&constant) = self.constants.get(name) {
                 self.memory.grow(&mut stated, 1, self.meter)?;
                 stated.push((constant, datatype));
             }
         }
-        #[cfg(not(feature = "construction-exercise"))]
-        drop(objects);
         let listed = self.memory.held().saturating_sub(mark);
         for (constant, datatype) in stated {
             if let Some(datatype) = datatype {
@@ -723,7 +707,6 @@ impl<'a, 'm> Reader<'a, 'm> {
         for clause in profile.clauses() {
             self.law(clause)?;
         }
-        #[cfg(feature = "construction-exercise")]
         self.rebuild(profile)?;
         Ok(())
     }
@@ -956,7 +939,6 @@ fn object(
 pub(crate) const fn content(term: Term<'_>) -> Option<Triple<'_>> {
     match term {
         Term::Triple(inner) => Some(*inner),
-        #[cfg(feature = "construction-exercise")]
         Term::Built(built) => Some(built.triple()),
         Term::Iri(_) | Term::Blank(_) | Term::Literal(_) => None,
     }
@@ -1036,9 +1018,7 @@ fn spell(term: Term<'_>, text: &mut dyn Spelled) -> fmt::Result {
                 "",
             )
         }
-        Term::Triple(_) => text.write_char('t'),
-        #[cfg(feature = "construction-exercise")]
-        Term::Built(_) => text.write_char('t'),
+        Term::Triple(_) | Term::Built(_) => text.write_char('t'),
     }
 }
 

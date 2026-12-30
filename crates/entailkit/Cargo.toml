@@ -32,15 +32,10 @@ entailkit-rdf = { workspace = true }
 entailkit-theories = { workspace = true }
 
 [features]
-# Builds the constructions of triple terms, the created nodes inside a triple
-# term under RDF and RDFS, and their tests. The feature is experimental, so no
-# other package enables it.
+# Lets a draft state the name of a triple term, and builds the tests of
+# constructions. The feature is experimental, so no other package enables it.
 construction-exercise = [
-    "entailkit-chase/construction-exercise",
-    "entailkit-core/construction-exercise",
     "entailkit-datalog/construction-exercise",
-    "entailkit-entailment/construction-exercise",
-    "entailkit-evidence/construction-exercise",
     "entailkit-ir/construction-exercise",
     "entailkit-kernel/construction-exercise",
 ]

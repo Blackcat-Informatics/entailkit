@@ -11,9 +11,7 @@ use entailkit_core::{Digest, Quantity, Scratch, bytes_of, key_bytes, lists_bytes
 use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
 use entailkit_ir::{PreparedTheory, Sign};
-use entailkit_rdf::Term;
-#[cfg(feature = "construction-exercise")]
-use entailkit_rdf::Triple;
+use entailkit_rdf::{Term, Triple};
 use entailkit_terms::{SymbolId, Term as Stored, TermError, TermId};
 
 use crate::output::{Node, Triples, label, shared};
@@ -222,7 +220,6 @@ impl<'a> Program<'a> {
                 }
             }
         }
-        #[cfg(feature = "construction-exercise")]
         reading.built(chase, meter)?;
         for table in &chase.tables {
             if (table.sign, table.relation) != (Sign::Positive, reading.relation) {
@@ -331,7 +328,6 @@ impl<'p, 'a> Reading<'p, 'a> {
 
     /// Reads each triple term that the rules built. The images of a triple
     /// term of the graph name it, and the parts say where its new node is.
-    #[cfg(feature = "construction-exercise")]
     fn built(&mut self, chase: &Chase, meter: &mut dyn Meter) -> Result<(), Halt> {
         let count = chase.quoted.len();
         let mut scratch = Scratch::default();
@@ -391,7 +387,6 @@ impl<'p, 'a> Reading<'p, 'a> {
         match (subject, predicate) {
             (Node::Given(Term::Literal(_)), _) => withheld.literal_subject += 1,
             (Node::Given(term), _) if content(term).is_some() => withheld.triple_term_subject += 1,
-            #[cfg(feature = "construction-exercise")]
             (Node::Built(..), _) => withheld.triple_term_subject += 1,
             (subject, Node::Given(Term::Iri(predicate))) => {
                 let object = self.node(object, meter)?;
@@ -412,7 +407,6 @@ impl<'p, 'a> Reading<'p, 'a> {
                 Node::Blank(at(&self.labels, witness).ok_or(FOREIGN)?.clone())
             }
             // Each triple term that a rule built is known before the rows.
-            #[cfg(feature = "construction-exercise")]
             Value::Quoted(_) => return Err(FOREIGN),
             Value::Constant(term) => {
                 let term = self.program.rdf_term(self.theory, term)?.ok_or(FOREIGN)?;
