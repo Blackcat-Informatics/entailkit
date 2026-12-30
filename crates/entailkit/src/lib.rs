@@ -125,10 +125,10 @@ pub mod entailment {
 }
 pub use entailkit_evidence::{
     Argument, Block, BlockStep, Body, Charge, Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable,
-    Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, Information,
-    Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach, SCHEDULE, Spend,
-    Step, Stop, Support, Table, TerminationCertificate, Uncertain, Unsupported, Value, Witness,
-    Work,
+    Closure, Completeness, Criterion, Derivation, Evaluation, Evidence, Explanation, HeadPlace,
+    Information, Interpretation, Mismatch, Placeholder, Position, Preservation, Rank, Reach,
+    SCHEDULE, Spend, Step, Stop, Support, Table, TerminationCertificate, Trace, Uncertain,
+    Unsupported, Value, Witness, Work,
 };
 pub use entailkit_ir::{
     Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,

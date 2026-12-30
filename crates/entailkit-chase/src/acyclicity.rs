@@ -26,7 +26,7 @@ use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
 use crate::cycles::Steps;
-use crate::joint;
+use crate::{joint, superweak};
 
 /// Searches for a certificate that the chase of the rules of a theory ends,
 /// and binds it to the asserted claims of the selected scopes.
@@ -35,9 +35,12 @@ use crate::joint;
 /// it finds the same argument, and the certificate names another source.
 ///
 /// The criteria are tried in one order, and the certificate is stated under
-/// the first that the rules satisfy: weak acyclicity, joint acyclicity and
-/// restricted joint acyclicity, all over positions refined by constants.
-/// Each covers every theory that one before it covers.
+/// the first that the rules satisfy: weak acyclicity, joint acyclicity,
+/// restricted joint acyclicity and super-weak acyclicity. The first three
+/// are over positions refined by constants, and each covers every theory
+/// that one before it covers. The last is over the atoms of the rules. It
+/// covers every jointly acyclic theory, and neither it nor the restricted
+/// criterion covers all that the other does.
 ///
 /// The whole theory is read and no question, because a certificate about
 /// some of the rules does not hold for all of them. The proposal is checked
@@ -81,9 +84,12 @@ pub fn certify(
         meter: &mut aside,
         memory,
     };
-    let argument = match weak(theory, desk)? {
-        Some(argument) => argument,
-        None => joint::argue(theory, desk)?,
+    let argument = if let Some(argument) = weak(theory, desk)? {
+        argument
+    } else if let Some(argument) = joint::argue(theory, desk)? {
+        argument
+    } else {
+        superweak::argue(theory, desk)?
     };
     let certificate = TerminationCertificate {
         law: 0,

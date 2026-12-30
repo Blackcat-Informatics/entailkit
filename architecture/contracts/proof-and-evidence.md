@@ -87,6 +87,10 @@ By induction on the steps of a chase, a witness stands only at positions of its 
 
 [The schedule](../calculi/datalog-and-chase.md#certification) then never fires the blocked rule with that value.
 
+**Super-weak acyclicity.** The argument is one trace for each existential variable of the rules: a set of head places and a rank. A head place is an operand of one atom in the head of a rule, named by the rule, the atom and the operand. The obligations are those of joint acyclicity, with head places for the positions of a reach. A trace covers a universal variable of a rule when each body literal that holds the variable, at each operand where it does, meets an atom of the trace at that operand. Two atoms meet when they have one sign and one relation and some row is an instance of both. The kernel decides this from the two atoms by its own procedure and not by that of the analysis. The variables of the two are apart. An existential variable of the head stands for a term over the variables that its rule shares between body and head.
+
+By induction on the steps of a chase, each row that holds a witness is an instance of a head atom that its trace names. The rest of the argument is that of joint acyclicity.
+
 The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
 ## Chase

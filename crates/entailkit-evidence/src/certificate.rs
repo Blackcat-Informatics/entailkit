@@ -22,6 +22,8 @@ const REACH: u64 = 12;
 const PLACE: u64 = 13;
 const BLOCK: u64 = 14;
 const BLOCK_STEP: u64 = 15;
+const TRACE: u64 = 17;
+const HEAD_PLACE: u64 = 18;
 
 /// The schedule a certificate is stated for and a chase follows.
 ///
@@ -48,6 +50,11 @@ pub enum Criterion {
     /// Joint acyclicity that leaves out the firings which the schedule
     /// [`SCHEDULE`] never makes, because the head holds already.
     RestrictedJointAcyclicity,
+    /// Super-weak acyclicity: joint acyclicity over the atoms of the rules
+    /// in place of positions. A value is followed from a head atom to a body
+    /// literal only where one row can be an instance of both, with each
+    /// witness distinct from every value it is created for.
+    SuperWeakAcyclicity,
 }
 
 impl Criterion {
@@ -58,6 +65,7 @@ impl Criterion {
             Self::WeakAcyclicity => "weak-acyclicity",
             Self::JointAcyclicity => "joint-acyclicity",
             Self::RestrictedJointAcyclicity => "restricted-joint-acyclicity",
+            Self::SuperWeakAcyclicity => "super-weak-acyclicity",
         }
     }
 
@@ -67,7 +75,10 @@ impl Criterion {
     #[must_use]
     pub const fn law(self) -> u32 {
         match self {
-            Self::WeakAcyclicity | Self::JointAcyclicity | Self::RestrictedJointAcyclicity => 1,
+            Self::WeakAcyclicity
+            | Self::JointAcyclicity
+            | Self::RestrictedJointAcyclicity
+            | Self::SuperWeakAcyclicity => 1,
         }
     }
 }
@@ -112,6 +123,33 @@ pub struct Reach {
     pub variable: u32,
     /// The positions at which a head writes a witness of the variable.
     pub positions: Box<[Position]>,
+    /// A bound on the number of witnesses that a witness of the variable
+    /// rests on, one on another.
+    pub rank: u32,
+}
+
+/// A place at which a head writes a value: an operand of one of its atoms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HeadPlace {
+    /// The position of the rule in the theory.
+    pub rule: u32,
+    /// The position of the atom in the head of the rule.
+    pub atom: u32,
+    /// The operand of the atom.
+    pub slot: u32,
+}
+
+/// Where the rules write the witnesses of one existential variable, and the
+/// place of the variable in the order of the existential variables.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trace {
+    /// The position of the rule in the theory.
+    pub rule: u32,
+    /// The ordinal of the variable among the existential variables of the
+    /// rule.
+    pub variable: u32,
+    /// The places at which a head writes a witness of the variable.
+    pub places: Box<[HeadPlace]>,
     /// A bound on the number of witnesses that a witness of the variable
     /// rests on, one on another.
     pub rank: u32,
@@ -220,6 +258,18 @@ pub enum Argument {
         /// The firings that never happen.
         blocks: Box<[Block]>,
     },
+    /// [`Criterion::SuperWeakAcyclicity`]: where the rules write the
+    /// witnesses of each existential variable.
+    ///
+    /// The places of a variable hold those of its own rule. They are closed
+    /// under every rule: when each body literal that holds some variable can
+    /// read it from a row written at one of the places, those at which the
+    /// head writes that variable are among them, and each existential
+    /// variable of the rule has a greater rank than the witness. A row can
+    /// be read so when the head atom and the literal have a common instance.
+    /// A witness is a term over the values its rule was fired with, so it is
+    /// none of these values, no constant and no witness of another variable.
+    SuperWeak(Box<[Trace]>),
 }
 
 /// The identity of what a chase starts from: the snapshot of a theory and
@@ -276,12 +326,13 @@ impl TerminationCertificate {
             Argument::Ranks(_) => Criterion::WeakAcyclicity,
             Argument::Joint(_) => Criterion::JointAcyclicity,
             Argument::Restricted { .. } => Criterion::RestrictedJointAcyclicity,
+            Argument::SuperWeak(_) => Criterion::SuperWeakAcyclicity,
         }
     }
 
     /// The number of entries a reader of the certificate reads: one for
-    /// each rank, reach, position, block and step, and one for each
-    /// constant, value and row these name.
+    /// each rank, reach, position, block, step, trace and place, and one for
+    /// each constant, value and row these name.
     #[must_use]
     pub fn entries(&self) -> usize {
         let sites = |reaches: &[Reach]| {
@@ -304,6 +355,7 @@ impl TerminationCertificate {
                 let heads = heads.map(|block| 1 + block.values.len() + block.head.len());
                 sites(reaches) + steps.chain(heads).sum::<usize>()
             }
+            Argument::SuperWeak(traces) => traces.iter().map(|trace| 1 + trace.places.len()).sum(),
         }
     }
 
@@ -334,6 +386,9 @@ impl TerminationCertificate {
             Argument::Restricted { reaches, blocks } => {
                 set(&digests(reaches, |reach| reached(theory, reach))?, key);
                 set(&digests(blocks, |block| blocked(theory, block))?, key);
+            }
+            Argument::SuperWeak(traces) => {
+                set(&digests(traces, |trace| traced(theory, trace))?, key);
             }
         }
         Ok(())
@@ -395,6 +450,23 @@ fn reached(theory: &PreparedTheory, reach: &Reach) -> Result<Digest, Mismatch> {
     Ok(entry.finish().digest())
 }
 
+/// The digest of a trace.
+fn traced(theory: &PreparedTheory, trace: &Trace) -> Result<Digest, Mismatch> {
+    let mut entry = opened(TRACE);
+    entry.digest(&named(theory, trace.rule)?.identity);
+    entry.uint(u64::from(trace.variable));
+    entry.uint(u64::from(trace.rank));
+    let written = |place: &HeadPlace| {
+        let mut entry = opened(HEAD_PLACE);
+        entry.digest(&named(theory, place.rule)?.identity);
+        entry.uint(u64::from(place.atom));
+        entry.uint(u64::from(place.slot));
+        Ok(entry.finish().digest())
+    };
+    set(&digests(&trace.places, written)?, &mut entry);
+    Ok(entry.finish().digest())
+}
+
 /// The digest of a block. The digest of a step covers those of the steps it
 /// rests on, so the order of the steps does not change it.
 fn blocked(theory: &PreparedTheory, block: &Block) -> Result<Digest, Mismatch> {
@@ -453,8 +525,10 @@ fn rest(steps: &[Digest], rows: &[Support], entry: &mut KeyWriter) -> Result<(),
 
 /// The first obligation that a termination certificate fails.
 ///
-/// An entry is named by its position in the ranks, in the reaches or in the
-/// blocks, and a rule by its position in the theory.
+/// An entry is named by its position in the ranks, in the reaches, in the
+/// blocks or in the traces, and a rule by its position in the theory. The
+/// trace of a super-weak argument is a reach here, and its places are the
+/// positions of the reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Uncertain {
     /// The certificate is stated under another version of its criterion.

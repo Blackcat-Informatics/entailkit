@@ -47,7 +47,7 @@ which a theory is declared.
 
 A theory with an existential rule is answered by a restricted chase of the
 whole theory. The chase runs only when a checked certificate shows that it
-ends, under one of three criteria, and other theories are refused before the first
+ends, under one of four criteria, and other theories are refused before the first
 pass. The checker accepts the whole closure or none of it, and only an
 accepted closure says that an atom does not follow. A stopped chase is
 resumed from its last whole step over the scopes it began with. No

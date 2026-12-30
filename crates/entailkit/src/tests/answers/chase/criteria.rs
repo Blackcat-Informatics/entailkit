@@ -34,7 +34,7 @@ pub(super) const MUTUAL: [&str; 2] = ["p x > r x y, p y", "r x y > r y x"];
 
 /// The criterion of some rules, whose certificate the kernel accepts, or
 /// `None` for rules that no criterion covers.
-fn criterion(rules: &[&str]) -> Option<Criterion> {
+pub(super) fn criterion(rules: &[&str]) -> Option<Criterion> {
     let (theory, _) = stated(rules, &[], &[]);
     match certify(&theory, &[], &mut ledger()) {
         Ok(certificate) => {
@@ -81,17 +81,17 @@ fn each_criterion_covers_rules_that_the_one_before_does_not() {
     }
 }
 
-fn constant(name: &str) -> Named {
+pub(super) fn constant(name: &str) -> Named {
     Named::Constant(name.into())
 }
 
-fn row(relation: &str, values: &[&Named]) -> (String, Vec<Named>) {
+pub(super) fn row(relation: &str, values: &[&Named]) -> (String, Vec<Named>) {
     let values = values.iter().map(|&value| value.clone());
     (relation.into(), values.collect())
 }
 
 /// The rows of the checked chase of some rules and facts.
-fn chased(rules: &[&str], facts: &[&str]) -> (Criterion, Rows) {
+pub(super) fn chased(rules: &[&str], facts: &[&str]) -> (Criterion, Rows) {
     let (theory, queries) = stated(rules, facts, &["c a"]);
     let report = ask(&theory, queries[0]);
     assert_eq!(report.evaluation, Evaluation::Completed);
@@ -146,7 +146,7 @@ fn forged(
     let (mut reaches, mut blocks) = match &certificate.argument {
         Argument::Joint(reaches) => (reaches.to_vec(), Vec::new()),
         Argument::Restricted { reaches, blocks } => (reaches.to_vec(), blocks.to_vec()),
-        Argument::Ranks(_) => panic!("expected reaches"),
+        Argument::Ranks(_) | Argument::SuperWeak(_) => panic!("expected reaches"),
     };
     change(&mut reaches, &mut blocks);
     forged.argument = match &certificate.argument {

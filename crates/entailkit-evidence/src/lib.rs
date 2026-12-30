@@ -38,8 +38,8 @@ mod result;
 mod work;
 
 pub use certificate::{
-    Argument, Block, BlockStep, Criterion, Placeholder, Position, Rank, Reach, SCHEDULE, Support,
-    TerminationCertificate, Uncertain, source_identity,
+    Argument, Block, BlockStep, Criterion, HeadPlace, Placeholder, Position, Rank, Reach, SCHEDULE,
+    Support, TerminationCertificate, Trace, Uncertain, source_identity,
 };
 pub use chase::{
     Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,

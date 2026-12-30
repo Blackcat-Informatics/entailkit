@@ -18,6 +18,7 @@ use super::super::budget::{answer, attempt, open, rejected, scopes};
 use super::super::recursion::resumed;
 use super::super::{WIDE, asked, capped, engine, investigate, prepared};
 use super::criteria::MUTUAL;
+use super::superweak::DIAGONAL;
 use super::{Text, closure, ledger, stated};
 use crate::held::{Chased, Held};
 use crate::{
@@ -39,12 +40,18 @@ pub(super) fn survey(query: QueryRef) -> Request {
     asked(query, &["survey"], WIDE.steps)
 }
 
-/// A theory whose certificate holds ranks, and one whose certificate holds
-/// blocks and takes a search over pairs of rules, each with a request.
-fn chases() -> [(PreparedTheory, Request); 2] {
+/// A theory whose certificate holds ranks, one whose certificate holds blocks
+/// and takes a search over pairs of rules, and one whose certificate holds
+/// traces and follows a search that found no block, each with a request.
+fn chases() -> [(PreparedTheory, Request); 3] {
     let (ranked, asks) = stated(&RULES, &FACTS, &["e a"]);
     let (blocked, others) = stated(&MUTUAL, &["p a", "p b"], &["r a b"]);
-    [(ranked, survey(asks[0])), (blocked, survey(others[0]))]
+    let (traced, last) = stated(&DIAGONAL, &["p a", "p b"], &["r a b"]);
+    [
+        (ranked, survey(asks[0])),
+        (blocked, survey(others[0])),
+        (traced, survey(last[0])),
+    ]
 }
 
 fn work(report: &Report) -> u64 {
@@ -52,8 +59,8 @@ fn work(report: &Report) -> u64 {
 }
 
 /// The ceilings below some work that a test stops at: every one for a short
-/// attempt, and one in eleven for the certificate with blocks, whose search
-/// takes most of the steps.
+/// attempt, and one in eleven for a long one, whose search for blocks takes
+/// most of the steps.
 fn below(work: u64) -> impl Iterator<Item = u64> {
     (0..work).step_by(if work < 1024 { 1 } else { 11 })
 }
@@ -66,13 +73,26 @@ fn chased(held: &mut Continuation) -> &mut Chased {
     }
 }
 
-/// The attempt under half of the work that the whole chase needs.
+/// The attempt that stops with an open chase under half of the work that the
+/// whole chase needs. Where the certification takes that half, the ceiling is
+/// halfway from there to the whole, and so on.
 pub(super) fn halfway(theory: &PreparedTheory, request: &Request) -> Continuation {
-    let whole = investigate(theory, request);
-    let report = investigate(theory, &capped(request, work(&whole) / 2));
-    let mut held = report.continuation.unwrap();
-    assert!(chased(&mut held).state.begun());
-    held
+    let whole = work(&investigate(theory, request));
+    let mut steps = whole / 2;
+    while steps + 1 < whole {
+        let report = investigate(theory, &capped(request, steps));
+        let held = report.continuation.unwrap();
+        if let Held::Chase {
+            chased: Some(chased),
+            ..
+        } = &held.state
+            && chased.state.begun()
+        {
+            return held;
+        }
+        steps += (whole - steps) / 2;
+    }
+    panic!("no ceiling stops with an open chase")
 }
 
 /// INVARIANT: a chase that stops at a ceiling below its work decides
@@ -369,7 +389,7 @@ fn a_stop_in_the_certification_refuses_no_theory() {
     let refused = investigate(&theory, &survey(queries[0]));
     let part = Unsupported::Uncertified { rule: 0 };
     assert_eq!(refused.evaluation, Evaluation::Unsupported(part));
-    let [_, (blocked, request)] = chases();
+    let [_, (blocked, request), _] = chases();
     let mut stops = Vec::new();
     for (theory, request) in [(theory, survey(queries[0])), (blocked, request)] {
         let whole = investigate(&theory, &request);
@@ -468,7 +488,7 @@ fn a_chase_does_not_continue_elsewhere() {
 /// the passes and leave the fault to the check of the evidence.
 #[test]
 fn a_damaged_certificate_ends_a_resumed_chase_before_any_pass() {
-    let [(theory, request), (other, _)] = chases();
+    let [(theory, request), (other, _), _] = chases();
     let held = halfway(&theory, &request);
     let damaged = |change: &dyn Fn(&mut crate::TerminationCertificate)| {
         let mut damaged = held.try_clone().unwrap();
@@ -503,7 +523,7 @@ fn a_damaged_certificate_ends_a_resumed_chase_before_any_pass() {
 /// without the check would return a chase that leaves every claim out.
 #[test]
 fn a_direct_call_refuses_the_passes_of_another_preparation() {
-    let [ours, theirs] = chases();
+    let [ours, theirs, _] = chases();
     let run = |(theory, request): &(PreparedTheory, Request), names: &[&str], state: &mut State| {
         let premises = names.iter().map(|name| theory.scope(name).unwrap());
         let premises: Vec<_> = premises.collect();

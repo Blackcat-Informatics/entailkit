@@ -17,7 +17,8 @@ use entailkit_ir::Sign;
 use entailkit_terms::TermId;
 
 use crate::certificate::{
-    Argument, Block, BlockStep, Placeholder, Position, Rank, Reach, Support, TerminationCertificate,
+    Argument, Block, BlockStep, HeadPlace, Placeholder, Position, Rank, Reach, Support,
+    TerminationCertificate, Trace,
 };
 use crate::chase::{Chase, ChaseRow, ChaseStep, ChaseTable, Value, Witness};
 use crate::proof::{Body, Closure, Derivation, Evidence, Explanation, Interpretation, Step, Table};
@@ -152,6 +153,10 @@ impl Argument {
             Self::Restricted { reaches, blocks } => {
                 let blocked = blocks.iter().map(Block::memory);
                 reached(reaches) + bytes_of::<Block>(blocks.len()) + blocked.sum::<u64>()
+            }
+            Self::SuperWeak(traces) => {
+                let places = traces.iter().map(|trace| trace.places.len()).sum();
+                bytes_of::<Trace>(traces.len()) + bytes_of::<HeadPlace>(places)
             }
         }
     }

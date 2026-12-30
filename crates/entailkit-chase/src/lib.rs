@@ -42,6 +42,7 @@ mod blocks;
 mod cycles;
 mod evidence;
 mod joint;
+mod superweak;
 mod triggers;
 
 use alloc::vec::Vec;

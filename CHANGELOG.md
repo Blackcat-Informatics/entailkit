@@ -5,6 +5,12 @@
 
 ## 0.1.2
 
+- A chase also runs under super-weak acyclicity, which compares whole atoms
+  in place of positions. It is tried after the other three criteria, so a
+  theory that they cover keeps its certificate and its identity.
+  `Argument::SuperWeak` holds a `Trace` for each existential variable, with
+  the operands of the head atoms as `HeadPlace`. An exhaustive match on
+  `Argument` needs an arm for it.
 - `Engine::materialize_rif` closes a graph under definite rules of RIF
   Core over frames, which the caller states as `RifRules`. The report
   counts the conclusions of each rule by its position, and

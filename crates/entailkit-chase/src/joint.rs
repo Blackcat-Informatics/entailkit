@@ -10,110 +10,202 @@
 //! needs the one of the reach. The rules are jointly acyclic when no
 //! existential variable needs itself. The restricted criterion skips a rule
 //! for a variable that a block covers.
+//!
+//! The walk is over any kind of place. Joint acyclicity takes positions, and
+//! the module `superweak` takes the atoms of the rules.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use entailkit_core::{bytes_of, lists_bytes, map_bytes};
 use entailkit_datalog::Halt;
-use entailkit_evidence::{Argument, Block, Mismatch, Position, Reach, Unsupported};
-use entailkit_ir::{PreparedTheory, Rule};
+use entailkit_evidence::{Argument, Block, Mismatch, Position, Reach};
+use entailkit_ir::{PreparedTheory, Rule, SignedAtom};
 use entailkit_terms::TermId;
 
 use crate::acyclicity::{Content, Desk, Slot, compatible, content, places};
 use crate::blocks::{self, Firing};
 use crate::cycles::Steps;
 
-/// A variable that a body and its head share, with its positions in each.
-#[derive(Default)]
-struct Shared {
-    read: Vec<Position>,
-    written: Vec<Position>,
+/// A place that a variable stands at in an atom of a rule.
+pub(crate) trait Place: Clone + Ord {
+    /// The slot of the signed relation of the atom.
+    fn slot(&self) -> Slot;
+
+    /// The bytes that a copy requests.
+    fn boxed(&self) -> u64;
+
+    /// Whether some row can be written at this place of a head and read at
+    /// a place of a body.
+    fn feeds(&self, read: &Self, desk: &mut Desk<'_>) -> Result<bool, Halt>;
 }
 
-/// The positions of a rule.
-struct Law<'a> {
+impl Place for Position {
+    fn slot(&self) -> Slot {
+        (self.sign, self.relation, self.slot)
+    }
+
+    fn boxed(&self) -> u64 {
+        bytes_of::<Option<TermId>>(self.constants.len())
+    }
+
+    fn feeds(&self, read: &Self, desk: &mut Desk<'_>) -> Result<bool, Halt> {
+        let width = self.constants.len() as u64;
+        desk.meter.reserve(width.saturating_add(1))?;
+        Ok(compatible(self, read))
+    }
+}
+
+/// A variable that a body and its head share, with its places in each.
+struct Shared<P> {
+    read: Vec<P>,
+    written: Vec<P>,
+}
+
+impl<P> Default for Shared<P> {
+    fn default() -> Self {
+        Self {
+            read: Vec::new(),
+            written: Vec::new(),
+        }
+    }
+}
+
+/// The places of a rule.
+struct Law<'a, P> {
     position: u32,
     rule: &'a Rule,
     /// The shared variables in order.
-    shared: BTreeMap<u32, Shared>,
-    /// The positions of each existential variable in order.
-    created: Vec<Vec<Position>>,
+    shared: BTreeMap<u32, Shared<P>>,
+    /// The places of each existential variable in order.
+    created: Vec<Vec<P>>,
 }
 
 /// The rules with the shared variables that read each slot.
-struct Analysis<'a> {
+pub(crate) struct Analysis<'a, P> {
     theory: &'a PreparedTheory,
-    laws: Vec<Law<'a>>,
+    laws: Vec<Law<'a, P>>,
     readers: BTreeMap<Slot, BTreeSet<(usize, u32)>>,
 }
 
-/// The positions of a reach by slot.
-type Sites = BTreeMap<Slot, BTreeSet<Position>>;
+/// The places of a reach by slot.
+type Sites<P> = BTreeMap<Slot, BTreeSet<P>>;
 
 /// The reach of one existential variable, with the rules that create a
 /// witness for one of its witnesses.
-struct Reached {
-    sites: Sites,
+struct Reached<P> {
+    sites: Sites<P>,
     needed: Vec<usize>,
 }
 
-const fn slot(position: &Position) -> Slot {
-    (position.sign, position.relation, position.slot)
+/// The finished reach of one existential variable.
+pub(crate) struct Found<P> {
+    pub(crate) rule: u32,
+    pub(crate) variable: u32,
+    pub(crate) places: Sites<P>,
+    pub(crate) rank: u32,
 }
 
 /// Argues that the rules are jointly acyclic, or that they are once the
-/// firings that never happen are left out.
-pub(crate) fn argue(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Argument, Halt> {
-    let analysis = Analysis::read(theory, desk)?;
+/// firings that never happen are left out. Returns `None` for rules that
+/// neither criterion covers.
+pub(crate) fn argue(
+    theory: &PreparedTheory,
+    desk: &mut Desk<'_>,
+) -> Result<Option<Argument>, Halt> {
+    let start = desk.memory.held();
+    let read = |_: u32, rule: &Rule, atoms: &[SignedAtom], desk: &mut Desk<'_>| {
+        places(theory, rule, atoms, desk)
+    };
+    let analysis = Analysis::read(theory, read, desk)?;
     let mark = desk.memory.held();
-    if let Ok(reaches) = analysis.reaches(None, desk)? {
-        return Ok(Argument::Joint(reaches.into()));
+    if let Ok(found) = analysis.reaches(None, desk)? {
+        let reaches = listed(theory, found, desk)?;
+        return Ok(Some(Argument::Joint(reaches.into())));
     }
     desk.memory.rewind(mark, desk.meter);
     let mut blocks = Vec::new();
-    match analysis.reaches(Some(&mut blocks), desk)? {
-        Ok(reaches) => {
-            // The list of blocks moves to a space of its own number.
-            desk.memory
-                .hold(bytes_of::<Block>(blocks.len()), desk.meter)?;
-            Ok(Argument::Restricted {
-                reaches: reaches.into(),
-                blocks: blocks.into(),
-            })
-        }
-        Err(rule) => Err(Unsupported::Uncertified { rule }.into()),
+    if let Ok(found) = analysis.reaches(Some(&mut blocks), desk)? {
+        let reaches = listed(theory, found, desk)?;
+        // The list of blocks moves to a space of its own number.
+        desk.memory
+            .hold(bytes_of::<Block>(blocks.len()), desk.meter)?;
+        return Ok(Some(Argument::Restricted {
+            reaches: reaches.into(),
+            blocks: blocks.into(),
+        }));
     }
+    drop((analysis, blocks));
+    desk.memory.rewind(start, desk.meter);
+    Ok(None)
 }
 
-impl<'a> Analysis<'a> {
-    fn read(theory: &'a PreparedTheory, desk: &mut Desk<'_>) -> Result<Self, Halt> {
-        let listed = bytes_of::<Law<'_>>(theory.rules().len());
+/// The reaches of a certificate, each with its positions in the order of
+/// their content.
+fn listed(
+    theory: &PreparedTheory,
+    found: Vec<Found<Position>>,
+    desk: &mut Desk<'_>,
+) -> Result<Vec<Reach>, Halt> {
+    desk.memory
+        .hold(bytes_of::<Reach>(found.len()), desk.meter)?;
+    let mut reaches = Vec::with_capacity(found.len());
+    for found in found {
+        let number = found.places.values().map(BTreeSet::len).sum();
+        let listed = bytes_of::<(Content, Position, Position)>(number);
+        desk.memory.hold(listed, desk.meter)?;
+        let mut positions = Vec::with_capacity(number);
+        for position in found.places.into_values().flatten() {
+            positions.push((content(theory, &position, desk)?, position));
+        }
+        positions.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+        let positions = positions.into_iter().map(|(_, position)| position);
+        reaches.push(Reach {
+            rule: found.rule,
+            variable: found.variable,
+            positions: positions.collect(),
+            rank: found.rank,
+        });
+    }
+    Ok(reaches)
+}
+
+impl<'a, P: Place> Analysis<'a, P> {
+    /// Reads the rules of a theory, with the places of the variables of
+    /// some atoms as a function of the position of their rule gives them.
+    pub(crate) fn read(
+        theory: &'a PreparedTheory,
+        places: impl Fn(u32, &'a Rule, &'a [SignedAtom], &mut Desk<'_>) -> Result<Vec<(u32, P)>, Halt>,
+        desk: &mut Desk<'_>,
+    ) -> Result<Self, Halt> {
+        let listed = bytes_of::<Law<'_, P>>(theory.rules().len());
         desk.memory.hold(listed, desk.meter)?;
         let mut laws = Vec::with_capacity(theory.rules().len());
         let mut readers: BTreeMap<Slot, BTreeSet<_>> = BTreeMap::new();
         for (law, rule) in theory.rules().iter().enumerate() {
             desk.meter.reserve(1)?;
-            let written = places(theory, rule, &rule.head, desk)?;
-            let read = places(theory, rule, &rule.body, desk)?;
+            let position =
+                u32::try_from(law).map_err(|_overflow| Halt::Failed(Mismatch::Length))?;
+            let written = places(position, rule, &rule.head, desk)?;
+            let read = places(position, rule, &rule.body, desk)?;
             // The variables are parted into two maps, and each has a list of
             // the places in the head and one of those in the body.
             let number = written.len();
-            let parted = map_bytes::<(u32, Shared)>(number).saturating_mul(2);
-            let heads = lists_bytes::<Position>(number, number);
-            let bodies = lists_bytes::<Position>(number, read.len());
+            let parted = map_bytes::<(u32, Shared<P>)>(number).saturating_mul(2);
+            let heads = lists_bytes::<P>(number, number);
+            let bodies = lists_bytes::<P>(number, read.len());
             let made = usize::try_from(rule.existentials).unwrap_or(usize::MAX);
-            for listed in [parted, heads, bodies, bytes_of::<Vec<Position>>(made)] {
+            for listed in [parted, heads, bodies, bytes_of::<Vec<P>>(made)] {
                 desk.memory.hold(listed, desk.meter)?;
             }
-            let mut shared: BTreeMap<u32, Shared> = BTreeMap::new();
-            for (variable, position) in written {
-                shared.entry(variable).or_default().written.push(position);
+            let mut shared: BTreeMap<u32, Shared<P>> = BTreeMap::new();
+            for (variable, place) in written {
+                shared.entry(variable).or_default().written.push(place);
             }
             let mut created = shared.split_off(&rule.universals());
-            for (variable, position) in read {
+            for (variable, found) in read {
                 if let Some(shared) = shared.get_mut(&variable) {
-                    let place = slot(&position);
+                    let place = found.slot();
                     if !readers.contains_key(&place) {
                         desk.memory.enter::<(Slot, BTreeSet<(usize, u32)>), _>(
                             readers.len(),
@@ -124,7 +216,7 @@ impl<'a> Analysis<'a> {
                     desk.memory
                         .enter::<(usize, u32), _>(reader.len(), desk.meter)?;
                     reader.insert((law, variable));
-                    shared.read.push(position);
+                    shared.read.push(found);
                 }
             }
             let variables = rule.universals()..rule.universals().saturating_add(rule.existentials);
@@ -133,7 +225,7 @@ impl<'a> Analysis<'a> {
                 held.map_or_default(|held| held.written)
             });
             laws.push(Law {
-                position: u32::try_from(law).map_err(|_overflow| Halt::Failed(Mismatch::Length))?,
+                position,
                 rule,
                 shared,
                 created: created.collect(),
@@ -149,16 +241,16 @@ impl<'a> Analysis<'a> {
     /// The reach of every existential variable, or the first rule that
     /// needs a witness of its own. With a list of blocks the criterion is
     /// the restricted one, and the blocks it rests on are added.
-    fn reaches(
+    pub(crate) fn reaches(
         &self,
         mut blocks: Option<&mut Vec<Block>>,
         desk: &mut Desk<'_>,
-    ) -> Result<Result<Vec<Reach>, u32>, Halt> {
+    ) -> Result<Result<Vec<Found<P>>, u32>, Halt> {
         let mut steps = Steps::default();
         let number = self.laws.iter().map(|law| law.created.len()).sum();
         let listed = bytes_of::<Vec<usize>>(self.laws.len());
         let listed = listed.saturating_add(bytes_of::<usize>(number));
-        let sites = bytes_of::<(u32, u32, Sites)>(number);
+        let sites = bytes_of::<(u32, u32, Sites<P>)>(number);
         desk.memory.hold(listed.saturating_add(sites), desk.meter)?;
         let mut nodes: Vec<Vec<usize>> = Vec::with_capacity(self.laws.len());
         for law in &self.laws {
@@ -186,38 +278,25 @@ impl<'a> Analysis<'a> {
             Err(rule) => return Ok(Err(rule)),
         };
         desk.memory
-            .hold(bytes_of::<Reach>(found.len()), desk.meter)?;
-        let mut reaches = Vec::with_capacity(found.len());
-        for ((rule, variable, sites), rank) in found.into_iter().zip(ranks) {
-            let number = sites.values().map(BTreeSet::len).sum();
-            let listed = bytes_of::<(Content, Position, Position)>(number);
-            desk.memory.hold(listed, desk.meter)?;
-            let mut positions = Vec::with_capacity(number);
-            for position in sites.into_values().flatten() {
-                positions.push((content(self.theory, &position, desk)?, position));
-            }
-            positions.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
-            reaches.push(Reach {
-                rule,
-                variable,
-                positions: positions
-                    .into_iter()
-                    .map(|(_, position)| position)
-                    .collect(),
-                rank,
-            });
-        }
-        Ok(Ok(reaches))
+            .hold(bytes_of::<Found<P>>(found.len()), desk.meter)?;
+        let found = found.into_iter().zip(ranks);
+        let found = found.map(|((rule, variable, places), rank)| Found {
+            rule,
+            variable,
+            places,
+            rank,
+        });
+        Ok(Ok(found.collect()))
     }
 
     /// Follows the witnesses of one existential variable.
     fn reach(
         &self,
-        creator: &Law<'_>,
+        creator: &Law<'_, P>,
         witness: u32,
         mut blocks: Option<&mut Vec<Block>>,
         desk: &mut Desk<'_>,
-    ) -> Result<Reached, Halt> {
+    ) -> Result<Reached<P>, Halt> {
         let mut reached = Reached {
             sites: Sites::new(),
             needed: Vec::new(),
@@ -225,26 +304,25 @@ impl<'a> Analysis<'a> {
         let place = usize::try_from(witness).ok();
         let created = place.and_then(|place| creator.created.get(place));
         let created = created.map_or(&[][..], Vec::as_slice);
-        let mut open: Vec<&Position> = Vec::new();
+        let mut open: Vec<&P> = Vec::new();
         desk.memory.grow(&mut open, created.len(), desk.meter)?;
         open.extend(created);
         let mut followed = BTreeSet::new();
-        while let Some(position) = open.pop() {
+        while let Some(found) = open.pop() {
             desk.meter.reserve(1)?;
-            let place = slot(position);
+            let place = found.slot();
             if !reached.sites.contains_key(&place) {
                 desk.memory
-                    .enter::<(Slot, BTreeSet<Position>), _>(reached.sites.len(), desk.meter)?;
+                    .enter::<(Slot, BTreeSet<P>), _>(reached.sites.len(), desk.meter)?;
             }
             let sites = reached.sites.entry(place).or_default();
-            if sites.contains(position) {
+            if sites.contains(found) {
                 continue;
             }
-            desk.memory.enter::<Position, _>(sites.len(), desk.meter)?;
-            let boxed = bytes_of::<Option<TermId>>(position.constants.len());
-            desk.memory.hold(boxed, desk.meter)?;
-            sites.insert(position.clone());
-            for &(number, variable) in self.readers.get(&slot(position)).into_iter().flatten() {
+            desk.memory.enter::<P, _>(sites.len(), desk.meter)?;
+            desk.memory.hold(found.boxed(), desk.meter)?;
+            sites.insert(found.clone());
+            for &(number, variable) in self.readers.get(&place).into_iter().flatten() {
                 desk.meter.reserve(1)?;
                 let law = self.laws.get(number);
                 let shared = law.and_then(|law| Some((law, law.shared.get(&variable)?)));
@@ -284,15 +362,14 @@ impl<'a> Analysis<'a> {
     }
 }
 
-/// Whether each of some positions is compatible with one of the sites.
-fn covers(sites: &Sites, read: &[Position], desk: &mut Desk<'_>) -> Result<bool, Halt> {
-    for position in read {
-        let held = sites.get(&slot(position));
+/// Whether some row written at one of the sites can be read at each of some
+/// places.
+fn covers<P: Place>(sites: &Sites<P>, read: &[P], desk: &mut Desk<'_>) -> Result<bool, Halt> {
+    for place in read {
+        let held = sites.get(&place.slot());
         let mut found = false;
         for site in held.into_iter().flatten() {
-            desk.meter
-                .reserve(1_u64.saturating_add(site.constants.len() as u64))?;
-            if compatible(site, position) {
+            if site.feeds(place, desk)? {
                 found = true;
                 break;
             }

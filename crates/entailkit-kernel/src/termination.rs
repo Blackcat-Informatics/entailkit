@@ -5,8 +5,8 @@
 //!
 //! The check reads the positions of every rule from the theory. For weak
 //! acyclicity it looks up the rank the certificate gives each, and compares
-//! ranks. It computes no rank and looks for no cycle. The module `joint`
-//! holds the check of the other criteria.
+//! ranks. It computes no rank and looks for no cycle. The modules `joint` and
+//! `superweak` hold the checks of the other criteria.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -19,7 +19,7 @@ use entailkit_evidence::{
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
-use crate::{Reader, Refusal, count, joint};
+use crate::{Reader, Refusal, count, joint, superweak};
 
 /// A checked statement that the chase of the rules of one theory ends under
 /// the schedule [`SCHEDULE`] from one source.
@@ -79,6 +79,12 @@ impl Terminating {
 /// - **Restricted joint acyclicity:** The same, except where a block covers
 ///   the reach, the rule and the variable. The steps of each block are
 ///   replayed, and its rows satisfy the head of the rule.
+/// - **Super-weak acyclicity:** The same as joint acyclicity, with the
+///   operands of the head atoms in place of positions. A position of the
+///   body is compatible with an operand of a head atom when it is the same
+///   operand and the two atoms have a common instance, their variables apart.
+///   Each existential variable stands for a term over the variables that its
+///   rule shares between body and head.
 ///
 /// Every reservation is attributed to
 /// [`Charge::Checking`](entailkit_evidence::Charge::Checking).
@@ -112,6 +118,7 @@ pub(crate) fn check(
         Argument::Ranks(ranks) => ranked(reader, ranks)?,
         Argument::Joint(reaches) => joint::check(reader, reaches, &[])?,
         Argument::Restricted { reaches, blocks } => joint::check(reader, reaches, blocks)?,
+        Argument::SuperWeak(traces) => superweak::check(reader, traces)?,
     }
     reader.rewind(mark);
     Ok(Terminating {
