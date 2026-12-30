@@ -44,6 +44,13 @@ pub enum Segment {
     Index(u32),
 }
 
+/// A length or a position as a diagnostic states it. One that 32 bits do not
+/// hold is stated as the greatest number that they do.
+#[must_use]
+pub fn count(length: usize) -> u32 {
+    u32::try_from(length).unwrap_or(u32::MAX)
+}
+
 /// The location of a declaration within the caller's input.
 ///
 /// A path names positions the caller chose, such as the third rule or the

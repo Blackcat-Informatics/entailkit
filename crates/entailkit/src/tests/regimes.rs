@@ -28,6 +28,7 @@ use crate::{
 mod datatypes;
 mod nested;
 mod resumed;
+mod rif;
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";

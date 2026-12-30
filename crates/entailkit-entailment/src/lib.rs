@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
 // SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
 
-//! Materialization of an RDF 1.2 graph under an entailment regime.
+//! Materialization of an RDF 1.2 graph under an entailment regime or under
+//! the rules of a caller.
 //!
 //! A [`Profile`] names a regime and the rules that run under it: simple
 //! entailment, RDF, RDFS, the six RDFS rules of [`Profile::RdfsSix`] or
@@ -29,9 +30,14 @@
 //! is for, so one term has one node and the chase ends. [`Triples`] owns the
 //! labels.
 //!
-//! A closure is bounded in five ways. [`Profile::fragment`] names each bound
-//! of the regime that it covers, and [`Withheld`] counts the conclusions
-//! left out of the output:
+//! [`Program::of_rules`] states a graph with the [`RifRules`] of a caller
+//! in place of a profile, over the same relation. A triple of the graph is
+//! a [`Frame`]. The rules create no node, so the evaluator closes them, and
+//! [`Program::ruled`] counts the conclusions of each by its position.
+//!
+//! A closure of a profile is bounded in five ways. [`Profile::fragment`]
+//! names each bound of the regime that it covers, and [`Withheld`] counts
+//! the conclusions left out of the output:
 //!
 //! - The RDF and RDFS regimes have axioms for every `rdf:_n`. A program
 //!   holds those of the `rdf:_n` the graph names. What follows only from
@@ -64,6 +70,7 @@ extern crate alloc;
 mod output;
 mod program;
 mod results;
+mod rif;
 mod rules;
 
 pub use entailkit_rdf::{Built, Direction, Literal, Term, Triple};
@@ -71,4 +78,5 @@ pub use entailkit_theories::Datatype;
 pub use output::Triples;
 pub use program::{Boundary, GraphFault, Program, Unread, same_graph};
 pub use results::{Fired, Results, Tally, Withheld};
+pub use rif::{Frame, RifFault, RifRule, RifRules, RifTerm};
 pub use rules::{Profile, Rule, SPECIFICATION};

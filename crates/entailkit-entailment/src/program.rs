@@ -26,6 +26,7 @@ use entailkit_theories::Datatype;
 use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::output::is_reserved;
+use crate::rif::{Frame, RifRule, RifRules, RifTerm};
 use crate::rules::{Clause, Mark, Profile, Relation, Slot, is_member, is_recognized};
 
 mod datatype;
@@ -114,7 +115,17 @@ impl StructuredError for Unread {
     }
 }
 
-/// A graph, the axioms and the rules of a profile as one theory.
+/// The rules that a program states beside its graph.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Laws<'a> {
+    /// Those of a profile, with its axioms.
+    Profile(Profile),
+    /// Those of a caller.
+    Rif(RifRules<'a>),
+}
+
+/// A graph and some rules as one theory: those of a profile with its axioms,
+/// or those of a caller.
 ///
 /// The theory has one sort, whose members are the terms of the graph and of
 /// the rules, and one relation of three operands. A term is a constant
@@ -124,7 +135,7 @@ impl StructuredError for Unread {
 /// text of a term parsed.
 #[derive(Debug)]
 pub struct Program<'a> {
-    pub(crate) profile: Profile,
+    pub(crate) laws: Laws<'a>,
     draft: TheoryDraft,
     /// The term each constant names.
     pub(crate) terms: BTreeMap<Box<str>, Term<'a>>,
@@ -173,8 +184,32 @@ impl<'a> Program<'a> {
         graph: &[Triple<'a>],
         meter: &mut dyn Meter,
     ) -> Result<Self, Unread> {
+        Self::state(Laws::Profile(profile), graph, meter)
+    }
+
+    /// Reads a graph under the rules of a caller.
+    ///
+    /// The graph is read as [`Program::read`] reads it under
+    /// [`Profile::Simple`]. The reading also reserves a step for each rule
+    /// and, for a rule with a head, one for each of its frames and what the
+    /// name of the term or the variable in each place takes. Equal terms of
+    /// the graph and of the rules with a head have one constant, and the
+    /// output borrows the least spelling of a language tag among both.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unread`] as [`Program::read`] does.
+    pub fn of_rules(
+        rules: RifRules<'a>,
+        graph: &[Triple<'a>],
+        meter: &mut dyn Meter,
+    ) -> Result<Self, Unread> {
+        Self::state(Laws::Rif(rules), graph, meter)
+    }
+
+    fn state(laws: Laws<'a>, graph: &[Triple<'a>], meter: &mut dyn Meter) -> Result<Self, Unread> {
         meter.attribute(Charge::Reading);
-        let mut reader = Reader::open(profile, meter).map_err(Unread::whole)?;
+        let mut reader = Reader::open(laws, meter).map_err(Unread::whole)?;
         let mut faults: Vec<Diagnostic<GraphFault>> = Vec::new();
         for (index, triple) in graph.iter().enumerate() {
             match reader.triple(triple) {
@@ -206,9 +241,7 @@ impl<'a> Program<'a> {
             if let Some(values) = reader.values.take() {
                 datatypes = Some(values.state(&mut reader).map_err(Unread::whole)?);
             }
-            reader.objects(profile).map_err(Unread::whole)?;
-            reader.laws(profile).map_err(Unread::whole)?;
-            if profile.member_axioms().next().is_some() {
+            if reader.enact(laws).map_err(Unread::whole)? {
                 let bytes = bytes_of::<&str>(reader.members.len());
                 reader
                     .meter
@@ -231,7 +264,7 @@ impl<'a> Program<'a> {
             ..
         } = reader;
         let program = Self {
-            profile,
+            laws,
             draft,
             terms,
             stated,
@@ -370,6 +403,15 @@ impl Unread {
     }
 }
 
+/// The variables of a rule of a caller that its frames so far name.
+#[derive(Default)]
+struct Bound<'a> {
+    variables: Vec<VariableRef>,
+    places: BTreeMap<&'a str, TermRef>,
+    /// The memory of both.
+    held: u64,
+}
+
 /// A draft that is being read into.
 struct Reader<'a, 'm> {
     meter: &'m mut dyn Meter,
@@ -404,7 +446,14 @@ struct Reader<'a, 'm> {
 }
 
 impl<'a, 'm> Reader<'a, 'm> {
-    fn open(profile: Profile, meter: &'m mut dyn Meter) -> Result<Self, Fault> {
+    fn open(laws: Laws<'_>, meter: &'m mut dyn Meter) -> Result<Self, Fault> {
+        let (valued, parted) = match laws {
+            Laws::Profile(profile) => (
+                profile == Profile::D,
+                profile.reads(Relation::TripleTermParts),
+            ),
+            Laws::Rif(_) => (false, false),
+        };
         let mut draft = TheoryDraft::new();
         let first = [
             Part::Sort,
@@ -439,11 +488,11 @@ impl<'a, 'm> Reader<'a, 'm> {
             rows: BTreeSet::new(),
             parts: BTreeMap::new(),
             levels: 0,
-            parted: profile.reads(Relation::TripleTermParts),
+            parted,
             members: BTreeSet::new(),
             labels: BTreeSet::new(),
             marks: BTreeMap::new(),
-            values: (profile == Profile::D).then(Values::default),
+            values: valued.then(Values::default),
             named: 0,
             memory: Scratch::default(),
         })
@@ -599,7 +648,11 @@ impl<'a, 'm> Reader<'a, 'm> {
     }
 
     fn iri(&mut self, iri: &'a str) -> Result<TermRef, Fault> {
-        let term = Term::Iri(iri);
+        self.simple(Term::Iri(iri))
+    }
+
+    /// The constant of a term that is no triple term.
+    fn simple(&mut self, term: Term<'a>) -> Result<TermRef, Fault> {
         self.stated(term, length(term))
     }
 
@@ -691,6 +744,24 @@ impl<'a, 'm> Reader<'a, 'm> {
         self.assert(atom, self.graph)
     }
 
+    /// States the rules of a program with what they read of the graph, and
+    /// returns whether they come with an axiom of each `rdf:_n` of the graph.
+    fn enact(&mut self, laws: Laws<'a>) -> Result<bool, Fault> {
+        match laws {
+            Laws::Profile(profile) => {
+                self.objects(profile)?;
+                self.laws(profile)?;
+                Ok(profile.member_axioms().next().is_some())
+            }
+            Laws::Rif(rules) => {
+                for rule in rules.rules() {
+                    self.ruling(rule)?;
+                }
+                Ok(false)
+            }
+        }
+    }
+
     /// States the axioms and the rules of a profile.
     fn laws(&mut self, profile: Profile) -> Result<(), Fault> {
         for &[subject, predicate, object] in profile.axioms() {
@@ -744,15 +815,87 @@ impl<'a, 'm> Reader<'a, 'm> {
         let (mut variables, mut references) = (Vec::new(), Vec::new());
         for number in 0..count {
             self.meter.reserve(1)?;
-            let mut name = String::new();
-            // Writing to a string does not fail.
-            let _ = write!(name, "v{number}");
-            let (ty, most) = (self.ty, name.len() as u64);
-            let variable = self.declare(Part::Variable, most, |draft| draft.variable(&name, ty))?;
+            let (variable, reference) = self.variable(number)?;
             variables.push(variable);
-            references.push(self.declare(Part::Term, 0, |draft| draft.reference(variable))?);
+            references.push(reference);
         }
         Ok((variables, references))
+    }
+
+    /// Declares the variable of a number and refers to it.
+    fn variable(&mut self, number: u32) -> Result<(VariableRef, TermRef), Fault> {
+        let mut name = String::new();
+        // Writing to a string does not fail.
+        let _ = write!(name, "v{number}");
+        let (ty, most) = (self.ty, name.len() as u64);
+        let variable = self.declare(Part::Variable, most, |draft| draft.variable(&name, ty))?;
+        let reference = self.declare(Part::Term, 0, |draft| draft.reference(variable))?;
+        Ok((variable, reference))
+    }
+
+    /// States a rule of a caller. Its variables are numbered by their first
+    /// place, so their names do not reach the theory.
+    fn ruling(&mut self, rule: &RifRule<'a>) -> Result<(), Fault> {
+        self.meter.reserve(1)?;
+        // Admission refuses a head of no atom, which concludes nothing.
+        if rule.head.is_empty() {
+            return Ok(());
+        }
+        let (wide, tall) = (rule.body.len(), rule.head.len());
+        let mut own = bytes_of::<Premise>(wide).saturating_add(bytes_of::<Signed>(tall));
+        self.memory.hold(own, self.meter)?;
+        let mut bound = Bound::default();
+        let mut premises = Vec::with_capacity(wide);
+        for frame in rule.body {
+            premises.push(Premise::Literal(self.frame(frame, &mut bound)?));
+        }
+        let mut head = Vec::with_capacity(tall);
+        for frame in rule.head {
+            head.push(self.frame(frame, &mut bound)?);
+        }
+        let variables = &bound.variables;
+        let boxed = bytes_of::<VariableRef>(variables.len())
+            .saturating_add(bytes_of::<Premise>(wide))
+            .saturating_add(bytes_of::<Signed>(tall))
+            .saturating_add(bytes_of::<Box<[Signed]>>(1));
+        self.declare(Part::Rule, boxed, |draft| {
+            draft.clause(variables, &[], &premises, &[&head])
+        })?;
+        own = own.saturating_add(bound.held);
+        self.forget(own);
+        Ok(())
+    }
+
+    /// The literal of a frame, whose first use of a variable declares it.
+    fn frame(&mut self, frame: &Frame<'a>, bound: &mut Bound<'a>) -> Result<Signed, Fault> {
+        self.meter.reserve(1)?;
+        let mut row = [self.relation; 3];
+        for (term, place) in frame.terms().into_iter().zip(&mut row) {
+            *place = match term {
+                RifTerm::Constant(term) => self.simple(term)?,
+                RifTerm::Variable(name) => {
+                    self.meter.reserve(price(name.len()))?;
+                    if let Some(&known) = bound.places.get(name) {
+                        known
+                    } else {
+                        let before = self.memory.held();
+                        self.memory
+                            .enter::<(&str, TermRef), _>(bound.places.len(), self.meter)?;
+                        self.memory.grow(&mut bound.variables, 1, self.meter)?;
+                        let entered = self.memory.held().saturating_sub(before);
+                        bound.held = bound.held.saturating_add(entered);
+                        let number = u32::try_from(bound.variables.len())
+                            .ok()
+                            .ok_or(HandleError::Full)?;
+                        let (variable, reference) = self.variable(number)?;
+                        bound.variables.push(variable);
+                        bound.places.insert(name, reference);
+                        reference
+                    }
+                }
+            };
+        }
+        self.apply(self.relation, &row)
     }
 
     fn axiom(&mut self, [subject, predicate, object]: [&'a str; 3]) -> Result<(), Fault> {

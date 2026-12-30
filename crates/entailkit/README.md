@@ -118,6 +118,21 @@ and one representative per value in the checked closure. The report
 states the restrictions of each datatype and counts the admitted
 terms, distinct values and objects outside the fragment.
 
+`Engine::materialize_rif` closes a graph under the rules of a caller, which
+are definite rules of RIF Core over frames. `RifRules::new` checks them and
+names the place of each fault. The closure, its certificate and its stops
+are those of the other regimes, and the report counts the conclusions of
+each rule by its position. Constants are compared as RDF terms and not by
+value. `Engine::resume_rif` continues a stopped run.
+
+`Engine::read_structure` admits a finite structure with closed first-order
+sentences, and `Engine::evaluate_sentences` returns the truth value of each
+in that structure. The checker accepts a value only from a strategy: the
+choices that show it. The value names the formula that decides the sentence
+and the elements chosen for the variables around it.
+`Engine::verify_sentence` checks a strategy again. The `finite` module holds
+the types. Function symbols and unexpanded definitions are refused by name.
+
 `Engine::discover` lists every operation with its status and every semantic
 alternative with its admission status and its evaluation status.
 

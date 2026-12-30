@@ -21,6 +21,10 @@
 //! It compares the ranks the certificate states, looks up the positions it
 //! lists and replays the derivations it holds. It computes none of them.
 //!
+//! [`check_sentence`] reads a [`Strategy`](entailkit_evidence::Strategy) and
+//! returns the [`Valuation`] of a closed first-order sentence in a finite
+//! structure. It plays the strategy against every move of the other side.
+//!
 //! The checker searches for nothing. It checks a derivation in one pass
 //! over its steps, and an interpretation in one pass over its tables and
 //! over the claims and the rules of the theory. It checks an explanation as
@@ -43,6 +47,7 @@ mod block;
 mod chase;
 mod closure;
 mod derivation;
+mod finite;
 mod height;
 mod interpretation;
 mod joint;
@@ -54,7 +59,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::{Digest, Quantity, Scratch, bytes_of, gather_bytes};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, count, gather_bytes};
 use entailkit_evidence::{
     Body, Charge, Chase, ChaseFault, Closure, Evidence, Meter, Mismatch, Stop, Uncertain,
     Unsupported,
@@ -64,6 +69,7 @@ use entailkit_terms::{SymbolId, Term, TermError, TermId};
 use thin_rust_error::StructuredError;
 
 pub use closure::Closed;
+pub use finite::{Binding, Unsettled, Valuation, check_sentence};
 pub use judgment::{Finding, Judgment};
 pub use termination::{Terminating, check_termination};
 
@@ -271,11 +277,6 @@ fn head<'r>(
     theory
         .definite_head(rule)
         .ok_or_else(|| existential(position))
-}
-
-/// A length or a position as a diagnostic states it.
-fn count(length: usize) -> u32 {
-    u32::try_from(length).unwrap_or(u32::MAX)
 }
 
 /// A ground literal the checker reconstructed.

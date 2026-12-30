@@ -61,6 +61,14 @@
 //! out. [`Engine::verify_closure`] checks its [`Certificate`] again, and
 //! [`Engine::resume_materialization`] continues a run that stopped. The
 //! [`entailment`] module holds the regimes and the terms of a graph.
+//! [`Engine::materialize_rif`] closes a graph under the
+//! [`RifRules`](entailment::RifRules) of a caller in the same way.
+//!
+//! [`Engine::read_structure`] admits a finite structure with closed
+//! first-order sentences, and [`Engine::evaluate_sentences`] returns the
+//! truth value of each with the strategy that shows it.
+//! [`Engine::verify_sentence`] checks a strategy again. The [`finite`]
+//! module holds their types.
 //!
 //! [`Engine::discover`] lists the operations and semantic alternatives
 //! with the status of each.
@@ -76,6 +84,7 @@
 extern crate alloc;
 
 mod engine;
+pub mod finite;
 mod held;
 mod investigation;
 mod materialize;
@@ -92,7 +101,7 @@ pub use investigation::{
 };
 pub use materialize::{
     Certificate, Grounds, MaterializationContinuation, MaterializationReport, Materialized, Regime,
-    Run, Unfinished,
+    RifContinuation, RifMaterialized, RifReport, Run, Unfinished,
 };
 pub use partial::{PartialFacts, StratumStatus};
 pub use rejection::{Cause, Rejection};
@@ -117,8 +126,8 @@ pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// reads and returns.
 pub mod entailment {
     pub use entailkit_entailment::{
-        Boundary, Built, Datatype, Direction, Fired, GraphFault, Literal, Profile, Rule,
-        SPECIFICATION, Tally, Term, Triple, Triples, Withheld,
+        Boundary, Built, Datatype, Direction, Fired, Frame, GraphFault, Literal, Profile, RifFault,
+        RifRule, RifRules, RifTerm, Rule, SPECIFICATION, Tally, Term, Triple, Triples, Withheld,
     };
 }
 pub use entailkit_evidence::{

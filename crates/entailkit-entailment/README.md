@@ -60,7 +60,21 @@ The limits of a closure are part of its contract:
   that put a node inside it also read those terms.
 - No rule finds a graph inconsistent. An inconsistent graph entails every
   triple, and its closure is that of the rules.
-- OWL RL, OWL Direct and RIF are outside these profiles.
+- OWL RL and OWL Direct are outside these profiles.
+
+`RifRules` takes the rules of a caller in place of a profile. A rule is a
+conjunction of frames that concludes a conjunction of frames, and a frame
+`object[attribute -> value]` is a triple. A place of a frame holds a
+variable, an identifier or a literal:
+
+- A constant that is a blank node or a triple term is refused, and so is a
+  variable of a head that no frame of the body binds. Each fault names its
+  place.
+- Constants are compared as RDF terms. Two literals of one value and of
+  different lexical forms are two constants.
+- Positional atoms, lists, built-ins, membership, equality, disjunction
+  and existential conditions of RIF Core have no form here. The crate reads
+  no RIF document.
 
 A term inside a triple term appears in the graph, at every depth, so it has
 a node too. Each triple with a triple term as its object also holds with a

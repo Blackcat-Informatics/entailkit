@@ -25,11 +25,11 @@ entailkit-ir = { workspace = true }
 entailkit-kernel = { workspace = true }
 entailkit-session = { workspace = true }
 entailkit-terms = { workspace = true }
+entailkit-theories = { workspace = true }
 thin-rust-error = { workspace = true }
 
 [dev-dependencies]
 entailkit-rdf = { workspace = true }
-entailkit-theories = { workspace = true }
 
 [features]
 # Lets a draft state the name of a triple term, and builds the tests of
