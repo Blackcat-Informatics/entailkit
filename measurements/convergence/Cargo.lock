@@ -26,6 +26,7 @@ dependencies = [
  "entailkit-kernel",
  "entailkit-session",
  "entailkit-terms",
+ "entailkit-theories",
  "thin-rust-error",
 ]
 
@@ -152,6 +153,9 @@ dependencies = [
 name = "entailkit-theories"
 version = "0.1.2"
 dependencies = [
+ "entailkit-core",
+ "entailkit-evidence",
+ "entailkit-ir",
  "thin-rust-error",
 ]
 
