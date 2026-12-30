@@ -688,10 +688,10 @@ fn a_reach_compares_each_position_once_with_a_place() {
         rules.push("q x y, k y > p y".into());
         let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
         let (theory, _) = stated(&rules, &[], &[]);
-        let mut account = ledger();
-        let certificate = certify(&theory, &[], &mut account).unwrap();
+        let mut spent = ledger();
+        let certificate = certify(&theory, &[], &mut spent).unwrap();
         assert_eq!(certificate.criterion(), Criterion::JointAcyclicity);
-        account.work().steps
+        spent.work().steps
     };
     let (half, whole) = (steps(64), steps(128));
     assert!(whole < 5 * half, "{half} {whole}");
