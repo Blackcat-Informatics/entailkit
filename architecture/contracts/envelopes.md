@@ -64,7 +64,7 @@ A step is a unit of computing effort. It is neither the price of an observation 
 | Search | Deriving facts, with the sorted runs that index them | Evaluation |
 | Evidence | Building derivations and interpretations. For an explanation, also the evaluation by height and its levels | Evaluation |
 | Checking | Checking evidence, and the first check of the certificate of a chase | The kernel |
-| Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation or the chase, one for each created node and each term it was created for, and four for each triple of the closure | The investigation, and the materialization |
+| Output | One step for a delivered report, and one for each entry of the evidence it delivers. For a materialization, one step for each step of the derivation or the chase, one for each created node and each term it was created for, and four for each triple of the closure. Under rules of a caller, also one step for each rule | The investigation, and the materialization |
 | Stop | One step for a typed stop at a ceiling or on cancellation | The investigation |
 
 Indexing has no charge of its own. The lists of rules and claims are part of reading, and the sorted runs of a relation are part of the search or the maintenance that builds them.

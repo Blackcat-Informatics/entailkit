@@ -71,7 +71,7 @@ variable, an identifier or a literal:
   variable of a head that no frame of the body binds. Each fault names its
   place.
 - Constants are compared as RDF terms. Two literals of one value and of
-  different spellings are two constants.
+  different lexical forms are two constants.
 - Positional atoms, lists, built-ins, membership, equality, disjunction
   and existential conditions of RIF Core have no form here. The crate reads
   no RIF document.
