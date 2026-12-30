@@ -86,7 +86,7 @@ fn blocked(
             return Ok(None);
         }
     }
-    let mut probe = solutions.probe(desk.meter)?;
+    let mut probe = solutions.probe();
     let created = width.saturating_sub(presumed.values.len());
     let named = bytes_of::<u32>(created);
     let read = bytes_of::<(usize, Support)>(rule.head.len());

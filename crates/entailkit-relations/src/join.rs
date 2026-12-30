@@ -112,21 +112,15 @@ impl Solutions {
         self.ordered
     }
 
-    /// A reader of single solutions. It spends one step per variable and
-    /// per literal before it takes a reader for each. Their memory is part
-    /// of [`Solutions::memory`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the first stop of the account.
-    pub fn probe<A: Account + ?Sized>(&self, account: &mut A) -> Result<Probe<'_>, A::Stop> {
-        let (values, facts) = (self.values.len(), self.facts.len());
-        account.spend((values as u64).saturating_add(facts as u64))?;
-        Ok(Probe {
+    /// A reader of single solutions. It takes no list before its first
+    /// read, which pays for them. Their memory is part of
+    /// [`Solutions::memory`].
+    #[must_use]
+    pub fn probe(&self) -> Probe<'_> {
+        Probe {
             held: self,
-            values: vec![Reader::new(); values],
-            facts: vec![Reader::new(); facts],
-        })
+            readers: None,
+        }
     }
 
     /// The values of a variable, one for each solution.
@@ -562,16 +556,29 @@ impl Step<'_> {
 
 /// A reader of single solutions.
 ///
+/// The first read spends one step per variable and per literal before it
+/// takes the lists that remember their lines. A probe that is never read
+/// spends nothing.
+///
 /// A read spends one step, or none when the read before it of the same
-/// variable or literal brought in the same line.
+/// variable or literal brought in the same line. A refused charge
+/// buys nothing: another try owes the lists or the line it was refused.
 #[derive(Debug)]
 pub struct Probe<'a> {
     held: &'a Solutions,
+    /// The readers of the columns, from the first read on.
+    readers: Option<Readers>,
+}
+
+/// One reader for each column of some solutions.
+#[derive(Debug)]
+struct Readers {
     values: Vec<Reader>,
     facts: Vec<Reader>,
 }
 
 /// Reads one place of one column of elements of one width for a reader.
+/// The reader moves to the line of the place once the line is paid for.
 fn read<T: Copy, A: Account + ?Sized>(
     column: Option<(&[T], &mut Reader)>,
     at: u64,
@@ -585,13 +592,32 @@ fn read<T: Copy, A: Account + ?Sized>(
     let Some(&value) = place.and_then(|place| column.get(place)) else {
         return Ok(None);
     };
-    if reader.touch(line(at, width)) > 0 {
+    let mut moved = *reader;
+    if moved.touch(line(at, width)) > 0 {
         account.spend(1)?;
+        *reader = moved;
     }
     Ok(Some(value))
 }
 
 impl Probe<'_> {
+    /// The readers of the columns. The first call reserves the width of
+    /// both lists at once and then takes them. A refused call takes
+    /// neither, and the next one reserves again.
+    fn readers<A: Account + ?Sized>(&mut self, account: &mut A) -> Result<&mut Readers, A::Stop> {
+        match &mut self.readers {
+            Some(readers) => Ok(readers),
+            unopened => {
+                let (values, facts) = (self.held.values.len(), self.held.facts.len());
+                account.spend((values as u64).saturating_add(facts as u64))?;
+                Ok(unopened.insert(Readers {
+                    values: vec![Reader::new(); values],
+                    facts: vec![Reader::new(); facts],
+                }))
+            }
+        }
+    }
+
     /// The value of a variable in the solution at a place, or `None` when
     /// no literal has bound the variable or there is no such solution.
     ///
@@ -607,7 +633,8 @@ impl Probe<'_> {
         let held = self.held;
         let place = usize::try_from(variable).ok();
         let column = place.and_then(|place| held.values.get(place)?.as_deref());
-        let reader = place.and_then(|place| self.values.get_mut(place));
+        let readers = self.readers(account)?;
+        let reader = place.and_then(|place| readers.values.get_mut(place));
         read(column.zip(reader), at, 4, account)
     }
 
@@ -624,6 +651,7 @@ impl Probe<'_> {
         account: &mut A,
     ) -> Result<Option<u64>, A::Stop> {
         let column = self.held.facts.get(literal).map(Vec::as_slice);
-        read(column.zip(self.facts.get_mut(literal)), at, 8, account)
+        let readers = self.readers(account)?;
+        read(column.zip(readers.facts.get_mut(literal)), at, 8, account)
     }
 }

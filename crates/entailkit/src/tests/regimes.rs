@@ -850,7 +850,7 @@ fn a_profile_that_creates_no_node_keeps_its_steps_and_identities() {
         ),
         (
             Profile::RdfsSix,
-            [519, 2634, 234, 1164, 75],
+            [519, 2479, 234, 1164, 75],
             [
                 "5b0348c7787c9de85b912de108e707048de34b84fb4e0afb33a71103f5b01cbf",
                 "78f4876481bc71b434305cb9252d2520dd4a3c0ed1ee7666fd104340a52ab621",
@@ -903,7 +903,7 @@ fn a_chased_profile_keeps_its_steps_identities_and_labels() {
     let known = [
         (
             Profile::Rdf,
-            [1063, 1208, 346, 1053, 115],
+            [1063, 1169, 346, 1053, 115],
             [
                 "8694db42c5218d33b226b1addf7602676ae9308e108dd6871fb770b839266b9c",
                 "c4f0d0e743674515ef48b6f4102bd87711ed69f6113013a081d9760e9ccefdd0",
@@ -912,7 +912,7 @@ fn a_chased_profile_keeps_its_steps_identities_and_labels() {
         ),
         (
             Profile::Rdfs,
-            [4774, 22565, 2323, 104_110, 1028],
+            [4774, 21950, 2323, 104_110, 1028],
             [
                 "f77fb539074328a3a4caf7802035358322a5086ab0334314806044c779eb828b",
                 "55a37f1038c60152466441e523301efe346e7867e494b20f1e9e7d191c77006e",

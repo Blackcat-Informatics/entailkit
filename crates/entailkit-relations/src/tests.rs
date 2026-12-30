@@ -17,8 +17,8 @@ use entailkit_terms::{Term, TermId, TermStore};
 use thin_rust_error::{ErrorValue, ErrorVisitor, StructuredError};
 
 use crate::{
-    Batch, Change, Records, Relation, Run, Seek, Slot, Solutions, Tiers, Underflow, key, lines,
-    merged,
+    Batch, Change, Probe, Records, Relation, Run, Seek, Slot, Solutions, Tiers, Underflow, key,
+    lines, merged,
 };
 
 /// A host's reading of an error, one event to an entry. A record directly
@@ -665,7 +665,7 @@ fn reference(
 /// Every solution in order: the value of each variable and the annotation
 /// of the row each literal reads.
 fn solved(solutions: &Solutions, literals: usize) -> Vec<(Vec<Option<u32>>, Vec<u64>)> {
-    let mut probe = solutions.probe(&mut Free).unwrap();
+    let mut probe = solutions.probe();
     let mut all = Vec::new();
     for at in 0..solutions.len() as u64 {
         let values = (0..3).map(|variable| probe.value(variable, at, &mut Free).unwrap());
@@ -828,9 +828,12 @@ fn a_join_reserves_its_buffers_before_use() {
     assert_eq!(attempt(&[&run, &second], 26), (Err(()), 2));
 }
 
-/// INVARIANT: the solutions a body starts from and the readers of finished
-/// solutions pay for the width of the rule before they take it. An account
-/// one step short of that width gets neither.
+/// INVARIANT: the solutions a body starts from and the first read of
+/// finished solutions pay for the width of the rule before they take it. An
+/// account one step short of that width gets neither. Either read can be the
+/// first, and only that one pays the width. A refused read leaves nothing
+/// paid: the width is due again after the width is refused, and the line
+/// after the line is refused.
 #[test]
 fn a_start_and_a_probe_reserve_the_width_of_the_rule() {
     let within = |left| {
@@ -842,15 +845,41 @@ fn a_start_and_a_probe_reserve_the_width_of_the_rule() {
 
     let run = run_of(1, &[&[1]], 0);
     let start = Solutions::start(7, &mut Free).unwrap();
-    let found = start.extend(&[Slot::Constant(1)], &[&run], &mut Free);
+    let found = start.extend(&[Slot::Variable(0)], &[&run], &mut Free);
     let found = found.unwrap();
-    let within = |left| {
+    // Tries a read under a ceiling and tells what the ceiling has left.
+    let within = |probe: &mut Probe<'_>, fact: bool, left| {
         let (steps, joins) = (&mut 0, &mut 0);
         let counted = Counting { steps, joins };
-        found.probe(&mut Stepped { left, counted }).is_ok()
+        let mut account = Stepped { left, counted };
+        let read = if fact {
+            probe.fact(0, 0, &mut account).map(|note| note == Some(0))
+        } else {
+            let value = probe.value(0, 0, &mut account);
+            value.map(|value| value == Some(1))
+        };
+        read.map(|agrees| (agrees, account.left))
     };
-    // Seven variables and one literal.
-    assert_eq!((within(7), within(8)), (false, true));
+    // Seven variables and one literal, then one line for each column.
+    for fact in [false, true] {
+        let mut probe = found.probe();
+        assert_eq!(within(&mut probe, fact, 7), Err(()));
+        assert_eq!(within(&mut probe, fact, 7), Err(()));
+        assert_eq!(within(&mut probe, fact, 8), Err(()));
+        assert_eq!(within(&mut probe, fact, 0), Err(()));
+        assert_eq!(within(&mut probe, fact, 1), Ok((true, 0)));
+        assert_eq!(within(&mut probe, fact, 0), Ok((true, 0)));
+        assert_eq!(within(&mut probe, !fact, 0), Err(()));
+        assert_eq!(within(&mut probe, !fact, 1), Ok((true, 0)));
+        assert_eq!(within(&mut found.probe(), fact, 9), Ok((true, 0)));
+    }
+
+    // Solutions of no width have no list to pay for.
+    let none = Solutions::start(0, &mut Free).unwrap();
+    let mut probe = none.probe();
+    let mut account = Refusing { held: 0, left: 1 };
+    assert_eq!(probe.value(0, 0, &mut account), Ok(None));
+    assert_eq!(probe.fact(0, 0, &mut account), Ok(None));
 }
 
 /// INVARIANT: a join that a step ceiling interrupts has counted the rows it
