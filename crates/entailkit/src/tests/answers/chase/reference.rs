@@ -286,12 +286,23 @@ struct Seen {
 }
 
 impl Seen {
-    /// Whether each criterion certified more programs than a number, and
-    /// some chase went past the first pass that fired.
+    /// Whether each criterion over positions certified more programs than a
+    /// number, and some chase went past the first pass that fired.
     fn covers(&self, programs: usize) -> bool {
-        self.criteria.len() == 3
-            && self.criteria.values().all(|&count| count > programs)
+        let positions = [
+            Criterion::WeakAcyclicity,
+            Criterion::JointAcyclicity,
+            Criterion::RestrictedJointAcyclicity,
+        ];
+        positions
+            .into_iter()
+            .all(|held| self.under(held) > programs)
             && self.late > 10
+    }
+
+    /// The number of programs that a criterion certified.
+    fn under(&self, criterion: Criterion) -> usize {
+        self.criteria.get(&criterion).copied().unwrap_or(0)
     }
 
     /// Compares the chase of a program with the reference, unless no
@@ -378,7 +389,9 @@ fn a_chase_has_the_rows_of_the_enumerating_reference() {
 
 /// INVARIANT: the same holds for the rules of [`wide_space`]. An engine that
 /// read a constant of a rule as a variable, that lost a sign or that mixed
-/// two existential variables would differ from the reference.
+/// two existential variables would differ from the reference. Some of the
+/// programs have a certificate under super-weak or model-summarizing
+/// acyclicity alone.
 #[test]
 fn a_chase_with_constants_and_two_variables_has_the_rows_of_the_reference() {
     let atoms = [
@@ -386,6 +399,7 @@ fn a_chase_with_constants_and_two_variables_has_the_rows_of_the_reference() {
     ];
     let seen = compare(wide_space(), &atoms, 1200);
     assert!(seen.covers(50) && seen.paired > 50, "{seen:?}");
+    assert!(seen.under(Criterion::SuperWeakAcyclicity) > 40, "{seen:?}");
 }
 
 /// Every rule of one body atom and one head atom over `p` with both signs,

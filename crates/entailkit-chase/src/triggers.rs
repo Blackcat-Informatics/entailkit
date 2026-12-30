@@ -20,14 +20,14 @@ use entailkit_relations::{Probe, Records, Run, Slot, Solutions};
 pub(crate) struct Law {
     /// The position of the rule in the theory.
     pub(crate) rule: u32,
-    identity: Digest,
+    pub(crate) identity: Digest,
     /// The number of variables, the universal ones first.
-    width: usize,
-    universals: usize,
+    pub(crate) width: usize,
+    pub(crate) universals: usize,
     /// The universal variables that the head uses, ascending.
-    frontier: Vec<u32>,
-    body: Vec<Pattern>,
-    head: Vec<Pattern>,
+    pub(crate) frontier: Vec<u32>,
+    pub(crate) body: Vec<Pattern>,
+    pub(crate) head: Vec<Pattern>,
 }
 
 /// Reads the existential rules in the order of their identities. Rules of

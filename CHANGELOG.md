@@ -17,6 +17,20 @@
   accepts each value from a strategy, and `Engine::verify_sentence`
   checks one again. Function symbols and unexpanded definitions are
   refused. A value in one structure decides nothing about a theory.
+- A chase also runs under super-weak acyclicity, which compares whole atoms
+  in place of positions, and under model-summarizing acyclicity, which
+  evaluates the rules with one constant for all witnesses of a variable.
+  They are tried after the other three criteria, so a theory that those
+  cover keeps its certificate and its identity. A theory that the earlier
+  criteria refuse takes more steps before it is refused.
+  The search for joint and restricted joint acyclicity compares each position
+  once, so large rule sets take far fewer steps. A small one can take up to
+  about 1.6 times the steps and slightly more memory than before.
+  `Argument::SuperWeak` holds a `Trace` for each existential variable, with
+  the operands of the head atoms as `HeadPlace`. `Argument::Summary` holds a
+  `Summarized` for each and the rows as `SummaryTable`. `Uncertain::Row`
+  names a row that does not belong there. An exhaustive match on `Argument`
+  or `Uncertain` needs an arm for each.
 - `Engine::materialize_rif` closes a graph under definite rules of RIF
   Core over frames, which the caller states as `RifRules`. The report
   counts the conclusions of each rule by its position, and

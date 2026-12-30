@@ -29,6 +29,8 @@ mod criteria;
 mod instance;
 mod reference;
 mod resume;
+mod summary;
+mod superweak;
 
 /// A draft written as text. An atom is a relation and its operands, as in
 /// `p a` and `r x y`, and `-` before the relation is the negative sign. The
@@ -168,7 +170,10 @@ fn certified(rules: &[&str]) -> (PreparedTheory, TerminationCertificate) {
 fn ranks(certificate: &mut TerminationCertificate) -> &mut Box<[Rank]> {
     match &mut certificate.argument {
         Argument::Ranks(ranks) => ranks,
-        Argument::Joint(_) | Argument::Restricted { .. } => {
+        Argument::Joint(_)
+        | Argument::Restricted { .. }
+        | Argument::SuperWeak(_)
+        | Argument::Summary { .. } => {
             panic!("expected a certificate of weak acyclicity")
         }
     }

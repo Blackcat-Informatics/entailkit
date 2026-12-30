@@ -62,9 +62,11 @@
 | Standpoint | A named perspective with an admitted family of interpretations |
 | Strategy | The choices that show the truth value of a sentence in a finite structure, from which the kernel answers every choice of the other side |
 | Structured error | A failure as a host reads it: a stable code for its variant and its fields as typed values, with a nested error as a cause. Its message is for people and carries no contract |
+| Summary | A model of the rules of a theory with one value for all witnesses of an existential variable, into which every chase of them maps. A certificate of model-summarizing acyclicity lists it |
 | Super-truth | Truth of the complete formula in every member of a nonempty family of admissible classical precisifications |
 | Termination certificate | An argument in the form of one criterion, from which the kernel establishes that a chase of the rules of a theory ends under one schedule. It names the program, the snapshot and the selected scopes it is for |
 | Theory | A signature, definitions, axioms and logical principles with an explicit import selection |
+| Trace | In a certificate of super-weak acyclicity, the operands of head atoms at which the witnesses of one existential variable are written, with the rank of the variable |
 | Trigger | An existential rule with a value for each frontier variable under which its body holds. It is active when no rows satisfy its whole head |
 | Truth-value gap | A valuation with neither sign of support, distinct from unfinished evaluation |
 | Universal support | Positive support at every admitted reading, possibly accompanied by opposition |

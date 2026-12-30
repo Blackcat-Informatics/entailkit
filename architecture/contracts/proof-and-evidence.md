@@ -89,6 +89,19 @@ By induction on the steps of a chase, a witness stands only at positions of its 
 
 [The schedule](../calculi/datalog-and-chase.md#certification) then never fires the blocked rule with that value.
 
+**Super-weak acyclicity.** The argument is one trace for each existential variable of the rules: a set of head places and a rank. A head place is an operand of one atom in the head of a rule, named by the rule, the atom and the operand. The obligations are those of joint acyclicity, with head places for the positions of a reach. A trace covers a universal variable of a rule when each body literal that holds the variable, at each operand where it does, meets an atom of the trace at that operand. Two atoms meet when they have one sign and one relation and some row is an instance of both. The kernel decides this from the two atoms by its own procedure and not by that of the analysis. The variables of the two are apart. An existential variable of the head stands for a term over the variables that its rule shares between body and head.
+
+By induction on the steps of a chase, each row that holds a witness is an instance of a head atom that its trace names. The rest of the argument is that of joint acyclicity.
+
+**Model-summarizing acyclicity.** The argument is one entry with a rank for each existential variable of the rules, and the rows of a model of the rules that hold a witness. A value of a row is a constant, the entry of an existential variable, or one value for every constant where no rule holds one. The kernel makes the rows without a witness itself: every row over the constants of the rules, for each relation that a body reads. It reserves their number before it makes the first. It checks that:
+
+- each existential variable of each rule has one entry, and no entry is of anything else. Rules of one identity are one rule
+- each listed row is of a relation that a body reads, holds a witness and is listed once
+- for each way the body of a rule holds in the rows, the head holds with the entries of the existential variables. Head atoms of a relation that no body reads are left out
+- when the head uses a value of the body that is an entry, each existential variable of the rule has a higher rank than that entry.
+
+Take the map from the values of a chase that sends each constant of the rules to itself, every other constant to one of these and each witness to the entry of its variable. By induction on the steps of the chase, it sends each row to a row of the model. A witness that is created for another then has a higher rank, and each existential variable has finitely many witnesses. A list that leaves out a row fails the check of the rule that gives the row, so a summary of fewer claims is not accepted.
+
 The identity of a certificate covers the criterion, the version, the program, the schedule, the source and the argument. It names a rule by its identity and holds each list as a set, so it does not depend on the order in which the theory was declared.
 
 ## Chase
