@@ -228,6 +228,9 @@ that the withdrawal of both forms fails on the layered family, by greater
 factors than the evaluation.
 
 The table gives steps. A ratio is against `none` on the same input.
+The figures and the records predate the step reservations of a join, so
+`arms` now prints other counts. The [current counts](../join-reservations/README.md#fixed-examples)
+are in the reports of the study of those reservations.
 
 | Input | Arm | Search | Logging | Evaluation ratio | Withdrawal | Withdrawal ratio | Rebuild |
 |---|---|---:|---:|---:|---:|---:|---:|
