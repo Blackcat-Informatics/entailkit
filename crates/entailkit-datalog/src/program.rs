@@ -58,6 +58,10 @@ pub(crate) fn listed(read: &Vec<Stating>) -> u64 {
     })
 }
 
+/// The subject, the predicate and the object of a triple term that the head
+/// of a rule builds.
+pub(crate) type Parts = [Slot<TermId>; 3];
+
 /// A literal of a rule body, read for evaluation.
 #[derive(Clone)]
 pub(crate) struct Subgoal {
@@ -326,7 +330,7 @@ impl<'a> Reader<'a, '_> {
             for atom in atoms.clone() {
                 self.place(&mut content, (atom.sign, atom.relation))?;
             }
-            if let Some(head) = rule.definite_head() {
+            if let Some(head) = self.theory.definite_head(rule) {
                 let node = (head.sign, head.relation);
                 self.list(&mut heads, node, (rule.identity, position), rule)?;
                 continue;
@@ -337,8 +341,9 @@ impl<'a> Reader<'a, '_> {
             self.memory.hold(flags, self.meter)?;
             let mut bound = vec![false; rule.variables.len()];
             let mut listed = Vec::new();
+            let builds = self.theory.constructions(rule)? > 0;
             for atom in atoms {
-                let operands = self.operands(atom, &mut bound)?;
+                let operands = self.mentioned(builds, atom, &mut bound)?;
                 grow(&mut listed, operands.len(), self.meter)?;
                 listed.extend(operands.iter().filter_map(constant));
             }
@@ -350,6 +355,7 @@ impl<'a> Reader<'a, '_> {
             drop(listed);
             self.meter.release(Quantity::Memory, left);
         }
+        self.structures(&mut named)?;
         let mut graph = Graph::default();
         for node in content.into_values() {
             self.widen(&mut graph)?;
@@ -375,6 +381,38 @@ impl<'a> Reader<'a, '_> {
         let kept = mark.saturating_add(kept);
         self.memory.rewind(kept, self.meter);
         Ok((program, named))
+    }
+
+    /// The arguments of an atom of a rule that a chase fires, with the parts
+    /// of the triple terms it builds when the rule `builds` any.
+    fn mentioned(
+        &mut self,
+        builds: bool,
+        atom: &SignedAtom,
+        bound: &mut [bool],
+    ) -> Result<Vec<Slot<TermId>>, Halt> {
+        if !builds {
+            return self.operands(atom, bound);
+        }
+        let mut built = Vec::new();
+        let mut slots = self.head(atom, bound, 0, &mut built)?;
+        let parts = built.len().saturating_mul(3);
+        self.memory.grow(&mut slots, parts, self.meter)?;
+        slots.extend(built.into_iter().flatten());
+        Ok(slots)
+    }
+
+    /// Lists the constants that name a triple term and those it is made of.
+    fn structures(&mut self, named: &mut Vec<TermId>) -> Result<(), Halt> {
+        let structures = named_terms(self.theory);
+        let parts = structures.len().saturating_mul(4);
+        self.meter.reserve(parts as u64)?;
+        self.memory.grow(named, parts, self.meter)?;
+        for (name, parts) in structures {
+            named.push(name);
+            named.extend(parts);
+        }
+        Ok(())
     }
 
     /// Notes a signed relation by its content.
@@ -545,13 +583,48 @@ impl<'a> Reader<'a, '_> {
         entailkit_core::listed(arguments.iter().enumerate().map(read))
     }
 
+    /// The arguments of an atom of the head of a rule, as
+    /// [`Reader::operands`] reads them. An argument that builds a triple term
+    /// is read as a variable after those of the rule, the `before` triple
+    /// terms of the atoms before and those of `built`, and its parts are
+    /// added there.
+    pub(crate) fn head(
+        &mut self,
+        atom: &SignedAtom,
+        bound: &mut [bool],
+        before: usize,
+        built: &mut Vec<Parts>,
+    ) -> Result<Vec<Slot<TermId>>, Halt> {
+        let arguments = self.theory.arguments(atom.term)?;
+        let width = u32::try_from(bound.len()).unwrap_or(u32::MAX);
+        self.meter.reserve(arguments.len() as u64)?;
+        self.memory
+            .hold(bytes_of::<Slot<TermId>>(arguments.len()), self.meter)?;
+        let mut slots = Vec::with_capacity(arguments.len());
+        for (position, &argument) in (0_u32..).zip(arguments) {
+            if let Some(parts) = self.theory.construction(argument, width)? {
+                let number = before.saturating_add(built.len());
+                let number = u32::try_from(number).unwrap_or(u32::MAX);
+                slots.push(Slot::Variable(width.saturating_add(number)));
+                self.memory.grow(built, 1, self.meter)?;
+                built.push(parts.map(|part| slot(part, bound)));
+                continue;
+            }
+            let operand = self.theory.operand(argument, width)?;
+            let atom = atom.occurrence;
+            let operand = operand.ok_or(Unsupported::Operand { atom, position })?;
+            slots.push(slot(operand, bound));
+        }
+        Ok(slots)
+    }
+
     /// Lists the rules by the signed relation of their head.
     fn heads(&mut self) -> Result<Heads<'a>, Halt> {
         let theory = self.theory;
         let mut heads = Heads::new();
         for (position, rule) in (0_u32..).zip(theory.rules()) {
             self.meter.reserve(1)?;
-            let head = definite(rule, position)?;
+            let head = definite(self.theory, rule, position)?;
             let node = (head.sign, head.relation);
             self.list(&mut heads, node, (rule.identity, position), rule)?;
         }
@@ -695,7 +768,7 @@ impl<'a> Reader<'a, '_> {
             let variable = u32::try_from(free).unwrap_or(u32::MAX);
             return Err(Unsupported::Variable { rule, variable }.into());
         }
-        let pattern = self.operands(definite(law, rule)?, &mut bound)?;
+        let pattern = self.operands(definite(self.theory, law, rule)?, &mut bound)?;
         let holders = held(width, &pattern);
         let unheld = |variable: &u32| {
             let place = usize::try_from(*variable).ok();
@@ -810,6 +883,7 @@ impl<'a> Reader<'a, '_> {
             constants,
             ranks,
             witnesses: Vec::new(),
+            quoted: Vec::new(),
         })
     }
 
@@ -821,11 +895,46 @@ impl<'a> Reader<'a, '_> {
     }
 }
 
+/// Reads an operand of a rule and marks the variable it is.
+fn slot(operand: Operand, bound: &mut [bool]) -> Slot<TermId> {
+    match operand {
+        Operand::Constant(term) => Slot::Constant(term),
+        Operand::Variable(variable) => {
+            let place = usize::try_from(variable).ok();
+            if let Some(flag) = place.and_then(|at| bound.get_mut(at)) {
+                *flag = true;
+            }
+            Slot::Variable(variable)
+        }
+    }
+}
+
+/// The constants that name a triple term, each with the parts of the term.
+#[cfg(feature = "construction-exercise")]
+pub(crate) fn named_terms(
+    theory: &PreparedTheory,
+) -> impl ExactSizeIterator<Item = (TermId, [TermId; 3])> {
+    let structures = theory.structures().iter();
+    structures.map(|named| (named.name, named.parts))
+}
+
+/// A theory names no triple term without the `construction-exercise` feature.
+#[cfg(not(feature = "construction-exercise"))]
+pub(crate) fn named_terms(
+    _theory: &PreparedTheory,
+) -> impl ExactSizeIterator<Item = (TermId, [TermId; 3])> {
+    core::iter::empty()
+}
+
 /// The head of the rule at a position. Evaluation covers no existential
 /// rule, and the list of every rule refuses a theory that holds one.
-fn definite(rule: &Rule, position: u32) -> Result<&SignedAtom, Halt> {
+fn definite<'r>(
+    theory: &PreparedTheory,
+    rule: &'r Rule,
+    position: u32,
+) -> Result<&'r SignedAtom, Halt> {
     let part = Unsupported::Existential { rule: position };
-    rule.definite_head().ok_or(Halt::Unsupported(part))
+    theory.definite_head(rule).ok_or(Halt::Unsupported(part))
 }
 
 /// The constant of a position of a pattern.

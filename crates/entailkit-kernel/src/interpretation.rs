@@ -258,7 +258,7 @@ impl<'a> Law<'a> {
         rule: u32,
         law: &Rule,
     ) -> Result<Option<Self>, Refusal> {
-        let head = crate::head(law, rule)?;
+        let head = crate::head(reader.theory, law, rule)?;
         let Some(holds) = tables.get(&(head.sign, head.relation)) else {
             return Ok(None);
         };

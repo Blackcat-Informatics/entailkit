@@ -20,5 +20,10 @@ entailkit-core = { workspace = true }
 entailkit-terms = { workspace = true }
 thin-rust-error = { workspace = true }
 
+[features]
+# Lets a draft state the name of a triple term. The feature is experimental, so
+# only the tests of the workspace enable it.
+construction-exercise = []
+
 [lints]
 workspace = true

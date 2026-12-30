@@ -43,7 +43,8 @@ pub(crate) fn identity(
     if let Some(term) = dictionary.constant(id) {
         return Ok(theory.terms().digest(term)?);
     }
-    let place = dictionary.witness(id);
+    // The list of identities holds the triple terms beside the witnesses.
+    let place = id.checked_sub(u32::try_from(dictionary.constants.len()).unwrap_or(u32::MAX));
     let place = place.and_then(|place| usize::try_from(place).ok());
     let identity = place.and_then(|place| dictionary.witnesses.get(place));
     identity.copied().ok_or(Halt::Failed(Mismatch::Foreign))

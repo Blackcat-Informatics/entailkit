@@ -29,7 +29,7 @@ use entailkit_terms::TermId;
 
 use crate::Halt;
 use crate::commit::{earliest, identity, room, runs};
-use crate::program::{Node, Program, Reader};
+use crate::program::{Node, Program, Reader, named_terms};
 use crate::propose::{Witnesses, forget, witness};
 use crate::rounds::{Lowered, extended, lower, lowered, run};
 use crate::state::{Entry, Materialization, Origin, SETTLED};
@@ -73,6 +73,10 @@ impl Pattern {
         row.ok().map(Vec::into_boxed_slice)
     }
 }
+
+/// The subject, the predicate and the object of a triple term that the head
+/// of a rule builds: the id of a constant or a variable of the rule each.
+pub type Construction = [Slot<u32>; 3];
 
 /// How a row of an [`Instance`] came to hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +286,62 @@ impl<'a> Instance<'a> {
         pattern
     }
 
+    /// Reads the atom of the head of a rule with a number of variables, as
+    /// [`Instance::pattern`] does, with the triple terms it builds. Each
+    /// stands in the pattern as a variable: the first has the number after
+    /// those of the rule and of the `before` triple terms that the earlier
+    /// atoms of the head build, and the others follow it in order.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Instance::pattern`].
+    pub fn head(
+        &mut self,
+        atom: &SignedAtom,
+        variables: usize,
+        before: usize,
+        meter: &mut dyn Meter,
+    ) -> Result<(Pattern, Vec<Construction>), Halt> {
+        meter.reserve(variables as u64)?;
+        let mut reader = Reader::new(self.theory, meter);
+        reader.memory = mem::take(&mut self.memory);
+        let mark = reader.memory.held();
+        let read = self.built(atom, variables, before, &mut reader);
+        let kept = read.as_ref().map_or(0, |(pattern, built)| {
+            let slots = bytes_of::<Slot<u32>>(pattern.slots.capacity());
+            slots.saturating_add(bytes_of::<Construction>(built.capacity()))
+        });
+        let kept = mark.saturating_add(kept);
+        reader.memory.rewind(kept, reader.meter);
+        self.memory = reader.memory;
+        read
+    }
+
+    fn built(
+        &self,
+        atom: &SignedAtom,
+        variables: usize,
+        before: usize,
+        reader: &mut Reader<'_, '_>,
+    ) -> Result<(Pattern, Vec<Construction>), Halt> {
+        let flags = bytes_of::<bool>(variables);
+        reader.memory.hold(flags, reader.meter)?;
+        let mut built = Vec::new();
+        let slots = reader.head(atom, &mut vec![false; variables], before, &mut built)?;
+        let dictionary = &self.passes.state.dictionary;
+        let listed = bytes_of::<Construction>(built.len());
+        reader.memory.hold(listed, reader.meter)?;
+        let mut constructions = Vec::with_capacity(built.len());
+        for parts in &built {
+            let parts = lowered(parts, dictionary, reader)?;
+            constructions.push(Construction::try_from(parts).map_err(|_parts| FAULT)?);
+        }
+        let node = self.index.get(&(atom.sign, atom.relation)).copied();
+        let node = node.ok_or(Halt::Failed(Mismatch::Foreign))?;
+        let slots = lowered(&slots, dictionary, reader)?;
+        Ok((Pattern { node, slots }, constructions))
+    }
+
     /// Adds every row that follows from the rows by the rules with no
     /// existential variable. The pass is then closed. In pass zero the
     /// asserted claims of the selected scopes enter first, stratum by
@@ -445,7 +505,76 @@ impl<'a> Instance<'a> {
         let dictionary = &self.passes.state.dictionary;
         let witness = dictionary.witness(id).map(Value::Witness);
         let constant = dictionary.constant(id).map(Value::Constant);
+        let witness = witness.or(dictionary.built(id).map(Value::Quoted));
         constant.or(witness).ok_or(Halt::Failed(Mismatch::Foreign))
+    }
+
+    /// The triple terms that rules built, in the order of their ids: the id
+    /// of each with those of its subject, its predicate and its object.
+    #[must_use]
+    pub fn quoted(&self) -> &[(u32, [u32; 3])] {
+        &self.passes.state.dictionary.quoted
+    }
+
+    /// Every triple term with an id: those that constants name, and then
+    /// those that rules built, as [`Instance::quoted`] gives them. No two have
+    /// the same parts.
+    pub fn structures(&self) -> impl Iterator<Item = (u32, [u32; 3])> {
+        let dictionary = &self.passes.state.dictionary;
+        let named = named_terms(self.theory).filter_map(|(name, parts)| {
+            let [subject, predicate, object] = parts;
+            let parts = [
+                dictionary.id(subject)?,
+                dictionary.id(predicate)?,
+                dictionary.id(object)?,
+            ];
+            let id = dictionary.id(name)?;
+            Some((id, parts))
+        });
+        named.chain(dictionary.quoted.iter().copied())
+    }
+
+    /// The number of the triple terms of [`Instance::structures`], at most.
+    #[must_use]
+    pub fn structured(&self) -> usize {
+        named_terms(self.theory).len() + self.quoted().len()
+    }
+
+    /// Gives a variable of some solutions the triple term that has some
+    /// parts under each, and drops the solutions under which no triple term
+    /// has them. The memory of those solutions stays held beside that of the
+    /// result.
+    ///
+    /// Each call lists the triple terms and sorts them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Halt::Stopped`] when the meter refuses a reservation.
+    pub fn construct(
+        &self,
+        solutions: &Solutions,
+        [subject, predicate, object]: Construction,
+        variable: u32,
+        meter: &mut dyn Meter,
+    ) -> Result<Solutions, Halt> {
+        let mut records = Records::new(4);
+        for (id, parts) in self.structures() {
+            let [subject, predicate, object] = parts;
+            records.push(&[subject, predicate, object, id], meter)?;
+        }
+        let sorted = records.sort(meter)?;
+        let mut first = |group: &[u64], _: &mut _| group.first().copied().ok_or(FAULT);
+        let (run, kept) = sorted.run(&[], 0, &mut first, meter)?;
+        let numbers = bytes_of::<u64>(kept.capacity());
+        let listed = sorted.memory().saturating_add(numbers);
+        drop((sorted, kept));
+        meter.release(Quantity::Memory, listed);
+        let pattern = [subject, predicate, object, Slot::Variable(variable)];
+        let found = solutions.extend(&pattern, &[&run], meter)?;
+        let bytes = run.memory();
+        drop(run);
+        meter.release(Quantity::Memory, bytes);
+        Ok(found)
     }
 
     /// The id that the first of the next new witnesses gets. The others
@@ -461,6 +590,29 @@ impl<'a> Instance<'a> {
     const fn issued(&self) -> usize {
         let dictionary = &self.passes.state.dictionary;
         dictionary.constants.len() + dictionary.witnesses.len()
+    }
+
+    /// Opens the next pass as [`Instance::add`] does, with some triple terms
+    /// that rules built among the new witnesses. Each is listed by its id, in
+    /// the order of the ids, and by those of its parts, which no other has. A
+    /// refused reservation adds nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Instance::add`].
+    pub fn add_built(
+        &mut self,
+        witnesses: &[Digest],
+        quoted: &[(u32, [u32; 3])],
+        rows: &Given<'_>,
+        meter: &mut dyn Meter,
+    ) -> Result<(), Halt> {
+        let listed = &mut self.passes.state.dictionary.quoted;
+        grow(listed, quoted.len(), meter)?;
+        self.add(witnesses, rows, meter)?;
+        let listed = &mut self.passes.state.dictionary.quoted;
+        listed.extend_from_slice(quoted);
+        Ok(())
     }
 
     /// Opens the next pass with some new witnesses, by their identities in

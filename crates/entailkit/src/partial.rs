@@ -35,7 +35,9 @@ pub enum StratumStatus {
 /// match asserted claims of the selected scopes. Rule premises are earlier
 /// fact numbers. A [`crate::FactOrigin::Given`] names a [`Self::firing`].
 /// Its substitution and head use the same dictionary as every other rule.
-/// Each [`Witness`] has the identity at its position in the record.
+/// Each [`Witness`] has the identity at its position in the record, apart
+/// from the identities of the triple terms that rules built, which
+/// [`FactRecord::quoted`] lists.
 ///
 /// A stop can precede checking or interrupt delivery after checking.
 /// The supports alone establish no closure and decide no question.

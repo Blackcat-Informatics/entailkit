@@ -66,6 +66,9 @@ pub(crate) enum Node<'a> {
     Given(Term<'a>),
     /// A blank node with its label.
     Blank(Arc<str>),
+    /// A triple term of the graph with a created node in place of the object
+    /// at a depth, as [`Built`](entailkit_rdf::Built) states it.
+    Built(&'a Triple<'a>, usize, Arc<str>),
 }
 
 impl<'a> Node<'a> {
@@ -73,7 +76,7 @@ impl<'a> Node<'a> {
     pub(crate) fn new(term: Term<'a>) -> Self {
         match term {
             Term::Blank(label) => Self::Blank(label.into()),
-            Term::Iri(_) | Term::Literal(_) | Term::Triple(_) => Self::Given(term),
+            _ => Self::Given(term),
         }
     }
 
@@ -81,6 +84,11 @@ impl<'a> Node<'a> {
         match self {
             Self::Given(term) => *term,
             Self::Blank(label) => Term::Blank(label),
+            Self::Built(within, depth, node) => Term::Built(entailkit_rdf::Built {
+                within,
+                depth: *depth,
+                node,
+            }),
         }
     }
 }
@@ -88,8 +96,8 @@ impl<'a> Node<'a> {
 /// The triples of an output, each once.
 ///
 /// The value owns the label of each blank node that is a subject or an
-/// object. The other text is that of the graph, the labels inside a triple
-/// term included. A triple that it yields borrows from the value.
+/// object, and of each new one inside a triple term. The other text is that
+/// of the graph, the labels it has inside a triple term included. A triple that it yields borrows from the value.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Triples<'a>(Vec<(Node<'a>, &'a str, Node<'a>)>);
 

@@ -654,6 +654,50 @@ fn each_handle_term_and_theory_error_reads_with_its_documented_fields() {
     assert_reads(TERMS);
 }
 
+/// INVARIANT: a refused construction reads as the name of its constructor
+/// and the code of its fault, with the position of the part when one part is
+/// at fault and `absent` otherwise. A fault of a triple term in the evidence
+/// names it or its step.
+#[test]
+fn a_refused_construction_reads_with_its_documented_fields() {
+    use entailkit_ir::ConstructionFault;
+
+    assert_reads(&[
+        (
+            &TheoryError::Construction {
+                constructor: "quoted".into(),
+                fault: ConstructionFault::Recursive,
+            },
+            "theory-construction constructor=identifier:quoted fault=code:recursive \
+             position=absent",
+        ),
+        (
+            &TheoryError::Construction {
+                constructor: "quoted".into(),
+                fault: ConstructionFault::Part { position: 1 },
+            },
+            "theory-construction constructor=identifier:quoted fault=code:part \
+             position=unsigned:1",
+        ),
+        (
+            &ChaseFault::Part { quoted: 12 },
+            "chase-part quoted=unsigned:12",
+        ),
+        (
+            &ChaseFault::Same { quoted: 13 },
+            "chase-same quoted=unsigned:13",
+        ),
+        (
+            &ChaseFault::Unbuilt { quoted: 14 },
+            "chase-unbuilt quoted=unsigned:14",
+        ),
+        (
+            &ChaseFault::Unnamed { step: 15 },
+            "chase-unnamed step=unsigned:15",
+        ),
+    ]);
+}
+
 /// INVARIANT: a refusal by the account and a faulty draft have distinct
 /// codes. Both retain the nested cause.
 #[test]

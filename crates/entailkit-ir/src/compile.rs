@@ -35,10 +35,14 @@ use crate::draft::{
     VariableRef,
 };
 use crate::error::{Fragment, TheoryError, Unprepared};
+#[cfg(feature = "construction-exercise")]
+use crate::theory::NamedStructure;
 use crate::theory::{
     Claim, Occurrence, OccurrenceId, Port, PreparedTheory, Query, Rule, Scope, ScopeId, SignedAtom,
     Site,
 };
+
+mod construction;
 
 /// The layout version of claim and theory keys and of the key of a rule
 /// with no existential variable.
@@ -111,6 +115,22 @@ enum Fault {
 /// body uses or the head does not, and a head of a relation that is declared
 /// never derived are each refused by their own [`TheoryError`].
 ///
+/// A draft can also declare a
+/// constructor of triple terms. An argument of the head of a rule can apply it
+/// to constants, variables of the body and existential variables of the rule.
+/// Admission refuses every other use with `TheoryError::Construction`, also
+/// one inside another term, and each rule with a construction whose
+/// conclusions reach its own body. It also refuses, with
+/// `ConstructionFault::Unbounded`, a construction from values that a recursion
+/// of other rules can create without end, by the flows of weak acyclicity.
+/// With the `construction-exercise` feature a draft can also state the name of
+/// a triple term. A `names` declaration must name an item, a constant of the
+/// type that the constructor results in, and any other name is refused with
+/// `ConstructionFault::Name`. Admission certifies no more than
+/// that. It does not establish that a chase of the whole theory ends, and a
+/// theory it accepts can have a recursion, apart from every construction, that
+/// no termination criterion covers.
+///
 /// It then lowers the signature and the terms that a rule, a claim or a
 /// query reaches, and closes each rule over its variables. Each of those
 /// operations reserves its steps against `ceilings.steps` first: a symbol
@@ -143,6 +163,10 @@ enum Fault {
 /// does not admit, or a ceiling that was reached. One fault can hide another: a draft above the
 /// source ceiling is not read, and an application reports the first of its
 /// arguments at fault.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the lint counts the lines that only the construction exercise builds"
+)]
 pub fn compile<A: Account + ?Sized>(
     draft: &TheoryDraft,
     contract: &Contract,
@@ -172,6 +196,8 @@ pub fn compile<A: Account + ?Sized>(
         variables: Vec::with_capacity(draft.variables.len()),
         terms: Vec::with_capacity(draft.terms.len()),
         forbidden: BTreeSet::new(),
+        constructor: None,
+        building: Vec::new(),
         occurrences: Arena::new(),
         expanded: 0,
         steps: 0,
@@ -179,11 +205,18 @@ pub fn compile<A: Account + ?Sized>(
     };
     compiler.lower_signature();
     compiler.stand()?;
+    compiler.lower_constructor();
     compiler.lower_terms();
+    compiler.stand()?;
+    #[cfg(feature = "construction-exercise")]
+    let structures = compiler.lower_structures();
+    #[cfg(feature = "construction-exercise")]
     compiler.stand()?;
     let scopes = compiler.lower_scopes();
     compiler.stand()?;
     let rules = compiler.lower_rules();
+    compiler.stand()?;
+    compiler.check_recursion(&rules);
     compiler.stand()?;
     let claims = compiler.lower_claims(&scopes);
     compiler.stand()?;
@@ -191,30 +224,56 @@ pub fn compile<A: Account + ?Sized>(
     compiler.stand()?;
     compiler.check_whole()?;
     if !compiler.diagnostics.is_empty() {
+        #[cfg(feature = "construction-exercise")]
+        {
+            let boxed = bytes_of::<NamedStructure>(structures.capacity());
+            drop(structures);
+            compiler.account.release(Quantity::Memory, boxed);
+        }
         return Err(compiler.reject(scopes, rules, claims, queries));
     }
     let boxed = compiler.boxed;
     compiler.naming(scopes.table.len(), rules.len(), claims.len());
+    #[cfg(not(feature = "construction-exercise"))]
+    compiler.naming_structures(0);
+    #[cfg(feature = "construction-exercise")]
+    compiler.naming_structures(structures.len());
+    #[cfg(feature = "construction-exercise")]
+    let boxed = boxed.saturating_add(bytes_of::<NamedStructure>(structures.capacity()));
     compiler.stand()?;
     let Scopes {
         table: scopes,
         names: scope_names,
         ..
     } = scopes;
-    let snapshot = compiler.snapshot(&scopes, &rules, &claims);
+    let snapshot = compiler.snapshot(
+        &scopes,
+        &rules,
+        &claims,
+        #[cfg(feature = "construction-exercise")]
+        &structures,
+    );
     let snapshot = snapshot.map_err(whole)?;
     let program = compiler.program(&rules).map_err(whole)?;
-    let existential = (0_u32..)
-        .zip(&rules)
-        .find_map(|(position, rule)| (rule.existentials > 0).then_some(position));
+    let first = |chosen: &dyn Fn(&Rule) -> bool| {
+        let mut rules = (0_u32..).zip(&rules);
+        rules.find_map(|(position, rule)| chosen(rule).then_some(position))
+    };
+    let constructing = first(&|rule| compiler.constructions(rule) > 0);
+    let existential = first(&|rule| rule.existentials > 0);
+    let existential = existential.into_iter().chain(constructing).min();
     compiler.memory.end(compiler.account);
     Ok(PreparedTheory {
         existential,
+        constructing,
         boxed,
         terms: compiler.store,
         scopes,
         scope_names,
         rules,
+        constructor: compiler.constructor,
+        #[cfg(feature = "construction-exercise")]
+        structures,
         claims,
         queries,
         query_generation: draft.query_generation(),
@@ -352,6 +411,9 @@ fn source_units(draft: &TheoryDraft) -> u64 {
         draft.scopes.len(),
         draft.rules.len(),
         draft.forbidden.len(),
+        draft.constructors.len(),
+        #[cfg(feature = "construction-exercise")]
+        draft.structures.len(),
         draft.claims.len(),
         draft.queries.len(),
     ];
@@ -403,7 +465,10 @@ fn weight(error: &TheoryError) -> u64 {
         | TheoryError::UnboundHeadVariable { name }
         | TheoryError::ExistentialInBody { name }
         | TheoryError::ExistentialNotInHead { name }
-        | TheoryError::ForbiddenHead { relation: name } => name.len(),
+        | TheoryError::ForbiddenHead { relation: name }
+        | TheoryError::Construction {
+            constructor: name, ..
+        } => name.len(),
         _ => 0,
     };
     (name as u64).saturating_add(1)
@@ -450,6 +515,11 @@ fn reached(draft: &TheoryDraft) -> Vec<bool> {
     }
     for (_, query) in draft.queries.iter() {
         mark(&mut reached, query.goal);
+    }
+    #[cfg(feature = "construction-exercise")]
+    for (_, &(constant, term)) in draft.structures.iter() {
+        mark(&mut reached, constant);
+        mark(&mut reached, term);
     }
     for (index, term) in terms.iter().enumerate().rev() {
         if !reached.get(index).copied().unwrap_or(false) {
@@ -565,6 +635,11 @@ struct Compiler<'draft, 'a, A: Account + ?Sized> {
     terms: Vec<Option<Result<TermId, Fault>>>,
     /// The relations that no rule may derive.
     forbidden: BTreeSet<SymbolId>,
+    /// The symbol that builds a triple term.
+    constructor: Option<SymbolId>,
+    /// The rules that build one, each by the position of its clause in the
+    /// draft and its own.
+    building: Vec<(u32, usize)>,
     occurrences: Arena<Occurrence>,
     /// The occurrences counted against the ceiling.
     expanded: u64,
@@ -1014,6 +1089,10 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if literal.sign == Sign::Negative && !self.explicit_negation {
                 return Err(Fault::Here(Step::Whole, TheoryError::NegationNotSelected));
             }
+            {
+                let head = matches!(site, Site::RuleHead { .. });
+                self.check_constructions(atom.0, telescope.len(), head, &path)?;
+            }
             Ok(atom)
         });
         let (term, relation) = match closed {
@@ -1210,7 +1289,23 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             if self.work(clause_size(rule, nodes)).is_err() {
                 break;
             }
+            // Only a theory with a constructor is walked for its uses.
+            if self.constructor.is_some() && self.work(construction::walked(nodes)).is_err() {
+                break;
+            }
             self.lower_rule(rule, &path, &mut rules);
+            for place in first..rules.len() {
+                if rules
+                    .get(place)
+                    .is_some_and(|rule| self.constructions(rule) > 0)
+                {
+                    let grown = grow(&mut self.building, 1, &mut *self.account);
+                    if self.asked(grown).is_err() {
+                        return rules;
+                    }
+                    self.building.push((position, place));
+                }
+            }
             let added = rules.iter().skip(first).map(Rule::boxed);
             let boxed = added.fold(0, u64::saturating_add);
             self.boxed = self.boxed.saturating_add(boxed);
@@ -1700,6 +1795,7 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
         scopes: &Arena<Scope>,
         rules: &[Rule],
         claims: &[Claim],
+        #[cfg(feature = "construction-exercise")] structures: &[NamedStructure],
     ) -> Result<Digest, TheoryError> {
         let mut sorts = BTreeSet::new();
         for sort in self.sorts.iter().flatten() {
@@ -1726,6 +1822,12 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
                 key.digest(digest);
             }
         }
+        if self.name_constructor(&mut key)? {
+            #[cfg(not(feature = "construction-exercise"))]
+            key.uint(0);
+            #[cfg(feature = "construction-exercise")]
+            self.name_structures(structures, &mut key)?;
+        }
         Ok(key.finish().digest())
     }
 
@@ -1739,6 +1841,9 @@ impl<A: Account + ?Sized> Compiler<'_, '_, A> {
             for digest in section {
                 key.digest(digest);
             }
+        }
+        if let Some(constructor) = self.constructor {
+            key.digest(&self.store.symbol_digest(constructor)?);
         }
         Ok(key.finish().digest())
     }
@@ -1912,5 +2017,62 @@ mod tests {
         assert_eq!(operands(&theory, Site::Query(0)), ["a", "a"]);
         assert_eq!(theory.expanded_occurrences(), 12);
         assert_eq!(theory.occurrences().count(), 12);
+    }
+
+    /// INVARIANT: a rule of another theory is refused by its handle, even in
+    /// a theory with no constructor, so that its head is never read as a
+    /// definite rule of this theory. The local rule of the same theory is
+    /// read as definite.
+    #[test]
+    fn a_rule_of_another_theory_is_refused_and_its_local_control_is_read() {
+        let contract = Selection::signed_rules().resolve().unwrap();
+        let ceilings = ResourceEnvelope::UNBOUNDED;
+
+        let mut foreign = TheoryDraft::new();
+        let sort = foreign.sort("item").unwrap();
+        let item = foreign.base(sort).unwrap();
+        let prop = foreign.prop().unwrap();
+        let unary = foreign.arrow(item, prop).unwrap();
+        let [pa, pb, qc] = [("p", "a"), ("p", "b"), ("q", "c")].map(|(relation, name)| {
+            let relation = foreign.symbol(relation, unary).unwrap();
+            let relation = foreign.constant(relation).unwrap();
+            let name = foreign.symbol(name, item).unwrap();
+            let name = foreign.constant(name).unwrap();
+            foreign.apply(relation, &[name]).unwrap()
+        });
+        let body = [Literal::positive(pa), Literal::positive(pb)];
+        foreign.rule(&[], &body, Literal::positive(qc)).unwrap();
+        let foreign = compile(&foreign, &contract, &ceilings, &mut Free).unwrap();
+        let [foreign_rule] = foreign.rules() else {
+            panic!("the foreign theory states one rule");
+        };
+
+        let mut local = TheoryDraft::new();
+        let sort = local.sort("item").unwrap();
+        let item = local.base(sort).unwrap();
+        let prop = local.prop().unwrap();
+        let unary = local.arrow(item, prop).unwrap();
+        let p = local.symbol("p", unary).unwrap();
+        let p = local.constant(p).unwrap();
+        let a = local.symbol("a", item).unwrap();
+        let a = local.constant(a).unwrap();
+        let pa = local.apply(p, &[a]).unwrap();
+        local
+            .rule(&[], &[Literal::positive(pa)], Literal::positive(pa))
+            .unwrap();
+        let local = compile(&local, &contract, &ceilings, &mut Free).unwrap();
+        let [own_rule] = local.rules() else {
+            panic!("the local theory states one rule");
+        };
+
+        assert!(matches!(
+            local.constructions(foreign_rule),
+            Err(entailkit_terms::TermError::Handle(
+                entailkit_core::HandleError::ForeignGeneration { .. }
+            ))
+        ));
+        assert!(local.definite_head(foreign_rule).is_none());
+        assert!(matches!(local.constructions(own_rule), Ok(0)));
+        assert!(local.definite_head(own_rule).is_some());
     }
 }

@@ -126,9 +126,9 @@ pub use entailkit_datalog::{Fact, FactRecord, Origin as FactOrigin};
 /// reads and returns.
 pub mod entailment {
     pub use entailkit_entailment::{
-        Boundary, Clash, Datatype, Direction, Fired, Frame, GraphFault, Literal, Matched, Profile,
-        RifFault, RifRule, RifRules, RifTerm, Rule, SPECIFICATION, Tally, Term, Triple, Triples,
-        Withheld,
+        Boundary, Built, Clash, Datatype, Direction, Fired, Frame, GraphFault, Literal, Matched,
+        Profile, RifFault, RifRule, RifRules, RifTerm, Rule, SPECIFICATION, Tally, Term, Triple,
+        Triples, Withheld,
     };
 }
 pub use entailkit_evidence::{
@@ -139,9 +139,9 @@ pub use entailkit_evidence::{
     TerminationCertificate, Trace, Uncertain, Unsupported, Value, Witness, Work,
 };
 pub use entailkit_ir::{
-    Claim, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port, Premise,
-    PreparedTheory, Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site, SortRef,
-    SymbolRef, TermRef, TheoryDraft, TheoryError, TypeRef, VariableRef,
+    Claim, ConstructionFault, Force, Fragment, Literal, Occurrence, OccurrenceId, Operand, Port,
+    Premise, PreparedTheory, Query, QueryRef, Rule, ScopeId, ScopeRef, Sign, SignedAtom, Site,
+    SortRef, SymbolRef, TermRef, TheoryDraft, TheoryError, TypeRef, VariableRef,
 };
 pub use entailkit_kernel::{Closed, Finding, Judgment};
 pub use entailkit_session::{Balance, Cancellation};

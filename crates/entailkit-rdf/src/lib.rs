@@ -41,4 +41,4 @@ mod view;
 pub use binding::{Binding, Relation};
 pub use elaborate::{elaborate, question};
 pub use error::GraphError;
-pub use view::{Direction, Literal, Term, Triple};
+pub use view::{Built, Direction, Literal, Term, Triple};

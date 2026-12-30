@@ -230,6 +230,7 @@ impl Chase {
         let witnesses = self.witnesses.iter().map(Witness::boxed);
         let steps = self.steps.iter().map(ChaseStep::boxed);
         let tables = self.tables.iter().map(ChaseTable::memory);
+        let tables = tables.chain([bytes_of::<[Value; 3]>(self.quoted.len())]);
         self.certificate.memory()
             + bytes_of::<Witness>(self.witnesses.len())
             + bytes_of::<ChaseStep>(self.steps.len())
@@ -243,6 +244,8 @@ impl Chase {
         // The digests of the witnesses and those of the steps, in order and
         // sorted. The sets of a certificate have a digest for some entries.
         let listed = self.witnesses.len() + self.steps.len();
+        // The digests of the triple terms are listed and sorted alike.
+        let listed = listed + self.quoted.len();
         let sets = [
             self.certificate.entries(),
             self.certificate.entries(),

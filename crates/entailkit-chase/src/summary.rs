@@ -19,7 +19,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use entailkit_core::{Digest, Quantity, Scratch, bytes_of};
+use entailkit_core::{Digest, Quantity, Scratch, bytes_of, listed};
 use entailkit_datalog::{Halt, Instance, Passes, Pattern};
 use entailkit_evidence::{
     Argument, Mismatch, Summarized, SummaryTable, SummaryValue, Unsupported, Value,
@@ -399,27 +399,30 @@ impl<'l> Summary<'l> {
                 desk.meter
                     .reserve((row.values.len() as u64).saturating_add(1))?;
                 // The value for the other constants was issued first.
+                // No rule under a summary builds a triple term.
                 let value = |value: &Value| match *value {
-                    Value::Constant(term) => SummaryValue::Constant(term),
-                    Value::Witness(0) => SummaryValue::Other,
-                    Value::Witness(place) => SummaryValue::Witness(place - 1),
+                    Value::Constant(term) => Some(SummaryValue::Constant(term)),
+                    Value::Witness(0) => Some(SummaryValue::Other),
+                    Value::Witness(place) => Some(SummaryValue::Witness(place - 1)),
+                    Value::Quoted(_) => None,
                 };
                 let row = row.values.iter().map(value);
-                let created = |value| matches!(value, SummaryValue::Witness(_));
+                let created =
+                    |value| !matches!(value, Some(SummaryValue::Constant(_) | SummaryValue::Other));
                 if !row.clone().any(created) {
                     continue;
                 }
                 let boxed = bytes_of::<SummaryValue>(row.len());
                 desk.memory.hold(boxed, desk.meter)?;
                 desk.memory.grow(&mut rows, 1, desk.meter)?;
-                rows.push(row.collect());
+                rows.push(listed(row.map(|value| value.ok_or(FAULT)))?.into());
             }
             if rows.is_empty() {
                 continue;
             }
             // The list moves to a space of its own number.
-            let listed = bytes_of::<Box<[SummaryValue]>>(rows.len());
-            desk.memory.hold(listed, desk.meter)?;
+            let boxes = bytes_of::<Box<[SummaryValue]>>(rows.len());
+            desk.memory.hold(boxes, desk.meter)?;
             desk.memory.grow(&mut tables, 1, desk.meter)?;
             tables.push(SummaryTable {
                 sign: table.sign,
@@ -427,10 +430,10 @@ impl<'l> Summary<'l> {
                 rows: rows.into(),
             });
         }
-        let listed = read.iter().map(entailkit_evidence::ChaseTable::memory);
-        let listed = listed.sum::<u64>();
-        let listed = listed.saturating_add(bytes_of::<entailkit_evidence::ChaseTable>(read.len()));
-        desk.meter.release(Quantity::Memory, listed);
+        let held = read.iter().map(entailkit_evidence::ChaseTable::memory);
+        let held = held.sum::<u64>();
+        let held = held.saturating_add(bytes_of::<entailkit_evidence::ChaseTable>(read.len()));
+        desk.meter.release(Quantity::Memory, held);
         desk.memory
             .hold(bytes_of::<SummaryTable>(tables.len()), desk.meter)?;
         Ok(tables)

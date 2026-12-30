@@ -59,11 +59,21 @@
   `rdfs14` and `rdfs14a`. Each creates blank nodes through the restricted
   chase, under a termination certificate that the checker accepts. A
   literal of a recognized datatype and a triple term have one node each,
-  whatever the number of triples of the graph they are an object of. The
+  wherever they appear in the graph, inside a triple term included. The
   label of a new node depends on the rule, the terms it was created for and
   the labels of the graph, and on no order. It differs from every label of
   the graph. The output is a `Triples` value that owns its labels, and a
   `Certificate` holds the closure or the chase as its `Grounds`.
+- Under RDF and RDFS a triple that holds a triple term also holds with a new
+  triple term in which a node takes the place of the term inside.
+  `Term::Built` is such a triple term in the output, and `Value::Quoted`
+  is one in the evidence. `rdfD2` and `rdfs4` type the terms inside a
+  triple term, which states no triple.
+- The head of a rule can build a triple term from constants and variables
+  through a declared constructor. Admission refuses a construction that is
+  recursive or not shown to end, as `TheoryError::Construction`. Weak
+  acyclicity alone certifies a theory with one. The kernel checks the parts
+  and the support of each built term, and `ChaseFault` names what fails.
 - `Engine::resume_materialization` continues a materialization that
   stopped. A stopped `Materialized` holds a `MaterializationContinuation`,
   and the resumed run ends with the triples, the counts and the identities

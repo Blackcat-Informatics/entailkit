@@ -92,24 +92,25 @@ theory.
 `Engine::materialize` returns the RDF projection of the checked closure
 of an RDF 1.2 graph under simple entailment, RDF, RDFS, D, OWL RL or a selection of six
 RDFS rules. A caller fills the triples of the `entailment` module, and the
-crate has no parser. The report states the rules that ran and those that
-did not, the count of each, the axioms and the conclusions that RDF syntax
+crate has no parser. The report states the rules that ran and those that did
+not, the count of each, the axioms and the conclusions that RDF syntax
 cannot state, which the output leaves out. The RDF and RDFS regimes create
 blank nodes through a chase. Each creates one node for a literal of
-`rdf:langString`, `rdf:dirLangString` or `xsd:string` that is an object of
-a triple of the graph, and one for each class that must have a member. The
-RDFS regime also creates one for a triple term that is an object of a
-triple of the graph. A term inside a triple term gets no node, and no
-literal of another datatype does. The output owns the labels of the nodes,
-and none is a label of the graph. The checker accepts the result only when no row is missing and a
-step concludes every row, and `Engine::verify_closure` checks the
-certificate again. A stopped run names the work that remains and holds a
-continuation. `Materialized::partial` borrows its supported rows from the
-continuation. `Report::partial` does the same for a stopped chase. Each
-partial result carries its own identity and decides no absence.
-`Engine::resume_materialization` takes it with the same graph and profile
-and ends with the result of a run that was never interrupted. The steps of
-every run of a chain count toward its step ceiling.
+`rdf:langString`, `rdf:dirLangString` or `xsd:string` of the graph, and one
+for each class that must have a member. The RDFS regime also creates one for
+each triple term of the graph. Both include the terms inside a triple term,
+and the output holds each triple with the node in that place as well. No
+literal of another datatype gets one. The output owns the labels of the
+nodes, and none is a label of the graph. The checker accepts the result only
+when no row is missing and a step concludes every row, and
+`Engine::verify_closure` checks the certificate again. A stopped run names
+the work that remains and holds a continuation. `Materialized::partial`
+borrows its supported rows from the continuation. `Report::partial` does the
+same for a stopped chase. Each partial result carries its own identity and
+decides no absence. `Engine::resume_materialization` takes it with the same
+graph and profile and ends with the result of a run that was never
+interrupted. The steps of every run of a chain count toward its step
+ceiling.
 
 The D profile reads the values of direct literal objects in its finite
 datatype map. It preserves the input terms and records their memberships

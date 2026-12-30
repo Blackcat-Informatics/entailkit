@@ -11,9 +11,12 @@ use alloc::vec::Vec;
 use entailkit_core::{
     Digest, Quantity, Scratch, bytes_of, gather_bytes, grow, listed, lists_bytes, map_bytes, total,
 };
-use entailkit_datalog::{Halt, Instance, Pattern};
-use entailkit_evidence::{Meter, Mismatch, Unsupported, Value, Witness, witness_identity};
+use entailkit_datalog::{Construction, Halt, Instance, Pattern};
+use entailkit_evidence::{
+    Meter, Mismatch, Unsupported, Value, Witness, quoted_identity, witness_identity,
+};
 use entailkit_ir::PreparedTheory;
+use entailkit_ir::Rule;
 use entailkit_relations::{Probe, Records, Run, Slot, Solutions};
 
 /// An existential rule read for the chase.
@@ -28,6 +31,9 @@ pub(crate) struct Law {
     pub(crate) frontier: Vec<u32>,
     pub(crate) body: Vec<Pattern>,
     pub(crate) head: Vec<Pattern>,
+    /// The triple terms that the head builds. The head holds each as a
+    /// variable after those of the rule.
+    built: Vec<Construction>,
 }
 
 /// Reads the existential rules in the order of their identities. Rules of
@@ -41,7 +47,7 @@ pub(crate) fn laws(
     let mut found = BTreeMap::new();
     for (position, rule) in (0_u32..).zip(theory.rules()) {
         meter.reserve(1)?;
-        if rule.existentials == 0 || found.contains_key(&rule.identity) {
+        if theory.definite_head(rule).is_some() || found.contains_key(&rule.identity) {
             continue;
         }
         let width = rule.variables.len();
@@ -55,13 +61,19 @@ pub(crate) fn laws(
             }
             Ok(read)
         };
-        let (body, head) = (read(&rule.body)?, read(&rule.head)?);
+        let body = read(&rule.body)?;
+        let (head, built) = if theory.constructions(rule)? == 0 {
+            (read(&rule.head)?, Vec::new())
+        } else {
+            building(rule, instance, memory, meter)?
+        };
         // The variables of the body, those of the head and the frontier.
         let slots = body.iter().chain(&head).map(|atom| atom.slots().len());
         let sets = gather_bytes::<u32>(slots.sum()).saturating_mul(2);
         let listed = lists_bytes::<u32>(1, width);
         memory.hold(sets.saturating_add(listed), meter)?;
         let (bound, used) = (variables(&body), variables(&head));
+        let used = parted(used, &built, memory, meter)?;
         let universals = rule.universals();
         if let Some(variable) = (0..universals).find(|variable| !bound.contains(variable)) {
             let rule = position;
@@ -75,6 +87,7 @@ pub(crate) fn laws(
             frontier: used.range(..universals).copied().collect(),
             body,
             head,
+            built,
         };
         found.insert(rule.identity, law);
     }
@@ -82,6 +95,41 @@ pub(crate) fn laws(
     let mut laws = Vec::with_capacity(found.len());
     laws.extend(found.into_values());
     Ok(laws)
+}
+
+/// Reads the head of a rule that builds triple terms, with those.
+fn building(
+    rule: &Rule,
+    instance: &mut Instance<'_>,
+    memory: &mut Scratch,
+    meter: &mut dyn Meter,
+) -> Result<(Vec<Pattern>, Vec<Construction>), Halt> {
+    let mut head = Vec::with_capacity(rule.head.len());
+    let mut built = Vec::new();
+    for atom in &rule.head {
+        let width = rule.variables.len();
+        let (pattern, constructions) = instance.head(atom, width, built.len(), meter)?;
+        head.push(pattern);
+        memory.grow(&mut built, constructions.len(), meter)?;
+        built.extend(constructions);
+    }
+    Ok((head, built))
+}
+
+/// Adds the variables that some triple terms are made of to those of a head.
+fn parted(
+    mut used: BTreeSet<u32>,
+    built: &[Construction],
+    memory: &mut Scratch,
+    meter: &mut dyn Meter,
+) -> Result<BTreeSet<u32>, Halt> {
+    let parts = built.len().saturating_mul(3);
+    memory.hold(gather_bytes::<u32>(parts).saturating_mul(2), meter)?;
+    used.extend(built.iter().flatten().filter_map(|slot| match *slot {
+        Slot::Constant(_) => None,
+        Slot::Variable(variable) => Some(variable),
+    }));
+    Ok(used)
 }
 
 /// The variables of some atoms.
@@ -104,6 +152,8 @@ pub(crate) struct Trigger<'a> {
     pub(crate) premises: Box<[usize]>,
     /// The id of the witness of each existential variable.
     pub(crate) witnesses: Vec<u32>,
+    /// The id of each triple term that the head builds.
+    built: Vec<u32>,
 }
 
 impl Trigger<'_> {
@@ -111,7 +161,17 @@ impl Trigger<'_> {
     fn value(&self, variable: u32) -> Option<u32> {
         let place = usize::try_from(variable).ok()?;
         let values = self.substitution.iter().chain(&self.witnesses);
+        let values = values.chain(&self.built);
         values.copied().nth(place)
+    }
+
+    /// The ids of the parts of a triple term that the head builds.
+    fn parts(&self, [subject, predicate, object]: Construction) -> Option<[u32; 3]> {
+        let id = |slot| match slot {
+            Slot::Constant(id) => Some(id),
+            Slot::Variable(variable) => self.value(variable),
+        };
+        Some([id(subject)?, id(predicate)?, id(object)?])
     }
 
     /// The ids of the frontier.
@@ -212,6 +272,7 @@ impl Law {
                 substitution,
                 premises,
                 witnesses: Vec::with_capacity(self.width.saturating_sub(self.universals)),
+                built: Vec::new(),
             });
         }
         let listed = solved.saturating_add(bytes_of::<u64>(kept.capacity()));
@@ -234,11 +295,23 @@ impl Law {
         meter: &mut dyn Meter,
     ) -> Result<(), Halt> {
         meter.reserve(1)?;
-        let start = Solutions::start(self.width, meter)?;
+        let start = Solutions::start(self.width.saturating_add(self.built.len()), meter)?;
         let mut solutions = start.extend(shared, &[run], meter)?;
         let bytes = start.memory();
         drop(start);
         meter.release(Quantity::Memory, bytes);
+        // A triple term that has no id is in no row. A part that is a new
+        // variable takes its value from each triple term that has the others.
+        for (variable, &parts) in (0_u32..).zip(&self.built) {
+            if solutions.is_empty() {
+                break;
+            }
+            let first = u32::try_from(self.width).unwrap_or(u32::MAX);
+            let variable = first.saturating_add(variable);
+            let next = instance.construct(&solutions, parts, variable, meter)?;
+            meter.release(Quantity::Memory, solutions.memory());
+            solutions = next;
+        }
         for atom in &self.head {
             if solutions.is_empty() {
                 break;
@@ -378,6 +451,14 @@ impl Fired {
             let trigger = active.get_mut(place).ok_or(fault)?;
             trigger.witnesses.push(id);
         }
+        let (identities, quoted) = {
+            let number = u32::try_from(created.len()).map_err(|_overflow| fault)?;
+            let next = first.checked_add(number).ok_or(fault)?;
+            let mut identities = identities;
+            let ids = &mut identities;
+            let quoted = build(&mut active, next, ids, instance, &mut scratch, meter)?;
+            (identities, quoted)
+        };
         let mut rows = Vec::with_capacity(given);
         let mut heads = Vec::with_capacity(given);
         for (place, trigger) in (self.triggers.len()..).zip(&active) {
@@ -388,7 +469,7 @@ impl Fired {
                 heads.push((place, atom));
             }
         }
-        instance.add(&identities, &rows, meter)?;
+        instance.add_built(&identities, &quoted, &rows, meter)?;
         let fired = active.iter().map(|trigger| {
             let values = trigger
                 .law
@@ -413,6 +494,77 @@ impl Fired {
         meter.applied();
         Ok(())
     }
+}
+
+/// Gives each active trigger the ids of the triple terms its head builds.
+/// One that has an id keeps it. The others get theirs from `next` on, in the
+/// order of their identities, which are added to the list. Returns the new
+/// ones. Each rests on values of earlier passes and on the witnesses that the
+/// list opens with.
+fn build(
+    active: &mut [Trigger<'_>],
+    next: u32,
+    identities: &mut Vec<Digest>,
+    instance: &Instance<'_>,
+    scratch: &mut Scratch,
+    meter: &mut dyn Meter,
+) -> Result<Vec<(u32, [u32; 3])>, Halt> {
+    let fault = Halt::Failed(Mismatch::Length);
+    let number = total(active.iter().map(|trigger| trigger.law.built.len())).ok_or(fault)?;
+    if number == 0 {
+        return Ok(Vec::new());
+    }
+    let known = instance.structured();
+    meter.reserve((known as u64).saturating_add((number as u64).saturating_mul(4)))?;
+    let entries = known.saturating_add(number);
+    let mapped = map_bytes::<([u32; 3], u32)>(entries);
+    let ordered = map_bytes::<(Digest, [u32; 3])>(number);
+    let listed = bytes_of::<(u32, (u32, [u32; 3]), Digest)>(number);
+    scratch.hold(mapped.saturating_add(ordered), meter)?;
+    // The list of identities can move to a space of its new length.
+    let moved = bytes_of::<Digest>(identities.len()).saturating_add(listed);
+    scratch.hold(moved, meter)?;
+    let created = identities.len();
+    let first = u32::try_from(created)
+        .ok()
+        .and_then(|new| next.checked_sub(new));
+    let first = first.ok_or(fault)?;
+    let identity = |id: u32| {
+        let Some(place) = id.checked_sub(first) else {
+            return instance.identity(id);
+        };
+        let place = usize::try_from(place).ok();
+        let held = place.and_then(|place| identities.get(place));
+        held.copied().ok_or(fault)
+    };
+    let structures = instance.structures();
+    let mut ids: BTreeMap<[u32; 3], u32> = structures.map(|(id, parts)| (parts, id)).collect();
+    let mut new = BTreeMap::new();
+    for trigger in active.iter() {
+        for &construction in &trigger.law.built {
+            let parts = trigger.parts(construction).ok_or(fault)?;
+            if !ids.contains_key(&parts) {
+                let [subject, predicate, object] = parts;
+                let whole = [identity(subject)?, identity(predicate)?, identity(object)?];
+                new.insert(quoted_identity(&whole), parts);
+            }
+        }
+    }
+    identities.reserve_exact(new.len());
+    let mut quoted = Vec::with_capacity(new.len());
+    for (id, (identity, parts)) in (next..).zip(new) {
+        identities.push(identity);
+        quoted.push((id, parts));
+        ids.insert(parts, id);
+    }
+    for trigger in active {
+        trigger.built.reserve_exact(trigger.law.built.len());
+        for &construction in &trigger.law.built {
+            let parts = trigger.parts(construction).ok_or(fault)?;
+            trigger.built.push(*ids.get(&parts).ok_or(fault)?);
+        }
+    }
+    Ok(quoted)
 }
 
 /// What one pass adds.

@@ -12,11 +12,11 @@ use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, key_bytes, lists
 use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
 use entailkit_ir::{Operand, PreparedTheory, Sign};
-use entailkit_rdf::Term;
+use entailkit_rdf::{Term, Triple};
 use entailkit_terms::{SymbolId, Term as Stored, TermError, TermId};
 
 use crate::output::{Node, Triples, label, shared};
-use crate::program::{Laws, Program};
+use crate::program::{Laws, Program, content};
 use crate::rules::{Profile, Relation, Rule};
 
 /// A rule that ran and what it added.
@@ -265,8 +265,9 @@ impl<'a> Program<'a> {
     /// label of the graph, those inside a triple term included.
     ///
     /// The reading reserves a step for each witness, for each value it was
-    /// created for and for each step of the chase, and four for each triple,
-    /// charged to [`Charge::Output`].
+    /// created for, for each step of the chase and for each triple term that a
+    /// rule built and each image of one, and four for each triple, charged to
+    /// [`Charge::Output`].
     ///
     /// # Errors
     ///
@@ -306,7 +307,7 @@ impl<'a> Program<'a> {
             meter.reserve(1)?;
             match step {
                 ChaseStep::Claim(claim) => reading.claim(*claim)?,
-                ChaseStep::Rule { rule, .. } => reading.fired(*rule)?.concluded += 1,
+                ChaseStep::Rule { rule, .. } => reading.concluded(*rule, 0)?,
                 ChaseStep::Trigger {
                     rule, witnesses, ..
                 } => reading.fired(*rule)?.created += witnesses.len() as u64,
@@ -314,14 +315,11 @@ impl<'a> Program<'a> {
                     let Some(ChaseStep::Trigger { rule, .. }) = at(&chase.steps, *trigger) else {
                         return Err(FOREIGN);
                     };
-                    let law = at(theory.rules(), *rule).ok_or(FOREIGN)?;
-                    let atom = at(&law.head, *atom).ok_or(FOREIGN)?;
-                    if atom.relation == reading.relation {
-                        reading.fired(*rule)?.concluded += 1;
-                    }
+                    reading.concluded(*rule, *atom)?;
                 }
             }
         }
+        reading.built(chase, meter)?;
         for table in &chase.tables {
             if (table.sign, table.relation) != (Sign::Positive, reading.relation) {
                 continue;
@@ -393,13 +391,68 @@ impl<'p, 'a> Reading<'p, 'a, Rule> {
             return Err(FOREIGN);
         };
         let laws = profile.laws();
-        let named = profile.clauses().map(|clause| Some(clause.rule));
+        let named = profile.stated(program.levels).map(Some);
+        let count = profile.stated(program.levels).count();
         let clauses = (
-            profile.clauses().count().saturating_add(laws.len()),
+            count.saturating_add(laws.len()),
             named.chain(laws.iter().map(|law| law.rule)),
         );
         let rules = profile.rules().iter().copied();
         Self::open(program, theory, labels, rules, clauses, meter)
+    }
+
+    /// Reads each triple term that the rules built. The images of a triple
+    /// term of the graph name it, and the parts say where its new node is.
+    fn built(&mut self, chase: &Chase, meter: &mut dyn Meter) -> Result<(), Halt> {
+        let Laws::Profile(profile) = self.program.laws else {
+            return Err(FOREIGN);
+        };
+        let count = chase.quoted.len();
+        let mut scratch = Scratch::default();
+        scratch.hold(
+            bytes_of::<Option<&Triple<'_>>>(count).saturating_add(bytes_of::<(usize, u32)>(count)),
+            meter,
+        )?;
+        let mut sources = alloc::vec![None; count];
+        for rebuild in profile.rebuilds() {
+            let relation = self.theory.terms().named(rebuild.image.name());
+            let tables = chase.tables.iter();
+            let tables = tables.filter(|table| Some(table.relation) == relation);
+            for row in tables.flat_map(|table| &table.rows) {
+                meter.reserve(1)?;
+                let [Value::Constant(whole), Value::Quoted(built)] = *row.values else {
+                    return Err(FOREIGN);
+                };
+                let source = match self.program.rdf_term(self.theory, whole)? {
+                    Some(Term::Triple(within)) => within,
+                    Some(Term::Built(built)) => built.within,
+                    _ => return Err(FOREIGN),
+                };
+                let place = usize::try_from(built).ok();
+                let place = place.and_then(|place| sources.get_mut(place));
+                *place.ok_or(FOREIGN)? = Some(source);
+            }
+        }
+        let mut nodes: Vec<(usize, u32)> = Vec::with_capacity(count);
+        for ((place, [_, _, object]), source) in (0_u32..).zip(&chase.quoted).zip(sources) {
+            meter.reserve(1)?;
+            let (depth, witness) = match *object {
+                Value::Witness(witness) => (0, witness),
+                Value::Quoted(inner) => {
+                    let &(depth, witness) = at(&nodes, inner).ok_or(FOREIGN)?;
+                    (depth + 1, witness)
+                }
+                Value::Constant(_) => return Err(FOREIGN),
+            };
+            nodes.push((depth, witness));
+            let label = at(&self.labels, witness).ok_or(FOREIGN)?.clone();
+            let node = Node::Built(source.ok_or(FOREIGN)?, depth, label);
+            self.memory
+                .enter::<(Value, Node<'_>), _>(self.known.len(), meter)?;
+            self.known.insert(Value::Quoted(place), node);
+        }
+        scratch.end(meter);
+        Ok(())
     }
 }
 
@@ -530,6 +583,17 @@ impl<'p, 'a, R: Named> Reading<'p, 'a, R> {
         rule.among(&mut self.results.tally.fired).ok_or(FOREIGN)
     }
 
+    /// Counts a conclusion of a clause, by its place in the head. Only one
+    /// about a triple counts.
+    fn concluded(&mut self, clause: u32, atom: u32) -> Result<(), Halt> {
+        let law = at(self.theory.rules(), clause).ok_or(FOREIGN)?;
+        let atom = at(&law.head, atom).ok_or(FOREIGN)?;
+        if atom.relation == self.relation {
+            self.fired(clause)?.concluded += 1;
+        }
+        Ok(())
+    }
+
     /// Walk the proof backwards once. A shared ancestor contributes
     /// one step, whatever the number of paths that use it.
     fn trace(
@@ -655,7 +719,8 @@ impl<'p, 'a, R: Named> Reading<'p, 'a, R> {
         let withheld = &mut self.results.tally.withheld;
         match (subject, predicate) {
             (Node::Given(Term::Literal(_)), _) => withheld.literal_subject += 1,
-            (Node::Given(Term::Triple(_)), _) => withheld.triple_term_subject += 1,
+            (Node::Given(term), _) if content(term).is_some() => withheld.triple_term_subject += 1,
+            (Node::Built(..), _) => withheld.triple_term_subject += 1,
             (subject, Node::Given(Term::Iri(predicate))) => {
                 let object = self.node(object, meter)?;
                 if self.omit(row, &subject, predicate, &object)? {
@@ -677,6 +742,8 @@ impl<'p, 'a, R: Named> Reading<'p, 'a, R> {
             Value::Witness(witness) => {
                 Node::Blank(at(&self.labels, witness).ok_or(FOREIGN)?.clone())
             }
+            // Each triple term that a rule built is known before the rows.
+            Value::Quoted(_) => return Err(FOREIGN),
             Value::Constant(term) => {
                 let term = self.program.rdf_term(self.theory, term)?.ok_or(FOREIGN)?;
                 if let Term::Blank(label) = term {

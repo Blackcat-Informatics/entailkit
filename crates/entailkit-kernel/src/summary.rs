@@ -223,7 +223,8 @@ impl Model<'_> {
     fn entry(&self, value: Value) -> Option<(u32, &Summarized)> {
         match value {
             Value::Witness(entry) => Some(entry).zip(at(self.witnesses, entry)),
-            Value::Constant(_) => None,
+            // No rule of a theory with a summary builds a triple term.
+            Value::Constant(_) | Value::Quoted(_) => None,
         }
     }
 

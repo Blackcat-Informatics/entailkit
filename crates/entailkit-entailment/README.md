@@ -39,10 +39,10 @@ regime and the rules that run:
 
 Four rules create blank nodes:
 
-- `rdfD1` creates one node for each literal of a recognized datatype that is
-  an object of a triple of the graph, and `rdfs14` one for each triple term
-  that is. The node has the datatype or `rdfs:Proposition` as its type. Each
-  triple with the term as its object also holds with the node in its place.
+- `rdfD1` creates one node for each literal of a recognized datatype that
+  appears in the graph, and `rdfs14` one for each triple term that does. The
+  node has the datatype or `rdfs:Proposition` as its type. Each triple with
+  the term as its object also holds with the node in its place.
 - `rdfD1a` creates one node of each recognized datatype and `rdfs14a` one
   that is a proposition, whether or not the graph has a member of the class.
 - The label of a node is a function of the rule, of the terms the node was
@@ -54,7 +54,6 @@ The limits of a closure are part of its contract:
 - The rule patterns of RDF 1.2 Semantics are informative. One node for each
   literal, and not for each of its triples, is the choice of this crate. The
   results for each triple follow from it by simple entailment.
-- A literal or a triple term inside a triple term has no node of its own.
 - A literal of a datatype that is not recognized has no node. The recognized
   datatypes are `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
 - A label is scoped to one output. A materialization of an output creates
@@ -65,8 +64,9 @@ The limits of a closure are part of its contract:
 - A conclusion whose subject is a literal or a triple term, or whose
   predicate is no identifier, is no RDF 1.2 triple. It is withheld from the
   output and counted.
-- A triple term is one constant, and no rule reads the terms inside it. The
-  terms of a triple that is only quoted get no type from `rdfD2` or `rdfs4`.
+- A triple term states no triple. `rdfD2` types its predicate as a property
+  and `rdfs4` its three terms as resources, at every depth. Only the rules
+  that put a node inside it also read those terms.
 - Simple, RDF, RDFS and D compute their rule closures even on an
   inconsistent graph. OWL RL refuses a closure on a checked clash.
 - OWL Direct is outside these profiles.
@@ -84,6 +84,15 @@ variable, an identifier or a literal:
 - Positional atoms, lists, built-ins, membership, equality, disjunction
   and existential conditions of RIF Core have no form here. The crate reads
   no RIF document.
+
+A term inside a triple term appears in the graph, at every depth, so it has
+a node too. Each triple with a triple term as its object also holds with a
+triple term that has the node in place of the term inside it. From
+`a b <<( c d <<( e f g )>> )>>` the RDFS closure has `a b <<( c d _:n )>>`
+and the type `rdfs:Proposition` of `_:n`. The output states such a term as
+`Term::Built`, which is equal to the triple term of the same content. A term
+of the graph has one node wherever it appears, and a triple term that a rule
+built has none of its own.
 
 The fragment that a report names states each of these bounds that applies to
 its profile, and its tally counts the conclusions withheld.

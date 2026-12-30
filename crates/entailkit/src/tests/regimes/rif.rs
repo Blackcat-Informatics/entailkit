@@ -11,7 +11,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use super::{GRANT, Graph, WIDE, full, line, lines, plain, tagged, term};
-use crate::entailment::{Frame, RifFault, RifRule, RifRules, RifTerm, Term, Triple};
+use crate::entailment::{Built, Frame, RifFault, RifRule, RifRules, RifTerm, Term, Triple};
 use crate::{
     Cancellation, Completeness, Digest, Engine, Evaluation, Grounds, Input, Mismatch, Quantity,
     ResourceEnvelope, RifMaterialized, Stop, StratumStatus, Unverified,
@@ -326,6 +326,37 @@ fn a_rule_outside_the_fragment_is_refused_at_its_place() {
     assert_eq!(
         found,
         expected.map(|(path, fault)| (path.to_string(), fault))
+    );
+}
+
+#[test]
+fn a_built_triple_term_is_no_constant_of_a_rule() {
+    let text = Text::new(["?x p a => ?x q a"]);
+    let mut frames = text.frames();
+    assert!(RifRules::new(&rules(&frames)).is_ok());
+
+    let within = Triple {
+        subject: Term::Iri("a"),
+        predicate: "p",
+        object: Term::Iri("b"),
+    };
+    let built = RifTerm::Constant(Term::Built(Built {
+        within: &within,
+        depth: 0,
+        node: "n",
+    }));
+    frames[0][0][0].value = built;
+    frames[0][1][0].value = built;
+    let rules = rules(&frames);
+    let faults = RifRules::new(&rules).expect_err("the rule is refused");
+    let found: Vec<_> = faults
+        .iter()
+        .map(|fault| (fault.path().to_string(), fault.cause().clone()))
+        .collect();
+    let expected = ["rules[0].body[0].value", "rules[0].head[0].value"];
+    assert_eq!(
+        found,
+        expected.map(|path| (path.to_string(), RifFault::TripleTerm))
     );
 }
 

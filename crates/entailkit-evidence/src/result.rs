@@ -55,7 +55,10 @@ impl fmt::Display for Unsupported {
                 "no body literal of rule {rule} binds its variable {variable}"
             ),
             Self::Existential { rule } => {
-                write!(formatter, "rule {rule} has an existential variable")
+                write!(
+                    formatter,
+                    "rule {rule} has an existential variable or a construction"
+                )
             }
             Self::Uncertified { rule } => write!(
                 formatter,

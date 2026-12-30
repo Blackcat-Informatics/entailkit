@@ -70,7 +70,7 @@ use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_terms::{SymbolId, TermError};
 use thin_rust_error::StructuredError;
 
-pub use instance::{Ground, Instance, Passes, Pattern};
+pub use instance::{Construction, Ground, Instance, Passes, Pattern};
 pub use state::{Fact, FactRecord, Materialization, Origin};
 
 /// Why an evaluation proposes nothing.

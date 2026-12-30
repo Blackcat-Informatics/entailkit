@@ -39,6 +39,11 @@ pub enum Value {
     Constant(TermId),
     /// The witness at this position of the witness list of the evidence.
     Witness(u32),
+    /// The triple term at this position of the list of triple terms of the
+    /// evidence, which a rule built. A triple term that a constant of the
+    /// theory names is that constant and never this. Equal triple terms are
+    /// therefore equal values.
+    Quoted(u32),
 }
 
 /// An individual that a chase created for one existential variable of one
@@ -146,6 +151,10 @@ pub struct Chase {
     pub certificate: TerminationCertificate,
     /// The witnesses. Each names only earlier ones.
     pub witnesses: Box<[Witness]>,
+    /// The subject, the predicate and the object of each triple term that a
+    /// rule built. Each names only earlier ones, no two are equal and no
+    /// constant of the theory names one.
+    pub quoted: Box<[[Value; 3]]>,
     /// The steps that conclude every row, in topological order.
     pub steps: Box<[ChaseStep]>,
     /// The rows of each signed relation.
@@ -226,6 +235,27 @@ pub enum ChaseFault {
         /// The position of the rule.
         rule: u32,
     },
+    /// A triple term rests on a value that is not earlier.
+    Part {
+        /// The position of the triple term.
+        quoted: u32,
+    },
+    /// A triple term is equal to an earlier one, or a constant of the theory
+    /// names it.
+    Same {
+        /// The position of the triple term.
+        quoted: u32,
+    },
+    /// No firing builds a triple term.
+    Unbuilt {
+        /// The position of the triple term.
+        quoted: u32,
+    },
+    /// A firing builds a triple term that the evidence does not list.
+    Unnamed {
+        /// The step.
+        step: u32,
+    },
 }
 
 impl StructuredError for ChaseFault {
@@ -245,6 +275,10 @@ impl StructuredError for ChaseFault {
         Pass { step } => "chase-pass" { "step" => Unsigned(u128::from(*step)) },
         Satisfied { step } => "chase-satisfied" { "step" => Unsigned(u128::from(*step)) },
         Active { rule } => "chase-active" { "rule" => Unsigned(u128::from(*rule)) },
+        Part { quoted } => "chase-part" { "quoted" => Unsigned(u128::from(*quoted)) },
+        Same { quoted } => "chase-same" { "quoted" => Unsigned(u128::from(*quoted)) },
+        Unbuilt { quoted } => "chase-unbuilt" { "quoted" => Unsigned(u128::from(*quoted)) },
+        Unnamed { step } => "chase-unnamed" { "step" => Unsigned(u128::from(*step)) },
     }
 }
 
@@ -301,6 +335,21 @@ impl fmt::Display for ChaseFault {
             Self::Active { rule } => {
                 write!(formatter, "a trigger of rule {rule} is active")
             }
+            Self::Part { quoted } => {
+                write!(formatter, "triple term {quoted} rests on a later value")
+            }
+            Self::Same { quoted } => {
+                write!(formatter, "triple term {quoted} is an earlier value")
+            }
+            Self::Unbuilt { quoted } => {
+                write!(formatter, "no firing builds triple term {quoted}")
+            }
+            Self::Unnamed { step } => {
+                write!(
+                    formatter,
+                    "step {step} builds a triple term that is not listed"
+                )
+            }
         }
     }
 }
@@ -326,6 +375,21 @@ pub fn witness_identity(rule: &Digest, variable: u32, frontier: &[Digest]) -> Di
     key.uint(frontier.len() as u64);
     for value in frontier {
         key.digest(value);
+    }
+    key.sum()
+}
+
+/// The identity of a triple term that a rule built: a digest of the
+/// identities of its subject, its predicate and its object.
+///
+/// Equal triple terms have one identity, and a change of any part changes
+/// it. The key is of a domain of its own, so no triple term has the identity
+/// of a witness or of a term.
+#[must_use]
+pub fn quoted_identity(parts: &[Digest; 3]) -> Digest {
+    let mut key = KeyWriter::digesting(Domain::Quoted, VERSION);
+    for part in parts {
+        key.digest(part);
     }
     key.sum()
 }
@@ -371,6 +435,8 @@ impl Chase {
         };
         let tables = self.tables.iter().map(rows);
         let listed = witnesses.chain(steps).chain(tables);
+        // A triple term is an entry with its three parts.
+        let listed = listed.chain([self.quoted.len().saturating_mul(4)]);
         self.certificate.entries() + listed.sum::<usize>()
     }
 
@@ -397,6 +463,9 @@ impl Chase {
         set(&named.witnesses.iter().copied().collect(), &mut key);
         set(&named.steps(&self.steps)?, &mut key);
         named.tables(&self.tables, &mut key)?;
+        if !named.quoted.is_empty() {
+            set(&named.quoted.iter().copied().collect(), &mut key);
+        }
         Ok(key.finish().digest())
     }
 
@@ -416,13 +485,22 @@ impl Chase {
         let mut named = Named {
             theory,
             witnesses: Vec::with_capacity(self.witnesses.len()),
+            quoted: Vec::with_capacity(self.quoted.len()),
         };
+        // A witness can be made for a triple term and a triple term of a
+        // witness, so the two lists are read together.
+        named.build(&self.quoted)?;
         for (position, witness) in (0_u32..).zip(&self.witnesses) {
             let fault = ChaseFault::Witness { witness: position };
             let rule = at(theory.rules(), witness.rule, fault.into())?;
             let frontier = named.values(&witness.frontier, fault.into())?;
             let identity = witness_identity(&rule.identity, witness.variable, &frontier);
             named.witnesses.push(identity);
+            named.build(&self.quoted)?;
+        }
+        if named.quoted.len() < self.quoted.len() {
+            let quoted = u32::try_from(named.quoted.len()).unwrap_or(u32::MAX);
+            return Err(ChaseFault::Part { quoted }.into());
         }
         Ok(named)
     }
@@ -435,13 +513,38 @@ type Contents = BTreeSet<(Vec<Digest>, u32)>;
 struct Named<'a> {
     theory: &'a PreparedTheory,
     witnesses: Vec<Digest>,
+    /// The identity of each triple term read so far.
+    quoted: Vec<Digest>,
 }
 
 impl Named<'_> {
+    /// Reads the triple terms that name only values read so far, up to the
+    /// first that does not.
+    fn build(&mut self, listed: &[[Value; 3]]) -> Result<(), Mismatch> {
+        while let Some(parts) = listed.get(self.quoted.len()) {
+            let read = |list: &[Digest], place: u32| {
+                usize::try_from(place).is_ok_and(|place| place < list.len())
+            };
+            let ready = parts.iter().all(|part| match *part {
+                Value::Constant(_) => true,
+                Value::Witness(witness) => read(&self.witnesses, witness),
+                Value::Quoted(quoted) => read(&self.quoted, quoted),
+            });
+            if !ready {
+                break;
+            }
+            let parts = self.values(parts, Mismatch::Foreign)?;
+            let parts = <[Digest; 3]>::try_from(parts).map_err(|_parts| Mismatch::Length)?;
+            self.quoted.push(quoted_identity(&parts));
+        }
+        Ok(())
+    }
+
     fn values(&self, values: &[Value], fault: Mismatch) -> Result<Vec<Digest>, Mismatch> {
         let identity = |value: &Value| match *value {
             Value::Constant(term) => content(self.theory, term, fault),
             Value::Witness(witness) => at(&self.witnesses, witness, fault).copied(),
+            Value::Quoted(quoted) => at(&self.quoted, quoted, fault).copied(),
         };
         values.iter().map(identity).collect()
     }

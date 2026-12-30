@@ -74,7 +74,7 @@ pub enum Rule {
     RdfD1,
     /// `rdfD1a`: a recognized datatype has a node of it.
     RdfD1a,
-    /// `rdfD2`: a predicate is a property.
+    /// `rdfD2`: a predicate is a property, that of a triple term included.
     RdfD2,
     /// `rdfs1`: a recognized datatype is a datatype.
     Rdfs1,
@@ -82,7 +82,7 @@ pub enum Rule {
     Rdfs2,
     /// `rdfs3`: an object is of the range of its predicate.
     Rdfs3,
-    /// `rdfs4`: each term of a triple is a resource.
+    /// `rdfs4`: each term of a triple or of a triple term is a resource.
     Rdfs4,
     /// `rdfs5`: the subproperty relation is transitive.
     Rdfs5,
@@ -407,17 +407,26 @@ pub(crate) type Pattern = [Slot; 3];
 /// and no output holds a row of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Relation {
-    /// An object of a triple of the graph that is a literal of a recognized
-    /// datatype, and the datatype. The program states these rows, and no
-    /// rule concludes one.
+    /// A literal of a recognized datatype that has a node, and the datatype.
+    /// The program states these rows, and no rule concludes one.
     Literal,
     /// The literal and the node that was created for it.
     LiteralNode,
-    /// An object of a triple of the graph that is a triple term. The program
-    /// states these rows, and no rule concludes one.
+    /// A triple term that has a node. The program states these rows, and no
+    /// rule concludes one.
     TripleTerm,
     /// The triple term and the node that was created for it.
     TripleTermNode,
+    /// A triple term that appears in the graph, inside another one included,
+    /// with its subject, its predicate and its object. The program states
+    /// these rows, and no rule concludes one.
+    TripleTermParts,
+    /// A triple term of the graph, and the triple term with the node of a
+    /// literal in place of the literal inside it.
+    LiteralImage,
+    /// A triple term of the graph, and the triple term with the node of a
+    /// triple term in place of the triple term inside it.
+    TripleTermImage,
     /// The datatype and the node that was created for it.
     DatatypeNode,
     /// The node that was created as a proposition.
@@ -455,6 +464,9 @@ impl Relation {
             Self::LiteralNode => "literal-node",
             Self::TripleTerm => "triple-term",
             Self::TripleTermNode => "triple-term-node",
+            Self::TripleTermParts => "triple-term-parts",
+            Self::LiteralImage => "literal-image",
+            Self::TripleTermImage => "triple-term-image",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
             Self::Membership => "value-member",
@@ -486,6 +498,7 @@ impl Relation {
             self,
             Self::Literal
                 | Self::TripleTerm
+                | Self::TripleTermParts
                 | Self::Membership
                 | Self::Representative
                 | Self::Nonmember
@@ -598,7 +611,19 @@ const fn replace(rule: Rule, node: Relation) -> Clause {
     }
 }
 
-const RDF_RULES: [Clause; 6] = [
+/// A clause that types a term of each triple term of the graph. The triple
+/// term states no triple, so no other premise reads what it is made of.
+const fn within(rule: Rule, term: Slot, class: &'static str) -> Clause {
+    Clause {
+        rule,
+        body: &[],
+        beside: Some(mark(Relation::TripleTermParts, &[A, B, C, D])),
+        head: [term, IS_A, is(class)],
+        node: None,
+    }
+}
+
+const RDF_RULES: [Clause; 7] = [
     Clause {
         rule: Rule::RdfD1,
         body: &[],
@@ -608,6 +633,7 @@ const RDF_RULES: [Clause; 6] = [
     },
     replace(Rule::RdfD1, Relation::LiteralNode),
     clause(Rule::RdfD2, &[ANY], [B, IS_A, is(PROPERTY)]),
+    within(Rule::RdfD2, C, PROPERTY),
     member(
         Rule::RdfD1a,
         LANG_STRING,
@@ -650,7 +676,7 @@ const SIX: [Clause; 6] = [
     ),
 ];
 
-const RDFS_RULES: [Clause; 14] = [
+const RDFS_RULES: [Clause; 17] = [
     Clause {
         rule: Rule::Rdfs14,
         body: &[],
@@ -665,6 +691,9 @@ const RDFS_RULES: [Clause; 14] = [
     clause(Rule::Rdfs4, &[ANY], [A, IS_A, is(RESOURCE)]),
     clause(Rule::Rdfs4, &[ANY], [B, IS_A, is(RESOURCE)]),
     clause(Rule::Rdfs4, &[ANY], [C, IS_A, is(RESOURCE)]),
+    within(Rule::Rdfs4, B, RESOURCE),
+    within(Rule::Rdfs4, C, RESOURCE),
+    within(Rule::Rdfs4, D, RESOURCE),
     clause(
         Rule::Rdfs6,
         &[[A, IS_A, is(PROPERTY)]],
@@ -691,6 +720,56 @@ const RDFS_RULES: [Clause; 14] = [
         PROPOSITION,
         mark(Relation::PropositionNode, &[A]),
     ),
+];
+
+/// How a rule puts its node in place of a term inside a triple term.
+///
+/// A program states these clauses for each depth that the triple terms of its
+/// graph nest to, from depth zero. One clause builds the triple term with the
+/// node at that depth: at depth zero from the node, and at each other depth
+/// from what the clause of the depth before built for the object. A second
+/// clause lists it as an image of the triple term it is made from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Rebuild {
+    /// The rule that creates the node.
+    pub(crate) rule: Rule,
+    /// The relation of a term and its node.
+    pub(crate) node: Relation,
+    /// The relation of a triple term and its images.
+    pub(crate) image: Relation,
+    /// The number of triple terms that a term with such a node holds at least.
+    /// A term that holds one lies one depth less deep in a graph.
+    pub(crate) holds: usize,
+}
+
+impl Rebuild {
+    /// The number of depths at which a graph can hold the replaced term, for
+    /// one whose triple terms nest to a number of levels.
+    pub(crate) const fn depths(&self, levels: usize) -> usize {
+        levels.saturating_sub(self.holds)
+    }
+}
+
+const REBUILDS: [Rebuild; 2] = [
+    Rebuild {
+        rule: Rule::RdfD1,
+        node: Relation::LiteralNode,
+        image: Relation::LiteralImage,
+        holds: 0,
+    },
+    Rebuild {
+        rule: Rule::Rdfs14,
+        node: Relation::TripleTermNode,
+        image: Relation::TripleTermImage,
+        holds: 1,
+    },
+];
+
+/// The clauses that put a triple term with a node inside it in place of the
+/// triple term it is made from.
+const REPLACED: [Clause; 2] = [
+    replace(REBUILDS[0].rule, REBUILDS[0].image),
+    replace(REBUILDS[1].rule, REBUILDS[1].image),
 ];
 
 /// An axiomatic triple.
@@ -848,9 +927,8 @@ impl Profile {
     ///
     /// It names each part of the regime that the closure leaves out: the
     /// rules that do not run, the axioms of an `rdf:_n` the graph does not
-    /// name, what follows about the terms inside a triple term, and the
-    /// consistency of the graph. An inconsistent graph entails every triple,
-    /// and its closure is still that of the rules.
+    /// name and the consistency of the graph. An inconsistent graph entails
+    /// every triple, and its closure is still that of the rules.
     #[must_use]
     pub const fn fragment(self) -> &'static str {
         match self {
@@ -862,10 +940,10 @@ impl Profile {
                 "OWL 2 Profiles Table 8 over admitted literal objects, with one equality representative per value and differences only between equated terms"
             }
             Self::Rdf => {
-                "RDF entailment with one node for each literal of a recognized datatype that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDF entailment with one node for each literal of a recognized datatype of the graph, with the axioms of each rdf:_n of the graph and of no other and with no check that the graph is consistent"
             }
             Self::Rdfs => {
-                "RDFS entailment with one node for each literal of a recognized datatype and each triple term that is an object of a triple of the graph, with the axioms of each rdf:_n of the graph and of no other, with no rule applied inside a triple term and with no check that the graph is consistent"
+                "RDFS entailment with one node for each literal of a recognized datatype and each triple term of the graph, with the axioms of each rdf:_n of the graph and of no other and with no check that the graph is consistent"
             }
             Self::RdfsSix => "the rules rdfs2, rdfs3, rdfs5, rdfs7, rdfs9 and rdfs11",
         }
@@ -1001,6 +1079,13 @@ impl Profile {
                 }
             }
         }
+        // The clauses that a graph adds follow from these fields.
+        for rebuild in self.rebuilds() {
+            key.text(rebuild.rule.id())
+                .text(rebuild.node.name())
+                .text(rebuild.image.name())
+                .uint(rebuild.holds as u64);
+        }
         if self.is_rl() {
             rl::identify(&mut key);
         }
@@ -1031,15 +1116,36 @@ impl Profile {
     /// The clauses of the rules that run. RDFS entailment includes the
     /// patterns of RDF entailment.
     pub(crate) fn clauses(self) -> impl Iterator<Item = &'static Clause> {
-        let parts: [&[Clause]; 3] = match self {
-            Self::Simple => [&[], &[], &[]],
-            Self::D => [&DT_TYPES, &DT_VALUES, &[]],
-            Self::OwlRl | Self::OwlRlDomain => [&DT_TYPES, &DT_VALUES, &RDFS_RULES[8..11]],
-            Self::Rdf => [&RDF_RULES, &[], &[]],
-            Self::Rdfs => [&RDF_RULES, &SIX, &RDFS_RULES],
-            Self::RdfsSix => [&SIX, &[], &[]],
+        let parts: [&[Clause]; 4] = match self {
+            Self::Simple => [&[], &[], &[], &[]],
+            Self::D => [&DT_TYPES, &DT_VALUES, &[], &[]],
+            // The clauses of `rdfs6`, `rdfs8` and `rdfs10`.
+            Self::OwlRl | Self::OwlRlDomain => [&DT_TYPES, &DT_VALUES, &RDFS_RULES[11..14], &[]],
+            Self::Rdf => [&RDF_RULES, &[], &[], REPLACED.get(..1).unwrap_or_default()],
+            Self::Rdfs => [&RDF_RULES, &SIX, &RDFS_RULES, &REPLACED],
+            Self::RdfsSix => [&SIX, &[], &[], &[]],
         };
         parts.into_iter().flatten()
+    }
+
+    /// How the rules that run put their nodes inside a triple term.
+    pub(crate) const fn rebuilds(self) -> &'static [Rebuild] {
+        match self {
+            Self::Simple | Self::D | Self::RdfsSix | Self::OwlRl | Self::OwlRlDomain => &[],
+            Self::Rdf => REBUILDS.split_at(1).0,
+            Self::Rdfs => &REBUILDS,
+        }
+    }
+
+    /// The rules of the clauses that a program over a graph states, in order,
+    /// for a graph whose triple terms nest to a number of levels.
+    pub(crate) fn stated(self, levels: usize) -> impl Iterator<Item = Rule> {
+        let fixed = self.clauses().map(|clause| clause.rule);
+        let built = self.rebuilds().iter().flat_map(move |rebuild| {
+            let clauses = rebuild.depths(levels).saturating_mul(2);
+            core::iter::repeat_n(rebuild.rule, clauses)
+        });
+        fixed.chain(built)
     }
 
     /// The axioms that do not depend on the graph.

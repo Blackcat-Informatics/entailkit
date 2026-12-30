@@ -31,7 +31,7 @@ census-shrink:
 	python3 -B tools/census.py --shrink
 
 clippy-all:
-	cargo clippy --locked --workspace --all-targets -- -D warnings
+	cargo clippy --locked --workspace --all-targets --features entailkit/construction-exercise -- -D warnings
 
 wasm:
 	cargo check --locked --release --workspace --target wasm32-unknown-unknown
@@ -42,7 +42,7 @@ check: precommit portable
 
 test: export RUSTFLAGS = -D warnings
 test:
-	cargo test --locked --workspace --release
+	cargo test --locked --workspace --release --features entailkit/construction-exercise
 
 # The policy gate assembles the site source; mdBook renders it into site/book.
 book:

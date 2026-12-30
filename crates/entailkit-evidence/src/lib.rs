@@ -46,7 +46,8 @@ pub use certificate::{
     source_identity,
 };
 pub use chase::{
-    Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, witness_identity,
+    Chase, ChaseFault, ChaseRow, ChaseStep, ChaseTable, Value, Witness, quoted_identity,
+    witness_identity,
 };
 pub use finite::{SATISFACTION, Strategy, StrategyFault};
 pub use memory::source_size;

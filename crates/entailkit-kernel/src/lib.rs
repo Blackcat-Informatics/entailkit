@@ -271,8 +271,14 @@ fn existential(rule: u32) -> Refusal {
 }
 
 /// The head of the rule at a position, which every check of a rule reads.
-fn head(rule: &Rule, position: u32) -> Result<&SignedAtom, Refusal> {
-    rule.definite_head().ok_or_else(|| existential(position))
+fn head<'r>(
+    theory: &PreparedTheory,
+    rule: &'r Rule,
+    position: u32,
+) -> Result<&'r SignedAtom, Refusal> {
+    theory
+        .definite_head(rule)
+        .ok_or_else(|| existential(position))
 }
 
 /// A ground literal the checker reconstructed.
@@ -387,6 +393,34 @@ impl Reader<'_> {
                 return Err(Mismatch::Unsupported(Unsupported::Operand { atom, position }).into());
             };
             operands.push(operand);
+        }
+        Ok(operands)
+    }
+
+    /// Reads the arguments of an atom of the head of a rule with `width`
+    /// variables. An argument that builds a triple term is read as a variable
+    /// after those of the rule and of `built`, and its parts are added there.
+    fn head(
+        &mut self,
+        atom: &SignedAtom,
+        width: u32,
+        built: &mut Vec<[Operand; 3]>,
+    ) -> Result<Vec<Operand>, Refusal> {
+        let arguments = self.theory.arguments(atom.term)?;
+        self.meter.reserve(arguments.len() as u64)?;
+        self.hold(bytes_of::<Operand>(arguments.len()))?;
+        let mut operands = Vec::with_capacity(arguments.len());
+        for (position, &argument) in (0_u32..).zip(arguments) {
+            if let Some(parts) = self.theory.construction(argument, width)? {
+                operands.push(Operand::Variable(width.saturating_add(count(built.len()))));
+                self.grow(built)?;
+                built.push(parts);
+                continue;
+            }
+            let operand = self.theory.operand(argument, width)?;
+            let atom = atom.occurrence;
+            let part = Unsupported::Operand { atom, position };
+            operands.push(operand.ok_or(Mismatch::Unsupported(part))?);
         }
         Ok(operands)
     }

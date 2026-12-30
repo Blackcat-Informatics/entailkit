@@ -189,6 +189,11 @@ pub struct TheoryDraft {
     pub(crate) scopes: Arena<ScopeDecl>,
     pub(crate) rules: Arena<RuleDecl>,
     pub(crate) forbidden: Arena<SymbolRef>,
+    /// The symbols declared to build a triple term.
+    pub(crate) constructors: Arena<SymbolRef>,
+    /// Constants, each with the triple term it names.
+    #[cfg(feature = "construction-exercise")]
+    pub(crate) structures: Arena<(TermRef, TermRef)>,
     pub(crate) claims: Arena<ClaimDecl>,
     pub(crate) queries: Arena<QueryDecl>,
     /// The bytes that the declarations box.
@@ -214,6 +219,8 @@ pub enum Part {
     Rule,
     /// The relations that are never derived.
     Forbidden,
+    /// The constructors.
+    Constructor,
     /// The claims.
     Claim,
     /// The queries.
@@ -243,6 +250,9 @@ impl TheoryDraft {
             self.scopes.memory(),
             self.rules.memory(),
             self.forbidden.memory(),
+            self.constructors.memory(),
+            #[cfg(feature = "construction-exercise")]
+            self.structures.memory(),
             self.claims.memory(),
             self.queries.memory(),
         ];
@@ -274,6 +284,7 @@ impl TheoryDraft {
             Part::Scope => self.scopes.grow(1, account),
             Part::Rule => self.rules.grow(1, account),
             Part::Forbidden => self.forbidden.grow(1, account),
+            Part::Constructor => self.constructors.grow(1, account),
             Part::Claim => self.claims.grow(1, account),
             Part::Query => self.queries.grow(1, account),
         }
@@ -413,6 +424,39 @@ impl TheoryDraft {
     /// sign. A claim about the relation is still admitted.
     pub fn never_derive(&mut self, relation: SymbolRef) -> Result<(), HandleError> {
         self.forbidden.push(relation).map(|_| ())
+    }
+
+    /// Declares the symbol that builds a triple term from its subject, its
+    /// predicate and its object.
+    ///
+    /// The head of a rule can then apply the symbol, as an argument of its
+    /// atom, to constants, variables of the body and existential variables of
+    /// the rule. Admission refuses every other use, also one inside another term,
+    /// a construction in a rule whose conclusions reach its own body, and one
+    /// from values that a recursion can create without end. Each refusal is a
+    /// [`TheoryError::Construction`](crate::TheoryError::Construction) that
+    /// names the fault. A theory has one such symbol.
+    ///
+    /// The RDF and RDFS regimes state their created nodes inside a triple term
+    /// with this method. No logic of the logic catalog admits a construction.
+    pub fn constructor(&mut self, symbol: SymbolRef) -> Result<(), HandleError> {
+        self.constructors.push(symbol).map(|_| ())
+    }
+
+    /// States that a constant names a triple term: the constructor applied
+    /// to three constants. A rule that builds the triple term then concludes
+    /// the constant.
+    ///
+    /// The constant is an item: its type is the one that the constructor
+    /// results in. Admission refuses any other, and the constructor itself,
+    /// with [`ConstructionFault::Name`](crate::ConstructionFault::Name).
+    ///
+    /// A constant names one triple term, and a triple term has one name. A
+    /// constant that names one is declared before it is a part of another.
+    /// Only a build with the `construction-exercise` feature has this method.
+    #[cfg(feature = "construction-exercise")]
+    pub fn names(&mut self, constant: TermRef, term: TermRef) -> Result<(), HandleError> {
+        self.structures.push((constant, term)).map(|_| ())
     }
 
     /// States a claim: a source asserts or quotes content in a scope.

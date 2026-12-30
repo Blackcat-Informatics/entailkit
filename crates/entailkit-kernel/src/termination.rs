@@ -19,7 +19,7 @@ use entailkit_evidence::{
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
-use crate::{Reader, Refusal, count, joint, summary, superweak};
+use crate::{Mismatch, Reader, Refusal, count, joint, summary, superweak};
 
 /// A checked statement that the chase of the rules of one theory ends under
 /// the schedule [`SCHEDULE`] from one source.
@@ -33,7 +33,8 @@ pub struct Terminating {
 }
 
 impl Terminating {
-    /// The identity of the rules and the never-derive declarations.
+    /// The identity of the rules and the never-derive declarations, and of the
+    /// constructor of triple terms when the theory has one.
     #[must_use]
     pub const fn program(&self) -> Digest {
         self.program
@@ -55,6 +56,11 @@ impl Terminating {
 
 /// Checks a termination certificate against the rules of a theory, for a
 /// chase from the asserted claims of the selected scopes.
+///
+/// A triple term that a head builds is read as an existential variable of its
+/// rule, whose value the variables of its parts determine. Weak acyclicity
+/// alone covers such a rule. A certificate of another criterion states
+/// nothing of the construction and is refused.
 ///
 /// The certificate names the program, the schedule and the source, and each
 /// is the one the theory and the scopes give.
@@ -121,6 +127,9 @@ pub(crate) fn check(
 ) -> Result<Terminating, Refusal> {
     let mark = reader.mark();
     stated(reader, certificate)?;
+    if !matches!(certificate.argument, Argument::Ranks(_)) {
+        uncovered(reader.theory)?;
+    }
     match &certificate.argument {
         Argument::Ranks(ranks) => ranked(reader, ranks)?,
         Argument::Joint(reaches) => joint::check(reader, reaches, &[])?,
@@ -134,6 +143,20 @@ pub(crate) fn check(
         source: certificate.source,
         criterion: certificate.criterion(),
     })
+}
+
+/// Refuses a rule that builds a triple term. Every criterion but weak
+/// acyclicity states what it does of the witnesses of one rule, and two rules
+/// can build one triple term. The construction counts as the variable after
+/// the existential ones, for which the certificate has no entry.
+fn uncovered(theory: &PreparedTheory) -> Result<(), Refusal> {
+    let Some(rule) = theory.constructing_rule() else {
+        return Ok(());
+    };
+    let law = usize::try_from(rule).ok();
+    let law = law.and_then(|place| theory.rules().get(place));
+    let variable = law.ok_or(Mismatch::Length)?.existentials;
+    Err(Uncertain::Unreached { rule, variable }.into())
 }
 
 /// Checks the ranks of a certificate of weak acyclicity.
@@ -222,6 +245,7 @@ impl<'a> Ranked<'a> {
         let read = map_bytes::<(u32, u32)>(body.len());
         reader.hold(gather_bytes::<u32>(head.len()).saturating_add(read))?;
         let used: BTreeSet<u32> = head.iter().map(|(variable, _)| *variable).collect();
+        let used = parted(reader, law, used)?;
         let mut ranks: BTreeMap<u32, u32> = BTreeMap::new();
         for (variable, position) in &body {
             if used.contains(variable) {
@@ -295,16 +319,41 @@ pub(crate) fn compatible(left: &Position, right: &Position) -> bool {
     !left.constants.iter().zip(&right.constants).any(differ)
 }
 
-/// Each variable of some atoms of a rule with the position it stands at.
+/// Adds the variables that the triple terms of a head are made of to those
+/// that the head uses.
+fn parted(
+    reader: &mut Reader<'_>,
+    law: &Rule,
+    mut used: BTreeSet<u32>,
+) -> Result<BTreeSet<u32>, Refusal> {
+    if reader.theory.constructions(law)? == 0 {
+        return Ok(used);
+    }
+    let mut built = Vec::new();
+    for atom in &law.head {
+        reader.head(atom, count(law.variables.len()), &mut built)?;
+    }
+    reader.hold(gather_bytes::<u32>(built.len().saturating_mul(3)))?;
+    used.extend(built.iter().flatten().filter_map(|part| match *part {
+        Operand::Constant(_) => None,
+        Operand::Variable(variable) => Some(variable),
+    }));
+    Ok(used)
+}
+
+/// Each variable of some atoms of a rule with the position it stands at. A
+/// triple term that an atom builds stands as a variable after those of the
+/// rule.
 pub(crate) fn places(
     reader: &mut Reader<'_>,
     atoms: &[SignedAtom],
     law: &Rule,
 ) -> Result<Places, Refusal> {
     let mut places = Places::new();
+    let mut built = Vec::new();
     for atom in atoms {
         // The operands stay held with the places until the caller is done.
-        let operands = reader.pattern(atom, count(law.variables.len()))?;
+        let operands = reader.head(atom, count(law.variables.len()), &mut built)?;
         let constant = |operand: &Operand| match *operand {
             Operand::Constant(term) => Some(term),
             Operand::Variable(_) => None,

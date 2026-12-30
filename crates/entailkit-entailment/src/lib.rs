@@ -22,9 +22,10 @@
 //! decides nothing, calls no checker and holds no chase.
 //!
 //! Four rules create blank nodes. `rdfD1` creates one for each literal of a
-//! recognized datatype that is an object of a triple of the graph, and
-//! `rdfs14` one for each such triple term. Each triple with the term as its
-//! object also holds with the node in its place. `rdfD1a` creates one node
+//! recognized datatype that appears in the graph, and `rdfs14` one for each
+//! triple term that does, including a triple term inside another triple term.
+//! Each triple with the term as its object also holds with the node in its
+//! place. `rdfD1a` creates one node
 //! of each recognized datatype and `rdfs14a` one proposition, whatever the
 //! graph holds. A relation beside that of the triples names what each node
 //! is for, so one term has one node and the chase ends. [`Triples`] owns the
@@ -35,7 +36,7 @@
 //! a [`Frame`]. The rules create no node, so the evaluator closes them, and
 //! [`Program::ruled`] counts the conclusions of each by its position.
 //!
-//! A closure of a profile is bounded in six ways. [`Profile::fragment`]
+//! A closure of a profile is bounded in five ways. [`Profile::fragment`]
 //! names each bound of the regime that it covers, and [`Withheld`] counts
 //! the conclusions left out of the output:
 //!
@@ -46,13 +47,11 @@
 //!   triples. The patterns of the specification are informative and leave
 //!   the number open. The results for each triple follow by simple
 //!   entailment.
-//! - A term that stands only inside a triple term has no node.
 //! - The closure is taken over triples with any term in any place. RDF
 //!   syntax admits only some of them, and the output holds those alone.
-//! - A triple term is one constant. No rule reads the terms inside it, so
-//!   `rdfD2` does not type its predicate as a property and `rdfs4` does not
-//!   type its terms as resources, unless a triple of the closure outside it
-//!   gives them the type.
+//! - A triple term is one constant and states no triple. `rdfD2` types its
+//!   predicate as a property and `rdfs4` its terms as resources. Only the
+//!   rules that put a node inside it also read those terms.
 //! - D and OWL RL read the values of admitted literal objects. OWL RL
 //!   reports a [`Clash`] for a checked false head. No profile establishes
 //!   unrestricted consistency.
@@ -75,7 +74,7 @@ mod results;
 mod rif;
 mod rules;
 
-pub use entailkit_rdf::{Direction, Literal, Term, Triple};
+pub use entailkit_rdf::{Built, Direction, Literal, Term, Triple};
 pub use entailkit_theories::Datatype;
 pub use output::Triples;
 pub use program::{Boundary, GraphFault, Program, Unread, same_graph};

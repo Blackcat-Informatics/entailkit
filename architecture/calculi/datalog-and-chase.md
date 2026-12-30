@@ -19,8 +19,23 @@ Admission refuses each of these by name:
 | `ExistentialInBody` | The body uses an existential variable |
 | `ExistentialNotInHead` | The head does not use an existential variable |
 | `ForbiddenHead` | The head concludes a relation that is declared never derived |
+| `Construction` | A [construction](#constructions) is outside its fragment |
 
 A theory with an existential rule is evaluated by [the restricted chase](#the-restricted-chase) and by nothing else. An explanation of least height and a closure of one relation are not defined for it, and the checker refuses every derivation, explanation and interpretation about it.
+
+## Constructions
+
+**Status.** Constructions are a partial outcome and no admitted fragment. No logic of the [logic catalog](../contracts/logic-catalog.json) covers them. Every build admits a construction, runs it through the chase and checks it in the kernel, because the [RDF and RDFS regimes](#entailment-regimes) use one to put a created node inside a triple term. A theory that declares no constructor has the identities and charges of an engine without constructions. The `construction-exercise` feature adds one thing: a theory can state which triple term a constant names. It is off by default, and only the tests of the workspace enable it.
+
+A theory declares at most one constructor of triple terms. The head of a rule can then apply it, as an argument of its atom, to three parts. Each part is a constant, a variable of the body or an existential variable of the rule. A rule `p(s, o, r) → q(⟨s, o, r⟩)` concludes a row that holds the triple term with those parts, and `p(s, o) → ∃r q(⟨s, o, r⟩) ∧ d(r)` one whose object is the witness of the firing.
+
+- **Equality.** Two triple terms with equal parts are one value. With the feature a theory states which triple term a constant names, and a rule that builds that triple term concludes the constant. A constant names one triple term, a triple term has one name, and none is a part of itself.
+- **Identity.** The identity of a built triple term is a digest of the identities of its three parts, in a domain of its own. A triple term is no witness.
+- **Admission.** Admission refuses a construction in a body, a claim or a question, and one with any other part. It also refuses a construction that stands inside another term, as in `p(f(⟨s, o, r⟩))`, wherever that term stands. It refuses a rule with a construction when its conclusions reach a relation of its own body through any rules. When no rule does, it refuses each rule with a construction that takes a value of its head from a recursion of other rules that can create witnesses without end. With the feature, a name of a triple term must be an item, a constant of the type that the constructor results in. Any other name, the constructor among them, is refused with the fault `name`.
+- **Evaluation.** [The restricted chase](#the-restricted-chase), and nothing else, evaluates a rule with a construction. It reads the triple term as an existential variable whose value the parts determine. A firing creates a witness for each existential variable of the rule and none for the triple term, and its head is a row of the next pass, not of the pass that the body reads. A triple term with a part that is an existential variable satisfies the head when the other parts agree, and that part is then the value of the variable in every atom of the head.
+- **Termination.** Admission refuses recursion with the fault `recursive`, as stated above, so a rule builds triple terms only from relations that do not depend on it. It refuses a construction with the fault `unbounded` when a cycle that creates a witness, in the position graph of weak acyclicity, reaches a position at which the body holds a variable of the head, the parts of the triple term included. From `p(x) → ∃y r(x, y)` and `r(x, y) → p(y)`, the rule `p(x) → g(⟨x, a, b⟩)` would build triple terms without end, though it is on no cycle. The [termination certificate](#certification) covers what is left by weak acyclicity. A position that holds a triple term has a greater rank than each position at which the body holds a variable of the head, those inside the triple term included. A part that is a witness of the same rule can have the rank of the triple term. The kernel checks these ranks. Every other criterion follows the values that one rule creates. Two rules can build one triple term, so weak acyclicity alone covers a construction. The search tries no other criterion for a theory with one, and the kernel refuses a certificate of any other. Admission reads that recursion by weak acyclicity as well, so it also refuses a construction that only another criterion would show to end. A theory whose recursion reaches no construction is admitted. When it is not weakly acyclic, it is refused before the first pass as `Uncertified`, also when another criterion covers its other rules.
+
+The programs of RDF and RDFS build [triple terms with nodes inside](#entailment-regimes), and those of every other profile build none. Each triple term of the graph is a constant, and no program states its name to admission.
 
 ## Saturation
 
@@ -100,7 +115,7 @@ The identity uses the partial domain. It binds the snapshot and program, the que
 | D | `dt-type1`, `dt-type2`, `dt-eq`, `dt-diff`, `dt-not-type` | None | None |
 | OWL RL, full or domain output | OWL 2 Profiles, Tables 4 to 9, plus `rdfs6`, `rdfs8` and `rdfs10` | Unconditional rules in those tables | None within the stated fragment |
 
-The RDF and RDFS rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
+The RDF and RDFS rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 9.2.1. The two sections state eighteen patterns together. `rdfs4` is one rule that types the subject, the predicate and the object of a triple as resources. `rdfD2` and `rdfs4` also type the terms of each triple term of the graph, at every depth. `rdfs1` types the recognized datatypes `rdf:langString`, `rdf:dirLangString` and `xsd:string`.
 
 **New blank nodes.** Four rules create a node. Relations beside that of the triples name what each node is for, and no output holds a row of them:
 
@@ -111,20 +126,32 @@ The RDF and RDFS rules carry the names of RDF 1.2 Semantics, sections 8.1.1 and 
 | `rdfs14` | `triple-term(l) → ∃n triple-term-node(l,n) ∧ t(n, rdf:type, rdfs:Proposition)` | `t(x,a,l) ∧ triple-term-node(l,n) → t(x,a,n)` |
 | `rdfs14a` | `→ ∃n proposition-node(n) ∧ t(n, rdf:type, rdfs:Proposition)` | None |
 
-The program states `literal` for each literal of a recognized datatype that is an object of a triple of the graph, and `triple-term` for each triple term that is. Both relations are declared never derived, so [weak acyclicity](#certification) certifies the rules of both regimes for every graph. A term has one node, whatever the number of its triples. A rule with no premise fires once, also over a graph that has a member of the class, because no triple states what a node is for.
+The program states `literal` for each literal of a recognized datatype that appears in the graph, and `triple-term` for each triple term that does. A term inside a triple term appears in the graph, at every depth. Both relations are declared never derived, so [weak acyclicity](#certification) certifies the rules of both regimes for every graph. A term has one node, whatever the number of its triples. A rule with no premise fires once, also over a graph that has a member of the class, because no triple states what a node is for.
+
+**Nodes inside a triple term.** The patterns `rdfD1` and `rdfs14` put a node in place of a term wherever it appears in a triple. These clauses do so inside a triple term. The relation `literal-image` of a rule relates a triple term `w` of the graph to each triple term made from it with one node inside, and `literal-image-k` to the ones whose node lies inside `k` further triple terms:
+
+| Clause | Stated for |
+|---|---|
+| `triple-term-parts(w,s,p,o) ∧ literal-node(o,n) → literal-image-0(w,⟨s,p,n⟩)` | The first depth |
+| `triple-term-parts(w,s,p,o) ∧ literal-image-(k-1)(o,u) → literal-image-k(w,⟨s,p,u⟩)` | Each further depth `k` of the graph |
+| `literal-image-k(w,u) → literal-image(w,u)` | Each depth |
+| `t(x,a,w) ∧ literal-image(w,u) → t(x,a,u)` | Every graph |
+
+`rdfs14` has the same clauses over `triple-term-node` and `triple-term-image`. The subject of a triple term is an identifier or a blank node, so triple terms nest by the object alone, and one node has one depth in a triple term. Each depth has a relation of its own. No rule therefore reaches its own body through a construction, and admission refuses no graph as `recursive` or `unbounded`. The number of these clauses grows with the depth to which the triple terms of the graph nest. From a triple term that holds `d` terms with a node, the rules build `d` triple terms.
+
+From `a b <<( c d <<( e f g )>> )>>` the RDFS closure holds `a b <<( c d _:1 )>>` and `a b _:2`, and types both nodes as propositions. A built triple term holds a node, so it is equal to no triple term of the graph, and a program names none to admission. The output states it as a triple term of the graph with the node at a depth, so it borrows the text of the graph and nests no value of its own.
 
 A node is returned as a blank node. Its label is derived from the identity of its witness: the rule, the existential variable and the frontier. A label that the graph holds, as a term of a triple or inside a triple term, gets the least number as a suffix with which the graph does not hold it. The label is thus a function of the witness and of the labels of the graph. It is the same for every order of the graph and equal to no label of it. A label is scoped to one output. The report counts the nodes of each rule.
 
 A closure has this boundary. The fragment that the report names states each bound of its regime, the report lists the rules that did not run and each `rdf:_n` whose axioms were asserted, and its tally counts the withheld conclusions:
 
-- **One node for each term.** The patterns of RDF 1.2 Semantics are informative and do not fix whether a literal has one node or one for each of its triples. One node for each literal and each triple term is the choice of this engine. The results for each triple follow from it by simple entailment.
-- **Direct objects.** The patterns `rdfD1` and `rdfs14` apply to a term that appears anywhere in a triple. The closure creates a node for a direct object alone, and none for a literal or a triple term that stands only inside a triple term.
+- **One node for each term.** The patterns of RDF 1.2 Semantics are informative and do not fix whether a literal has one node or one for each of its triples. One node for each literal and each triple term is the choice of this engine. The results for each triple follow from it by simple entailment. A triple term that a rule built has no node of its own: the node of the triple term it is made from stands in each of its triples and has the same type, so a second one would add an equivalent copy.
 - **Recognized datatypes.** `rdfD1` applies to a literal of a recognized datatype. A literal of any other datatype has no node, because the regime does not entail its type.
 - **Repeated runs.** The nodes of an output are blank nodes like any other when it is read again. A materialization of an output creates further nodes that are equivalent to them.
-- **Size.** Each node adds its types and a copy of each triple of its term, so a graph with many literals takes more steps than its triples alone.
+- **Size.** Each node adds its types and a copy of each triple of its term, and of each triple with its term inside a triple term. A graph with many literals takes more steps than its triples alone.
 - **Container membership.** The regimes have axioms for every `rdf:_n`. The closure holds those of each `rdf:_n` the graph names, as a predicate or inside a triple term included. It leaves out the axioms of every other `rdf:_n` and everything that follows only from them. A triple left out can name no `rdf:_n`: with `rdf:type rdfs:range K`, the triple `rdfs:ContainerMembershipProperty rdf:type K` is in the closure only if the graph names some `rdf:_n`.
 - **Withheld conclusions.** The closure is taken over triples with any term in any place, so a conclusion can rest on one that RDF syntax cannot state. A conclusion with a literal or a triple term as its subject, or with a predicate that is no identifier, is left out of the output and counted.
-- **Triple terms.** A triple term is one constant. No rule reads the terms inside it, while the regimes apply `rdfD2` and `rdfs4` to them too. The closure of `r p <<( s q o )>>` does not type `q` as a property or `s`, `q` and `o` as resources.
+- **Triple terms.** A triple term of the graph is one constant and states no triple. The program states it with its subject, predicate and object as a row of the relation `triple-term-parts`, which no rule derives, for each triple term that appears in the graph. `rdfD2` and `rdfs4` read these rows, one clause for each term they type, and so do the clauses that put a node inside a triple term. The closure of `r p <<( s q o )>>` types `q` as a property and `s`, `q` and `o` as resources. It does not hold `s q o`, and a domain of `q` gives `s` no type until the graph states that triple.
 - **Consistency.** D and OWL RL read literal values. OWL RL refuses a closure with a checked clash. Absence of such a clash establishes no general consistency verdict.
 - **Stopped runs.** A run that stops gives a [partial result](#partial-results) with a continuation, and `Engine::resume_materialization` [continues it](#a-stopped-materialization).
 
@@ -227,7 +254,7 @@ The search for a block gives the variables of the two rules values of their own 
 - `literal(l,d) → ∃n literal-node(l,n) ∧ t(n, rdf:type, d)`
 - `t(x,a,l) ∧ literal-node(l,n) → t(x,a,n)`
 
-No rule over the triples writes `literal` or `literal-node`, so no witness is taken for a literal. `rdfs14` has the same form over triple terms. `rdfD1a` and `rdfs14a` have no frontier and fire at most once. The form that creates a witness for each triple with a literal is refused by all five criteria, and its chase does not end over a graph in which a literal is a superclass of the datatype. [The regimes](#entailment-regimes) run the form with one witness.
+No rule over the triples writes `literal` or `literal-node`, so no witness is taken for a literal. `rdfs14` has the same form over triple terms. The clauses that put a node inside a triple term read only stated rows, those nodes and the clauses of a lesser depth, so weak acyclicity covers them too. `rdfD1a` and `rdfs14a` have no frontier and fire at most once. The form that creates a witness for each triple with a literal is refused by all five criteria, and its chase does not end over a graph in which a literal is a superclass of the datatype. [The regimes](#entailment-regimes) run the form with one witness.
 
 The following directions are the design for further analysis. None of them is implemented.
 

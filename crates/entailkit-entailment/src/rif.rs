@@ -140,7 +140,9 @@ impl<'a> RifRules<'a> {
                     for (place, term) in frame.places() {
                         let fault = match term {
                             RifTerm::Constant(Term::Blank(_)) => RifFault::Blank,
-                            RifTerm::Constant(Term::Triple(_)) => RifFault::TripleTerm,
+                            RifTerm::Constant(Term::Triple(_) | Term::Built(_)) => {
+                                RifFault::TripleTerm
+                            }
                             RifTerm::Variable(name) if part == "body" => {
                                 bound.insert(name);
                                 continue;
@@ -224,6 +226,6 @@ fn constant<S: KeySink>(term: Term<'_>, key: &mut KeyWriter<S>) {
             });
         }
         // An admitted rule holds neither.
-        Term::Blank(_) | Term::Triple(_) => {}
+        Term::Blank(_) | Term::Triple(_) | Term::Built(_) => {}
     }
 }
