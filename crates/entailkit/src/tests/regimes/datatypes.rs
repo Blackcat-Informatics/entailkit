@@ -17,7 +17,7 @@ use super::{
 use crate::Amounts;
 use crate::entailment::{Boundary, Datatype as D};
 
-fn stated(datatype: D, lexical: &str) -> Triple<'_> {
+pub(super) fn stated(datatype: D, lexical: &str) -> Triple<'_> {
     Triple {
         subject: Term::Iri("s"),
         predicate: "p",

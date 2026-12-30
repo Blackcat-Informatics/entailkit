@@ -7,7 +7,7 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.101.0"
 license = "MIT OR Apache-2.0 OR MulanPSL-2.0"
-description = "Measures checked D materialization for distinct and shared values"
+description = "Measures checked D and OWL RL materialization for distinct and shared values"
 publish = false
 
 # The package is its own workspace, so no gate of the repository builds it.

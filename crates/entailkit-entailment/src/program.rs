@@ -48,7 +48,7 @@ pub enum GraphFault {
     /// The subject of a triple is a literal or a triple term. RDF admits an
     /// identifier and a blank node there.
     Subject,
-    /// A direct literal object has no value for its declared datatype in D.
+    /// A direct literal object has no value for its declared datatype in D or OWL RL.
     IllTyped(Datatype),
     /// The theory of the graph holds more declarations of one kind than a
     /// handle can name.
@@ -100,7 +100,7 @@ impl StructuredError for GraphFault {
 pub enum Unread {
     /// The meter refused a reservation.
     Stopped(Stop),
-    /// The graph is invalid, too large or has an ill-typed object under D.
+    /// The graph is invalid, too large or has an ill-typed object under D or OWL RL.
     /// A diagnostic about a triple names it by its position.
     Faults(Vec<Diagnostic<GraphFault>>),
 }
@@ -160,7 +160,7 @@ impl<'a> Program<'a> {
     /// charged to [`Charge::Reading`]. The steps of a triple are reserved
     /// together, with those of its names, before its text is read or copied
     /// and before a fault in it is recorded. Those of the parts of a triple
-    /// term come before them. D also reserves the cost of reading and
+    /// term come before them. D and OWL RL also reserve the cost of reading and
     /// grouping direct literal objects, the membership tests and each
     /// membership and representative premise it stores. Each merge level
     /// charges both index moves and both reads of the 64-byte blocks
@@ -172,7 +172,7 @@ impl<'a> Program<'a> {
     /// [`Unread::Faults`] with one diagnostic for each triple at fault. The
     /// path of a fault is `triples[i].subject` for a triple of the graph,
     /// with one `object` more before `subject` for each triple term the
-    /// subject lies in. An ill-typed direct object under D has the path
+    /// subject lies in. An ill-typed direct object under D or OWL RL has the path
     /// `triples[i].object`. Terms outside the fragment supply no value.
     pub fn read(
         profile: Profile,
@@ -204,7 +204,8 @@ impl<'a> Program<'a> {
 
     fn state(laws: Laws<'a>, graph: &[Triple<'a>], meter: &mut dyn Meter) -> Result<Self, Unread> {
         meter.attribute(Charge::Reading);
-        let valued = matches!(laws, Laws::Profile(Profile::D));
+        let valued = matches!(laws, Laws::Profile(profile) if !profile.datatype_map().is_empty());
+        let is_rl = matches!(laws, Laws::Profile(profile) if profile.is_rl());
         let mut reader = Reader::open(valued, meter).map_err(Unread::whole)?;
         let mut faults: Vec<Diagnostic<GraphFault>> = Vec::new();
         for (index, triple) in graph.iter().enumerate() {
@@ -235,7 +236,7 @@ impl<'a> Program<'a> {
         let mut datatypes = None;
         if faults.is_empty() {
             if let Some(values) = reader.values.take() {
-                datatypes = Some(values.state(&mut reader).map_err(Unread::whole)?);
+                datatypes = Some(values.state(&mut reader, is_rl).map_err(Unread::whole)?);
             }
             if reader.enact(laws).map_err(Unread::whole)? {
                 let bytes = bytes_of::<&str>(reader.members.len());
@@ -330,6 +331,21 @@ impl<'a> Program<'a> {
         theory.terms().named(RELATION).ok_or(Mismatch::Foreign)
     }
 
+    /// The relation whose closure covers the selected regime. In OWL RL
+    /// an empty violation table is itself a conclusion to check. Every
+    /// violation rule depends on the triple relation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Mismatch::Foreign`] if the theory has no triple relation.
+    pub fn root(theory: &PreparedTheory) -> Result<SymbolId, Mismatch> {
+        let triples = Self::relation(theory)?;
+        Ok(theory
+            .terms()
+            .named(Relation::Violation.name())
+            .unwrap_or(triples))
+    }
+
     /// The names selected by every materialization, in premise order.
     pub const SCOPES: [&'static str; 2] = [GRAPH, AXIOMS];
 
@@ -358,7 +374,7 @@ impl<'a> Program<'a> {
         state: &mut Materialization,
         meter: &mut dyn Meter,
     ) -> Result<Closure, Halt> {
-        let relation = Self::relation(theory).map_err(Halt::Failed)?;
+        let relation = Self::root(theory).map_err(Halt::Failed)?;
         let premises = Self::premises(theory);
         saturate(theory, relation, &premises, state, meter)
     }
@@ -423,7 +439,7 @@ struct Reader<'a, 'm> {
     labels: BTreeSet<&'a str>,
     /// The relations beside that of the triples that the rules use.
     marks: BTreeMap<Relation, TermRef>,
-    /// Only D reads the values of the graph's literal objects.
+    /// D and OWL RL read the values of the graph's literal objects.
     values: Option<Values<'a>>,
     /// The bytes of the names of the constants.
     named: u64,
@@ -711,19 +727,55 @@ impl<'a, 'm> Reader<'a, 'm> {
         for clause in profile.clauses() {
             self.law(clause)?;
         }
+        for law in profile.laws() {
+            let width = law.width();
+            let count = usize::try_from(width).map_err(|_overflow| HandleError::Full)?;
+            self.meter.reserve(law.body.len() as u64 + 1)?;
+            let temporary = bytes_of::<(VariableRef, TermRef)>(count)
+                + bytes_of::<Signed>(law.body.len())
+                + bytes_of::<TermRef>(3);
+            self.memory.hold(temporary, self.meter)?;
+            let (variables, references) = self.bind(width)?;
+            let mut literals = Vec::with_capacity(law.body.len());
+            for premise in law.body {
+                literals.push(self.mark(premise, &references)?);
+            }
+            let head = self.mark(&law.head, &references)?;
+            self.regular(&variables, &literals, head)?;
+            drop((variables, references, literals));
+            self.forget(temporary);
+        }
         Ok(())
     }
 
-    /// States one clause.
-    fn law(&mut self, clause: &Clause) -> Result<(), Fault> {
-        let mut variables = Vec::new();
-        let mut references = Vec::new();
-        for number in 0..clause.width() {
+    fn bind(&mut self, width: u32) -> Result<(Vec<VariableRef>, Vec<TermRef>), Fault> {
+        let count = usize::try_from(width).map_err(|_overflow| HandleError::Full)?;
+        let mut variables = Vec::with_capacity(count);
+        let mut references = Vec::with_capacity(count);
+        for number in 0..width {
             self.meter.reserve(1)?;
             let (variable, reference) = self.variable(number)?;
             variables.push(variable);
             references.push(reference);
         }
+        Ok((variables, references))
+    }
+
+    fn regular(
+        &mut self,
+        variables: &[VariableRef],
+        literals: &[Signed],
+        head: Signed,
+    ) -> Result<(), Fault> {
+        let boxed = rule_bytes(variables.len(), literals.len());
+        self.declare(Part::Rule, boxed, |draft| {
+            draft.rule(variables, literals, head)
+        })
+    }
+
+    /// States one clause.
+    fn law(&mut self, clause: &Clause) -> Result<(), Fault> {
+        let (variables, references) = self.bind(clause.width())?;
         let mut literals = Vec::with_capacity(clause.body.len().saturating_add(1));
         for pattern in clause.body {
             literals.push(self.literal(pattern, &references)?);
@@ -732,17 +784,10 @@ impl<'a, 'm> Reader<'a, 'm> {
             literals.push(self.mark(mark, &references)?);
         }
         let head = self.literal(&clause.head, &references)?;
-        let atoms = literals.len().saturating_add(2);
-        let boxed = bytes_of::<VariableRef>(variables.len()).saturating_add(bytes_of::<(
-            Premise,
-            Signed,
-            Box<[Signed]>,
-        )>(atoms));
         let Some(mark) = &clause.node else {
-            return self.declare(Part::Rule, boxed, |draft| {
-                draft.rule(&variables, &literals, head)
-            });
+            return self.regular(&variables, &literals, head);
         };
+        let boxed = rule_bytes(variables.len(), literals.len());
         // The row that names what the node is for comes first: a check of
         // the head then looks up one row in place of a pass over the triples.
         let mark = self.mark(mark, &references)?;
@@ -845,7 +890,11 @@ impl<'a, 'm> Reader<'a, 'm> {
     /// The literal of a row beside the triples.
     fn mark(&mut self, mark: &Mark, variables: &[TermRef]) -> Result<Signed, Fault> {
         let row = self.row(mark.slots, variables)?;
-        let relation = self.marking(mark.relation, row.len())?;
+        let relation = if mark.relation == Relation::Triple {
+            self.relation
+        } else {
+            self.marking(mark.relation, row.len())?
+        };
         self.apply(relation, &row)
     }
 
@@ -889,6 +938,12 @@ impl<'a, 'm> Reader<'a, 'm> {
         }
         Ok(row)
     }
+}
+
+fn rule_bytes(variables: usize, literals: usize) -> u64 {
+    bytes_of::<VariableRef>(variables).saturating_add(bytes_of::<(Premise, Signed, Box<[Signed]>)>(
+        literals.saturating_add(2),
+    ))
 }
 
 /// Whether two graphs are the same triples in the same order.
