@@ -19,7 +19,7 @@ use entailkit_evidence::{
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
 
-use crate::{Reader, Refusal, count, joint, summary, superweak};
+use crate::{Mismatch, Reader, Refusal, count, joint, summary, superweak};
 
 /// A checked statement that the chase of the rules of one theory ends under
 /// the schedule [`SCHEDULE`] from one source.
@@ -128,7 +128,7 @@ pub(crate) fn check(
     let mark = reader.mark();
     stated(reader, certificate)?;
     if !matches!(certificate.argument, Argument::Ranks(_)) {
-        uncovered(reader)?;
+        uncovered(reader.theory)?;
     }
     match &certificate.argument {
         Argument::Ranks(ranks) => ranked(reader, ranks)?,
@@ -149,19 +149,14 @@ pub(crate) fn check(
 /// acyclicity states what it does of the witnesses of one rule, and two rules
 /// can build one triple term. The construction counts as the variable after
 /// the existential ones, for which the certificate has no entry.
-fn uncovered(reader: &mut Reader<'_>) -> Result<(), Refusal> {
-    let theory = reader.theory;
-    if !theory.constructs() {
+fn uncovered(theory: &PreparedTheory) -> Result<(), Refusal> {
+    let Some(rule) = theory.constructing_rule() else {
         return Ok(());
-    }
-    reader.meter.reserve(theory.rules().len() as u64)?;
-    for (rule, law) in (0_u32..).zip(theory.rules()) {
-        if theory.constructions(law)? > 0 {
-            let variable = law.existentials;
-            return Err(Uncertain::Unreached { rule, variable }.into());
-        }
-    }
-    Ok(())
+    };
+    let law = usize::try_from(rule).ok();
+    let law = law.and_then(|place| theory.rules().get(place));
+    let variable = law.ok_or(Mismatch::Length)?.existentials;
+    Err(Uncertain::Unreached { rule, variable }.into())
 }
 
 /// Checks the ranks of a certificate of weak acyclicity.

@@ -90,6 +90,30 @@ fn equal_triple_terms_are_one_value() {
     assert_eq!(listed(&theory, chase, "q").len(), 2);
 }
 
+/// INVARIANT: each atom of a head has the triple term it builds. A search
+/// that numbered the constructions of each atom apart would give the second
+/// atom the triple term of the first. The witness keeps the two atoms in one
+/// rule.
+#[test]
+fn two_atoms_of_a_head_build_two_triple_terms() {
+    let rule = "p u v w > q (u.v.y), c (y.v.w)";
+    let (theory, query) = built(&[rule], &["p a b d"], "q a");
+    let report = investigate(&theory, &survey(query));
+    let chase = closure(&report);
+    let [a, b, d] = ["a", "b", "d"].map(|name| Value::Constant(constant(&theory, name)));
+    let witness = Value::Witness(0);
+    for (name, parts) in [("q", [a, b, witness]), ("c", [witness, b, d])] {
+        let rows = listed(&theory, chase, name);
+        let [row] = &*rows else {
+            panic!("expected one row of {name}, found {rows:?}");
+        };
+        let [Value::Quoted(place)] = **row else {
+            panic!("expected a triple term, found {row:?}");
+        };
+        assert_eq!(chase.quoted[usize::try_from(place).unwrap()], parts);
+    }
+}
+
 /// INVARIANT: a head builds a triple term from a witness of its own rule, and
 /// the witness has its one value in the triple term and in every other atom.
 /// The variable can stand in the triple term alone. No two triggers share a

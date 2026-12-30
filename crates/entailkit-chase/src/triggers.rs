@@ -107,7 +107,8 @@ fn building(
     let mut head = Vec::with_capacity(rule.head.len());
     let mut built = Vec::new();
     for atom in &rule.head {
-        let (pattern, constructions) = instance.head(atom, rule.variables.len(), meter)?;
+        let width = rule.variables.len();
+        let (pattern, constructions) = instance.head(atom, width, built.len(), meter)?;
         head.push(pattern);
         memory.grow(&mut built, constructions.len(), meter)?;
         built.extend(constructions);

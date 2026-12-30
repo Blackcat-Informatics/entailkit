@@ -289,7 +289,8 @@ impl<'a> Instance<'a> {
     /// Reads the atom of the head of a rule with a number of variables, as
     /// [`Instance::pattern`] does, with the triple terms it builds. Each
     /// stands in the pattern as a variable: the first has the number after
-    /// those of the rule, and the others follow it in order.
+    /// those of the rule and of the `before` triple terms that the earlier
+    /// atoms of the head build, and the others follow it in order.
     ///
     /// # Errors
     ///
@@ -298,13 +299,14 @@ impl<'a> Instance<'a> {
         &mut self,
         atom: &SignedAtom,
         variables: usize,
+        before: usize,
         meter: &mut dyn Meter,
     ) -> Result<(Pattern, Vec<Construction>), Halt> {
         meter.reserve(variables as u64)?;
         let mut reader = Reader::new(self.theory, meter);
         reader.memory = mem::take(&mut self.memory);
         let mark = reader.memory.held();
-        let read = self.built(atom, variables, &mut reader);
+        let read = self.built(atom, variables, before, &mut reader);
         let kept = read.as_ref().map_or(0, |(pattern, built)| {
             let slots = bytes_of::<Slot<u32>>(pattern.slots.capacity());
             slots.saturating_add(bytes_of::<Construction>(built.capacity()))
@@ -319,12 +321,13 @@ impl<'a> Instance<'a> {
         &self,
         atom: &SignedAtom,
         variables: usize,
+        before: usize,
         reader: &mut Reader<'_, '_>,
     ) -> Result<(Pattern, Vec<Construction>), Halt> {
         let flags = bytes_of::<bool>(variables);
         reader.memory.hold(flags, reader.meter)?;
         let mut built = Vec::new();
-        let slots = reader.head(atom, &mut vec![false; variables], &mut built)?;
+        let slots = reader.head(atom, &mut vec![false; variables], before, &mut built)?;
         let dictionary = &self.passes.state.dictionary;
         let listed = bytes_of::<Construction>(built.len());
         reader.memory.hold(listed, reader.meter)?;

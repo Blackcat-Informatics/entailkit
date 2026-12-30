@@ -241,8 +241,10 @@ pub struct PreparedTheory {
     pub(crate) scopes: Arena<Scope>,
     pub(crate) scope_names: BTreeMap<Box<str>, ScopeId>,
     pub(crate) rules: Vec<Rule>,
-    /// The position of the first rule with an existential variable.
+    /// The position of the first rule that creates a value.
     pub(crate) existential: Option<u32>,
+    /// The position of the first rule whose head builds a triple term.
+    pub(crate) constructing: Option<u32>,
     /// The symbol that builds a triple term, when one is declared.
     pub(crate) constructor: Option<SymbolId>,
     /// The constants that name a triple term, in the order of declaration.
@@ -314,8 +316,10 @@ impl PreparedTheory {
         &self.rules
     }
 
-    /// The position of the first rule with an existential variable, or
-    /// `None` when the theory has no such rule.
+    /// The position of the first rule that creates a value: one with an
+    /// existential variable, or one whose head builds a triple term. Returns
+    /// `None` when the theory has no such rule. A chase alone evaluates a
+    /// theory that has one.
     #[must_use]
     pub const fn existential_rule(&self) -> Option<u32> {
         self.existential
@@ -424,11 +428,11 @@ impl PreparedTheory {
         })
     }
 
-    /// Whether the theory declares a constructor of triple terms. No rule of
-    /// a theory without one builds a triple term.
+    /// The position of the first rule whose head builds a triple term, or
+    /// `None` when the theory has no such rule.
     #[must_use]
-    pub const fn constructs(&self) -> bool {
-        self.constructor.is_some()
+    pub const fn constructing_rule(&self) -> Option<u32> {
+        self.constructing
     }
 
     /// The number of arguments of the head of a rule of this theory that build

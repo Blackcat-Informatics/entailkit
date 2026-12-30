@@ -341,8 +341,9 @@ impl<'a> Reader<'a, '_> {
             self.memory.hold(flags, self.meter)?;
             let mut bound = vec![false; rule.variables.len()];
             let mut listed = Vec::new();
+            let builds = self.theory.constructions(rule)? > 0;
             for atom in atoms {
-                let operands = self.mentioned(rule, atom, &mut bound)?;
+                let operands = self.mentioned(builds, atom, &mut bound)?;
                 grow(&mut listed, operands.len(), self.meter)?;
                 listed.extend(operands.iter().filter_map(constant));
             }
@@ -383,18 +384,18 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// The arguments of an atom of a rule that a chase fires, with the parts
-    /// of the triple terms it builds.
+    /// of the triple terms it builds when the rule `builds` any.
     fn mentioned(
         &mut self,
-        rule: &Rule,
+        builds: bool,
         atom: &SignedAtom,
         bound: &mut [bool],
     ) -> Result<Vec<Slot<TermId>>, Halt> {
-        if self.theory.constructions(rule)? == 0 {
+        if !builds {
             return self.operands(atom, bound);
         }
         let mut built = Vec::new();
-        let mut slots = self.head(atom, bound, &mut built)?;
+        let mut slots = self.head(atom, bound, 0, &mut built)?;
         let parts = built.len().saturating_mul(3);
         self.memory.grow(&mut slots, parts, self.meter)?;
         slots.extend(built.into_iter().flatten());
@@ -584,12 +585,14 @@ impl<'a> Reader<'a, '_> {
 
     /// The arguments of an atom of the head of a rule, as
     /// [`Reader::operands`] reads them. An argument that builds a triple term
-    /// is read as a variable after those of the rule and of `built`, and its
-    /// parts are added there.
+    /// is read as a variable after those of the rule, the `before` triple
+    /// terms of the atoms before and those of `built`, and its parts are
+    /// added there.
     pub(crate) fn head(
         &mut self,
         atom: &SignedAtom,
         bound: &mut [bool],
+        before: usize,
         built: &mut Vec<Parts>,
     ) -> Result<Vec<Slot<TermId>>, Halt> {
         let arguments = self.theory.arguments(atom.term)?;
@@ -600,7 +603,8 @@ impl<'a> Reader<'a, '_> {
         let mut slots = Vec::with_capacity(arguments.len());
         for (position, &argument) in (0_u32..).zip(arguments) {
             if let Some(parts) = self.theory.construction(argument, width)? {
-                let number = u32::try_from(built.len()).unwrap_or(u32::MAX);
+                let number = before.saturating_add(built.len());
+                let number = u32::try_from(number).unwrap_or(u32::MAX);
                 slots.push(Slot::Variable(width.saturating_add(number)));
                 self.memory.grow(built, 1, self.meter)?;
                 built.push(parts.map(|part| slot(part, bound)));

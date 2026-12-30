@@ -255,13 +255,17 @@ pub fn compile<A: Account + ?Sized>(
     );
     let snapshot = snapshot.map_err(whole)?;
     let program = compiler.program(&rules).map_err(whole)?;
-    let existential = (0_u32..).zip(&rules).find_map(|(position, rule)| {
-        let creates = rule.existentials > 0 || compiler.constructions(rule) > 0;
-        creates.then_some(position)
-    });
+    let first = |chosen: &dyn Fn(&Rule) -> bool| {
+        let mut rules = (0_u32..).zip(&rules);
+        rules.find_map(|(position, rule)| chosen(rule).then_some(position))
+    };
+    let constructing = first(&|rule| compiler.constructions(rule) > 0);
+    let existential = first(&|rule| rule.existentials > 0);
+    let existential = existential.into_iter().chain(constructing).min();
     compiler.memory.end(compiler.account);
     Ok(PreparedTheory {
         existential,
+        constructing,
         boxed,
         terms: compiler.store,
         scopes,
