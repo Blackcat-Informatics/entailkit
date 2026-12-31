@@ -11,8 +11,8 @@ of a map against their shapes in a `Graph` and returns a `Report`.
   reaches it. It refuses dangling or clashing labels, an inclusion of itself,
   reference cycles that cross no triple constraint, negated recursion, and a
   negated or `EXTRA`-forced step on a cycle of references and nested shapes. The
-  occurrences that a shape expands to are counted, and paid
-  for, before any is made.
+  occurrences that a shape expands to are counted, and paid for, before any is
+  made.
 - **Matching** finds how often each occurrence can be used as an interval over
   its parts. Only a triple that two constraints could take leads to a search. The
   request limits the states of that search at each node.

@@ -11,8 +11,8 @@
 //! or also used by a shape, an inclusion of itself, a reference cycle that
 //! crosses no triple constraint, a negated reference inside a dependency
 //! cycle, or a negated or `EXTRA`-forced step on a cycle of references and
-//! nested shapes. It then lists the occurrences of triple expressions in each shape,
-//! which are counted and paid for before they are made.
+//! nested shapes. It then lists the occurrences of triple expressions in each
+//! shape, which are counted and paid for before they are made.
 //!
 //! [`Plan::validate`] checks the nodes of a map against their shapes in a
 //! [`Graph`]. The graph, the actions and everything that a validation learns
@@ -306,7 +306,8 @@ pub struct Plan<'a> {
     dependencies: Vec<Dependency>,
     order: Vec<ShapeId>,
     recursive: Vec<bool>,
-    /// Whether each shape expression lies on a cycle of nested shapes.
+    /// Whether each shape expression lies on a cycle of references and nested
+    /// shapes.
     cyclic: Vec<bool>,
     /// The shapes, sorted by label.
     labels: Vec<ShapeId>,
@@ -387,10 +388,10 @@ impl Plan<'_> {
     /// are matched in another way. When no match is left, the reason is the
     /// first action that failed in a match. When there was no match at all, it
     /// is the triple that the shape refuses, or else the counts of the triples.
-    /// A result that is settled for a node and a declared shape is
-    /// kept for the rest of the call. A shape expression on a cycle of nested
-    /// shapes is kept in the same way. A node that the graph does not hold has
-    /// no triples.
+    /// A result that is settled for a node and a declared shape is kept for the
+    /// rest of the call, and so is one for a shape expression on a cycle of
+    /// references and nested shapes. A node that the graph does not hold has no
+    /// triples.
     ///
     /// # Errors
     ///
@@ -413,7 +414,8 @@ impl Plan<'_> {
         self.labels.get(at).copied()
     }
 
-    /// Whether the shape expression lies on a cycle of nested shapes.
+    /// Whether the shape expression lies on a cycle of references and nested
+    /// shapes.
     fn cyclic(&self, expr: ExprId) -> bool {
         self.cyclic.get(expr.0) == Some(&true)
     }

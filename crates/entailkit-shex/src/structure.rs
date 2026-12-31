@@ -41,13 +41,14 @@ pub enum StructureError {
     LabelCollision(Box<str>),
     /// The shape refers to itself across no triple constraint.
     ReferenceCycle(Box<str>),
-    /// A negated reference to the shape lies on a dependency cycle.
+    /// A negated or `EXTRA`-forced step lies on a cycle that a reference to
+    /// the shape is part of.
     NegatedCycle(Box<str>),
     /// The inclusion of the triple expression leads back to itself.
     InclusionCycle(Box<str>),
-    /// A cycle that crosses the inclusion of the triple expression holds a
-    /// negated or `EXTRA`-forced constraint. Its result is not fixed by the
-    /// greatest fixed point of a monotone reading.
+    /// A negated or `EXTRA`-forced step to a nested shape lies on a cycle that
+    /// crosses the inclusion of the triple expression. A step that is a
+    /// reference is a [`StructureError::NegatedCycle`] instead.
     NegatedInclusionCycle(Box<str>),
 }
 
@@ -189,6 +190,7 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
     work.hold(bytes_of::<Dependency>(dependencies.len()))?;
     let dependencies: Vec<Dependency> = dependencies.into_iter().collect();
     let shapes = schema.labels.len();
+    work.hold(bytes_of::<(usize, usize)>(dependencies.len()).saturating_mul(2))?;
     let pairs: Vec<(usize, usize)> = dependencies
         .iter()
         .map(|edge| (edge.from.0, edge.to.0))
@@ -217,6 +219,7 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
             errors.extend(name(edge.from).map(StructureError::ReferenceCycle));
         }
     }
+    work.hold(bytes_of::<Edge>(edges.len()))?;
     let edges: Vec<Edge> = edges.into_iter().collect();
     let cyclic = cycles(schema, &edges, work, &mut errors)?;
     if !errors.is_empty() {
@@ -289,54 +292,66 @@ fn cycles(
     errors: &mut BTreeSet<StructureError>,
 ) -> Result<Vec<bool>, Refusal> {
     let exprs = schema.exprs.len();
+    work.hold(bytes_of::<(usize, usize)>(edges.len()))?;
     let pairs: Vec<(usize, usize)> = edges.iter().map(|edge| (edge.from.0, edge.to.0)).collect();
     let found = parts(exprs, &pairs, work)?;
     work.hold(bytes_of::<bool>(exprs))?;
     let mut cyclic = alloc::vec![false; exprs];
+    // The first inclusion and the first reference on the edges of each part.
+    work.hold(bytes_of::<PartNames>(found.members.len()))?;
+    let mut names = alloc::vec![PartNames::default(); found.members.len()];
     for edge in edges {
         work.step()?;
-        if !same_part(&found, edge.from.0, edge.to.0) {
+        let Some(part) = edge_part(&found, edge) else {
             continue;
-        }
+        };
         for expr in [edge.from, edge.to] {
             if let Some(slot) = cyclic.get_mut(expr.0) {
                 *slot = true;
             }
         }
+        if let Some(first) = names.get_mut(part) {
+            first.inclusion = first.inclusion.or(edge.via);
+            first.reference = first.reference.or(edge.reference);
+        }
+    }
+    for edge in edges {
+        work.step()?;
+        let Some(part) = edge_part(&found, edge) else {
+            continue;
+        };
         if edge.negated {
-            errors.extend(negated_cycle(schema, edges, &found, edge));
+            let first = names.get(part).copied().unwrap_or_default();
+            errors.extend(negated_cycle(schema, edge, first));
         }
     }
     Ok(cyclic)
 }
 
+/// The inclusion and the declared shape that the edges of one part name.
+#[derive(Debug, Clone, Copy, Default)]
+struct PartNames {
+    inclusion: Option<TripleId>,
+    reference: Option<ShapeId>,
+}
+
+/// The part of both ends of an edge, when they lie in one part: the edge then
+/// lies on a cycle.
+fn edge_part(found: &Components, edge: &Edge) -> Option<usize> {
+    let part = *found.part.get(edge.from.0)?;
+    (found.part.get(edge.to.0) == Some(&part)).then_some(part)
+}
+
 /// The refusal for a negated edge on a cycle. A reference names its declared
-/// shape. Otherwise the cycle names the inclusion that it crosses, and a
-/// cycle that crosses none names the declared shape of one of its references.
-fn negated_cycle(
-    schema: &Schema,
-    edges: &[Edge],
-    found: &Components,
-    edge: &Edge,
-) -> Option<StructureError> {
-    if let Some(reference) = edge.reference {
-        return schema
-            .labels
-            .get(reference.0)
-            .cloned()
-            .map(StructureError::NegatedCycle);
-    }
-    let part = found.part.get(edge.from.0).copied();
-    let within = || {
-        edges
-            .iter()
-            .filter(move |other| found.part.get(other.from.0).copied() == part)
-    };
-    let inclusion = edge.via.or_else(|| within().find_map(|other| other.via));
-    if let Some(label) = inclusion_label(schema, inclusion) {
+/// shape. A nested shape has no label, so its step names the inclusion that it
+/// or its part crosses, or else the declared shape of a reference in the part.
+fn negated_cycle(schema: &Schema, edge: &Edge, first: PartNames) -> Option<StructureError> {
+    if edge.reference.is_none()
+        && let Some(label) = inclusion_label(schema, edge.via.or(first.inclusion))
+    {
         return Some(StructureError::NegatedInclusionCycle(label));
     }
-    let reference = within().find_map(|other| other.reference)?;
+    let reference = edge.reference.or(first.reference)?;
     schema
         .labels
         .get(reference.0)

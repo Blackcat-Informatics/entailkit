@@ -12,11 +12,10 @@
 //! Admission refuses a negated reference or constraint within a cycle, so an
 //! assumption can only help what rests on it. A failure is therefore final. A
 //! success that rests on a check under way is itself assumed until that check
-//! ends. It
-//! becomes final with the success of the first check of its cycle, and is
-//! forgotten when a check that it may rest on fails. Each check of a shape at
-//! a node thus ends in a final result or waits for one, and a cycle is not
-//! walked once for each path through it.
+//! ends. It becomes final with the success of the first check of its cycle,
+//! and is forgotten when a check that it may rest on fails. Each check of a
+//! shape at a node thus ends in a final result or waits for one, and a cycle
+//! is not walked once for each path through it.
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
