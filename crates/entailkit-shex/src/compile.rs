@@ -147,7 +147,7 @@ pub(crate) fn compile(
             body.groups.reserve_exact(slots);
             body.grouped.reserve_exact(slots);
             expand(schema, analysis, root, &widths, &mut body, work)?;
-            group(schema, shape, &mut body);
+            group(schema, shape, &mut body, work)?;
         }
         bodies.push(Some(body));
     }
@@ -202,7 +202,12 @@ fn expand(
 }
 
 /// Sorts the slots by direction and predicate and marks each run.
-fn group(schema: &Schema, shape: &Shape, body: &mut Body) {
+fn group(
+    schema: &Schema,
+    shape: &Shape,
+    body: &mut Body,
+    work: &mut Work<'_>,
+) -> Result<(), Refusal> {
     let Body {
         slots,
         groups,
@@ -226,6 +231,7 @@ fn group(schema: &Schema, shape: &Shape, body: &mut Body) {
             continue;
         }
         previous = Some(key);
+        work.steps(shape.extra.len())?;
         groups.push(Group {
             inverse: key.0,
             triple,
@@ -234,4 +240,5 @@ fn group(schema: &Schema, shape: &Shape, body: &mut Body) {
             end: place + 1,
         });
     }
+    Ok(())
 }

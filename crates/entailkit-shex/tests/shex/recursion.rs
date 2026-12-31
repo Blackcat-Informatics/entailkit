@@ -191,6 +191,25 @@ fn a_validation_gives_back_all_but_what_its_report_states() {
 }
 
 #[test]
+fn a_value_set_check_takes_a_step_for_each_listed_value() {
+    let names: Vec<String> = (0..1_000).map(|index| format!("v{index}")).collect();
+    let listed: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let node = among(&mut builder, &listed);
+    builder.define(s, node).unwrap();
+    let schema = builder.finish();
+    let plan = admitted(&schema).unwrap();
+    let graph = graph(&[("n", "p", "o")]);
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let stopped = plan.validate(&graph, &map, &mut Inert, &mut bounded(100, u64::MAX));
+    assert!(matches!(
+        stopped,
+        Err(Fault::Stopped(Stop::BudgetExhausted(_)))
+    ));
+}
+
+#[test]
 fn a_cancelled_host_gets_no_verdict() {
     let schema = linked();
     let plan = admitted(&schema).unwrap();

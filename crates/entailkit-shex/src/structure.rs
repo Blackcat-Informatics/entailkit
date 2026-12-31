@@ -68,9 +68,13 @@ impl Analysis {
 /// An expression still to be read, with the context that reaches it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Frame {
+    /// `negated` is the parity of the `NOT`s above the expression. `forced`
+    /// holds once a constraint whose predicate is `EXTRA` has been passed:
+    /// such a reference is negated whatever the parity.
     Shape {
         expr: ExprId,
         negated: bool,
+        forced: bool,
         reference_only: bool,
     },
     /// A triple expression under the shape expression that owns its `EXTRA`.
@@ -78,6 +82,7 @@ enum Frame {
         triple: TripleId,
         owner: ExprId,
         negated: bool,
+        forced: bool,
     },
 }
 
@@ -103,6 +108,7 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
             Frame::Shape {
                 expr: definition,
                 negated: false,
+                forced: false,
                 reference_only: true,
             },
             work,
@@ -292,15 +298,16 @@ impl Walk<'_, '_> {
             Frame::Shape {
                 expr,
                 negated,
+                forced,
                 reference_only,
             } => {
-                let found = self.read_shape(expr, negated, reference_only, work)?;
+                let found = self.read_shape(expr, negated, forced, reference_only, work)?;
                 if let Some(to) = found {
                     work.step()?;
                     let found = Dependency {
                         from,
                         to,
-                        negated,
+                        negated: negated || forced,
                         reference_only,
                     };
                     if !dependencies.contains(&found) {
@@ -314,7 +321,8 @@ impl Walk<'_, '_> {
                 triple,
                 owner,
                 negated,
-            } => self.read_triple(triple, owner, negated, work, errors),
+                forced,
+            } => self.read_triple(triple, owner, negated, forced, work, errors),
         }
     }
 
@@ -324,6 +332,7 @@ impl Walk<'_, '_> {
         &mut self,
         expr: ExprId,
         negated: bool,
+        forced: bool,
         reference_only: bool,
         work: &mut Work<'_>,
     ) -> Result<Option<ShapeId>, Refusal> {
@@ -331,6 +340,7 @@ impl Walk<'_, '_> {
         let shape = |expr| Frame::Shape {
             expr,
             negated,
+            forced,
             reference_only,
         };
         match schema.exprs.get(expr.0) {
@@ -343,6 +353,7 @@ impl Walk<'_, '_> {
                 Frame::Shape {
                     expr: part,
                     negated: !negated,
+                    forced,
                     reference_only,
                 },
                 work,
@@ -354,6 +365,7 @@ impl Walk<'_, '_> {
                         triple,
                         owner: expr,
                         negated,
+                        forced,
                     };
                     self.visit(frame, work)?;
                 }
@@ -369,6 +381,7 @@ impl Walk<'_, '_> {
         triple: TripleId,
         owner: ExprId,
         negated: bool,
+        forced: bool,
         work: &mut Work<'_>,
         errors: &mut BTreeSet<StructureError>,
     ) -> Result<(), Refusal> {
@@ -377,6 +390,7 @@ impl Walk<'_, '_> {
             triple,
             owner,
             negated,
+            forced,
         };
         match schema.triples.get(triple.0).map(|(_, triple)| triple) {
             Some(TripleExpr::EachOf { parts, .. } | TripleExpr::OneOf { parts, .. }) => {
@@ -399,14 +413,18 @@ impl Walk<'_, '_> {
                 value: Some(value),
                 ..
             }) => {
-                let extra = matches!(
-                    schema.exprs.get(owner.0),
-                    Some(ShapeExpr::Shape(shape)) if shape.extra.contains(predicate)
-                );
+                let extra = match schema.exprs.get(owner.0) {
+                    Some(ShapeExpr::Shape(shape)) => {
+                        work.steps(shape.extra.len())?;
+                        shape.extra.contains(predicate)
+                    }
+                    _ => false,
+                };
                 self.visit(
                     Frame::Shape {
                         expr: *value,
-                        negated: negated ^ (extra && !inverse),
+                        negated,
+                        forced: forced || (extra && !inverse),
                         reference_only: false,
                     },
                     work,

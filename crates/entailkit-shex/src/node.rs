@@ -345,6 +345,11 @@ impl NodeConstraint {
     }
 
     /// The bytes that the texts and the lists of the constraint request.
+    /// The number of values that a check of the value set may scan.
+    pub(crate) fn members(&self) -> usize {
+        self.values.as_deref().map_or(0, <[Member]>::len)
+    }
+
     pub(crate) fn memory(&self) -> u64 {
         let pattern = self.pattern.as_ref();
         let texts = [

@@ -338,6 +338,7 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             Some(&ShapeExpr::Ref(shape)) => self.shape(node, shape),
             Some(ShapeExpr::Node(constraint)) => {
                 let term = self.term(node);
+                self.work.steps(constraint.members())?;
                 let broken = constraint.broken(&term, self.plan.pattern(expr));
                 let facet = broken.map_err(|unanswered| match unanswered {
                     Unanswered::Pattern(fault) => Fault::Pattern { expr, fault },
