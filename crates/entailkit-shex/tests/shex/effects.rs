@@ -481,5 +481,5 @@ fn a_match_that_is_tried_again_gives_back_what_the_one_before_held() {
     };
     // One match, against one for each triple that the action refuses.
     let (once, again) = (peak("ok"), peak("fail"));
-    assert!(again < 2 * once, "{once} {again}");
+    assert!(again < 2 * once);
 }
