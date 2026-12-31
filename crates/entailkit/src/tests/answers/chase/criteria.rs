@@ -9,6 +9,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use entailkit_chase::certify;
+use entailkit_evidence::source_identity;
 
 use super::reference::{Named, Rows, structural};
 use super::{
@@ -660,6 +661,17 @@ fn the_identity_of_a_chase_covers_its_rows_and_not_their_listing() {
     rows.push(later);
     chase.tables[0].rows = rows.into();
     assert_ne!(chase.identity(&theory), Ok(identity));
+}
+
+/// INVARIANT: the source of a certificate names a set of scopes. A caller that
+/// lists a scope twice reads the same claims, so the certificate still holds.
+#[test]
+fn the_identity_of_a_source_counts_a_repeated_scope_once() {
+    let (theory, _) = stated(&["c x > s x y"], &["c a"], &[]);
+    let scope = theory.scope("survey").unwrap();
+    let once = source_identity(&theory, [scope]).unwrap();
+    assert_eq!(source_identity(&theory, [scope, scope]), Ok(once));
+    assert_ne!(source_identity(&theory, []), Ok(once));
 }
 
 /// The six rules of RDFS over one relation of triples: `rdfs2`, `rdfs3`,
