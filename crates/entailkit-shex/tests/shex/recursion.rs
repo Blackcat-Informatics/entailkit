@@ -19,7 +19,7 @@ use super::support::{
 /// The shape `s`: each `p` leads to a node with the shape again, and `q`
 /// leads to `ok` once.
 #[cfg(test)]
-fn linked() -> Schema {
+pub(crate) fn linked() -> Schema {
     let mut builder = Schema::builder();
     let s = builder.declare("s").unwrap();
     let again = builder.expr(ShapeExpr::Ref(s)).unwrap();
