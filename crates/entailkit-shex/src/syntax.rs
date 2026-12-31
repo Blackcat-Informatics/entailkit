@@ -233,6 +233,7 @@ impl Schema {
         }
         key.uint(self.exprs.len() as u64);
         for expr in &self.exprs {
+            step()?;
             write_expr(&mut key, expr, step)?;
         }
         key.uint(self.triples.len() as u64);

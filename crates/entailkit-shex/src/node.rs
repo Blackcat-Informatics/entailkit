@@ -471,7 +471,11 @@ impl Member {
         }
     }
 
-    fn write(&self, key: &mut KeyWriter<Sha256>) {
+    fn write<E>(
+        &self,
+        key: &mut KeyWriter<Sha256>,
+        step: &mut dyn FnMut() -> Result<(), E>,
+    ) -> Result<(), E> {
         match self {
             Self::Iri(iri) => {
                 key.uint(1).text(iri);
@@ -506,13 +510,15 @@ impl Member {
                 text(key, stem.as_deref());
                 key.uint(except.len() as u64);
                 for except in except {
+                    step()?;
                     match except {
                         Exclusion::Exact(other) => key.uint(1).text(other),
-                        Exclusion::Stem(stem) => key.uint(2).text(stem),
+                        Exclusion::Stem(prefix) => key.uint(2).text(prefix),
                     };
                 }
             }
         }
+        Ok(())
     }
 
     fn memory(&self) -> u64 {
@@ -606,7 +612,7 @@ pub(crate) fn write_node<E>(
             key.uint(1).uint(values.len() as u64);
             for value in values {
                 step()?;
-                value.write(key);
+                value.write(key, step)?;
             }
         }
         None => {

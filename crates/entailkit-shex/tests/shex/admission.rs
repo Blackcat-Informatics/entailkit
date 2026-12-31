@@ -8,11 +8,11 @@
 use entailkit_core::Quantity;
 use entailkit_evidence::Stop;
 use entailkit_shex::{
-    Builder, ExprId, Refusal, Request, Schema, SchemaError, ShapeExpr, ShapeId, StructureError,
-    TripleExpr, TripleId,
+    Builder, Exclusion, ExprId, Member, NodeConstraint, Refusal, Request, Schema, SchemaError,
+    ShapeExpr, ShapeId, Space, StructureError, TripleExpr, TripleId,
 };
 
-use super::support::{admitted, anything, arc, bounded, directed, each, shape};
+use super::support::{action, admitted, anything, arc, bounded, directed, each, shape};
 
 #[cfg(test)]
 fn violations(schema: &Schema) -> Vec<StructureError> {
@@ -336,13 +336,45 @@ fn a_repeated_constraint_keeps_its_dependency_and_refuses_an_empty_range() {
     );
 }
 
-/// Each import is walked under the account before anything is linked, so an
-/// account with no step refuses a schema that names only an import.
+/// Whether admission under an account of `steps` stops on the account.
+fn stopped_by_steps(schema: &Schema, steps: u64) -> bool {
+    let refusal = Request::default().admit(schema, &mut bounded(steps, u64::MAX));
+    matches!(refusal, Err(Refusal::Stopped(_)))
+}
+
+/// Each element that the walk of the key visits is charged before admission
+/// goes on: a start action, an import, a bare expression and an exclusion. A
+/// schema that the old walk admitted under these budgets stops on the account.
 #[test]
-fn an_import_is_charged_by_the_walk_of_the_key() {
+fn the_walk_of_the_key_charges_each_element_it_visits() {
     let mut builder = Schema::builder();
-    builder.import("other");
-    let schema = builder.finish();
-    let refusal = Request::default().admit(&schema, &mut bounded(0, u64::MAX));
-    assert!(matches!(refusal, Err(Refusal::Stopped(_))), "{refusal:?}");
+    builder.start_action(action("start"));
+    assert!(stopped_by_steps(&builder.finish(), 0));
+
+    let mut builder = Schema::builder();
+    builder.import("first");
+    builder.import("second");
+    assert!(stopped_by_steps(&builder.finish(), 1));
+
+    let mut builder = Schema::builder();
+    for _ in 0..3 {
+        anything(&mut builder);
+    }
+    assert!(stopped_by_steps(&builder.finish(), 0));
+
+    let mut builder = Schema::builder();
+    let exclusions = (0..1_000)
+        .map(|at| Exclusion::Exact(format!("http://example.org/x{at}").into()))
+        .collect();
+    let member = Member::Stem {
+        space: Space::Iri,
+        stem: Some("http://example.org/".into()),
+        except: exclusions,
+    };
+    let node = NodeConstraint {
+        values: Some([member].into()),
+        ..NodeConstraint::default()
+    };
+    builder.expr(ShapeExpr::Node(node)).unwrap();
+    assert!(stopped_by_steps(&builder.finish(), 500));
 }
