@@ -66,6 +66,27 @@ fn a_success_that_rests_on_a_failed_check_is_forgotten() {
 }
 
 #[test]
+fn a_success_two_checks_below_the_one_it_rests_on_is_forgotten_with_it() {
+    // `k` rests on `n`, and `m` on `k`, so neither is settled before `n` is.
+    let triples = [
+        ("n", "p", "m"),
+        ("m", "p", "k"),
+        ("k", "p", "n"),
+        ("m", "q", "ok"),
+        ("k", "q", "ok"),
+        ("n", "q", "no"),
+    ];
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let map = ["n", "m", "k"].map(|node| (Term::Iri(node), Selector::Shape("s")));
+    let mut account = bounded(u64::MAX, u64::MAX);
+    let report = plan.validate(&graph(&triples), &map, &mut Inert, &mut account);
+    let report = report.unwrap();
+    let results: Vec<bool> = report.findings().iter().map(Finding::conforms).collect();
+    assert_eq!(results, [false, false, false]);
+}
+
+#[test]
 fn a_dense_cycle_is_not_walked_along_each_of_its_paths() {
     // Every node leads to every other, so the paths number twenty factorial.
     let names: Vec<String> = (0..20).map(|at| format!("n{at}")).collect();

@@ -103,7 +103,7 @@ pub(crate) struct Choices<'c> {
 }
 
 impl Choices<'_> {
-    fn of(&self, triple: usize) -> &[u32] {
+    pub(crate) fn of(&self, triple: usize) -> &[u32] {
         let start = triple.checked_sub(1).and_then(|at| self.ends.get(at));
         let end = self.ends.get(triple).copied().unwrap_or_default();
         let run = range(start.copied().unwrap_or(0), end);

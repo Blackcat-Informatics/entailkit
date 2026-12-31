@@ -351,3 +351,92 @@ fn each_refused_incoming_triple_is_left_without_a_search() {
     assert!(report.unwrap().conforms());
     assert_eq!(ran, ["not a a", "not a b"]);
 }
+
+#[test]
+fn a_triple_that_an_action_refuses_may_stay_as_extra() {
+    // `p` with the action, zero or more times, or as one of two alternatives.
+    let optional = |builder: &mut Builder, name: &str| {
+        let part = acting(builder, false, name);
+        repeat(builder, part, 0, None)
+    };
+    let schema = |negated: bool, name: &str| {
+        single(|builder| {
+            let any = optional(builder, name);
+            let shape = shape(builder, &["p"], any);
+            if negated {
+                builder.expr(ShapeExpr::Not(shape)).unwrap()
+            } else {
+                shape
+            }
+        })
+    };
+    let triples = [("n", "p", "a"), ("n", "p", "b")];
+    let conforms = |schema: &Schema, triples: &[(&'static str, &'static str, &'static str)]| {
+        run(schema, triples, &["n"]).0.unwrap().conforms()
+    };
+    for name in ["fail", "not a", "ok"] {
+        assert!(conforms(&schema(false, name), &triples), "{name}");
+        assert!(!conforms(&schema(true, name), &triples), "not {name}");
+    }
+
+    // No match exists before `a` is left, so no match chooses its constraint.
+    let choice = |name: &str| {
+        single(|builder| {
+            let parts = [acting(builder, false, name), arc(builder, "q", None)];
+            let either = one(builder, &parts);
+            shape(builder, &["p"], either)
+        })
+    };
+    let triples = [("n", "p", "a"), ("n", "q", "b")];
+    let (report, ran) = run(&choice("fail"), &triples, &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["fail a"]);
+    let (report, ran) = run(&choice("ok"), &triples, &["n"]);
+    assert!(!report.unwrap().conforms());
+    assert_eq!(ran, ["ok a"]);
+}
+
+#[test]
+fn a_triple_that_satisfies_a_constraint_is_no_extra_when_its_group_fails() {
+    let schema = |parts: &[&str]| {
+        single(|builder| {
+            let parts: Vec<TripleId> = parts
+                .iter()
+                .map(|name| {
+                    let part = acting(builder, false, name);
+                    repeat(builder, part, 0, None)
+                })
+                .collect();
+            let group = TripleExpr::EachOf {
+                parts: parts.into(),
+                actions: [action("fail")].into(),
+            };
+            let group = builder.triple(None, group).unwrap();
+            shape(builder, &["p"], group)
+        })
+    };
+    let conforms = |parts: &[&str]| {
+        let (report, _) = run(&schema(parts), &[("n", "p", "a")], &["n"]);
+        report.unwrap().conforms()
+    };
+    // One constraint admits the triple and the other refuses it.
+    assert!(!conforms(&["ok"]));
+    assert!(!conforms(&["not a", "ok"]));
+    assert!(!conforms(&["ok", "not a"]));
+    // Both refuse it, so the group is asked for nothing.
+    assert!(conforms(&["not a", "fail"]));
+}
+
+#[test]
+fn a_shape_action_that_fails_without_a_triple_runs_once() {
+    let schema = single(|builder| {
+        let shape = Shape {
+            actions: [action("fail")].into(),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    });
+    let (report, ran) = run(&schema, &[], &["n"]);
+    assert!(!report.unwrap().conforms());
+    assert_eq!(ran, ["fail"]);
+}

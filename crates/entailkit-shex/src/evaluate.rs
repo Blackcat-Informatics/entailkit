@@ -71,6 +71,11 @@ pub struct Interrupted;
 /// and when one of a group fails, no triple takes part in that group. The
 /// actions of the next match then run from the first, so an action can run
 /// again on the same occasion, and it has to give the same result.
+///
+/// A triple satisfies a constraint only if the actions of the constraint
+/// succeed for it, and `EXTRA` lets a triple stay that satisfies none. When no
+/// match is left, the actions of the constraints that admit the value of such
+/// a triple therefore run for it, also where no match chose them.
 pub trait Actions {
     /// Runs an action and returns whether it succeeds. An action that fails
     /// makes what it belongs to fail. A host returns `true` for a name that
@@ -124,13 +129,15 @@ enum Frame<'p> {
 /// A triple at a node, by its group and the node at its other end. A loop
 /// at the node is one triple, and it has a second group when an inverse
 /// constraint names its predicate too. `may_leave` says whether the triple
-/// may stay unmatched.
+/// may stay when it satisfies no constraint, and `freed` whether the actions
+/// showed that it satisfies none.
 #[derive(Clone, Copy)]
 struct Arc {
     group: u32,
     twin: Option<u32>,
     value: NodeId,
     may_leave: bool,
+    freed: bool,
 }
 
 /// A neighbourhood under way.
@@ -167,23 +174,47 @@ impl Matching<'_> {
         run.get(self.place - own).copied()
     }
 
-    /// Takes away the slots that a failed action rules out. Returns whether
-    /// each triple that has to be matched keeps a slot.
-    fn rule_out(&mut self, ruled: Ruled) -> bool {
+    fn choices(&self) -> Choices<'_> {
+        Choices {
+            slots: &self.slots,
+            ends: &self.ends,
+            leaving: self.leaving,
+        }
+    }
+
+    /// Whether a triple that has to be matched has no slot any more. `whole`
+    /// holds the ends of the runs before any slot was taken away.
+    fn stuck(&self, whole: &[u32]) -> bool {
+        let (mut had, mut has) = (0, 0);
+        let runs = self.arcs.iter().zip(whole).zip(&self.ends);
+        runs.take(self.leaving).any(|((arc, &before), &after)| {
+            let lost = before > had && after == has;
+            (had, has) = (before, after);
+            lost && !arc.freed
+        })
+    }
+
+    /// Takes away the slots that a failed action rules out.
+    fn rule_out(&mut self, ruled: Ruled) {
+        if let Ruled::Triple(triple) = ruled
+            && let Some(arc) = self.arcs.get_mut(triple)
+        {
+            arc.freed = true;
+        }
         let (mut from, mut kept, mut gone) = (0_usize, 0_usize, 0_u32);
         for (triple, end) in self.ends.iter_mut().enumerate() {
-            let (run, before) = (from..*end as usize, kept);
+            let run = from..*end as usize;
             from = run.end;
-            let any = !run.is_empty();
             for at in run {
                 let Some(&slot) = self.slots.get(at) else {
-                    return false;
+                    return;
                 };
                 let out = match ruled {
                     Ruled::Constraint(of, constraint) => {
                         of == triple && self.body.slots.get(slot as usize) == Some(&constraint)
                     }
                     Ruled::Group(first, end) => (first..end).contains(&slot),
+                    Ruled::Triple(of) => of == triple,
                     Ruled::Shape => true,
                 };
                 if out {
@@ -195,13 +226,9 @@ impl Matching<'_> {
                     kept += 1;
                 }
             }
-            if any && kept == before && triple < self.leaving {
-                return false;
-            }
             *end -= gone;
         }
         self.slots.truncate(kept);
-        true
     }
 }
 
@@ -211,6 +238,8 @@ impl Matching<'_> {
 enum Ruled {
     /// The triple at the constraint.
     Constraint(usize, TripleId),
+    /// The triple at every constraint, so that it is left under `EXTRA`.
+    Triple(usize),
     /// Every triple at the slots from the first up to the second.
     Group(u32, u32),
     /// Every assignment.
@@ -574,6 +603,7 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
                 twin: twin.map(to_u32).transpose()?,
                 value,
                 may_leave,
+                freed: false,
             };
             self.work.push_nested(&mut arcs, found)?;
         }
@@ -630,6 +660,7 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
                     twin: None,
                     value,
                     may_leave: true,
+                    freed: false,
                 };
                 self.work.push_nested(arcs, found)?;
             }
@@ -709,36 +740,131 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
     }
 
     /// Matches a neighbourhood whose choices are known, and runs its actions.
-    /// Where one fails, matches again without what it rules out.
+    /// Where one fails, matches again without what it rules out. Where nothing
+    /// matches, a triple under `EXTRA` whose every constraint has an action
+    /// that fails for it is left, because it matches none of them.
     fn conclude(&mut self, matching: &mut Matching<'p>) -> Result<Outcome, Fault> {
         let mut matcher = Matcher::new(self.schema, matching.body, &mut self.work)?;
-        let mark = self.work.nested();
+        let mut mark = self.work.nested();
         let mut first = None;
+        // The choices before any was ruled out, and the next triple to ask
+        // whether it can be left.
+        let mut whole: Option<(Vec<u32>, Vec<u32>)> = None;
+        let mut next = 0;
+        // Each turn takes a slot from some triple or goes on to a later
+        // triple, so the turns end.
         loop {
-            let choices = Choices {
-                slots: &matching.slots,
-                ends: &matching.ends,
-                leaving: matching.leaving,
+            let stuck = whole.as_ref().is_some_and(|(_, ends)| matching.stuck(ends));
+            let found = if stuck {
+                None
+            } else {
+                let choices = matching.choices();
+                matcher.assign(&choices, self.plan.states(), &mut self.work)?
             };
-            let found = matcher.assign(&choices, self.plan.states(), &mut self.work)?;
-            let Some(found) = found else { break };
-            let Some((action, ruled)) = self.act(matching, &found)? else {
-                return Ok(Ok(()));
+            let refused = if let Some(found) = &found {
+                let refused = self.act(matching, found)?;
+                if refused.is_none() {
+                    return Ok(Ok(()));
+                }
+                refused
+            } else {
+                let (slots, ends) = match &whole {
+                    Some((slots, ends)) => (slots, ends),
+                    None => (&matching.slots, &matching.ends),
+                };
+                let leaving = matching.leaving;
+                let choices = Choices {
+                    slots,
+                    ends,
+                    leaving,
+                };
+                self.freed(matching, &choices, &mut next)?
             };
+            drop(found);
             self.work.rewind_nested(mark);
+            let Some((action, ruled)) = refused else {
+                break;
+            };
             first.get_or_insert(action);
-            // Each turn takes a slot from some triple, so the turns end.
-            self.work
-                .steps(matching.slots.len().saturating_add(matching.ends.len()))?;
-            if matches!(ruled, Ruled::Shape) || !matching.rule_out(ruled) {
+            if matches!(ruled, Ruled::Shape) {
                 break;
             }
+            let entries = matching.slots.len().saturating_add(matching.ends.len());
+            self.work.steps(entries.saturating_mul(2))?;
+            if whole.is_none() {
+                self.work.hold_nested(bytes_of::<u32>(entries))?;
+                mark = self.work.nested();
+                whole = Some((matching.slots.clone(), matching.ends.clone()));
+            }
+            matching.rule_out(ruled);
         }
         match first {
             Some(action) => self.refuse(self.term(matching.node), action),
             None => self.cardinality(matching),
         }
         .map(Err)
+    }
+
+    /// The next triple under `EXTRA` that satisfies no constraint, because an
+    /// action of each one that admits its value fails, with the first of those
+    /// actions. `choices` are the slots whose constraints admit the values.
+    fn freed(
+        &mut self,
+        matching: &Matching<'p>,
+        choices: &Choices<'_>,
+        next: &mut usize,
+    ) -> Result<Option<(&'p Action, Ruled)>, Fault> {
+        let leaving = matching.arcs.get(..matching.leaving).unwrap_or_default();
+        for (triple, taken) in leaving.iter().enumerate().skip(*next) {
+            self.work.step()?;
+            *next = triple + 1;
+            let run = choices.of(triple);
+            if !taken.may_leave || run.is_empty() {
+                continue;
+            }
+            self.work.steps(run.len())?;
+            let constraint = |slot: &u32| matching.body.slots.get(*slot as usize).copied();
+            let mut constraints = run.iter().filter_map(constraint);
+            if constraints.any(|constraint| self.triple_actions(constraint).is_empty()) {
+                continue;
+            }
+            let mut first = None;
+            let mut every = true;
+            for constraint in run.iter().filter_map(constraint) {
+                let Some(action) = self.act_triple(matching.node, constraint, *taken)? else {
+                    every = false;
+                    break;
+                };
+                first.get_or_insert(action);
+            }
+            if let (true, Some(action)) = (every, first) {
+                return Ok(Some((action, Ruled::Triple(triple))));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The actions of a triple expression.
+    fn triple_actions(&self, triple: TripleId) -> &'p [Action] {
+        let schema = self.schema;
+        let triple = schema.triples.get(triple.0);
+        triple.map_or(&[], |(_, triple)| triple.actions())
+    }
+
+    /// Runs the actions of a constraint for a triple, up to the first that
+    /// fails.
+    fn act_triple(
+        &mut self,
+        node: NodeId,
+        constraint: TripleId,
+        taken: Arc,
+    ) -> Result<Option<&'p Action>, Fault> {
+        let occasion = Occasion::Triple {
+            node: self.term(node),
+            predicate: arc(self.schema, constraint).1,
+            value: self.term(taken.value),
+        };
+        self.run_all(self.triple_actions(constraint), &occasion)
     }
 
     /// The reason that no assignment matches: the triples that each slot
@@ -791,10 +917,6 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
     ) -> Result<Option<(&'p Action, Ruled)>, Fault> {
         let (schema, body) = (self.schema, matching.body);
         let node = self.term(matching.node);
-        let actions = |triple: TripleId| {
-            let triple = schema.triples.get(triple.0);
-            triple.map_or(&[][..], |(_, triple)| triple.actions())
-        };
         // The triples by slot, and those of one slot in their own order.
         self.work.steps(found.slots.len())?;
         self.work
@@ -808,12 +930,7 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             let (Some(&constraint), Some(taken)) = (constraint, matching.arcs.get(triple)) else {
                 return Err(Fault::Invariant);
             };
-            let occasion = Occasion::Triple {
-                node,
-                predicate: arc(schema, constraint).1,
-                value: self.term(taken.value),
-            };
-            if let Some(action) = self.run_all(actions(constraint), &occasion)? {
+            if let Some(action) = self.act_triple(matching.node, constraint, *taken)? {
                 return Ok(Some((action, Ruled::Constraint(triple, constraint))));
             }
         }

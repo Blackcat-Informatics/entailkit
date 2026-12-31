@@ -479,7 +479,7 @@
       ],
       "goal": "Schema preparation, neighborhood matching and evidence",
       "exclude": "No hidden recursion through host stack",
-      "accept": "Resume nested shape matching with ordered reasons"
+      "accept": "Check deeply nested shapes on a small host stack with ordered reasons"
     },
     {
       "id": "distributed",

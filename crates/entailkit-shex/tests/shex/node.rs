@@ -8,14 +8,18 @@
 use entailkit_core::Digest;
 use entailkit_rdf::{Literal, Term, Triple};
 use entailkit_shex::{
-    Bound, BoundKind, Exclusion, Finding, Graph, Inert, Member, NodeConstraint, NodeKind, Pattern,
-    PatternFacet, PatternFault, Patterns, Refusal, Request, Schema, SchemaError, Selector, Shape,
-    ShapeExpr, Space,
+    Bound, BoundKind, Exclusion, Fault, Finding, Graph, Inert, Member, NodeConstraint, NodeKind,
+    Pattern, PatternFacet, PatternFault, Patterns, Refusal, Request, Schema, SchemaError, Selector,
+    Shape, ShapeExpr, Space,
 };
 
 use super::support::{
     admitted, among, arc, bounded, check, directed, each, literal, shape, single,
 };
+
+const DATE_TIME: &str = "http://www.w3.org/2001/XMLSchema#dateTime";
+/// A valid date in a year that the library does not read.
+const FAR: &str = "99999999999999999999999999-01-01T00:00:00Z";
 
 /// An engine for literal expressions, told apart by its name.
 struct Anchored(&'static str);
@@ -401,4 +405,81 @@ fn a_reifier_leads_to_its_triple_term_and_its_annotations() {
     // A closed shape sees the annotation, and one more is missed.
     assert!(!conforms(&[]));
     assert!(!conforms(&["source", "date"]));
+}
+
+/// An engine whose expressions reach a limit on the string `long`.
+struct Limited;
+
+#[derive(Debug)]
+struct Short;
+
+impl Patterns for Limited {
+    fn identity(&self) -> Digest {
+        Digest::of(b"limited")
+    }
+
+    fn prepare(&self, _: &str, _: &str) -> Result<Box<dyn Pattern>, PatternFault> {
+        Ok(Box::new(Short))
+    }
+}
+
+impl Pattern for Short {
+    fn matches(&self, value: &str) -> Result<bool, PatternFault> {
+        if value == "long" {
+            Err(PatternFault::Limit)
+        } else {
+            Ok(value == "short")
+        }
+    }
+}
+
+#[test]
+fn a_constraint_without_an_answer_is_no_verdict_below_a_negation_or_a_choice() {
+    let request = Request {
+        patterns: Some(&Limited),
+        ..Request::default()
+    };
+    // The parts of the choice are the constraint and one that holds always.
+    let run = |constraint: &NodeConstraint, negated: bool, node: Term<'_>| {
+        let mut tried = None;
+        let schema = single(|builder| {
+            let expr = ShapeExpr::Node(constraint.clone());
+            let part = builder.expr(expr).unwrap();
+            tried = Some(part);
+            if negated {
+                return builder.expr(ShapeExpr::Not(part)).unwrap();
+            }
+            let any = builder.expr(ShapeExpr::Shape(Shape::default())).unwrap();
+            builder.expr(ShapeExpr::Or([part, any].into())).unwrap()
+        });
+        let mut account = bounded(u64::MAX, u64::MAX);
+        let plan = request.admit(&schema, &mut account).unwrap();
+        let graph = Graph::read(&[], &mut account).unwrap();
+        let result = check(&plan, &graph, node).map(|report| report.conforms());
+        (result, tried.unwrap())
+    };
+    let pattern = patterned("any", "");
+    let dated = NodeConstraint {
+        datatype: Some(DATE_TIME.into()),
+        ..NodeConstraint::default()
+    };
+    for negated in [true, false] {
+        // A constraint that holds, then one that is broken, then no answer.
+        let results = [("short", !negated), ("other", true)];
+        for (value, conforms) in results {
+            assert_eq!(run(&pattern, negated, string(value)).0, Ok(conforms));
+        }
+        let (result, expr) = run(&pattern, negated, string("long"));
+        let fault = PatternFault::Limit;
+        assert_eq!(result, Err(Fault::Pattern { expr, fault }));
+
+        let results = [("2026-12-31T00:00:00Z", !negated), ("never", true)];
+        for (value, conforms) in results {
+            let node = literal(value, DATE_TIME);
+            assert_eq!(run(&dated, negated, node).0, Ok(conforms));
+        }
+        let far = literal(FAR, DATE_TIME);
+        let (result, expr) = run(&dated, negated, far);
+        assert_eq!(result, Err(Fault::Value(expr)));
+    }
 }
