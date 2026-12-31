@@ -41,6 +41,13 @@ largest RDFS case under 65,536 bytes to exercise a refusal.
   counts those containers too. Both peaks help locate the cost of
   search. Only the peaks of the complete cold and warm public runs
   enter the 1.5 times comparison.
+- **Delivery.** Replay the complete run under a ledger that keeps the
+  most bytes held since a mark. Set a mark before the output is
+  constructed and another before the certificate is named. Require the
+  steps and the closure identity of the public run. The replay omits the
+  engine's private containers, whose bytes `containers` gives as the
+  difference between the two peaks. The public run keeps one charge for
+  both parts.
 - **Rows.** Give each distinct output term a dense id in order of first
   appearance, shared across positions. Keep IRIs and the blank nodes
   created by the rules distinct. Sort the three columns of ids
@@ -99,7 +106,7 @@ target/release/peaks-of-a-materialization rdfs 2048 65536
 ```
 
 To reproduce the [boundary runs](boundaries.txt)
-SHA-256 `28538a96d919655029ef59ccc84ac80418b7169b3b223e18eda8d56c6e7d53c7`,
+SHA-256 `9492a27d7acc1219fca20512f8c735ee5e7766e474e115aed29371a97142f2b3`,
 read the six cold peaks from the full results. Each equals the warm
 peak for the same graph. The smaller grant stops the cold run before
 it can prepare a warm start.
@@ -125,55 +132,68 @@ done < results.txt
 
 ## Native results
 
-The engine is EntailKit 0.1.2 at `11b57a978c28decf619cb38b3d22d7f2131151ab`.
+The engine is EntailKit 0.2.0 at `feee10c3d0947ff42beffb66daebcb16342328b5`.
 The host runs Linux 7.3.8 on an AMD Ryzen AI Max+ 395 with 32 logical
 CPUs and 98,487,696 KiB of memory. The release build uses
 `rustc 1.103.0-nightly (47a8f579a 2026-12-20)` on
 `x86_64-unknown-linux-gnu`. The [raw results](results.txt)
-SHA-256 `edc4853dda80b6b7b9bba8a7fb4d460aa8ea5d82eacbf70dcfd97df76107c32b`
+SHA-256 `bbb9d9640844a4bd58df7448eb4d496d792e31017c104a39867e58918e1ca93c`
 include the work counts. Resident memory can vary between processes.
 
 **All four comparisons reject the 1.5 times bound.** Every warm run
 returns the same checked output as its cold run with zero search steps.
-All twelve probes first reach the peak in `Charge::Output`, after the
-kernel check. This charge covers both constructing the output and
-computing the identity of the certificate. It cannot distinguish their
-individual contributions.
+RDF at 32 instances first reaches the peak in `Charge::Evidence`. The
+other ten probes first reach it in `Charge::Output`, after the kernel
+check, while the output is constructed.
 
 The six storage and peak columns give bytes. Rows count three dense
 ids per triple and the run's row numbers, without term text. State
-includes justifications. The two search peaks differ by 1,944 bytes in
-every case.
+includes justifications.
 
 | Profile | Instances | Output triples | Rows (ids only) | State | Search | Prefix | Cold | Warm | RSS (KiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| RDF | 32 | 98 | 896 | 49,329 | 274,432 | 276,376 | 434,502 | 434,502 | 4,672 |
-| RDF | 256 | 546 | 4,326 | 279,456 | 1,400,892 | 1,402,836 | 2,132,649 | 2,132,649 | 5,800 |
-| RDF | 2,048 | 4,130 | 33,510 | 2,122,178 | 10,583,196 | 10,585,140 | 15,888,147 | 15,888,147 | 16,464 |
-| RDFS | 32 | 425 | 2,629 | 131,252 | 583,508 | 585,452 | 1,385,421 | 1,385,421 | 5,236 |
-| RDFS | 256 | 1,719 | 12,537 | 562,046 | 2,075,708 | 2,077,652 | 5,234,475 | 5,234,475 | 7,056 |
-| RDFS | 2,048 | 12,248 | 86,240 | 4,032,090 | 13,808,044 | 13,809,988 | 36,350,719 | 36,350,719 | 26,548 |
+| RDF | 32 | 98 | 896 | 49,661 | 317,255 | 318,624 | 331,554 | 331,554 | 5,416 |
+| RDF | 256 | 546 | 4,326 | 279,788 | 1,410,236 | 1,412,316 | 1,509,489 | 1,509,489 | 6,736 |
+| RDF | 2,048 | 4,130 | 33,510 | 2,122,510 | 10,592,540 | 10,594,620 | 11,480,731 | 11,480,731 | 15,784 |
+| RDFS | 32 | 425 | 2,629 | 131,736 | 604,646 | 606,726 | 663,379 | 663,379 | 5,964 |
+| RDFS | 256 | 1,719 | 12,537 | 562,530 | 2,096,846 | 2,098,926 | 2,452,641 | 2,452,641 | 7,748 |
+| RDFS | 2,048 | 12,248 | 86,240 | 4,032,574 | 13,829,182 | 13,831,262 | 16,892,701 | 16,892,701 | 23,856 |
 
 | Profile | Instances | Cold / rows | Cold / state | Warm / rows | Warm / state | Text (bytes) | Cold / (rows + text) | Warm / (rows + text) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| RDF | 32 | 484.94 | 8.81 | 484.94 | 8.81 | 1,627 | 172.22 | 172.22 |
-| RDF | 256 | 492.98 | 7.63 | 492.98 | 7.63 | 5,143 | 225.22 | 225.22 |
-| RDF | 2,048 | 474.13 | 7.49 | 474.13 | 7.49 | 34,863 | 232.37 | 232.37 |
-| RDFS | 32 | 526.98 | 10.56 | 526.98 | 10.56 | 2,488 | 270.75 | 270.75 |
-| RDFS | 256 | 417.52 | 9.31 | 417.52 | 9.31 | 6,004 | 282.32 | 282.32 |
-| RDFS | 2,048 | 421.51 | 9.02 | 421.51 | 9.02 | 35,724 | 298.04 | 298.04 |
+| RDF | 32 | 370.04 | 6.68 | 370.04 | 6.68 | 1,627 | 131.41 | 131.41 |
+| RDF | 256 | 348.93 | 5.40 | 348.93 | 5.40 | 5,143 | 159.41 | 159.41 |
+| RDF | 2,048 | 342.61 | 5.41 | 342.61 | 5.41 | 34,863 | 167.91 | 167.91 |
+| RDFS | 32 | 252.33 | 5.04 | 252.33 | 5.04 | 2,488 | 129.64 | 129.64 |
+| RDFS | 256 | 195.63 | 4.36 | 195.63 | 4.36 | 6,004 | 132.28 | 132.28 |
+| RDFS | 2,048 | 195.88 | 4.19 | 195.88 | 4.19 | 35,724 | 138.51 | 138.51 |
 
-The ratio to the chase state falls for both profiles, most sharply
-between the two smaller sizes. The ratio to rows alone rises then falls
-for RDF and falls then rises for RDFS. Including term text gives a rising
-ratio in both profiles. Three sizes do not establish a growth law.
-The result changes no layout or ceiling.
+The table below gives the two parts of delivery in bytes. Each has the
+bytes live when it begins, the most it adds to them at one time and the
+bytes live when it ends. Naming the certificate adds under 3% to
+what it begins with, and constructing the output adds 13% to 26%. In
+every case the highest total of construction exceeds that of naming.
+
+| Profile | Instances | Construct: entry | Added | Exit | Name: entry | Added | Exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| RDF | 32 | 277,710 | 37,184 | 294,430 | 294,430 | 3,424 | 294,430 |
+| RDF | 256 | 1,247,793 | 259,616 | 1,379,201 | 1,379,201 | 17,760 | 1,379,201 |
+| RDF | 2,048 | 9,440,923 | 2,037,728 | 10,489,835 | 10,489,835 | 132,448 | 10,489,835 |
+| RDFS | 32 | 546,939 | 114,360 | 613,259 | 613,259 | 13,984 | 613,259 |
+| RDFS | 256 | 2,002,761 | 447,800 | 2,265,689 | 2,265,689 | 55,392 | 2,265,689 |
+| RDFS | 2,048 | 13,361,253 | 3,529,368 | 15,459,189 | 15,459,189 | 392,320 | 15,459,189 |
+
+The ratio to the chase state falls between the two smaller sizes for
+both profiles. At the largest size it is level for RDF and falls again
+for RDFS. The ratio to rows alone falls for RDF, and for RDFS it falls and
+is then level. Including term text gives a rising ratio in both profiles.
+Three sizes do not establish a growth law. The result changes no layout or
+ceiling.
 
 For each profile and size, one byte less than the complete peak stops
-delivery. With a grant of 65,536 bytes,
-the largest RDFS graph is unqualified. The cold run stops during
+the run. With a grant of 65,536 bytes, the largest RDFS graph is unqualified. The cold run stops during
 reading when it requests 67,296 bytes. It returns a continuation and no
-triples. Its process reaches 4,256 KiB resident.
+triples. Its process reaches 4,544 KiB resident.
 
 ## OWL RL on an enterprise graph
 
@@ -207,16 +227,16 @@ done
 ```
 
 The [enterprise measurements](owl.txt) have SHA-256
-`6cf0078153b102a5827a89eac9479fcb8698a1333f9be35ca765aeb15e91ba21`.
+`98af2131c0f8d1192894ddd3a81b5e72d0239b2715ff747e134952cd75ca0b02`.
 The engine and measurement use commit
-`11b57a978c28decf619cb38b3d22d7f2131151ab` on the same host
+`feee10c3d0947ff42beffb66daebcb16342328b5` on the same host
 and compiler as the RDF study.
 
 | Input triples | Employees | Cold outcome | Peak held (bytes) | Request at stop (bytes) | Process peak (KiB) |
 | ---: | ---: | --- | ---: | ---: | ---: |
-| 1,024 | 219 | Checked | 42,475,771 | — | 40,924 |
-| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 960,776 |
-| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,526,704 |
+| 1,024 | 219 | Checked | 40,251,596 | — | 41,540 |
+| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 958,904 |
+| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,527,104 |
 
 Both large cases return incomplete with a continuation, zero search
 facts and no triples or certificate. They remain unqualified for
@@ -225,6 +245,8 @@ peak includes input storage outside the engine's grant.
 
 The control closes to 1,421 RDF triples. The cold and warm results
 agree and the resumed search takes zero steps. Each peak first occurs
-in output at 42,475,771 bytes. That is 3,577.81 times the 11,872
-row bytes and 4.79 times the 8,859,200 bytes of retained state. All
-four comparisons exceed the factor of 1.5.
+in evidence at 40,251,596 bytes. That is 3,390.46 times the 11,872
+row bytes and 4.54 times the 8,859,200 bytes of retained state. All
+four comparisons exceed the factor of 1.5. Constructing the output
+begins at 30,209,611 bytes and adds 697,943. Naming the certificate
+begins at 30,473,699 and adds 185,936.

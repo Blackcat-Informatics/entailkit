@@ -8,7 +8,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::iter::repeat_n;
 
-use entailkit_core::{Digest, Quantity, Scratch, bytes_of, grow, key_bytes, lists_bytes};
+use entailkit_core::{Quantity, Scratch, bytes_of, grow, lists_bytes};
 use entailkit_datalog::Halt;
 use entailkit_evidence::{Charge, Chase, ChaseStep, Closure, Meter, Mismatch, Step, Value};
 use entailkit_ir::{Operand, PreparedTheory, Sign};
@@ -285,15 +285,8 @@ impl<'a> Program<'a> {
             meter.reserve(1_u64.saturating_add(witness.frontier.len() as u64))?;
         }
         let count = chase.witnesses.len();
-        let widest = chase.witnesses.iter().map(|held| held.frontier.len()).max();
-        let named = bytes_of::<Digest>(widest.unwrap_or(0).saturating_add(3));
         let mut scratch = Scratch::default();
-        scratch.hold(
-            bytes_of::<Digest>(count)
-                .saturating_add(named.saturating_mul(3))
-                .saturating_add(key_bytes(named)),
-            meter,
-        )?;
+        scratch.hold(chase.witness_naming(), meter)?;
         meter.hold(Quantity::Memory, bytes_of::<Arc<str>>(count))?;
         let identities = chase.witness_identities(theory).map_err(Halt::Failed)?;
         let mut labels = Vec::with_capacity(count);

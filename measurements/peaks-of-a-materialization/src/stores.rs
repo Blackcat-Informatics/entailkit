@@ -11,12 +11,29 @@ use entailkit_chase::{State, certify, chase};
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_entailment::Program;
 use entailkit_evidence::{Aside, Meter, Refusals};
-use entailkit_ir::compile;
+use entailkit_ir::{PreparedTheory, compile};
 use entailkit_kernel::check_termination;
 use entailkit_relations::Records;
 use entailkit_session::Ledger;
 
 use crate::Result;
+
+/// Read and compile the program as the engine does.
+pub(crate) fn admitted<'a>(
+    graph: &[Triple<'a>],
+    regime: Regime,
+    meter: &mut dyn Meter,
+) -> Result<(Program<'a>, PreparedTheory)> {
+    let contract = Selection::signed_rules()
+        .resolve()
+        .map_err(|errors| format!("contract refused: {errors:?}"))?;
+    let mut program = Program::read(regime.profile, graph, meter)
+        .map_err(|error| format!("graph refused: {error:?}"))?;
+    let theory = compile(program.draft(), &contract, &regime.resource, meter)
+        .map_err(|error| format!("theory refused: {error:?}"))?;
+    program.admitted(meter);
+    Ok((program, theory))
+}
 
 /// Replay the checked run up to the same stop, keeping access to its facts.
 pub(crate) fn search(
@@ -25,20 +42,13 @@ pub(crate) fn search(
     prefix: &Run,
     stop: Stop,
 ) -> Result<(u64, u64)> {
-    let contract = Selection::signed_rules()
-        .resolve()
-        .map_err(|errors| format!("contract refused: {errors:?}"))?;
     let mut ledger = Ledger::new(
         prefix.budget.steps,
         regime.resource.quantities(),
         &Cancellation::new(),
     );
     let meter: &mut dyn Meter = &mut ledger;
-    let mut program = Program::read(regime.profile, graph, meter)
-        .map_err(|error| format!("graph refused: {error:?}"))?;
-    let theory = compile(program.draft(), &contract, &regime.resource, meter)
-        .map_err(|error| format!("theory refused: {error:?}"))?;
-    program.admitted(meter);
+    let (_program, theory) = admitted(graph, regime, meter)?;
     if Some(theory.snapshot()) != prefix.snapshot {
         return Err("expected the same theory".into());
     }

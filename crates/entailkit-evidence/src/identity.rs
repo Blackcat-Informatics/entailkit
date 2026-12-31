@@ -3,11 +3,10 @@
 
 //! The content identity of a piece of evidence.
 
-use alloc::boxed::Box;
-use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
+use core::cmp::Ordering;
 
-use entailkit_core::{Digest, Domain, KeyWriter};
+use entailkit_core::{Digest, Domain, KeyWriter, Sha256};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{TermError, TermId};
 
@@ -30,8 +29,8 @@ const EXPLANATION: u64 = 4;
 /// The field that opens the key of a closure.
 const CLOSURE: u64 = 5;
 
-/// The rows of each signed relation, by the digests of their content.
-type Tables = BTreeMap<(Sign, Digest), BTreeSet<Box<[Digest]>>>;
+/// A key that is digested as it is written. It requests no memory.
+pub(crate) type Key = KeyWriter<Sha256>;
 
 impl Evidence {
     /// The identity of what the evidence states about `theory`.
@@ -82,7 +81,7 @@ impl Evidence {
             let found = self.snapshot;
             return Err(Mismatch::Snapshot { expected, found });
         }
-        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        let mut key = KeyWriter::digesting(Domain::Evidence, VERSION);
         match &self.body {
             Body::Chase(chase) => return chase.identity(theory),
             Body::Derivation(derivation) => {
@@ -91,7 +90,7 @@ impl Evidence {
             }
             Body::Interpretation(interpretation) => {
                 key.uint(INTERPRETATION).digest(&expected);
-                write(&tabulated(theory, &interpretation.tables, 0)?, &mut key);
+                write(theory, &interpretation.tables, 0, &mut key)?;
             }
             Body::Explanation(explanation) => {
                 let last = concluded(theory, &explanation.derivation)?;
@@ -100,12 +99,12 @@ impl Evidence {
                 key.uint(explanation.levels.len() as u64);
                 let mut first = 0;
                 for level in &explanation.levels {
-                    write(&tabulated(theory, level, first)?, &mut key);
+                    write(theory, level, first, &mut key)?;
                     first += level.len();
                 }
             }
         }
-        Ok(key.finish().digest())
+        Ok(key.sum())
     }
 }
 
@@ -130,13 +129,10 @@ impl Closure {
         if found != expected {
             return Err(Mismatch::Snapshot { expected, found });
         }
-        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        let mut key = KeyWriter::digesting(Domain::Evidence, VERSION);
         key.uint(CLOSURE).digest(&expected);
-        write(
-            &tabulated(theory, &self.interpretation.tables, 0)?,
-            &mut key,
-        );
-        Ok(key.finish().digest())
+        write(theory, &self.interpretation.tables, 0, &mut key)?;
+        Ok(key.sum())
     }
 }
 
@@ -146,7 +142,7 @@ fn concluded(theory: &PreparedTheory, derivation: &Derivation) -> Result<Digest,
     let mut steps: Vec<Digest> = Vec::with_capacity(derivation.steps.len());
     for (index, step) in derivation.steps.iter().enumerate() {
         let position = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
-        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        let mut key = KeyWriter::digesting(Domain::Evidence, VERSION);
         match step {
             Step::Claim(claim) => {
                 let found = at(theory.claims(), *claim, Mismatch::Claim { step: position })?;
@@ -172,7 +168,7 @@ fn concluded(theory: &PreparedTheory, derivation: &Derivation) -> Result<Digest,
                 }
             }
         }
-        steps.push(key.finish().digest());
+        steps.push(key.sum());
     }
     steps.last().copied().ok_or(Mismatch::Empty)
 }
@@ -200,44 +196,78 @@ fn named(theory: &PreparedTheory, explanation: &Explanation) -> Result<(), Misma
     Ok(())
 }
 
-/// The rows a list of tables gives each signed relation. A mismatch counts
-/// the tables from `first` on.
-fn tabulated(theory: &PreparedTheory, listed: &[Table], first: usize) -> Result<Tables, Mismatch> {
-    let mut tables = Tables::new();
+/// Appends the rows that a list of tables gives each signed relation. A
+/// mismatch counts the tables from `first` on.
+fn write(
+    theory: &PreparedTheory,
+    listed: &[Table],
+    first: usize,
+    key: &mut Key,
+) -> Result<(), Mismatch> {
+    let mut tables = Vec::with_capacity(listed.len());
     for (index, stated) in (first..).zip(listed) {
         let table = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
         let relation = theory.terms().symbol_digest(stated.relation);
         let relation = relation.map_err(|_error| Mismatch::Foreign)?;
-        let rows = tables.entry((stated.sign, relation)).or_default();
         for (row, entries) in (0_u32..).zip(&stated.rows) {
-            let read = |(operand, &entry): (u32, &TermId)| {
+            for (operand, &entry) in (0_u32..).zip(entries) {
                 let open = Mismatch::Entry {
                     table,
                     row,
                     operand,
                 };
-                content(theory, entry, open)
-            };
-            rows.insert((0_u32..).zip(entries).map(read).collect::<Result<_, _>>()?);
-        }
-    }
-    Ok(tables)
-}
-
-/// Appends the signed relations and their rows in the order of their
-/// content.
-fn write(tables: &Tables, key: &mut KeyWriter) {
-    key.uint(tables.len() as u64);
-    for ((sign, relation), rows) in tables {
-        key.uint(u64::from(*sign == Sign::Negative));
-        key.digest(relation).uint(rows.len() as u64);
-        for row in rows {
-            key.uint(row.len() as u64);
-            for entry in row {
-                key.digest(entry);
+                content(theory, entry, open)?;
             }
         }
+        tables.push((stated.sign, relation, &*stated.rows));
     }
+    let digest = |&entry: &TermId| theory.terms().digest(entry).ok();
+    ordered(
+        tables,
+        |left, right| left.iter().map(digest).cmp(right.iter().map(digest)),
+        key,
+        |row, key| {
+            key.uint(row.len() as u64);
+            for &entry in row {
+                key.digest(&content(theory, entry, Mismatch::Foreign)?);
+            }
+            Ok(())
+        },
+    )
+}
+
+/// The rows that one table states of a signed relation.
+pub(crate) type Stated<'a, R> = (Sign, Digest, &'a [R]);
+
+/// Appends the signed relations and their rows, each once and in the order
+/// of their content.
+///
+/// The rows stay where they are. The list of those of one relation names
+/// each by a reference, and the order reads their content again.
+pub(crate) fn ordered<R>(
+    mut tables: Vec<Stated<'_, R>>,
+    order: impl Fn(&R, &R) -> Ordering,
+    key: &mut Key,
+    mut write: impl FnMut(&R, &mut Key) -> Result<(), Mismatch>,
+) -> Result<(), Mismatch> {
+    let relation = |&(sign, relation, _): &Stated<'_, R>| (sign, relation);
+    tables.sort_unstable_by_key(relation);
+    let same = |left: &_, right: &_| relation(left) == relation(right);
+    key.uint(tables.chunk_by(same).count() as u64);
+    for stated in tables.chunk_by(same) {
+        let mut rows = Vec::with_capacity(stated.iter().map(|(.., rows)| rows.len()).sum());
+        rows.extend(stated.iter().flat_map(|&(.., rows)| rows));
+        rows.sort_unstable_by(|left, right| order(left, right));
+        rows.dedup_by(|left, right| order(left, right) == Ordering::Equal);
+        for (sign, relation, _) in stated.iter().take(1) {
+            key.uint(u64::from(*sign == Sign::Negative));
+            key.digest(relation).uint(rows.len() as u64);
+        }
+        for row in rows {
+            write(row, key)?;
+        }
+    }
+    Ok(())
 }
 
 /// The entry of a list at a position that evidence names. Returns
@@ -247,10 +277,13 @@ pub(crate) fn at<T>(entries: &[T], position: u32, missing: Mismatch) -> Result<&
     index.and_then(|index| entries.get(index)).ok_or(missing)
 }
 
-/// Appends a set of digests in order.
-pub(crate) fn set(digests: &BTreeSet<Digest>, key: &mut KeyWriter) {
+/// Appends some digests as a set: each once and in order. The list is
+/// ordered in place.
+pub(crate) fn set(mut digests: Vec<Digest>, key: &mut Key) {
+    digests.sort_unstable();
+    digests.dedup();
     key.uint(digests.len() as u64);
-    for digest in digests {
+    for digest in &digests {
         key.digest(digest);
     }
 }

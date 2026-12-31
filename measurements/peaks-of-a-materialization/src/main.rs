@@ -15,6 +15,7 @@ use entailkit::{
     Materialized, Quantity, Regime, ResourceEnvelope, Run, ScopeGrant, Stop, Unfinished,
 };
 
+mod delivery;
 mod graph;
 mod stores;
 
@@ -264,6 +265,8 @@ fn measure(graph: &[Triple<'_>], regime: Regime) -> Result<String> {
     }
     drop(warm);
     let (search, state) = stores::search(graph, regime, &prefix, stop)?;
+    let closure = cold.report.closure.ok_or("missing closure identity")?;
+    let delivery = delivery::delivery(graph, regime, &first, closure)?;
     let (rows, text) = stores::rows(triples)?;
     if rows == 0 || state == 0 {
         return Err("expected nonempty stores".into());
@@ -283,7 +286,7 @@ fn measure(graph: &[Triple<'_>], regime: Regime) -> Result<String> {
         )
     };
     Ok(format!(
-        "output={} facts={facts} rows={rows} state={state} search={search} prefix={} cold={} warm={} cold_ratios={} warm_ratios={} cold_work={} warm_work={} cold_phase={cold_phase:?} warm_phase={warm_phase:?} text={text} cold_with_text={} warm_with_text={} cold_ns={cold_ns}",
+        "output={} facts={facts} rows={rows} state={state} search={search} prefix={} cold={} warm={} cold_ratios={} warm_ratios={} cold_work={} warm_work={} cold_phase={cold_phase:?} warm_phase={warm_phase:?} {delivery} text={text} cold_with_text={} warm_with_text={} cold_ns={cold_ns}",
         triples.len(),
         peak(&prefix),
         peak(&first),

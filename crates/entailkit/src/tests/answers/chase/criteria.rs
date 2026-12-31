@@ -9,14 +9,16 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use entailkit_chase::certify;
+use entailkit_evidence::source_identity;
 
 use super::reference::{Named, Rows, structural};
 use super::{
     ask, certified, closure, ledger, permutations, positions, proposal, stated, terminating,
 };
 use crate::{
-    Argument, Block, BlockStep, Criterion, Evaluation, Information, Placeholder, Position,
-    PreparedTheory, Reach, Refusals, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
+    Argument, Block, BlockStep, ChaseRow, ChaseTable, Criterion, Evaluation, Information,
+    Placeholder, Position, PreparedTheory, Reach, Refusals, Sign, Support, TerminationCertificate,
+    Uncertain, Unsupported,
 };
 
 /// A witness of the first rule reaches `r` and `s` and never `p`, because
@@ -623,6 +625,53 @@ fn evidence_under_weak_acyclicity_keeps_its_identity() {
     let identity = ask(&theory, queries[0]).identities.closure.unwrap();
     let stated = "7d40a269b6de5632f37ccf851fe8d875870a4e62845c28645d1155ff05576f78";
     assert_eq!(identity.to_string(), stated);
+}
+
+/// INVARIANT: the identity of a chase covers the content of its rows and not
+/// how its tables list them. A relation can have several tables, a row can
+/// repeat and a table can be empty. The pass of a row is content, also where
+/// another row has the same values.
+#[test]
+fn the_identity_of_a_chase_covers_its_rows_and_not_their_listing() {
+    let rules = ["c x > s x y, d y", "s x y > e y"];
+    let (theory, queries) = stated(&rules, &["c a", "c b", "s b b", "d b"], &["c a"]);
+    let mut chase = closure(&ask(&theory, queries[0])).clone();
+    let identity = chase.identity(&theory).unwrap();
+
+    let mut tables = Vec::new();
+    for table in chase.tables.iter().rev() {
+        let of = |rows: Vec<ChaseRow>| ChaseTable {
+            rows: rows.into(),
+            ..table.clone()
+        };
+        let mut rows = table.rows.to_vec();
+        rows.reverse();
+        tables.push(of(rows[..1].to_vec()));
+        tables.insert(0, of(rows));
+        let mut empty = of(Vec::new());
+        empty.sign = Sign::Negative;
+        tables.extend([of(Vec::new()), empty]);
+    }
+    chase.tables = tables.into();
+    assert_eq!(chase.identity(&theory), Ok(identity));
+
+    let mut rows = chase.tables[0].rows.to_vec();
+    let mut later = rows[0].clone();
+    later.pass += 1;
+    rows.push(later);
+    chase.tables[0].rows = rows.into();
+    assert_ne!(chase.identity(&theory), Ok(identity));
+}
+
+/// INVARIANT: the source of a certificate names a set of scopes. A caller that
+/// lists a scope twice reads the same claims, so the certificate still holds.
+#[test]
+fn the_identity_of_a_source_counts_a_repeated_scope_once() {
+    let (theory, _) = stated(&["c x > s x y"], &["c a"], &[]);
+    let scope = theory.scope("survey").unwrap();
+    let once = source_identity(&theory, [scope]).unwrap();
+    assert_eq!(source_identity(&theory, [scope, scope]), Ok(once));
+    assert_ne!(source_identity(&theory, []), Ok(once));
 }
 
 /// The six rules of RDFS over one relation of triples: `rdfs2`, `rdfs3`,
