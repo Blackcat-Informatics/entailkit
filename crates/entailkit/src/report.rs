@@ -268,10 +268,13 @@ pub struct Report {
     /// The identities and the work of the attempt, or `None` when no
     /// attempt ran.
     pub attempt: Option<Attempt>,
-    /// The termination criteria that refused the rules, each with the first
-    /// rule it fails at. It is present for a certified, a refused and a
-    /// stopped analysis, and leaves out the criterion in progress at a
-    /// stop. It is empty for rules that create no value.
+    /// The termination criteria that refused the rules in the last analysis,
+    /// each with the rule it was found to fail at. A certified, a refused
+    /// and a stopped analysis state them, and leave out the criterion in
+    /// progress at a stop. An attempt that continues a certified chase runs
+    /// no analysis and states those of the analysis that certified it. An
+    /// attempt that begins the analysis again states only its own. It is
+    /// empty for rules that create no value.
     pub refusals: Refusals,
     /// A derivation of the question, or an
     /// [`Explanation`](entailkit_evidence::Explanation) when the attempt

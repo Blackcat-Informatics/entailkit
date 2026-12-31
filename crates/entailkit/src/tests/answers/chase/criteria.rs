@@ -58,6 +58,35 @@ pub(super) fn criterion(rules: &[&str]) -> Option<Criterion> {
     }
 }
 
+/// INVARIANT: each criterion that refuses the rules is reported with a rule
+/// that it fails at itself. The three pairs of rules need the second, the
+/// third and the fourth criterion. A report that repeated the rule of
+/// another criterion would send its reader to a rule that the criterion
+/// covers.
+#[test]
+fn each_refusal_names_a_rule_of_its_own_criterion() {
+    let (theory, _) = stated(
+        &[
+            "a x > ra x y",
+            "ra x y, q y > a y",
+            "b x > rb x y, b y",
+            "rb x y > rb y x",
+            "c x > rc x y, rc y x, sc x y",
+            "rc x x > c x",
+        ],
+        &[],
+        &[],
+    );
+    let mut refusals = Refusals::default();
+    let found = certify(&theory, &[], &mut refusals, &mut ledger());
+    assert_eq!(
+        found.unwrap_err(),
+        Unsupported::Uncertified { rule: 2 }.into()
+    );
+    let rules = refusals.iter().map(|(_, rule)| rule);
+    assert!(rules.eq([0, 2, 4, 2, 2]), "{refusals:?}");
+}
+
 /// INVARIANT: a certificate names the first criterion that covers the
 /// rules, and each criterion covers rules that the one before it does not.
 /// An analysis that followed a value through one literal alone would lose

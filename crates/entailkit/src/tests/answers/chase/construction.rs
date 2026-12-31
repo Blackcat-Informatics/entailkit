@@ -196,6 +196,11 @@ fn only_weak_acyclicity_covers_a_construction() {
         let (theory, found) = certificate(&extended);
         let uncertified = Unsupported::Uncertified { rule: 0 };
         assert_eq!(found.unwrap_err(), uncertified.into(), "{criterion:?}");
+        let mut refusals = Refusals::default();
+        let again = certify(&theory, &[], &mut refusals, &mut ledger());
+        assert_eq!(again.unwrap_err(), uncertified.into());
+        let weak = (Criterion::WeakAcyclicity, 0);
+        assert!(refusals.iter().eq([weak]), "{refusals:?}");
 
         let forged = TerminationCertificate {
             program: theory.program(),

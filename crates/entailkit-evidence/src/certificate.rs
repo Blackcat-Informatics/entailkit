@@ -113,19 +113,6 @@ impl Refusals {
         self.0[criterion as usize] = Some(rule);
     }
 
-    /// The position of the first rule that a criterion fails at, or `None`
-    /// for a criterion that did not refuse the rules.
-    #[must_use]
-    pub const fn rule(&self, criterion: Criterion) -> Option<u32> {
-        self.0[criterion as usize]
-    }
-
-    /// Whether no criterion refused the rules.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.iter().next().is_none()
-    }
-
     /// Each criterion that refused the rules with the position of its rule,
     /// in the order of [`Criterion::ALL`].
     pub fn iter(&self) -> impl Iterator<Item = (Criterion, u32)> {
