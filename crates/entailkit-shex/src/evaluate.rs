@@ -25,7 +25,7 @@ use entailkit_evidence::{Charge, Meter};
 use entailkit_rdf::Term;
 
 use crate::compile::{Body, arc};
-use crate::graph::{Graph, NodeId, range};
+use crate::graph::{Graph, NodeId, Terms, range};
 use crate::matcher::{Assignment, Choices, LEFT, Matcher};
 use crate::node::Unanswered;
 use crate::report::{Finding, Reason, ReasonId, Report, Selector, SlotCount};
@@ -163,23 +163,16 @@ impl Matching<'_> {
     }
 }
 
-/// Whether the shape named by `expr` lists the predicate as `EXTRA`.
-fn extra_predicate(schema: &Schema, expr: ExprId, name: &str) -> bool {
-    matches!(
-        schema.exprs.get(expr.0),
-        Some(ShapeExpr::Shape(shape)) if shape.extra.iter().any(|extra| **extra == *name)
-    )
-}
-
 struct Evaluation<'p, 'g, 'm> {
     plan: &'p Plan<'p>,
     schema: &'p Schema,
     graph: &'p Graph<'g>,
     actions: &'m mut dyn Actions,
     work: Work<'m>,
-    /// The nodes asked about that the graph does not hold. Their numbers
-    /// follow those of the graph.
-    absent: Vec<Term<'g>>,
+    /// The nodes asked about that the graph does not hold, with their parts.
+    /// Their numbers follow those of the graph. A node keeps its number for the
+    /// whole call, so its settled checks serve when it is named again.
+    absent: Terms<'g>,
     states: BTreeMap<(NodeId, ShapeId), State>,
     /// The most states held at one time.
     states_held: usize,
@@ -215,7 +208,7 @@ pub(crate) fn validate<'g>(
         graph,
         actions,
         work,
-        absent: Vec::new(),
+        absent: Terms::new(graph.len()),
         states: BTreeMap::new(),
         states_held: 0,
         begun: 0,
@@ -281,21 +274,8 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
 
     /// Checks one node of the map.
     fn select(&mut self, node: Term<'g>, shape: Selector<'g>) -> Result<Outcome, Fault> {
-        let id = if let Some(id) = self.graph.find(node, &mut self.work)? {
-            id
-        } else {
-            // An absent term keeps one id for the whole call, so that its
-            // settled checks are reused when it is named again.
-            self.work.steps(self.absent.len())?;
-            let at = if let Some(at) = self.absent.iter().position(|term| *term == node) {
-                at
-            } else {
-                self.work.push(&mut self.absent, node)?;
-                self.absent.len() - 1
-            };
-            let id = self.graph.len().saturating_add(at);
-            NodeId::try_from(id).map_err(|_width| Fault::Width)?
-        };
+        let present = self.graph.terms();
+        let id = self.absent.enter(node, Some(present), &mut self.work)?;
         let first = match shape {
             Selector::Start => self.schema.start.map(|start| self.expr(id, start)),
             Selector::Shape(label) => self.plan.shape(label).map(|shape| self.shape(id, shape)),
@@ -323,13 +303,9 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
     }
 
     fn term(&self, node: NodeId) -> Term<'g> {
-        let absent = || {
-            let at = (node as usize).checked_sub(self.graph.len())?;
-            self.absent.get(at).copied()
-        };
-        self.graph
-            .term(node)
-            .or_else(absent)
+        let present = self.graph.terms().get(node);
+        present
+            .or_else(|| self.absent.get(node))
             .unwrap_or(Term::Iri(""))
     }
 
@@ -505,7 +481,6 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             self.work.step()?;
             let name = graph.name(predicate);
             let looped = value == node;
-            let may_leave = extra_predicate(schema, expr, name);
             let forward_found = named
                 .binary_search_by(|group| arc(schema, group.triple).1.cmp(name))
                 .ok();
@@ -513,6 +488,9 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
                 .binary_search_by(|group| arc(schema, group.triple).1.cmp(name))
                 .ok()
                 .map(|at| forward + at);
+            // Only a predicate that a constraint names asks for EXTRA.
+            let may_leave =
+                (forward_found.is_some() || inverse_found.is_some()) && self.extra(expr, name)?;
             let (group, twin) = match (forward_found, inverse_found) {
                 (Some(group), inverse) => (Some(group), if looped { inverse } else { None }),
                 (None, inverse) if looped => (inverse, None),
@@ -561,6 +539,15 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             mark,
         };
         self.proceed(matching)
+    }
+
+    /// Whether a shape lists a predicate as `EXTRA`.
+    fn extra(&mut self, expr: ExprId, name: &str) -> Result<bool, Fault> {
+        let Some(ShapeExpr::Shape(shape)) = self.schema.exprs.get(expr.0) else {
+            return Err(Fault::Invariant);
+        };
+        self.work.steps(shape.extra.len())?;
+        Ok(shape.extra.iter().any(|extra| **extra == *name))
     }
 
     /// Adds the triples that enter the node. A loop at the node is a leaving
@@ -701,8 +688,10 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
         self.work.hold_nested(bytes_of::<u64>(body.groups.len()))?;
         let mut counts = vec![0_u64; body.groups.len()];
         for arc in &matching.arcs {
-            if let Some(count) = counts.get_mut(arc.group as usize) {
-                *count += 1;
+            for group in [Some(arc.group), arc.twin].into_iter().flatten() {
+                if let Some(count) = counts.get_mut(group as usize) {
+                    *count += 1;
+                }
             }
         }
         for (group, count) in body.groups.iter().zip(counts) {

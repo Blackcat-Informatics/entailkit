@@ -17,6 +17,7 @@ use crate::node::{Bound, NodeConstraint, write_node};
 const SCHEMA_VERSION: u8 = 1;
 
 /// A declared shape of a schema.
+///
 /// An id is an index into the declarations of one builder. A builder checks
 /// only that an id is in range, so an id that another builder issued is
 /// accepted when its index is in range. Pass only the ids that a builder issued.
@@ -24,6 +25,7 @@ const SCHEMA_VERSION: u8 = 1;
 pub struct ShapeId(pub(crate) usize);
 
 /// A shape expression of a schema.
+///
 /// An id is an index into the declarations of one builder. A builder checks
 /// only that an id is in range, so an id that another builder issued is
 /// accepted when its index is in range. Pass only the ids that a builder issued.
@@ -31,6 +33,7 @@ pub struct ShapeId(pub(crate) usize);
 pub struct ExprId(pub(crate) usize);
 
 /// A triple expression of a schema.
+///
 /// An id is an index into the declarations of one builder. A builder checks
 /// only that an id is in range, so an id that another builder issued is
 /// accepted when its index is in range. Pass only the ids that a builder issued.

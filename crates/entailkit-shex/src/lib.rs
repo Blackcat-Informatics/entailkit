@@ -125,7 +125,7 @@ pub enum Fault {
     Value(ExprId),
     /// The host could not run the action with this name.
     Interrupted(Box<str>),
-    /// The nodes or the triples need more numbers than there are.
+    /// The choices of the triples at a node need more numbers than there are.
     Width,
     /// The plan contradicts itself. This is a defect of the library.
     Invariant,

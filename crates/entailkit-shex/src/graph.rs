@@ -57,13 +57,100 @@ enum Key<'a> {
     Triple([NodeId; 3]),
 }
 
+/// Some terms, each with its parts, by number. The numbers count up from
+/// `first`.
+#[derive(Debug)]
+pub(crate) struct Terms<'a> {
+    first: usize,
+    list: Vec<Term<'a>>,
+    ids: BTreeMap<Key<'a>, NodeId>,
+}
+
+impl<'a> Terms<'a> {
+    pub(crate) const fn new(first: usize) -> Self {
+        Self {
+            first,
+            list: Vec::new(),
+            ids: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn get(&self, id: NodeId) -> Option<Term<'a>> {
+        let at = (id as usize).checked_sub(self.first)?;
+        self.list.get(at).copied()
+    }
+
+    /// Numbers a term by its parts, innermost first, and enters each that
+    /// neither `beneath` nor this holds.
+    pub(crate) fn enter(
+        &mut self,
+        term: Term<'a>,
+        beneath: Option<&Self>,
+        work: &mut Work<'_>,
+    ) -> Result<NodeId, Stop> {
+        let mark = work.nested();
+        let mut pending = Vec::new();
+        let mut done: Vec<NodeId> = Vec::new();
+        let mut item = Item::Read(term);
+        loop {
+            work.step()?;
+            let (key, term) = match item {
+                Item::Read(term) => match read(term) {
+                    Read::Key(key) => (key, term),
+                    Read::Parts(content) => {
+                        work.push_nested(&mut pending, Item::Build(term))?;
+                        work.push_nested(&mut pending, Item::Read(content.object))?;
+                        work.push_nested(&mut pending, Item::Read(Term::Iri(content.predicate)))?;
+                        item = Item::Read(content.subject);
+                        continue;
+                    }
+                },
+                Item::Build(term) => {
+                    let (object, predicate, subject) = (done.pop(), done.pop(), done.pop());
+                    let (Some(object), Some(predicate), Some(subject)) =
+                        (object, predicate, subject)
+                    else {
+                        return Err(wide());
+                    };
+                    (Key::Triple([subject, predicate, object]), term)
+                }
+            };
+            let id = self.resolve(key, term, beneath, work)?;
+            let Some(next) = pending.pop() else {
+                work.rewind_nested(mark);
+                return Ok(id);
+            };
+            item = next;
+            work.push_nested(&mut done, id)?;
+        }
+    }
+
+    fn resolve(
+        &mut self,
+        key: Key<'a>,
+        term: Term<'a>,
+        beneath: Option<&Self>,
+        work: &mut Work<'_>,
+    ) -> Result<NodeId, Stop> {
+        let below = beneath.and_then(|terms| terms.ids.get(&key));
+        if let Some(&id) = below.or_else(|| self.ids.get(&key)) {
+            return Ok(id);
+        }
+        let id = self.first.saturating_add(self.list.len());
+        let id = NodeId::try_from(id).map_err(|_width| wide())?;
+        work.enter::<(Key<'a>, NodeId)>(self.ids.len())?;
+        self.ids.insert(key, id);
+        work.push(&mut self.list, term)?;
+        Ok(id)
+    }
+}
+
 /// A graph prepared for validation. It borrows the triples of the caller and
 /// no plan holds it. The triples at a node keep the order of the graph, and a
 /// triple that the graph repeats counts once, at its first place.
 #[derive(Debug)]
 pub struct Graph<'a> {
-    terms: Vec<Term<'a>>,
-    ids: BTreeMap<Key<'a>, NodeId>,
+    terms: Terms<'a>,
     /// The end of the triples that leave each node.
     leaving: Vec<usize>,
     /// The predicate and the object of each triple, by subject.
@@ -86,8 +173,7 @@ impl<'a> Graph<'a> {
     pub fn read(triples: &[Triple<'a>], meter: &mut dyn Meter) -> Result<Self, Stop> {
         let mut work = Work::new(meter);
         let mut graph = Self {
-            terms: Vec::new(),
-            ids: BTreeMap::new(),
+            terms: Terms::new(0),
             leaving: Vec::new(),
             out: Vec::new(),
             into: Vec::new(),
@@ -98,9 +184,11 @@ impl<'a> Graph<'a> {
         for triple in triples {
             work.step()?;
             let row = [
-                graph.enter(triple.subject, &mut work)?,
-                graph.enter(Term::Iri(triple.predicate), &mut work)?,
-                graph.enter(triple.object, &mut work)?,
+                graph.terms.enter(triple.subject, None, &mut work)?,
+                graph
+                    .terms
+                    .enter(Term::Iri(triple.predicate), None, &mut work)?,
+                graph.terms.enter(triple.object, None, &mut work)?,
             ];
             if !seen.contains(&row) {
                 work.enter::<[NodeId; 3]>(seen.len())?;
@@ -113,14 +201,14 @@ impl<'a> Graph<'a> {
         work.steps(rows.len().saturating_mul(2))?;
         let kept = bytes_of::<(NodeId, NodeId)>(rows.len())
             .saturating_add(bytes_of::<[NodeId; 3]>(rows.len()))
-            .saturating_add(bytes_of::<usize>(graph.terms.len()));
+            .saturating_add(bytes_of::<usize>(graph.len()));
         work.hold(kept.saturating_add(bytes_of::<[NodeId; 3]>(rows.len())))?;
         graph.into = rows.iter().map(|&[s, p, o]| [o, p, s]).collect();
         graph
             .into
             .sort_by_key(|&[object, predicate, _]| (object, predicate));
         rows.sort_by_key(|&[subject, _, _]| subject);
-        graph.leaving = vec![0; graph.terms.len()];
+        graph.leaving = vec![0; graph.len()];
         graph.out.reserve_exact(rows.len());
         for &[subject, predicate, object] in &rows {
             graph.out.push((predicate, object));
@@ -134,12 +222,8 @@ impl<'a> Graph<'a> {
             end = end.max(*slot);
             *slot = end;
         }
-        let named = lists_bytes::<Term<'a>>(1, graph.terms.len()).saturating_add(map_bytes::<(
-            Key<'a>,
-            NodeId,
-        )>(
-            graph.ids.len()
-        ));
+        let named = lists_bytes::<Term<'a>>(1, graph.len())
+            .saturating_add(map_bytes::<(Key<'a>, NodeId)>(graph.len()));
         graph.memory = work.end(kept.saturating_add(named));
         Ok(graph)
     }
@@ -151,41 +235,23 @@ impl<'a> Graph<'a> {
         self.memory
     }
 
-    fn enter(&mut self, term: Term<'a>, work: &mut Work<'_>) -> Result<NodeId, Stop> {
-        let found = number(term, work, |key, term, work| {
-            if let Some(&id) = self.ids.get(&key) {
-                return Ok(Some(id));
-            }
-            let id = NodeId::try_from(self.terms.len()).map_err(|_width| wide())?;
-            work.enter::<(Key<'a>, NodeId)>(self.ids.len())?;
-            self.ids.insert(key, id);
-            work.push(&mut self.terms, term)?;
-            Ok(Some(id))
-        })?;
-        found.ok_or_else(wide)
-    }
-
-    /// The number of a term, or `None` when the graph does not hold it.
-    pub(crate) fn find(&self, term: Term<'a>, work: &mut Work<'_>) -> Result<Option<NodeId>, Stop> {
-        number(term, work, |key, _, _| Ok(self.ids.get(&key).copied()))
-    }
-
     /// The number of a predicate, or `None` when the graph has no such IRI.
     pub(crate) fn predicate(&self, name: &str) -> Option<NodeId> {
-        self.ids.get(&Key::Iri(name)).copied()
+        self.terms.ids.get(&Key::Iri(name)).copied()
     }
 
     pub(crate) const fn len(&self) -> usize {
-        self.terms.len()
+        self.terms.list.len()
     }
 
-    pub(crate) fn term(&self, id: NodeId) -> Option<Term<'a>> {
-        self.terms.get(id as usize).copied()
+    /// The terms, each numbered by its place.
+    pub(crate) const fn terms(&self) -> &Terms<'a> {
+        &self.terms
     }
 
     /// The text of a predicate.
     pub(crate) fn name(&self, id: NodeId) -> &'a str {
-        match self.term(id) {
+        match self.terms.get(id) {
             Some(Term::Iri(name)) => name,
             _ => "",
         }
@@ -213,7 +279,7 @@ impl<'a> Graph<'a> {
     }
 }
 
-/// The stop of a graph with more terms than a number can tell apart.
+/// The stop at more terms than a number can tell apart.
 const fn wide() -> Stop {
     Stop::BudgetExhausted(Bound {
         name: Quantity::Memory.name(),
@@ -226,53 +292,6 @@ const fn wide() -> Stop {
 enum Item<'a> {
     Read(Term<'a>),
     Build(Term<'a>),
-}
-
-/// Numbers a term by its parts, innermost first. `resolve` gives the number
-/// of each, and the term has none when a part has none.
-fn number<'a>(
-    term: Term<'a>,
-    work: &mut Work<'_>,
-    mut resolve: impl FnMut(Key<'a>, Term<'a>, &mut Work<'_>) -> Result<Option<NodeId>, Stop>,
-) -> Result<Option<NodeId>, Stop> {
-    let mark = work.nested();
-    let mut pending = Vec::new();
-    let mut done: Vec<NodeId> = Vec::new();
-    let mut next = Some(Item::Read(term));
-    while let Some(item) = next {
-        work.step()?;
-        let (key, term) = match item {
-            Item::Read(term) => match read(term) {
-                Read::Key(key) => (key, term),
-                Read::Parts(content) => {
-                    work.push_nested(&mut pending, Item::Build(term))?;
-                    work.push_nested(&mut pending, Item::Read(content.object))?;
-                    work.push_nested(&mut pending, Item::Read(Term::Iri(content.predicate)))?;
-                    next = Some(Item::Read(content.subject));
-                    continue;
-                }
-            },
-            Item::Build(term) => {
-                let (object, predicate, subject) = (done.pop(), done.pop(), done.pop());
-                let (Some(object), Some(predicate), Some(subject)) = (object, predicate, subject)
-                else {
-                    return Ok(None);
-                };
-                (Key::Triple([subject, predicate, object]), term)
-            }
-        };
-        let Some(id) = resolve(key, term, work)? else {
-            work.rewind_nested(mark);
-            return Ok(None);
-        };
-        next = pending.pop();
-        if next.is_none() {
-            work.rewind_nested(mark);
-            return Ok(Some(id));
-        }
-        work.push_nested(&mut done, id)?;
-    }
-    Ok(None)
 }
 
 /// The key of a term that nests nothing, or the content of a triple term.

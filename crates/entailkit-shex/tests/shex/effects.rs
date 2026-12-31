@@ -4,13 +4,15 @@
 //! The semantic actions of a host: what runs, in which order, and what a
 //! refusal and an interruption do.
 
-use entailkit_rdf::Term;
+use core::cell::OnceCell;
+
+use entailkit_rdf::{Term, Triple};
 use entailkit_shex::{
     Action, Actions, Builder, Fault, Interrupted, Occasion, Reason, Report, Schema, Selector,
     Shape, ShapeExpr, TripleExpr,
 };
 
-use super::support::{action, admitted, bounded, graph};
+use super::support::{action, admitted, bounded, graph, single};
 
 /// Records each action with the value of its triple, fails `fail` and
 /// interrupts at `interrupt`.
@@ -139,6 +141,35 @@ fn an_absent_node_named_twice_runs_its_actions_once() {
     let (report, ran) = run(&builder.finish(), &[], &["n", "n"]);
     assert!(report.unwrap().conforms());
     assert_eq!(ran, ["end"]);
+}
+
+/// The depth is past what a comparison that follows the nesting can take on
+/// the stack of a test.
+#[test]
+fn a_deep_absent_node_named_twice_is_checked_once() {
+    let cells: Vec<OnceCell<Triple<'_>>> = vec![OnceCell::new(); 100_000];
+    let mut node = Term::Iri("n");
+    for cell in &cells {
+        node = Term::Triple(cell.get_or_init(|| Triple {
+            subject: Term::Iri("s"),
+            predicate: "p",
+            object: node,
+        }));
+    }
+    let schema = single(|builder| {
+        let shape = Shape {
+            actions: [action("end")].into(),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    });
+    let plan = admitted(&schema).unwrap();
+    let map = [(node, Selector::Shape("s")); 2];
+    let mut host = Host::default();
+    let mut account = bounded(u64::MAX, u64::MAX);
+    let report = plan.validate(&graph(&[]), &map, &mut host, &mut account);
+    assert!(report.unwrap().conforms());
+    assert_eq!(host.0, ["end"]);
 }
 
 #[test]

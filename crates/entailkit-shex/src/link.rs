@@ -31,9 +31,10 @@ pub trait Resolver {
 
     /// A schema that defines the external declaration `label` under the same
     /// label, or `None` when there is none. Only that definition is taken,
-    /// and its references are to the shapes of the schema that asks. A
-    /// labelled triple expression that the definition includes is not
-    /// taken with it, so such a definition is refused.
+    /// and its references are to the shapes of the schema that asks. It may
+    /// include a labelled triple expression that lies within it or in the
+    /// schema that asks. One that lies elsewhere in the returned schema is not
+    /// taken, and a definition that includes it is refused.
     fn external(&self, label: &str) -> Option<Schema>;
 }
 

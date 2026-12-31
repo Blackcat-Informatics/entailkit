@@ -6,7 +6,9 @@
 //! predicate, and the triples that a shape may leave.
 
 use entailkit_rdf::Term;
-use entailkit_shex::{Builder, Fault, Reason, Request, Schema, Shape, ShapeExpr, TripleId};
+use entailkit_shex::{
+    Builder, Fault, Inert, Reason, Request, Schema, Selector, Shape, ShapeExpr, TripleId,
+};
 
 use super::support::{
     admitted, among, arc, bounded, check, conforms, directed, each, graph, one, repeat, shape,
@@ -311,11 +313,35 @@ fn an_outgoing_predicate_named_only_inversely_has_to_be_matched_or_extra() {
         builder.expr(ShapeExpr::Shape(shape)).unwrap()
     });
     assert!(!conforms(&closed, &triples));
+    let open = single(|builder| {
+        let constraint = directed(builder, true, "p", None);
+        shape(builder, &[], constraint)
+    });
+    assert!(!conforms(&open, &triples));
     let extra = single(|builder| {
         let constraint = directed(builder, true, "p", None);
         shape(builder, &["p"], constraint)
     });
     assert!(conforms(&extra, &triples));
+}
+
+/// Each of the hundred triples asks for its predicate among the hundred names
+/// that are extra.
+#[test]
+fn the_names_that_are_extra_are_charged_for_each_triple() {
+    let names: Vec<String> = (0..100).map(|at| format!("v{at}")).collect();
+    let extra: Vec<&str> = names.iter().map(String::as_str).collect();
+    let schema = single(|builder| {
+        let constraint = arc(builder, "p", None);
+        let constraint = repeat(builder, constraint, 0, None);
+        shape(builder, &extra, constraint)
+    });
+    let plan = admitted(&schema).unwrap();
+    let triples: Vec<_> = extra.iter().map(|&value| ("n", "p", value)).collect();
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let mut account = bounded(10_000, u64::MAX);
+    let report = plan.validate(&graph(&triples), &map, &mut Inert, &mut account);
+    assert!(matches!(report, Err(Fault::Stopped(_))), "{report:?}");
 }
 
 #[test]
