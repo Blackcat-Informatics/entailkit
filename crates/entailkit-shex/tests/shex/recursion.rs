@@ -342,7 +342,7 @@ fn a_cancellation_during_an_action_is_no_verdict_and_gives_back_memory() {
     let cancellation = Cancellation::new();
     let mut account = Ledger::new(u64::MAX, Amounts::UNBOUNDED, &cancellation);
     let before = account.levels().held().of(Quantity::Memory);
-    let mut host = CancelOnFirst(cancellation.clone());
+    let mut host = CancelOnFirst(cancellation);
     let stopped = plan.validate(&graph, &map, &mut host, &mut account);
     assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
     assert_eq!(account.levels().held().of(Quantity::Memory), before);
