@@ -380,8 +380,9 @@ impl Plan<'_> {
     /// The start actions run once, before the first node. When one fails, no
     /// node conforms. When an action of a triple expression fails, the triples
     /// are matched in another way. When no match is left, the reason is the
-    /// first action that failed in a match, or the counts of the triples when
-    /// there was no match at all. A result that is settled for a node and a declared shape is
+    /// first action that failed in a match. When there was no match at all, it
+    /// is the triple that the shape refuses, or else the counts of the triples.
+    /// A result that is settled for a node and a declared shape is
     /// kept for the rest of the call. A node that the graph does not hold has
     /// no triples.
     ///
