@@ -15,7 +15,7 @@ use entailkit_core::bytes_of;
 
 use crate::Refusal;
 use crate::structure::Analysis;
-use crate::syntax::{ExprId, Schema, Shape, ShapeExpr, TripleExpr, TripleId};
+use crate::syntax::{ExprId, Schema, ShapeExpr, TripleExpr, TripleId};
 use crate::work::Work;
 
 /// The whole of an occurrence that is part of none.
@@ -39,9 +39,6 @@ pub(crate) struct Group {
     pub(crate) inverse: bool,
     /// A constraint with the predicate.
     pub(crate) triple: TripleId,
-    /// Whether a triple that no slot takes may be left: one that enters the
-    /// node, or one whose predicate the shape names as extra.
-    pub(crate) spare: bool,
     /// The run of the group in [`Body::grouped`].
     pub(crate) first: u32,
     pub(crate) end: u32,
@@ -147,7 +144,7 @@ pub(crate) fn compile(
             body.groups.reserve_exact(slots);
             body.grouped.reserve_exact(slots);
             expand(schema, analysis, root, &widths, &mut body, work)?;
-            group(schema, shape, &mut body, work)?;
+            group(schema, &mut body);
         }
         bodies.push(Some(body));
     }
@@ -202,12 +199,7 @@ fn expand(
 }
 
 /// Sorts the slots by direction and predicate and marks each run.
-fn group(
-    schema: &Schema,
-    shape: &Shape,
-    body: &mut Body,
-    work: &mut Work<'_>,
-) -> Result<(), Refusal> {
+fn group(schema: &Schema, body: &mut Body) {
     let Body {
         slots,
         groups,
@@ -231,14 +223,11 @@ fn group(
             continue;
         }
         previous = Some(key);
-        work.steps(shape.extra.len())?;
         groups.push(Group {
             inverse: key.0,
             triple,
-            spare: key.0 || shape.extra.iter().any(|extra| **extra == *key.1),
             first: place,
             end: place + 1,
         });
     }
-    Ok(())
 }

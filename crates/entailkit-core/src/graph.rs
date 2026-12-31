@@ -33,8 +33,7 @@ pub fn components_bytes(nodes: usize) -> [u64; 4] {
 /// Finds the strongly connected parts of the graph whose nodes are numbered
 /// from zero to `nodes`. `successor(node, place)` is the node that the edge
 /// at `place` of `node` leads to, and `None` past the last edge. `step` is
-/// called once for each node entered and once for each edge followed, and
-/// once more for each node left.
+/// called once for each node entered and once for each edge followed.
 ///
 /// # Errors
 ///

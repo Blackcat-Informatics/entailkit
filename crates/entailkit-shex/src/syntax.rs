@@ -17,14 +17,23 @@ use crate::node::{Bound, NodeConstraint, write_node};
 const SCHEMA_VERSION: u8 = 1;
 
 /// A declared shape of a schema.
+/// An id is an index into the declarations of one builder. A builder checks
+/// only that an id is in range, so an id that another builder issued is
+/// accepted when its index is in range. Pass only the ids that a builder issued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapeId(pub(crate) usize);
 
 /// A shape expression of a schema.
+/// An id is an index into the declarations of one builder. A builder checks
+/// only that an id is in range, so an id that another builder issued is
+/// accepted when its index is in range. Pass only the ids that a builder issued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ExprId(pub(crate) usize);
 
 /// A triple expression of a schema.
+/// An id is an index into the declarations of one builder. A builder checks
+/// only that an id is in range, so an id that another builder issued is
+/// accepted when its index is in range. Pass only the ids that a builder issued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TripleId(pub(crate) usize);
 
@@ -379,7 +388,7 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// Returns an error for an id that this builder did not issue and for a
+    /// Returns an error for an id that is out of range for this builder and for a
     /// second start.
     pub fn start(&mut self, expr: ExprId) -> Result<(), SchemaError> {
         self.known_expr(expr)?;
@@ -425,7 +434,7 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// Returns an error for an id that this builder did not issue and for a
+    /// Returns an error for an id that is out of range for this builder and for a
     /// shape that is already defined.
     pub fn define(&mut self, shape: ShapeId, expr: ExprId) -> Result<(), SchemaError> {
         self.known_expr(expr)?;
@@ -437,7 +446,7 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// Returns an error for an id that this builder did not issue and for a
+    /// Returns an error for an id that is out of range for this builder and for a
     /// shape that is already defined.
     pub fn define_external(&mut self, shape: ShapeId) -> Result<(), SchemaError> {
         self.settle(shape, Definition::External)
@@ -452,10 +461,6 @@ impl Builder {
             }
             Some(_) => Err(SchemaError::Redefined(shape)),
         }
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.order.is_empty() && self.labels.is_empty()
     }
 
     /// Takes over the start of the schema that takes in others.
@@ -540,7 +545,7 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// Returns an error for a part that this builder did not issue and for a
+    /// Returns an error for a part whose id is out of range for this builder and for a
     /// numeric bound that is not a number of its kind.
     pub fn expr(&mut self, expr: ShapeExpr) -> Result<ExprId, SchemaError> {
         match &expr {
@@ -579,7 +584,7 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// Returns an error for a part that this builder did not issue and for a
+    /// Returns an error for a part whose id is out of range for this builder and for a
     /// repetition whose least number exceeds its most.
     pub fn triple(
         &mut self,

@@ -268,3 +268,65 @@ fn a_missing_triple_is_reported_with_the_count_of_each_constraint() {
     let counts: Vec<u64> = slots.iter().map(|slot| slot.triples).collect();
     assert_eq!(counts, [1, 0]);
 }
+
+#[test]
+fn a_loop_is_one_triple_and_fills_one_part_of_an_each_of() {
+    let schema = single(|builder| {
+        let forward = arc(builder, "p", None);
+        let inverse = directed(builder, true, "p", None);
+        let both = each(builder, &[forward, inverse]);
+        shape(builder, &[], both)
+    });
+    assert!(!conforms(&schema, &[("n", "p", "n")]));
+    assert!(conforms(&schema, &[("n", "p", "n"), ("n", "p", "x")]));
+}
+
+#[test]
+fn a_loop_matches_a_closed_shape_through_its_inverse_constraint() {
+    let schema = single(|builder| {
+        let constraint = directed(builder, true, "p", None);
+        let shape = Shape {
+            closed: true,
+            expression: Some(constraint),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    });
+    assert!(conforms(&schema, &[("n", "p", "n")]));
+}
+
+/// `ShEx` 2.1 §5.5.2: an outgoing triple whose predicate appears in a triple
+/// constraint, in either direction, has to be matched unless `EXTRA` names
+/// the predicate. The graph gives `n` an incoming and an outgoing `p`.
+#[test]
+fn an_outgoing_predicate_named_only_inversely_has_to_be_matched_or_extra() {
+    let triples = [("m", "p", "n"), ("n", "p", "k")];
+    let closed = single(|builder| {
+        let constraint = directed(builder, true, "p", None);
+        let shape = Shape {
+            closed: true,
+            expression: Some(constraint),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    });
+    assert!(!conforms(&closed, &triples));
+    let extra = single(|builder| {
+        let constraint = directed(builder, true, "p", None);
+        shape(builder, &["p"], constraint)
+    });
+    assert!(conforms(&extra, &triples));
+}
+
+#[test]
+fn a_loop_takes_its_inverse_constraint_when_no_forward_one_admits_it() {
+    let schema = single(|builder| {
+        let value = among(builder, &["x"]);
+        let forward = arc(builder, "p", Some(value));
+        let forward = repeat(builder, forward, 0, None);
+        let inverse = directed(builder, true, "p", None);
+        let both = each(builder, &[forward, inverse]);
+        shape(builder, &[], both)
+    });
+    assert!(conforms(&schema, &[("n", "p", "n")]));
+}

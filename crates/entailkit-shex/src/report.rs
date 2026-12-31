@@ -74,8 +74,9 @@ pub enum Reason<'a> {
     Alternatives(Box<[ReasonId]>),
     /// The part of the negation holds.
     Negated(ExprId),
-    /// A closed shape does not name the predicate of a triple that leaves the
-    /// node.
+    /// A triple leaves the node with a predicate that no forward constraint
+    /// names, and the shape is closed or names the predicate only in an
+    /// inverse constraint without listing it as `EXTRA`.
     Closed {
         /// The node.
         node: Term<'a>,

@@ -116,11 +116,16 @@ enum Frame<'p> {
     Match,
 }
 
-/// A triple at a node, by its group and the node at its other end.
+/// A triple at a node, by its group and the node at its other end. A loop
+/// at the node is one triple, and it has a second group when an inverse
+/// constraint names its predicate too. `may_leave` says whether the triple
+/// may stay unmatched.
 #[derive(Clone, Copy)]
 struct Arc {
     group: u32,
+    twin: Option<u32>,
     value: NodeId,
+    may_leave: bool,
 }
 
 /// A neighbourhood under way.
@@ -147,9 +152,23 @@ impl Matching<'_> {
     fn slot(&self) -> Option<u32> {
         let arc = self.arcs.get(self.at)?;
         let group = self.body.groups.get(arc.group as usize)?;
-        let run = self.body.grouped.get(range(group.first, group.end))?;
-        run.get(self.place).copied()
+        let own = group.end.saturating_sub(group.first) as usize;
+        if self.place < own {
+            let run = self.body.grouped.get(range(group.first, group.end))?;
+            return run.get(self.place).copied();
+        }
+        let twin = self.body.groups.get(arc.twin? as usize)?;
+        let run = self.body.grouped.get(range(twin.first, twin.end))?;
+        run.get(self.place - own).copied()
     }
+}
+
+/// Whether the shape named by `expr` lists the predicate as `EXTRA`.
+fn extra_predicate(schema: &Schema, expr: ExprId, name: &str) -> bool {
+    matches!(
+        schema.exprs.get(expr.0),
+        Some(ShapeExpr::Shape(shape)) if shape.extra.iter().any(|extra| **extra == *name)
+    )
 }
 
 struct Evaluation<'p, 'g, 'm> {
@@ -265,8 +284,16 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
         let id = if let Some(id) = self.graph.find(node, &mut self.work)? {
             id
         } else {
-            let id = self.graph.len().saturating_add(self.absent.len());
-            self.work.push(&mut self.absent, node)?;
+            // An absent term keeps one id for the whole call, so that its
+            // settled checks are reused when it is named again.
+            self.work.steps(self.absent.len())?;
+            let at = if let Some(at) = self.absent.iter().position(|term| *term == node) {
+                at
+            } else {
+                self.work.push(&mut self.absent, node)?;
+                self.absent.len() - 1
+            };
+            let id = self.graph.len().saturating_add(at);
             NodeId::try_from(id).map_err(|_width| Fault::Width)?
         };
         let first = match shape {
@@ -473,34 +500,53 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
         let mark = self.work.nested();
         let mut arcs = Vec::new();
         let forward = body.groups.partition_point(|group| !group.inverse);
+        let (named, inverse) = body.groups.split_at(forward);
         for &(predicate, value) in graph.leaving(node) {
             self.work.step()?;
             let name = graph.name(predicate);
-            let named = body.groups.get(..forward).unwrap_or_default();
-            let found = named.binary_search_by(|group| arc(schema, group.triple).1.cmp(name));
-            if let Ok(group) = found {
-                let group = u32::try_from(group).map_err(|_width| Fault::Width)?;
-                self.work.push_nested(&mut arcs, Arc { group, value })?;
-            } else if closed {
-                self.work.rewind_nested(mark);
-                let reason = Reason::Closed {
-                    node: self.term(node),
-                    predicate: name,
+            let looped = value == node;
+            let may_leave = extra_predicate(schema, expr, name);
+            let forward_found = named
+                .binary_search_by(|group| arc(schema, group.triple).1.cmp(name))
+                .ok();
+            let inverse_found = inverse
+                .binary_search_by(|group| arc(schema, group.triple).1.cmp(name))
+                .ok()
+                .map(|at| forward + at);
+            let (group, twin) = match (forward_found, inverse_found) {
+                (Some(group), inverse) => (Some(group), if looped { inverse } else { None }),
+                (None, inverse) if looped => (inverse, None),
+                _ => (None, None),
+            };
+            let Some(group) = group else {
+                // Nothing here takes the triple. It may stay only where the
+                // shape does not close, or where EXTRA names its predicate.
+                let blocked = if inverse_found.is_some() {
+                    !may_leave
+                } else {
+                    closed
                 };
-                return self.fail(reason).map(|reason| Some(Err(reason)));
-            }
-        }
-        let leaving = arcs.len();
-        for (at, group) in (0_u32..).zip(&body.groups).skip(forward) {
-            self.work.step()?;
-            let Some(predicate) = graph.predicate(arc(schema, group.triple).1) else {
+                if blocked {
+                    self.work.rewind_nested(mark);
+                    let reason = Reason::Closed {
+                        node: self.term(node),
+                        predicate: name,
+                    };
+                    return self.fail(reason).map(|reason| Some(Err(reason)));
+                }
                 continue;
             };
-            for &[_, _, value] in graph.entering(node, predicate) {
-                self.work.step()?;
-                self.work.push_nested(&mut arcs, Arc { group: at, value })?;
-            }
+            let to_u32 = |at: usize| u32::try_from(at).map_err(|_width| Fault::Width);
+            let found = Arc {
+                group: to_u32(group)?,
+                twin: twin.map(to_u32).transpose()?,
+                value,
+                may_leave,
+            };
+            self.work.push_nested(&mut arcs, found)?;
         }
+        let leaving = arcs.len();
+        self.gather_entering(node, body, forward, &mut arcs)?;
         let matching = Matching {
             node,
             expr,
@@ -515,6 +561,39 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             mark,
         };
         self.proceed(matching)
+    }
+
+    /// Adds the triples that enter the node. A loop at the node is a leaving
+    /// triple already, so it is skipped here.
+    fn gather_entering(
+        &mut self,
+        node: NodeId,
+        body: &Body,
+        forward: usize,
+        arcs: &mut Vec<Arc>,
+    ) -> Result<(), Fault> {
+        let (schema, graph) = (self.schema, self.graph);
+        for (at, group) in (0_u32..).zip(&body.groups).skip(forward) {
+            self.work.step()?;
+            let Some(predicate) = graph.predicate(arc(schema, group.triple).1) else {
+                continue;
+            };
+            for &[_, _, value] in graph.entering(node, predicate) {
+                // A loop has been taken as a leaving triple already.
+                if value == node {
+                    continue;
+                }
+                self.work.step()?;
+                let found = Arc {
+                    group: at,
+                    twin: None,
+                    value,
+                    may_leave: true,
+                };
+                self.work.push_nested(arcs, found)?;
+            }
+        }
+        Ok(())
     }
 
     /// Takes the outcome of the value of a triple.
@@ -538,7 +617,13 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
     /// has to be checked, and matches when all are known.
     fn proceed(&mut self, mut matching: Matching<'p>) -> Result<Option<Outcome>, Fault> {
         let schema = self.schema;
-        while let Some(&Arc { group, value }) = matching.arcs.get(matching.at) {
+        while let Some(&Arc {
+            group,
+            value,
+            may_leave,
+            ..
+        }) = matching.arcs.get(matching.at)
+        {
             self.work.step()?;
             if let Some(slot) = matching.slot() {
                 let constraint = matching.body.slots.get(slot as usize);
@@ -562,7 +647,7 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             let group = matching.body.groups.get(group as usize);
             if let Some(group) = group
                 && !taken
-                && !group.spare
+                && !may_leave
             {
                 let reason = Reason::Unmatched {
                     node: self.term(matching.node),

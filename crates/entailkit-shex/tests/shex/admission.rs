@@ -230,12 +230,14 @@ fn a_negated_recursion_is_refused_and_a_double_negation_is_not() {
 }
 
 #[test]
-fn an_extra_predicate_negates_a_forward_constraint_and_not_an_inverse_one() {
+fn an_extra_predicate_negates_a_constraint_in_either_direction() {
+    // ShEx 2.1 §5.7.4: a reference is negated when its triple constraint's
+    // predicate is an `EXTRA` predicate of the shape, whatever the direction.
     let refused = [StructureError::NegatedCycle("s".into())];
     assert_eq!(violations(&recursive(0, &["p"], false)), refused);
     assert_eq!(violations(&recursive(1, &["p"], false)), refused);
     assert_eq!(violations(&recursive(2, &["p"], false)), refused);
-    assert!(admitted(&recursive(0, &["p"], true)).is_ok());
+    assert_eq!(violations(&recursive(0, &["p"], true)), refused);
     assert!(admitted(&recursive(0, &["q"], false)).is_ok());
 }
 

@@ -31,7 +31,9 @@ pub trait Resolver {
 
     /// A schema that defines the external declaration `label` under the same
     /// label, or `None` when there is none. Only that definition is taken,
-    /// and its references are to the shapes of the schema that asks.
+    /// and its references are to the shapes of the schema that asks. A
+    /// labelled triple expression that the definition includes is not
+    /// taken with it, so such a definition is refused.
     fn external(&self, label: &str) -> Option<Schema>;
 }
 
@@ -69,7 +71,7 @@ pub(crate) fn link<'a>(
         builder: &mut builder,
         work,
     };
-    merged.take(schema, None)?;
+    merged.take(schema, None, true)?;
     let mut seen: BTreeSet<Box<str>> = BTreeSet::new();
     let mut waiting: VecDeque<Box<str>> = schema.imports.iter().cloned().collect();
     while let Some(name) = waiting.pop_front() {
@@ -88,7 +90,7 @@ pub(crate) fn link<'a>(
                 .hold(bytes_of::<Box<str>>(1) + next.len() as u64)?;
             waiting.push_back(next.clone());
         }
-        merged.take(&imported, None)?;
+        merged.take(&imported, None, false)?;
     }
     let mut at = 0;
     while let Some(&mut definition) = merged.builder.definition(ShapeId(at)) {
@@ -104,7 +106,7 @@ pub(crate) fn link<'a>(
             let Some((found, position)) = supplied else {
                 return Err(Refusal::External(label));
             };
-            merged.take(found, Some(position))?;
+            merged.take(found, Some(position), false)?;
         }
         at += 1;
     }
@@ -127,8 +129,7 @@ impl Merge<'_, '_, '_> {
     /// Takes in a schema, or the one definition named by `only`, which then
     /// replaces an external declaration. The first schema taken in also
     /// gives its start.
-    fn take(&mut self, from: &Schema, only: Option<usize>) -> Result<(), Refusal> {
-        let root = self.builder.is_empty();
+    fn take(&mut self, from: &Schema, only: Option<usize>, root: bool) -> Result<(), Refusal> {
         let mut exprs = vec![Mark::default(); from.exprs.len()];
         let mut triples = vec![Mark::default(); from.triples.len()];
         self.work.hold(from.memory())?;
@@ -356,9 +357,11 @@ impl Schema {
             .saturating_add(bytes_of::<(Box<str>, Definition)>(self.labels.len()))
             .saturating_add(bytes_of::<(Part, Mark, usize)>(self.order.len()))
             .saturating_mul(3);
+        let starts = crate::syntax::actions_memory(&self.start_actions);
         texts
             .chain(parts)
             .chain(triples)
+            .chain(core::iter::once(starts))
             .fold(lists, u64::saturating_add)
             .saturating_add(map_bytes::<(Box<str>, ShapeId)>(self.labels.len()))
     }

@@ -5,9 +5,11 @@
 
 use entailkit_core::Digest;
 use entailkit_rdf::Term;
-use entailkit_shex::{Plan, Refusal, Request, Resolver, Schema, ShapeExpr};
+use entailkit_shex::{
+    Action, Actions, Interrupted, Occasion, Plan, Refusal, Request, Resolver, Schema, ShapeExpr,
+};
 
-use super::support::{among, arc, bounded, check, graph, shape};
+use super::support::{action, among, arc, bounded, check, graph, shape};
 
 /// Supplies schemas by name, and external definitions by label.
 #[derive(Default)]
@@ -94,6 +96,42 @@ fn open(imports: &[&str], external: bool) -> Schema {
 fn leads_to(plan: &Plan<'_>, value: &str) -> bool {
     let graph = graph(&[("n", "p", value)]);
     check(plan, &graph, Term::Iri("n")).unwrap().conforms()
+}
+
+/// Records the names of the actions that run.
+#[derive(Default)]
+struct Recorder(Vec<String>);
+
+impl Actions for Recorder {
+    fn run(&mut self, action: &Action, _: &Occasion<'_>) -> Result<bool, Interrupted> {
+        self.0.push(action.name.to_string());
+        Ok(true)
+    }
+}
+
+#[test]
+fn a_root_that_only_imports_keeps_its_own_start_actions() {
+    let mut imported = Schema::builder();
+    imported.start_action(action("imported"));
+    let imported = imported.finish();
+    let mut root = Schema::builder();
+    root.import("lib");
+    root.start_action(action("root"));
+    let root = root.finish();
+    let library = Library {
+        imports: vec![("lib", imported)],
+        externals: Vec::new(),
+    };
+    let plan = admit(&root, &library).unwrap();
+    let mut host = Recorder::default();
+    let outcome = plan.validate(
+        &graph(&[]),
+        &[],
+        &mut host,
+        &mut bounded(u64::MAX, u64::MAX),
+    );
+    assert!(outcome.is_ok());
+    assert_eq!(host.0, ["root"]);
 }
 
 #[test]

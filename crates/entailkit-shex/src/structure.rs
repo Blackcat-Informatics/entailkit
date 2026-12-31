@@ -408,7 +408,6 @@ impl Walk<'_, '_> {
                 }
             },
             Some(TripleExpr::Constraint {
-                inverse,
                 predicate,
                 value: Some(value),
                 ..
@@ -424,7 +423,7 @@ impl Walk<'_, '_> {
                     Frame::Shape {
                         expr: *value,
                         negated,
-                        forced: forced || (extra && !inverse),
+                        forced: forced || extra,
                         reference_only: false,
                     },
                     work,

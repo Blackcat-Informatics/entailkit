@@ -127,9 +127,25 @@ fn an_action_that_fails_fails_its_shape_and_ends_the_actions() {
 }
 
 #[test]
+fn an_absent_node_named_twice_runs_its_actions_once() {
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let shape = Shape {
+        actions: [action("end")].into(),
+        ..Shape::default()
+    };
+    let definition = builder.expr(ShapeExpr::Shape(shape)).unwrap();
+    builder.define(s, definition).unwrap();
+    let (report, ran) = run(&builder.finish(), &[], &["n", "n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["end"]);
+}
+
+#[test]
 fn a_start_action_that_fails_leaves_every_node_unchecked() {
     let (report, ran) = run(&schema("fail", "last"), &[("m", "q", "c")], &["m", "n"]);
     let report = report.unwrap();
+    assert_eq!(report.findings().len(), 2);
     for finding in report.findings() {
         let reason = finding.reason.and_then(|id| report.reason(id));
         assert_eq!(reason, Some(&Reason::Start));
