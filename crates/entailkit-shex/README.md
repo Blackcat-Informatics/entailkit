@@ -38,7 +38,11 @@ A triple that enters a node may be left, even when a constraint matches it, and
 text of [ShEx](https://shex.io/shex-semantics/). PurRDF asks that each incoming
 triple with a named predicate matches. The
 [comparison](../../measurements/shex-matching/README.md) finds no test of
-shexTest that tells the two apart.
+shexTest that tells the two apart. Two more differences concern outgoing
+triples. PurRDF counts a loop once in each direction, where this crate
+takes it as one triple. In an open shape, PurRDF ignores an outgoing predicate
+that only an inverse constraint names, where this crate matches it or leaves
+it under `EXTRA` (section 5.5.2). An adapter reports all three to its callers.
 
 A missing import, a missing external definition and a pattern that the engine
 cannot prepare refuse the schema. A literal in a value set matches by its
