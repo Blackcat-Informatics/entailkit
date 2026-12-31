@@ -17,6 +17,7 @@ A [strategy](../calculi/classical-and-higher-order.md#sentences-in-a-finite-stru
 | Deduction and resolution | Rule instance, substitutions, premise ports, binder freshness, discharged assumptions and exact conclusion |
 | Least model and chase | Base facts, committed transitions, trigger eligibility, blocking, witness origins, stratification and any claimed closure |
 | Finite interpretation | Domains, total functions, equality, assignments, selected premises and the evaluated sentence |
+| Shape validation | Neighbourhood of each node, choices of each triple, counts, order of grounded claims and the observations it rests on |
 | SAT and theories | Refutation steps or assignment, theory lemmas and any combined bridge |
 | Higher order | Type derivation, conversion, assumptions, selected axioms, quantifier scope and model semantics |
 | Structural | Occurrence incidence, reusable boundary, legal structural steps, net correctness and conclusion |
@@ -135,6 +136,85 @@ A removed witness, a row that no step concludes, a false statement that a head w
 A [materialization](../calculi/datalog-and-chase.md#entailment-regimes) asks nothing, so its chase names no question. The kernel then checks every obligation but that of the question, and states that the rows are closed. It refuses a chase that names a question in that check, and a chase that names none as an answer to a question.
 
 The identity of a chase covers its question, its certificate, its witnesses, its steps and its rows with their passes. It names a witness by its content and not by its place, so it does not depend on the order in which the theory was declared.
+
+## Shape validation
+
+No package produces or checks this certificate. This section states its design. A validation of the [`shex` package](../extraction/purrdf.md#validation) is a report without a proof until one does.
+
+The judgment is that a node has, or does not have, a shape expression in a graph, given a set of observations. It holds under the greatest typing of the schema: the largest assignment of declared shapes to nodes that satisfies each declaration, taken stratum by stratum along the negated references. The judgment names the identities of the graph, the schema and the observations.
+
+**Neutral form.** The kernel knows no ShEx syntax. `ir` owns a neutral form of the schema and the graph and is the only way to an admitted one, as it is for a [sentence in a finite structure](../calculi/classical-and-higher-order.md#sentences-in-a-finite-structure). `shex` writes the form from a prepared plan and a graph, and `ir` admits it.
+
+- **Graph.** The nodes, each with its kind, text, datatype, language and direction, or with its three parts for a triple term. The triples follow, once by subject and once by object. Admission checks that no two nodes are one term, that no triple is repeated, that both lists are sorted and that they hold the same triples. The triples at a node are then two ranges, and none can be missing.
+- **Shape expressions.** A list with each part before its whole. An entry is a conjunction, a disjunction, a negation, a reference to a declared shape, a set of tests on the node, or a shape with its `CLOSED` mark, its `EXTRA` predicates and its actions. An entry is *even* or *odd* by the number of negations between it and the declaration it stands in. An expression that stands on both sides has two entries.
+- **Triple expressions.** The occurrences of each shape, with each whole before its parts and each inclusion replaced by what it names. An occurrence is a constraint, a group whose parts all match, a group of which one part matches, or a repetition with its bounds. Each constraint occurrence is one *slot*.
+- **Ranks.** A number for each entry. Admission compares and looks for no cycle. The rank of an entry is at least that of each part, of each value expression of its slots and of the declaration it refers to. It is greater than that of the declaration when the reference is odd, and greater than that of the value expression when `EXTRA` lists the predicate of the slot. Such ranks exist exactly when no reference on a cycle is odd or under `EXTRA`, which the preparation of a schema also requires. Preparation refuses a cycle of references that crosses no triple as well. Admission does not, because the greatest typing is defined there too.
+
+The translation from ShEx is outside the kernel. The judgment is about the neutral form, and its identity names that form. A caller that starts from a ShEx schema trusts the translation, or translates again and compares identities.
+
+**Observations.** The kernel decides the kind of a node, the name of its datatype, its length and its place in a value set from the term. It does not decide the rest, so these are stated rows, each with the identity of its source:
+
+- a test, a node and whether the test holds. The tests are the lexical form of a datatype, a numeric bound, a number of digits and a pattern. The source is the edition of `theories` or the pattern engine of the host
+- an action, an occasion and whether the action succeeded. The occasion is the start, a matched node, or a node with the predicate and the value of a triple. The source is the host.
+
+The kernel checks that no two rows answer one question and that each source is one the caller expects. It does not check that a row is true. The judgment is conditional on the rows, and a caller can put each question to its source again without a search. An action contributes only its row. Its effects are not part of the judgment.
+
+**Steps.** A step claims a value, success or failure, for one node and one entry. No two steps are about the same node and entry. A step names its premises, which are other steps.
+
+- A success of an even entry and a failure of an odd one are *open*. Every other claim is *grounded*.
+- A premise is an earlier step. An open step may also name a later open step of the same rank. The kernel lists such a premise as owed and refuses the evidence when one is still owed at the end.
+
+**Obligations on an expression.** The kernel checks that:
+
+- a success of a conjunction has the success of every part, and a failure has the failure of one
+- a success of a disjunction has the success of one part, and a failure has the failure of every part
+- a claim on a negation has the opposite claim on its part, and a claim on a reference has the same claim on the declaration
+- a success of a set of tests has every test hold, and a failure has one test fail, by the term or by a stated row.
+
+**The choices of a triple.** The kernel reads the triples at the node from the graph and not from the evidence. A loop is one triple that leaves the node, and it can take a slot of either direction. A slot *admits* a triple of its predicate and direction when the value has the value expression of the slot, each action of the constraint succeeds for the triple, and no action of a group around the slot fails for the node. The evidence shows that a slot admits a triple by the success of the value and the rows of the actions. It shows that a slot excludes one by the failure of the value or by one failed action.
+
+A triple may be *left*, so that it takes no slot, in three cases:
+
+- it enters the node and is no loop
+- it leaves the node, no slot of either direction names its predicate, and the shape is not `CLOSED`
+- it leaves the node, a slot of either direction names its predicate, `EXTRA` lists the predicate, and each slot of its predicate and direction is excluded by the value or by an action of the constraint. An action of a group does not count here.
+
+**Success of a shape.** The evidence gives each triple at the node a slot or leaves it. The kernel checks that:
+
+- each slot that is given admits its triple, and each triple that is left may be left
+- every action of the shape has a row of success
+- the counts match. The kernel counts the triples at each slot. In one pass from the parts to the whole it computes the numbers of times that each occurrence can be used, as an interval. The parts of a group that all match intersect, those of which one matches add, and a repetition divides. The interval of the root has to contain one.
+
+**Failure of a shape.** The evidence takes one of three forms:
+
+- **An action.** A row states that an action of the shape fails for the node.
+- **A triple without a choice.** The evidence names a triple. Every slot of its predicate and direction is excluded, and the triple may not be left. Where `EXTRA` lists its predicate and a slot names it, the evidence shows a slot whose value it satisfies and whose constraint actions succeed for it. This form covers a triple that `CLOSED` refuses.
+- **The counts.** The evidence lists exclusions, the triples that may not be left although `EXTRA` lists their predicate, and a refutation. It shows for each of those triples what the form above asks. The kernel gives each triple all the choices that remain. The least number of triples at a slot is the number that have no other choice, and the most is the number that can take it. The refutation is a tree over an ordered list of triples with more than one choice, which need not be all of them. A node of the tree at depth `d` fixes the choices of the first `d`. It is a leaf whose interval at some occurrence is empty or, at the root, does not contain one. Otherwise it repeats the counts of an earlier refuted node of the same depth, or it has one branch for each choice of the next triple.
+
+An omission never helps a proof of failure. A slot that the evidence does not exclude stays a choice, and a triple under `EXTRA` that it does not mention may be left.
+
+**The focus.** The last obligation is that a step claims the value for the node and the entry of the question. A success also needs a row of success for each start action of the schema. One failed start action settles every question as a failure, because validation then checks no node. That judgment names the action and says nothing about the typing of the node.
+
+**Why recursion is sound.** Claims are true by induction on the rank. At one rank, a premise of an open step is an open step or has a lower rank, because a negation changes both the side and the value, and an odd reference or a slot under `EXTRA` lowers the rank. At one rank the declarations are therefore monotone in each other. The open claims at that rank satisfy their own obligations as a set, so they lie within the greatest typing. A grounded step rests on earlier grounded steps of its rank and on lower ranks, so it is true by induction on the order. A shape may thus conform because of a cycle through itself, and may not fail because of one.
+
+**Refusals.** A success on a cycle fails when one node of the cycle lacks an obligation, since the claim it owes has no valid step. A failure under a negation that rests on itself names a premise that is not earlier. A triple that the evidence of a failure forgets keeps its choices, and the interval is not empty. A changed graph, schema, observation or source has another identity. The kernel reports the first failed obligation. Its budget stop is no failed obligation.
+
+**Production.** The caller asks for evidence with the request. The evaluator then records its steps in that run, so no action runs a second time for the proof. It adds a step when an outcome is settled, which puts a grounded premise before its use. A success that rested on an assumption that failed is dropped. A run without the request keeps no record. A stopped run gives no evidence of a verdict.
+
+**Identity.** The identity covers the version of the obligations, the graph, the schema, the question, the observations that the steps use and the steps that the question reaches. It names a step by its claim, which is possible on a cycle, and so it does not depend on the order of the steps.
+
+**Cost of checking.** Admission reads the schema and the graph once. It cannot read less of the graph, because a failure and a `CLOSED` shape depend on the triples that are absent. Each step then costs its premises. For a shape it also costs the triples at the node with their exclusions, and one pass over the occurrences. The table compares the two.
+
+| Part | Search | Check |
+|---|---|---|
+| Disjunction that holds, conjunction that fails | Parts in order up to the one that decides | That part |
+| Values at a shape that holds | Every slot that a triple could take | The slot it takes, and the exclusions of one left under `EXTRA` |
+| Counts at a shape that holds | Up to the limit on states, one pass each | One pass |
+| Counts at a shape that fails | One pass for each state | One pass for each node of the tree, which has at most one for each state |
+| Patterns and numeric tests | Run once for each use | One lookup |
+| Actions | Run by the host, again after each failed match | One lookup |
+
+Only the counts of a failure can need many passes, and the limit on states bounds them. A failure that the ranges already show has a tree of one node. The evidence holds one number for each triple at a shape that holds. It keeps no step that the question does not reach.
 
 ## Provenance columns
 
