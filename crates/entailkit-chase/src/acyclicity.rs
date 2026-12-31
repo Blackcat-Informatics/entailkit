@@ -20,8 +20,8 @@ use alloc::vec::Vec;
 use entailkit_core::{Digest, Scratch, bytes_of, listed, lists_bytes, map_bytes};
 use entailkit_datalog::Halt;
 use entailkit_evidence::{
-    Argument, Aside, Charge, Meter, Position, Rank, SCHEDULE, TerminationCertificate, Unsupported,
-    source_identity, source_size,
+    Argument, Aside, Charge, Criterion, Meter, Position, Rank, Refusals, SCHEDULE,
+    TerminationCertificate, Unsupported, source_identity, source_size,
 };
 use entailkit_ir::{Operand, PreparedTheory, Rule, ScopeId, Sign, SignedAtom};
 use entailkit_terms::{SymbolId, TermId};
@@ -66,6 +66,10 @@ use crate::{joint, summary, superweak};
 ///
 /// The certificate is held as memory at [`TerminationCertificate::memory`].
 ///
+/// The call replaces `refusals` with each criterion that did not cover the
+/// rules and the rule it failed at. They are there after a certificate, a
+/// refusal and a stop. The criterion in progress at a stop is not one.
+///
 /// # Errors
 ///
 /// Returns [`Halt::Unsupported`] with [`Unsupported::Uncertified`] for
@@ -75,8 +79,10 @@ use crate::{joint, summary, superweak};
 pub fn certify(
     theory: &PreparedTheory,
     premises: &[ScopeId],
+    refusals: &mut Refusals,
     meter: &mut dyn Meter,
 ) -> Result<TerminationCertificate, Halt> {
+    *refusals = Refusals::default();
     meter.attribute(Charge::Reading);
     meter.reserve(1_u64.saturating_add(premises.len() as u64))?;
     let mut memory = Scratch::default();
@@ -94,16 +100,17 @@ pub fn certify(
         Ok(argument) => argument,
         // The other criteria follow the witnesses of one rule. Two rules can
         // build one triple term, so they do not cover a construction.
-        Err(rule) if theory.constructing_rule().is_some() => {
-            return Err(Unsupported::Uncertified { rule }.into());
-        }
-        Err(_) => {
-            if let Some(argument) = joint::argue(theory, desk)? {
+        Err(rule) => {
+            refusals.record(Criterion::WeakAcyclicity, rule);
+            if theory.constructing_rule().is_some() {
+                return Err(Unsupported::Uncertified { rule }.into());
+            }
+            if let Some(argument) = joint::argue(theory, refusals, desk)? {
                 argument
-            } else if let Some(argument) = superweak::argue(theory, desk)? {
+            } else if let Some(argument) = superweak::argue(theory, refusals, desk)? {
                 argument
             } else {
-                summary::argue(theory, desk)?
+                summary::argue(theory, refusals, desk)?
             }
         }
     };

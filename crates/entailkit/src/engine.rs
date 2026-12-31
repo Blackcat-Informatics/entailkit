@@ -18,7 +18,7 @@ use entailkit_core::{
 use entailkit_datalog::{Halt, Materialization, Proofs, evaluate};
 use entailkit_evidence::{
     Body, Charge, Completeness, Evaluation, Evidence, Information, Meter, Mismatch, Preservation,
-    Spend, Stop, Work,
+    Refusals, Spend, Stop, Work,
 };
 use entailkit_ir::{PreparedTheory, ScopeId, Sign, TheoryDraft, TheoryError, Unprepared, compile};
 use entailkit_kernel::{Finding, Inputs, Judgment, Refusal, check};
@@ -620,8 +620,10 @@ pub(crate) fn run(
     let opened = opened.map_err(Halt::Stopped);
     let found = opened.and_then(|open| match (open, question) {
         (_, None) => Err(Halt::Failed(Mismatch::Foreign)),
-        (Open::Chase(chased), _) if proofs == Proofs::Kept => chased.answer(&inputs, meter),
-        (Open::Chase(_), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
+        (Open::Chase(chased, refusals), _) if proofs == Proofs::Kept => {
+            chased.answer(&inputs, refusals, meter)
+        }
+        (Open::Chase(..), _) => evaluate(theory, goal, premises, &mut refused, proofs, meter),
         (Open::Facts(facts), _) => evaluate(theory, goal, premises, facts, proofs, meter),
     });
     let found =
@@ -678,6 +680,7 @@ pub(crate) fn conclude(
         },
         engine: ENGINE,
     });
+    let refusals = ran.state.refusals();
     let kept = matches!(ran.halt, None | Some(Halt::Stopped(_)));
     let held = ran.question.filter(|_| kept);
     let continuation = held.map(|question| Continuation {
@@ -697,6 +700,7 @@ pub(crate) fn conclude(
     };
     let mut report = report(found, attempt.as_ref());
     report.continuation = continuation;
+    report.refusals = refusals;
     (report, surviving)
 }
 
@@ -742,6 +746,7 @@ pub(crate) fn report(found: Result<Settled, Halt>, attempt: Option<&Attempt>) ->
         preservation,
         information,
         attempt: attempt.copied(),
+        refusals: Refusals::default(),
         proof: None,
         counterproof: None,
         countermodel: None,

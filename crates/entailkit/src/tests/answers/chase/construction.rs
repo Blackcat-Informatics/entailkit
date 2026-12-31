@@ -21,8 +21,8 @@ use super::summary::COPIED;
 use super::superweak::DIAGONAL;
 use super::{Text, closure, constant, ledger, ranks, relation, terminating};
 use crate::{
-    Cause, Chase, Criterion, Information, Kind, PreparedTheory, QueryRef, TerminationCertificate,
-    TheoryError, Uncertain, Unsupported, Value,
+    Cause, Chase, Criterion, Information, Kind, PreparedTheory, QueryRef, Refusals,
+    TerminationCertificate, TheoryError, Uncertain, Unsupported, Value,
 };
 
 #[cfg(feature = "construction-exercise")]
@@ -142,7 +142,7 @@ fn a_head_builds_a_triple_term_from_its_own_witness() {
 /// The certificate the analysis finds for some rules that build triple terms.
 fn certificate(rules: &[&str]) -> (PreparedTheory, Result<TerminationCertificate, Halt>) {
     let (theory, _) = built(rules, &[], "c a");
-    let certificate = certify(&theory, &[], &mut ledger());
+    let certificate = certify(&theory, &[], &mut Refusals::default(), &mut ledger());
     (theory, certificate)
 }
 

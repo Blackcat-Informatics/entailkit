@@ -76,7 +76,9 @@ impl<'a> PartialFacts<'a> {
     ) -> Self {
         let mut key = KeyWriter::digesting(Domain::Partial, 1);
         let (record, chase) = match held {
-            Some(Held::Chase { selection, chased }) => {
+            Some(Held::Chase {
+                selection, chased, ..
+            }) => {
                 key.uint(1).digest(selection);
                 let state = chased.as_ref().map(|held| &held.state);
                 (state.map_or_default(State::record), state)

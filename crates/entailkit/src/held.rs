@@ -11,7 +11,8 @@ use entailkit_chase::{State, certify, chase};
 use entailkit_core::{Amounts, Digest, Quantity, Sha256, bytes_of};
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_evidence::{
-    Aside, Body, Charge, Chase, Meter, Stop, TerminationCertificate, Unsupported, proof_size,
+    Aside, Body, Charge, Chase, Meter, Refusals, Stop, TerminationCertificate, Unsupported,
+    proof_size,
 };
 use entailkit_ir::{PreparedTheory, Query, ScopeId};
 use entailkit_kernel::{Inputs, Refusal, check_termination};
@@ -29,6 +30,9 @@ pub(crate) enum Held {
     Chase {
         /// The [`selection`] of the first attempt. Every later one has it.
         selection: Digest,
+        /// The criteria that refused the rules in the last analysis. They
+        /// outlive a chase whose opening an attempt did not complete.
+        refusals: Refusals,
         /// The chase, once an attempt held its memory. An attempt that stops
         /// before leaves nothing.
         chased: Option<Box<Chased>>,
@@ -38,7 +42,7 @@ pub(crate) enum Held {
 /// What an evaluation reads and changes.
 pub(crate) enum Open<'a> {
     Facts(&'a mut Materialization),
-    Chase(&'a mut Chased),
+    Chase(&'a mut Chased, &'a mut Refusals),
 }
 
 /// Scope names in selection order. Lengths separate adjacent names, and
@@ -60,6 +64,7 @@ impl Held {
             None => Self::Facts(Materialization::default()),
             Some(_) => Self::Chase {
                 selection: selection(names),
+                refusals: Refusals::default(),
                 chased: None,
             },
         }
@@ -70,11 +75,13 @@ impl Held {
     pub(crate) fn open(&mut self, meter: &mut dyn Meter) -> Result<Open<'_>, Stop> {
         match self {
             Self::Facts(facts) => Ok(Open::Facts(facts)),
-            Self::Chase { chased, .. } => {
+            Self::Chase {
+                chased, refusals, ..
+            } => {
                 if chased.is_none() {
                     meter.hold(Quantity::Memory, bytes_of::<Chased>(1))?;
                 }
-                Ok(Open::Chase(chased.get_or_insert_default()))
+                Ok(Open::Chase(chased.get_or_insert_default(), refusals))
             }
         }
     }
@@ -86,6 +93,15 @@ impl Held {
             && chased.as_ref().is_some_and(|held| !held.state.begun())
         {
             *chased = None;
+        }
+    }
+
+    /// The criteria that refused the rules in the last analysis. A theory
+    /// with no existential rule needs no criterion.
+    pub(crate) fn refusals(&self) -> Refusals {
+        match self {
+            Self::Facts(_) => Refusals::default(),
+            Self::Chase { refusals, .. } => *refusals,
         }
     }
 
@@ -152,6 +168,7 @@ impl Chased {
     pub(crate) fn answer(
         &mut self,
         inputs: &Inputs<'_>,
+        refusals: &mut Refusals,
         meter: &mut dyn Meter,
     ) -> Result<Vec<Body>, Halt> {
         ground(inputs.theory, &inputs.question, meter)?;
@@ -159,7 +176,7 @@ impl Chased {
         meter.hold(Quantity::ProofBytes, proof_size(0, 1))?;
         meter.hold(Quantity::Memory, bytes_of::<Body>(1) + bytes_of::<Chase>(1))?;
         let question = Some(&inputs.question);
-        let chase = self.close(inputs.theory, question, inputs.premises, meter)?;
+        let chase = self.close(inputs.theory, question, inputs.premises, refusals, meter)?;
         Ok(vec![Body::Chase(Box::new(chase))])
     }
 
@@ -178,6 +195,7 @@ impl Chased {
         theory: &PreparedTheory,
         question: Option<&Query>,
         premises: &[ScopeId],
+        refusals: &mut Refusals,
         meter: &mut dyn Meter,
     ) -> Result<Chase, Halt> {
         let read = |held: &TerminationCertificate, meter: &mut dyn Meter| -> Result<_, Refusal> {
@@ -187,7 +205,7 @@ impl Chased {
             read(held, meter).map_err(halt)?;
             held
         } else {
-            let found = certify(theory, premises, meter)?;
+            let found = certify(theory, premises, refusals, meter)?;
             let checked = match question {
                 Some(_) => check_termination(theory, premises, &found, meter),
                 None => read(&found, meter),

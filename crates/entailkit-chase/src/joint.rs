@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 
 use entailkit_core::{bytes_of, lists_bytes, map_bytes};
 use entailkit_datalog::Halt;
-use entailkit_evidence::{Argument, Block, Mismatch, Position, Reach};
+use entailkit_evidence::{Argument, Block, Criterion, Mismatch, Position, Reach, Refusals};
 use entailkit_ir::{PreparedTheory, Rule, SignedAtom};
 use entailkit_terms::TermId;
 
@@ -108,9 +108,10 @@ pub(crate) struct Found<P> {
 
 /// Argues that the rules are jointly acyclic, or that they are once the
 /// firings that never happen are left out. Returns `None` for rules that
-/// neither criterion covers.
+/// neither criterion covers. Each that does not is recorded.
 pub(crate) fn argue(
     theory: &PreparedTheory,
+    refusals: &mut Refusals,
     desk: &mut Desk<'_>,
 ) -> Result<Option<Argument>, Halt> {
     let start = desk.memory.held();
@@ -119,21 +120,27 @@ pub(crate) fn argue(
     };
     let analysis = Analysis::read(theory, read, desk)?;
     let mark = desk.memory.held();
-    if let Ok(found) = analysis.reaches(None, desk)? {
-        let reaches = listed(theory, found, desk)?;
-        return Ok(Some(Argument::Joint(reaches.into())));
+    match analysis.reaches(None, desk)? {
+        Ok(found) => {
+            let reaches = listed(theory, found, desk)?;
+            return Ok(Some(Argument::Joint(reaches.into())));
+        }
+        Err(rule) => refusals.record(Criterion::JointAcyclicity, rule),
     }
     desk.memory.rewind(mark, desk.meter);
     let mut blocks = Vec::new();
-    if let Ok(found) = analysis.reaches(Some(&mut blocks), desk)? {
-        let reaches = listed(theory, found, desk)?;
-        // The list of blocks moves to a space of its own number.
-        desk.memory
-            .hold(bytes_of::<Block>(blocks.len()), desk.meter)?;
-        return Ok(Some(Argument::Restricted {
-            reaches: reaches.into(),
-            blocks: blocks.into(),
-        }));
+    match analysis.reaches(Some(&mut blocks), desk)? {
+        Ok(found) => {
+            let reaches = listed(theory, found, desk)?;
+            // The list of blocks moves to a space of its own number.
+            desk.memory
+                .hold(bytes_of::<Block>(blocks.len()), desk.meter)?;
+            return Ok(Some(Argument::Restricted {
+                reaches: reaches.into(),
+                blocks: blocks.into(),
+            }));
+        }
+        Err(rule) => refusals.record(Criterion::RestrictedJointAcyclicity, rule),
     }
     drop((analysis, blocks));
     desk.memory.rewind(start, desk.meter);

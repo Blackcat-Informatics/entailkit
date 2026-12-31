@@ -8,7 +8,8 @@ use core::fmt;
 use entailkit_contract::ResourceEnvelope;
 use entailkit_core::{Amounts, Digest, Generation, Quantity};
 use entailkit_evidence::{
-    Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Spend, Stop, Work,
+    Completeness, Evaluation, Evidence, Information, Mismatch, Preservation, Refusals, Spend, Stop,
+    Work,
 };
 use entailkit_kernel::{Judgment, Refusal};
 use entailkit_session::Carried;
@@ -267,6 +268,11 @@ pub struct Report {
     /// The identities and the work of the attempt, or `None` when no
     /// attempt ran.
     pub attempt: Option<Attempt>,
+    /// The termination criteria that refused the rules, each with the first
+    /// rule it fails at. It is present for a certified, a refused and a
+    /// stopped analysis, and leaves out the criterion in progress at a
+    /// stop. It is empty for rules that create no value.
+    pub refusals: Refusals,
     /// A derivation of the question, or an
     /// [`Explanation`](entailkit_evidence::Explanation) when the attempt
     /// was asked for one.
@@ -307,6 +313,7 @@ impl Report {
             preservation: Preservation::Inapplicable,
             information: Information::NotEvaluated,
             attempt: None,
+            refusals: Refusals::default(),
             proof: None,
             counterproof: None,
             countermodel: None,
