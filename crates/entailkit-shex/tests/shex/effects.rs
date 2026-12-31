@@ -94,12 +94,10 @@ fn run<'g>(
         .map(|&node| (Term::Iri(node), Selector::Shape("s")))
         .collect();
     let mut host = Host::default();
-    let report = plan.validate(
-        &graph(triples),
-        &map,
-        &mut host,
-        &mut bounded(u64::MAX, u64::MAX),
-    );
+    // No case here needs near this many steps, and one that goes on without end
+    // fails.
+    let mut account = bounded(100_000, u64::MAX);
+    let report = plan.validate(&graph(triples), &map, &mut host, &mut account);
     (report, host.0)
 }
 
