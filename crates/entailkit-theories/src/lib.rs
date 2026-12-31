@@ -31,6 +31,7 @@ use temporal::{DateTime, Duration};
 
 pub use finite::evaluate;
 pub use grouping::representatives;
+pub use numbers::Number;
 
 /// The rule vocabulary used by the D profile.
 pub const PROFILES: &str = "https://www.w3.org/TR/2012/REC-owl2-profiles-20121211/";
@@ -117,6 +118,35 @@ datatypes! {
 }
 
 impl Datatype {
+    /// Whether the values are floats or doubles.
+    #[must_use]
+    pub const fn is_floating(self) -> bool {
+        matches!(self, Self::Float | Self::Double)
+    }
+
+    /// Whether the values are decimals, floats or doubles.
+    #[must_use]
+    pub const fn is_numeric(self) -> bool {
+        self.is_floating()
+            || matches!(
+                self,
+                Self::Decimal
+                    | Self::Integer
+                    | Self::NonNegativeInteger
+                    | Self::NonPositiveInteger
+                    | Self::PositiveInteger
+                    | Self::NegativeInteger
+                    | Self::Long
+                    | Self::Int
+                    | Self::Short
+                    | Self::Byte
+                    | Self::UnsignedLong
+                    | Self::UnsignedInt
+                    | Self::UnsignedShort
+                    | Self::UnsignedByte
+            )
+    }
+
     /// Bytes to reserve before [reading a value](Value::read) of this
     /// datatype from `lexical`. The value retains this much storage besides
     /// itself on success. A failed read retains none.

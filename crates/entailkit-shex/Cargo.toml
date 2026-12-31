@@ -16,7 +16,12 @@ categories = ["no-std"]
 
 [dependencies]
 entailkit-core.workspace = true
+entailkit-evidence.workspace = true
 entailkit-rdf.workspace = true
+entailkit-theories.workspace = true
+
+[dev-dependencies]
+entailkit-session.workspace = true
 
 [lints]
 workspace = true

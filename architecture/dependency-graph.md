@@ -41,7 +41,7 @@ Read each row as a proposed package under `crates/`. Prefix short names with `en
 | `entailment` | rdf, core, terms, ir, evidence, datalog, chase, theories | Simple, RDF, RDFS, D, OWL RL and RIF Core regimes, with OWL Direct planned | No universal claim from profile coverage |
 | `sparql` | entailment | Entailment regimes, SPARQL-DL and SPARQL-RL | No general SPARQL evaluator and no call to one |
 | `shacl` | sparql | Constraint evaluation, rule execution and structured findings | No conflation of validation with entailment |
-| `shex` | core, rdf, session, kernel | Schema preparation, neighborhood matching and evidence | No hidden recursion through host stack |
+| `shex` | core, evidence, rdf, theories, session, kernel | Schema preparation, neighborhood matching and evidence | No hidden recursion through host stack |
 | `distributed` | session, kernel | Work leases, immutable tasks, receipt validation and aggregation | No network or process management in the library |
 | `accelerate` | session, kernel | Typed batch interfaces and CPU acceptance of accelerated work | No driver dependency in portable libraries |
 | `entailkit` | core, terms, contract, ir, evidence, kernel, session, datalog, chase, entailment, theories, investigation | Public entry points, strategy registration and result views | No divergent host semantics |

@@ -141,7 +141,10 @@ name = "entailkit-shex"
 version = "0.2.0"
 dependencies = [
  "entailkit-core",
+ "entailkit-evidence",
  "entailkit-rdf",
+ "entailkit-session",
+ "entailkit-theories",
 ]
 
 [[package]]

@@ -471,7 +471,9 @@
       "stage": "C",
       "dependencies": [
         "core",
+        "evidence",
         "rdf",
+        "theories",
         "session",
         "kernel"
       ],

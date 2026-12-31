@@ -3,6 +3,8 @@
 
 //! Exact decimal magnitudes and the two IEEE formats.
 
+use core::cmp::Ordering;
+
 use crate::{Data, Datatype as D, Unread, Value};
 
 impl Value<'static> {
@@ -84,6 +86,93 @@ impl<'a> Decimal<'a> {
 
     fn fits(self, bound: u64) -> bool {
         self.whole.is_empty() || self.whole.parse::<u64>().is_ok_and(|n| n <= bound)
+    }
+}
+
+impl Decimal<'_> {
+    /// The order of the magnitudes, without the signs. Leading zeros of the
+    /// whole parts and trailing zeros of the fractions are already gone.
+    fn magnitude(self, other: Self) -> Ordering {
+        let whole = self.whole.len().cmp(&other.whole.len());
+        whole
+            .then_with(|| self.whole.cmp(other.whole))
+            .then_with(|| self.fraction.cmp(other.fraction))
+    }
+
+    fn order(self, other: Self) -> Ordering {
+        match (self.negative, other.negative) {
+            (false, true) => Ordering::Greater,
+            (true, false) => Ordering::Less,
+            (false, false) => self.magnitude(other),
+            (true, true) => other.magnitude(self),
+        }
+    }
+}
+
+/// A number, for comparisons under the promotions of `XPath`.
+///
+/// Its order is not that of [`Value`], which tells the floating zeros apart
+/// and orders values only for storage.
+#[derive(Debug, Clone, Copy)]
+pub struct Number<'a> {
+    lexical: &'a str,
+    exact: Option<Decimal<'a>>,
+    single: bool,
+}
+
+impl<'a> Number<'a> {
+    /// Reads a lexical form of a numeric datatype, or returns `None` for a
+    /// datatype that is not numeric.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unread::IllTyped`] for an invalid lexical form.
+    pub fn read(datatype: D, lexical: &'a str) -> Result<Option<Self>, Unread> {
+        if !datatype.is_numeric() {
+            return Ok(None);
+        }
+        let exact = match Value::read(datatype, lexical)?.0 {
+            Data::Number(decimal) => Some(decimal),
+            _ => None,
+        };
+        Ok(Some(Self {
+            lexical,
+            exact,
+            single: datatype == D::Float,
+        }))
+    }
+
+    /// The order of two numbers. Two decimals compare exactly at any size. A
+    /// decimal beside a float or a double takes the nearest value of that
+    /// format, and a float beside a double becomes a double. A comparison
+    /// with a value that is not a number has no order.
+    #[must_use]
+    pub fn compare(&self, other: &Number<'_>) -> Option<Ordering> {
+        if let (Some(left), Some(right)) = (self.exact, other.exact) {
+            return Some(left.order(right));
+        }
+        let single =
+            (self.single || self.exact.is_some()) && (other.single || other.exact.is_some());
+        self.double(single)?.partial_cmp(&other.double(single)?)
+    }
+
+    /// The nearest double, by way of the nearest float when `single`.
+    fn double(&self, single: bool) -> Option<f64> {
+        if single || self.single {
+            self.lexical.parse::<f32>().ok().map(f64::from)
+        } else {
+            self.lexical.parse().ok()
+        }
+    }
+
+    /// The digits of a decimal and those of its fraction, without leading
+    /// zeros of the whole part and trailing zeros of the fraction. A float
+    /// and a double have no such count.
+    #[must_use]
+    pub fn digits(&self) -> Option<(usize, usize)> {
+        let decimal = self.exact?;
+        let fraction = decimal.fraction.len();
+        Some((decimal.whole.len() + fraction, fraction))
     }
 }
 

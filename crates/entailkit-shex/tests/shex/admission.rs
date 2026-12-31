@@ -5,16 +5,14 @@
 //! so an admission that expanded them would exceed any fixed limit. The
 //! structural requirements depend on the context of each reference.
 
-use entailkit_core::Digest;
+use entailkit_core::Quantity;
+use entailkit_evidence::Stop;
 use entailkit_shex::{
-    Builder, ExprId, Plan, Refusal, Schema, SchemaError, ShapeExpr, ShapeId, StructureError,
-    TripleExpr, TripleId, admit,
+    Builder, ExprId, Refusal, Request, Schema, SchemaError, ShapeExpr, ShapeId, StructureError,
+    TripleExpr, TripleId,
 };
 
-#[cfg(test)]
-fn admitted(schema: &Schema) -> Result<Plan<'_>, Refusal> {
-    admit(schema, u64::MAX, Digest::of(b"resolver"), None)
-}
+use super::support::{admitted, anything, arc, bounded, directed, each, shape};
 
 #[cfg(test)]
 fn violations(schema: &Schema) -> Vec<StructureError> {
@@ -31,21 +29,7 @@ fn reference(builder: &mut Builder, to: ShapeId) -> ExprId {
 
 #[cfg(test)]
 fn constraint(builder: &mut Builder, value: ExprId, inverse: bool) -> TripleId {
-    let triple = TripleExpr::Constraint {
-        inverse,
-        predicate: "p".into(),
-        value: Some(value),
-    };
-    builder.triple(None, triple).unwrap()
-}
-
-#[cfg(test)]
-fn shape(builder: &mut Builder, extra: &[&str], expression: TripleId) -> ExprId {
-    let shape = ShapeExpr::Shape {
-        extra: extra.iter().map(|&predicate| predicate.into()).collect(),
-        expression: Some(expression),
-    };
-    builder.expr(shape).unwrap()
+    directed(builder, inverse, "p", Some(value))
 }
 
 /// One shape `s` whose only triple constraint refers back to it, with the
@@ -69,12 +53,7 @@ fn shared_syntax_is_read_once_in_linear_work() {
     let mut builder = Schema::builder();
     let s = builder.declare("s").unwrap();
     let leaf = builder.declare("leaf").unwrap();
-    let empty = builder
-        .expr(ShapeExpr::Shape {
-            extra: Box::default(),
-            expression: None,
-        })
-        .unwrap();
+    let empty = anything(&mut builder);
     builder.define(leaf, empty).unwrap();
     let mut expr = reference(&mut builder, leaf);
     for _ in 0..60 {
@@ -82,22 +61,121 @@ fn shared_syntax_is_read_once_in_linear_work() {
     }
     builder.define(s, expr).unwrap();
     let schema = builder.finish();
-    let plan = admit(&schema, 1_000, Digest::of(b"resolver"), None).expect("admitted");
+    let plan = Request::default().admit(&schema, &mut bounded(1_000, u64::MAX));
+    let plan = plan.expect("admitted");
     assert_eq!(plan.dependencies().len(), 1);
     assert_eq!(plan.order(), [leaf, s]);
     assert!(!plan.recursive(s));
 }
 
 #[test]
-fn a_limit_one_below_the_work_refuses_it() {
+fn an_account_one_below_the_steps_or_the_memory_of_an_admission_refuses_it() {
     let schema = recursive(0, &[], false);
-    let steps = admitted(&schema).expect("admitted").steps();
-    let resolver = Digest::of(b"resolver");
-    assert_eq!(
-        admit(&schema, steps - 1, resolver, None).err(),
-        Some(Refusal::Steps { limit: steps - 1 })
+    let request = Request::default();
+    let mut account = bounded(u64::MAX, u64::MAX);
+    let plan = request.admit(&schema, &mut account).expect("admitted");
+    let needed = account.work().steps;
+    let peak = account.levels().peak().of(Quantity::Memory);
+    let held = account.levels().held().of(Quantity::Memory);
+    let base = bounded(0, u64::MAX).levels().held().of(Quantity::Memory);
+    assert_eq!(held - base, plan.memory());
+    let stopped = |refusal| {
+        let Some(Refusal::Stopped(Stop::BudgetExhausted(bound))) = refusal else {
+            panic!("expected a stop, got {refusal:?}");
+        };
+        bound.limit
+    };
+    let refusal = request
+        .admit(&schema, &mut bounded(needed - 1, u64::MAX))
+        .err();
+    assert_eq!(stopped(refusal), needed - 1);
+    let refusal = request
+        .admit(&schema, &mut bounded(u64::MAX, peak - 1))
+        .err();
+    assert_eq!(stopped(refusal), peak - 1);
+    assert!(
+        request
+            .admit(&schema, &mut bounded(needed, u64::MAX))
+            .is_ok()
     );
-    assert!(admit(&schema, steps, resolver, None).is_ok());
+    assert!(request.admit(&schema, &mut bounded(u64::MAX, peak)).is_ok());
+}
+
+/// A shape whose triple expression doubles the one before, through
+/// inclusions, some number of times.
+#[cfg(test)]
+fn doubled(times: usize) -> Schema {
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let mut parts = [arc(&mut builder, "p", None); 2];
+    for at in 0..times {
+        let label = format!("t{at}");
+        let whole = TripleExpr::EachOf {
+            parts: parts.into(),
+            actions: Box::default(),
+        };
+        builder.triple(Some(&label), whole).unwrap();
+        let include = TripleExpr::Include(label.as_str().into());
+        parts = [(); 2].map(|()| builder.triple(None, include.clone()).unwrap());
+    }
+    let root = each(&mut builder, &parts);
+    let definition = shape(&mut builder, &[], root);
+    builder.define(s, definition).unwrap();
+    builder.finish()
+}
+
+#[test]
+fn an_expansion_is_paid_for_before_it_is_made() {
+    let schema = doubled(3);
+    let plan = admitted(&schema).expect("admitted");
+    // Sixteen constraints below the wholes of a binary tree.
+    assert_eq!((plan.slots(), plan.occurrences()), (16, 31));
+    // Two to the twenty-first constraints, refused with little held.
+    let schema = doubled(20);
+    let mut account = bounded(100_000, u64::MAX);
+    let refusal = Request::default().admit(&schema, &mut account).err();
+    assert!(matches!(refusal, Some(Refusal::Stopped(_))));
+    assert!(account.levels().peak().of(Quantity::Memory) < 1 << 20);
+}
+
+#[test]
+fn an_expansion_past_the_width_of_a_number_is_refused_at_once() {
+    for times in [40, 100] {
+        let schema = doubled(times);
+        let refusal = Request::default()
+            .admit(&schema, &mut bounded(100_000, u64::MAX))
+            .err();
+        assert!(matches!(refusal, Some(Refusal::Width(_))), "{refusal:?}");
+    }
+}
+
+#[test]
+fn an_inclusion_of_itself_is_refused_and_a_long_chain_of_them_is_not() {
+    let included = |last: &str| {
+        let mut builder = Schema::builder();
+        let s = builder.declare("s").unwrap();
+        for at in 0..10_000 {
+            let next = TripleExpr::Include(format!("t{}", at + 1).into());
+            builder.triple(Some(&format!("t{at}")), next).unwrap();
+        }
+        let end = TripleExpr::Include(last.into());
+        builder.triple(Some("t10000"), end).unwrap();
+        let constraint = arc(&mut builder, "p", None);
+        let leaf = TripleExpr::Repeat {
+            part: constraint,
+            min: 1,
+            max: Some(2),
+        };
+        builder.triple(Some("leaf"), leaf).unwrap();
+        let root = builder.triple(None, TripleExpr::Include("t0".into()));
+        let definition = shape(&mut builder, &[], root.unwrap());
+        builder.define(s, definition).unwrap();
+        builder.finish()
+    };
+    let schema = included("leaf");
+    assert_eq!(admitted(&schema).expect("admitted").slots(), 1);
+    let refused = violations(&included("t10000"));
+    assert_eq!(refused, [StructureError::InclusionCycle("t10000".into())]);
 }
 
 #[test]
@@ -110,12 +188,7 @@ fn a_long_chain_of_references_needs_no_recursion() {
         let next = reference(&mut builder, pair[1]);
         builder.define(pair[0], next).unwrap();
     }
-    let empty = builder
-        .expr(ShapeExpr::Shape {
-            extra: Box::default(),
-            expression: None,
-        })
-        .unwrap();
+    let empty = anything(&mut builder);
     builder.define(shapes[shapes.len() - 1], empty).unwrap();
     let schema = builder.finish();
     let plan = admitted(&schema).expect("admitted");
@@ -177,6 +250,7 @@ fn an_included_constraint_takes_the_extra_of_the_including_shape() {
                 inverse: false,
                 predicate: "p".into(),
                 value: Some(value),
+                actions: Box::default(),
             },
         )
         .unwrap();
@@ -198,7 +272,10 @@ fn every_dangling_and_clashing_label_is_reported() {
     let mut builder = Schema::builder();
     builder.declare("lost").unwrap();
     for label in ["lost", "twice", "twice"] {
-        let empty = TripleExpr::EachOf(Box::default());
+        let empty = TripleExpr::EachOf {
+            parts: Box::default(),
+            actions: Box::default(),
+        };
         builder.triple(Some(label), empty).unwrap();
     }
     builder

@@ -1,0 +1,203 @@
+// SPDX-FileCopyrightText: 2026 Blackcat Informatics® Inc.
+// SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0
+
+//! Shapes that refer to one another along the triples of a graph.
+
+use entailkit_core::{Amounts, Quantity};
+use entailkit_evidence::Stop;
+use entailkit_rdf::Term;
+use entailkit_session::{Cancellation, Ledger};
+use entailkit_shex::{Fault, Finding, Graph, Inert, Reason, Schema, Selector, ShapeExpr};
+
+use super::support::{
+    admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape, single,
+};
+
+/// The shape `s`: each `p` leads to a node with the shape again, and `q`
+/// leads to `ok` once.
+#[cfg(test)]
+fn linked() -> Schema {
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let again = builder.expr(ShapeExpr::Ref(s)).unwrap();
+    let next = arc(&mut builder, "p", Some(again));
+    let next = repeat(&mut builder, next, 0, None);
+    let ok = among(&mut builder, &["ok"]);
+    let mark = arc(&mut builder, "q", Some(ok));
+    let both = each(&mut builder, &[next, mark]);
+    let definition = shape(&mut builder, &[], both);
+    builder.define(s, definition).unwrap();
+    builder.finish()
+}
+
+#[test]
+fn a_cycle_conforms_unless_one_of_its_nodes_fails() {
+    let schema = linked();
+    let cycle = [("n", "p", "m"), ("m", "p", "n"), ("n", "q", "ok")];
+    let with = |last| {
+        let mut triples = cycle.to_vec();
+        triples.push(last);
+        conforms(&schema, &triples)
+    };
+    assert!(with(("m", "q", "ok")));
+    assert!(!with(("m", "q", "no")));
+}
+
+#[test]
+fn a_success_that_rests_on_a_failed_check_is_forgotten() {
+    // `m` holds only if `n` does, and `n` fails after `m` was checked.
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let graph = graph(&[
+        ("n", "p", "m"),
+        ("m", "p", "m"),
+        ("m", "p", "n"),
+        ("m", "q", "ok"),
+        ("n", "q", "no"),
+    ]);
+    let map = ["n", "m"].map(|node| (Term::Iri(node), Selector::Shape("s")));
+    let report = plan.validate(&graph, &map, &mut Inert, &mut bounded(u64::MAX, u64::MAX));
+    let report = report.unwrap();
+    let results: Vec<bool> = report.findings().iter().map(Finding::conforms).collect();
+    assert_eq!(results, [false, false]);
+}
+
+#[test]
+fn a_dense_cycle_is_not_walked_along_each_of_its_paths() {
+    // Every node leads to every other, so the paths number twenty factorial.
+    let names: Vec<String> = (0..20).map(|at| format!("n{at}")).collect();
+    let mut triples = Vec::new();
+    for from in &names {
+        triples.push((from.as_str(), "q", "ok"));
+        triples.extend(names.iter().map(|to| (from.as_str(), "p", to.as_str())));
+    }
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let whole = graph(&triples);
+    let map = [(Term::Iri("n0"), Selector::Shape("s"))];
+    let run = |graph: &Graph<'_>| {
+        let report = plan.validate(graph, &map, &mut Inert, &mut bounded(20_000, u64::MAX));
+        report.map(|report| report.conforms())
+    };
+    assert_eq!(run(&whole), Ok(true));
+    // The last node fails, and every other after it.
+    if let Some(mark) = triples.iter_mut().rfind(|triple| triple.1 == "q") {
+        mark.2 = "no";
+    }
+    assert_eq!(run(&graph(&triples)), Ok(false));
+}
+
+#[test]
+fn a_long_chain_of_nodes_needs_no_host_stack() {
+    let names: Vec<String> = (0..20_000).map(|at| format!("n{at}")).collect();
+    let mut triples: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), "q", "ok"))
+        .collect();
+    triples.extend(
+        names
+            .windows(2)
+            .map(|pair| (pair[0].as_str(), "p", pair[1].as_str())),
+    );
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let start = Term::Iri("n0");
+    assert_eq!(
+        check(&plan, &graph(&triples), start).map(|report| report.conforms()),
+        Ok(true)
+    );
+    triples[names.len() - 1].2 = "no";
+    let graph = graph(&triples);
+    let report = check(&plan, &graph, start).unwrap();
+    let mut at = report.findings()[0].reason;
+    let mut depth = 0;
+    while let Some(Reason::Unmatched { because, .. }) = at.and_then(|id| report.reason(id)) {
+        at = *because;
+        depth += 1;
+    }
+    assert_eq!(depth, names.len());
+}
+
+#[test]
+fn a_shared_expression_has_its_own_result_in_each_context() {
+    // The same reference below no negation, one and two.
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let leaf = builder.declare("leaf").unwrap();
+    let ok = among(&mut builder, &["ok"]);
+    builder.define(leaf, ok).unwrap();
+    let plain = builder.expr(ShapeExpr::Ref(leaf)).unwrap();
+    let not = builder.expr(ShapeExpr::Not(plain)).unwrap();
+    let twice = builder.expr(ShapeExpr::Not(not)).unwrap();
+    let parts = [("p", plain), ("q", not), ("r", twice)];
+    let parts = parts.map(|(predicate, value)| arc(&mut builder, predicate, Some(value)));
+    let all = each(&mut builder, &parts);
+    let definition = shape(&mut builder, &[], all);
+    builder.define(s, definition).unwrap();
+    let schema = builder.finish();
+    let of = |p, q, r| conforms(&schema, &[("n", "p", p), ("n", "q", q), ("n", "r", r)]);
+    assert!(of("ok", "no", "ok"));
+    assert!(!of("no", "no", "ok"));
+    assert!(!of("ok", "ok", "ok"));
+    assert!(!of("ok", "no", "no"));
+}
+
+#[test]
+fn a_stop_below_a_negation_or_a_choice_is_no_verdict() {
+    let schema = single(|builder| {
+        let any = anything(builder);
+        let not = builder.expr(ShapeExpr::Not(any)).unwrap();
+        builder.expr(ShapeExpr::Or([not, any].into())).unwrap()
+    });
+    let plan = admitted(&schema).unwrap();
+    let graph = graph(&[("n", "p", "a")]);
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let mut account = bounded(u64::MAX, u64::MAX);
+    let report = plan.validate(&graph, &map, &mut Inert, &mut account);
+    assert!(report.unwrap().conforms());
+    let needed = account.work().steps;
+    for ceiling in 0..needed {
+        let stopped = plan.validate(&graph, &map, &mut Inert, &mut bounded(ceiling, u64::MAX));
+        let Err(Fault::Stopped(Stop::BudgetExhausted(bound))) = stopped else {
+            panic!("a verdict after {ceiling} of {needed} steps: {stopped:?}");
+        };
+        assert_eq!(bound.limit, ceiling);
+    }
+    let whole = plan.validate(&graph, &map, &mut Inert, &mut bounded(needed, u64::MAX));
+    assert!(whole.is_ok());
+}
+
+#[test]
+fn a_validation_gives_back_all_but_what_its_report_states() {
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let graph = graph(&[("n", "p", "m"), ("m", "p", "n"), ("n", "q", "ok")]);
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let mut account = bounded(u64::MAX, u64::MAX);
+    let before = account.levels().held().of(Quantity::Memory);
+    let report = plan
+        .validate(&graph, &map, &mut Inert, &mut account)
+        .unwrap();
+    let levels = account.levels();
+    let held = levels.held().of(Quantity::Memory);
+    assert_eq!(held - before, report.memory());
+    let peak = levels.peak().of(Quantity::Memory);
+    let run = |ceiling| plan.validate(&graph, &map, &mut Inert, &mut bounded(u64::MAX, ceiling));
+    assert_eq!(run(peak), Ok(report));
+    assert!(matches!(
+        run(peak - 1),
+        Err(Fault::Stopped(Stop::BudgetExhausted(_)))
+    ));
+}
+
+#[test]
+fn a_cancelled_host_gets_no_verdict() {
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let cancellation = Cancellation::new();
+    let mut account = Ledger::new(u64::MAX, Amounts::UNBOUNDED, &cancellation);
+    cancellation.cancel();
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let stopped = plan.validate(&graph(&[]), &map, &mut Inert, &mut account);
+    assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
+}

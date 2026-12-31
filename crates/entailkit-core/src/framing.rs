@@ -50,7 +50,7 @@ pub enum Domain {
     Quoted,
     /// The canonical form of a shape schema.
     Schema,
-    /// The admission of a schema under one resolver and one step limit.
+    /// The admission of a schema under one request.
     Admission,
 }
 
