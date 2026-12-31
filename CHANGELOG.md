@@ -28,12 +28,15 @@
   two rules that conclude the same row. `Profile::identity` gives a new value
   for these three profiles, and their snapshot and closure identities differ
   from those of 0.2.0. The other profiles keep their identities.
-- `entailkit-shex`: admission refuses a negated or `EXTRA`-forced constraint on
-  a cycle of nested shapes that crosses an inclusion. The refusal is
-  `StructureError::NegatedInclusionCycle`, which names the inclusion, and a
-  match on `StructureError` needs a wildcard arm. A cycle of nested shapes with
-  no negation is validated, and its verdict is the one that the same shapes
-  give when declared and referred to, in place of a stop at the step budget.
+- `entailkit-shex`: admission refuses a negated or `EXTRA`-forced step on a
+  cycle of references and nested shapes. A cycle that crosses an inclusion is
+  refused as `StructureError::NegatedInclusionCycle`, which names the
+  inclusion, and a match on `StructureError` that lists every variant needs an
+  arm for it. A schema with such a cycle was admitted before and is now
+  refused. A cycle without negation is validated, and a cycle of nested shapes
+  with no declared shape gets the verdict that the same shapes give when
+  declared, in place of a stop at the step budget. A start expression is
+  analyzed the same way.
 
 ## 0.2.0
 

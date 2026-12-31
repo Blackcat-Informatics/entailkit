@@ -10,8 +10,8 @@
 //! requirement of `ShEx` 2.1: a dangling reference, a triple label used twice
 //! or also used by a shape, an inclusion of itself, a reference cycle that
 //! crosses no triple constraint, a negated reference inside a dependency
-//! cycle, or a negated or `EXTRA`-forced constraint on a cycle of nested
-//! shapes that crosses an inclusion. It then lists the occurrences of triple expressions in each shape,
+//! cycle, or a negated or `EXTRA`-forced step on a cycle of references and
+//! nested shapes. It then lists the occurrences of triple expressions in each shape,
 //! which are counted and paid for before they are made.
 //!
 //! [`Plan::validate`] checks the nodes of a map against their shapes in a
@@ -248,6 +248,7 @@ impl Request<'_> {
             compiled,
             shapes,
             bytes_of::<Dependency>(analysis.dependencies.len()),
+            bytes_of::<bool>(analysis.cyclic.len()),
             map_bytes::<(ExprId, Box<dyn Pattern>)>(patterns.len()),
         ];
         let memory = work.end(memory.into_iter().fold(0, u64::saturating_add));

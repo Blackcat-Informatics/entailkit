@@ -10,8 +10,8 @@ of a map against their shapes in a `Graph` and returns a `Report`.
 - **Admission** reads each expression once for each context in which a shape
   reaches it. It refuses dangling or clashing labels, an inclusion of itself,
   reference cycles that cross no triple constraint, negated recursion, and a
-  negated or `EXTRA`-forced constraint on a cycle of nested shapes that crosses
-  an inclusion. The occurrences that a shape expands to are counted, and paid
+  negated or `EXTRA`-forced step on a cycle of references and nested shapes. The
+  occurrences that a shape expands to are counted, and paid
   for, before any is made.
 - **Matching** finds how often each occurrence can be used as an interval over
   its parts. Only a triple that two constraints could take leads to a search. The

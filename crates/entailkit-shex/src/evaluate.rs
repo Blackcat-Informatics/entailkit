@@ -7,7 +7,7 @@
 //! of a schema or of a graph takes no host stack. A shape expression that is
 //! met again at the node where it is being checked is assumed to hold there.
 //! Such a shape is a declared shape, or a shape expression on a cycle of
-//! nested shapes, so that every cycle of checks has a state.
+//! references and nested shapes, so that every cycle of checks has a state.
 //!
 //! Admission refuses a negated reference or constraint within a cycle, so an
 //! assumption can only help what rests on it. A failure is therefore final. A

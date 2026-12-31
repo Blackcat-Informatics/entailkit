@@ -354,6 +354,81 @@ fn a_nested_cycle_through_an_inclusion_is_admitted_without_a_negation() {
     assert!(admitted(&nested_inclusion(2, &[])).is_ok());
 }
 
+#[test]
+fn a_negated_nested_shape_that_refers_back_is_refused() {
+    // `d` negates a nested shape whose inclusion reaches a constraint that
+    // refers back to `d` under a second negation. The nested edge and the
+    // reference lie on one cycle, so the negation is not stratified.
+    let mut builder = Schema::builder();
+    let d = builder.declare("d").unwrap();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("t".into()))
+        .unwrap();
+    let nested = shape(&mut builder, &[], inclusion);
+    let p = arc(&mut builder, "p", Some(nested));
+    let back = reference(&mut builder, d);
+    let back = builder.expr(ShapeExpr::Not(back)).unwrap();
+    let r = arc(&mut builder, "r", Some(back));
+    let group = builder
+        .triple(
+            Some("t"),
+            TripleExpr::EachOf {
+                parts: [p, r].into(),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let inner = shape(&mut builder, &[], group);
+    let negated = builder.expr(ShapeExpr::Not(inner)).unwrap();
+    let value = anything(&mut builder);
+    let z = arc(&mut builder, "z", Some(value));
+    let other = shape(&mut builder, &[], z);
+    let definition = builder
+        .expr(ShapeExpr::And([negated, other].into()))
+        .unwrap();
+    builder.define(d, definition).unwrap();
+    // The nested negation and the reference lie on one cycle, which crosses
+    // the inclusion of `t` as well.
+    assert_eq!(
+        violations(&builder.finish()),
+        [
+            StructureError::NegatedCycle("d".into()),
+            StructureError::NegatedInclusionCycle("t".into()),
+        ]
+    );
+}
+
+#[test]
+fn a_negated_nested_shape_on_a_cycle_through_a_reference_names_the_inclusion() {
+    // `a { :p NOT { &f } }` where `f` is `:q @a`: the cycle from `a` through
+    // the negated nested shape crosses the inclusion of `f`.
+    let mut builder = Schema::builder();
+    let a = builder.declare("a").unwrap();
+    let back = reference(&mut builder, a);
+    builder
+        .triple(
+            Some("f"),
+            TripleExpr::Constraint {
+                inverse: false,
+                predicate: "q".into(),
+                value: Some(back),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("f".into()))
+        .unwrap();
+    let nested = shape(&mut builder, &[], inclusion);
+    let negated = builder.expr(ShapeExpr::Not(nested)).unwrap();
+    let p = arc(&mut builder, "p", Some(negated));
+    let definition = shape(&mut builder, &[], p);
+    builder.define(a, definition).unwrap();
+    assert!(
+        violations(&builder.finish()).contains(&StructureError::NegatedInclusionCycle("f".into()))
+    );
+}
+
 /// Whether admission under an account of `steps` stops on the account.
 fn stopped_by_steps(schema: &Schema, steps: u64) -> bool {
     let refusal = Request::default().admit(schema, &mut bounded(steps, u64::MAX));

@@ -9,7 +9,7 @@ use entailkit_rdf::{Term, Triple};
 use entailkit_session::{Cancellation, Ledger};
 use entailkit_shex::{
     Action, Actions, Exclusion, Fault, Finding, Graph, Inert, Interrupted, Member, NodeConstraint,
-    Occasion, Reason, Request, Schema, Selector, Shape, ShapeExpr, Space,
+    Occasion, Reason, Request, Schema, Selector, Shape, ShapeExpr, Space, TripleExpr,
 };
 
 use super::support::{
@@ -346,6 +346,75 @@ fn a_cancellation_during_an_action_is_no_verdict_and_gives_back_memory() {
     let stopped = plan.validate(&graph, &map, &mut host, &mut account);
     assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
     assert_eq!(account.levels().held().of(Quantity::Memory), before);
+}
+
+#[test]
+fn an_extra_predicate_outside_a_nested_cycle_does_not_refuse_it() {
+    // `s EXTRA :a { $e :q { &e } }`: the nested cycle lies under the `EXTRA`
+    // predicate of `s`, but no `EXTRA` predicate of its own shape.
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("e".into()))
+        .unwrap();
+    let again = shape(&mut builder, &[], inclusion);
+    let e = builder
+        .triple(
+            Some("e"),
+            TripleExpr::Constraint {
+                inverse: false,
+                predicate: "q".into(),
+                value: Some(again),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let value = shape(&mut builder, &[], e);
+    let a = arc(&mut builder, "a", Some(value));
+    let definition = shape(&mut builder, &["a"], a);
+    builder.define(s, definition).unwrap();
+    let schema = builder.finish();
+    assert!(admitted(&schema).is_ok());
+    assert!(conforms(&schema, &[("n", "a", "m"), ("m", "q", "m")]));
+}
+
+#[test]
+fn a_start_expression_that_recurs_through_an_inclusion_gets_a_verdict() {
+    // The start expression has no declared shape, so its cycle must still be
+    // a state, and the validation must end on a verdict within the budget.
+    let mut builder = Schema::builder();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("t".into()))
+        .unwrap();
+    let value = shape(&mut builder, &[], inclusion);
+    let t = builder
+        .triple(
+            Some("t"),
+            TripleExpr::Constraint {
+                inverse: false,
+                predicate: "p".into(),
+                value: Some(value),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let start = shape(&mut builder, &[], t);
+    builder.start(start).unwrap();
+    let schema = builder.finish();
+    let plan = admitted(&schema).unwrap();
+    let cycle = [("n", "p", "m"), ("m", "p", "n")];
+    let chain = [("n", "p", "m")];
+    for (triples, expected) in [(&cycle[..], true), (&chain[..], false)] {
+        let map = [(Term::Iri("n"), Selector::Start)];
+        let report = plan.validate(
+            &graph(triples),
+            &map,
+            &mut Inert,
+            &mut bounded(10_000, u64::MAX),
+        );
+        let report = report.expect("a verdict within the step budget");
+        assert_eq!(report.conforms(), expected, "verdict on {triples:?}");
+    }
 }
 
 /// The shape `s { :p @d }` with `d { :p @d }`: the declared form of the cycle
