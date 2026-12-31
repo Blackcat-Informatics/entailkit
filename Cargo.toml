@@ -17,6 +17,7 @@ members = [
     "crates/entailkit-rdf",
     "crates/entailkit-relations",
     "crates/entailkit-session",
+    "crates/entailkit-shex",
     "crates/entailkit-terms",
     "crates/entailkit-theories",
 ]

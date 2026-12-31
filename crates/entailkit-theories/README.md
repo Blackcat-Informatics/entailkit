@@ -21,6 +21,10 @@ storage order respects [OWL 2 value identity](https://www.w3.org/TR/2012/REC-owl
 Different floating zeros and different time zone offsets remain distinct.
 The order has no meaning for facets or comparisons in queries.
 
+`Number` compares numeric literals as XPath does. Two decimals compare exactly
+at any size. A decimal beside a float or a double takes the nearest value of
+that format. `Number::digits` counts the digits that the digit facets bound.
+
 `evaluate` finds the truth value of a closed first-order sentence in an
 admitted finite structure, with the strategy that shows it. The value is a
 proposal, which the kernel of EntailKit checks. The evaluation reserves its

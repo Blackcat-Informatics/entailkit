@@ -3,7 +3,9 @@
 
 //! Value decisions at the boundary with OWL 2 RL.
 
-use crate::{Datatype as D, Unread, Value, representatives};
+use core::cmp::Ordering;
+
+use crate::{Datatype as D, Number, Unread, Value, representatives};
 
 fn read(datatype: D, text: &str) -> Value<'_> {
     Value::read(datatype, text).expect("a value")
@@ -154,4 +156,55 @@ fn lexical_forms_do_not_pass_through_xml_document_normalization() {
         read(D::String, "a\tb").member(D::NormalizedString),
         Some(false)
     );
+}
+
+#[test]
+fn numbers_compare_exactly_as_decimals_and_by_promotion_beside_a_float() {
+    use Ordering::{Equal, Greater, Less};
+    let order = |left: (D, &str), right: (D, &str)| {
+        let number = |(datatype, text)| Number::read(datatype, text).unwrap().unwrap();
+        let (left, right) = (number(left), number(right));
+        let order = left.compare(&right);
+        assert_eq!(right.compare(&left), order.map(Ordering::reverse));
+        order
+    };
+    let wide = "9007199254740993";
+    let cases = [
+        ((D::Integer, "-0"), (D::Decimal, "0.0"), Some(Equal)),
+        ((D::Integer, "-10"), (D::Integer, "-9"), Some(Less)),
+        ((D::Decimal, "0.09"), (D::Decimal, "0.1"), Some(Less)),
+        ((D::Integer, "010"), (D::Integer, "9"), Some(Greater)),
+        // The nearest double to the integer is one below it.
+        (
+            (D::Integer, wide),
+            (D::Integer, "9007199254740992"),
+            Some(Greater),
+        ),
+        (
+            (D::Integer, wide),
+            (D::Double, "9007199254740992"),
+            Some(Equal),
+        ),
+        // A decimal takes the format of the number beside it.
+        ((D::Decimal, "0.1"), (D::Float, "0.1"), Some(Equal)),
+        ((D::Double, "0.1"), (D::Float, "0.1"), Some(Less)),
+        ((D::Double, "-0"), (D::Float, "0"), Some(Equal)),
+        ((D::Double, "NaN"), (D::Double, "NaN"), None),
+        ((D::Float, "-INF"), (D::Integer, "-1"), Some(Less)),
+    ];
+    for (left, right, expected) in cases {
+        assert_eq!(order(left, right), expected, "{left:?} {right:?}");
+    }
+}
+
+#[test]
+fn a_number_is_read_from_a_valid_form_of_a_numeric_datatype_alone() {
+    assert!(Number::read(D::Boolean, "1").unwrap().is_none());
+    assert!(Number::read(D::Byte, "128").is_err());
+    let digits = |datatype, text| {
+        let number = Number::read(datatype, text).unwrap().unwrap();
+        number.digits()
+    };
+    assert_eq!(digits(D::Decimal, "-0012.3400"), Some((4, 2)));
+    assert_eq!(digits(D::Double, "1.5"), None);
 }

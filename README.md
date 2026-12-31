@@ -97,7 +97,7 @@ The [architecture book](architecture/README.md) specifies the intended
 design. Its packages and interfaces are proposals, except the `core`,
 `terms`, `contract`, `ir`, `evidence`, `kernel`, `session`, `relations`,
 `datalog`, `chase`, `rdf`, `theories` and `entailment` packages that the library is built
-from.
+from, and the [`shex`](crates/entailkit-shex/README.md) package, which is not published.
 
 Read the documentation and the whole architecture book at
 <https://blackcat-informatics.github.io/entailkit/>.

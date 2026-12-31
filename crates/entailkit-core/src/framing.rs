@@ -13,6 +13,7 @@ use crate::digest::{Digest, Sha256};
 /// Every key begins with its domain, so keys of different kinds never
 /// collide. A domain keeps its tag for as long as any stored key uses it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Domain {
     /// A base sort.
     Sort,
@@ -47,6 +48,10 @@ pub enum Domain {
     Partial,
     /// A triple term that a rule builds from three values.
     Quoted,
+    /// The canonical form of a shape schema.
+    Schema,
+    /// The admission of a schema under one request.
+    Admission,
 }
 
 impl Domain {
@@ -70,6 +75,8 @@ impl Domain {
             Self::Source => 14,
             Self::Partial => 15,
             Self::Quoted => 16,
+            Self::Schema => 17,
+            Self::Admission => 18,
         }
     }
 }
