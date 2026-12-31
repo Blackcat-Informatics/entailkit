@@ -342,11 +342,11 @@ fn stopped_by_steps(schema: &Schema, steps: u64) -> bool {
     matches!(refusal, Err(Refusal::Stopped(_)))
 }
 
-/// Each element that the walk of the key visits is charged before admission
-/// goes on: a start action, an import, a bare expression and an exclusion.
-/// Each budget is below the steps that the walk of its schema takes.
+/// The walk of the key charges each element before admission goes on. In each
+/// case here and in the next test the admission stops on the account at the
+/// budget given, and would not if the walk left that kind of element uncharged.
 #[test]
-fn the_walk_of_the_key_charges_each_element_it_visits() {
+fn the_walk_of_the_key_charges_actions_imports_expressions_and_exclusions() {
     let mut builder = Schema::builder();
     builder.start_action(action("start"));
     assert!(stopped_by_steps(&builder.finish(), 0));
@@ -377,4 +377,50 @@ fn the_walk_of_the_key_charges_each_element_it_visits() {
     };
     builder.expr(ShapeExpr::Node(node)).unwrap();
     assert!(stopped_by_steps(&builder.finish(), 500));
+}
+
+#[test]
+fn the_walk_of_the_key_charges_declarations_triples_parts_and_members() {
+    let mut builder = Schema::builder();
+    let definition = anything(&mut builder);
+    for at in 0..100 {
+        let label = builder.declare(&format!("s{at}")).unwrap();
+        builder.define(label, definition).unwrap();
+    }
+    assert!(stopped_by_steps(&builder.finish(), 550));
+
+    let mut builder = Schema::builder();
+    for _ in 0..100 {
+        arc(&mut builder, "p", None);
+    }
+    assert!(stopped_by_steps(&builder.finish(), 450));
+
+    let mut builder = Schema::builder();
+    let part = anything(&mut builder);
+    builder.expr(ShapeExpr::And([part; 100].into())).unwrap();
+    assert!(stopped_by_steps(&builder.finish(), 50));
+
+    let mut builder = Schema::builder();
+    let extra: Vec<String> = (0..100).map(|at| format!("p{at}")).collect();
+    let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
+    let expression = arc(&mut builder, "q", None);
+    shape(&mut builder, &extra, expression);
+    assert!(stopped_by_steps(&builder.finish(), 50));
+
+    let mut builder = Schema::builder();
+    builder
+        .expr(ShapeExpr::Node(NodeConstraint::default()))
+        .unwrap();
+    assert!(stopped_by_steps(&builder.finish(), 5));
+
+    let mut builder = Schema::builder();
+    let values = (0..100)
+        .map(|at| Member::Iri(format!("http://example.org/v{at}").into()))
+        .collect();
+    let node = NodeConstraint {
+        values: Some(values),
+        ..NodeConstraint::default()
+    };
+    builder.expr(ShapeExpr::Node(node)).unwrap();
+    assert!(stopped_by_steps(&builder.finish(), 50));
 }
