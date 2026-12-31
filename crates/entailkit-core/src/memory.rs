@@ -146,8 +146,8 @@ pub fn grow<T, A: Account + ?Sized>(
 /// The memory of what one operation needs until it ends.
 ///
 /// It keeps the sum of what it held, so the operation gives back the whole
-/// of it at once. An operation that stops gives nothing back: the stop ends
-/// the account it was held in.
+/// of it at once. The total does not give anything back by itself when an
+/// operation stops. An operation whose account goes on ends the total then too.
 #[derive(Debug, Default)]
 #[must_use]
 pub struct Scratch(u64);

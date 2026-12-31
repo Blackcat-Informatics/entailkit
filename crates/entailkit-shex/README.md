@@ -44,6 +44,10 @@ takes it as one triple. In an open shape, PurRDF ignores an outgoing predicate
 that only an inverse constraint names. This crate fails the node unless `EXTRA`
 names the predicate, as section 5.5.2 requires. An adapter reports all three to its callers.
 
+In one point the crate departs from the text, as PurRDF does. The actions of a
+group do not run when the group matches no triple, where section 5.5.2 evaluates
+them for the empty set too.
+
 A missing import, a missing external definition and a pattern that the engine
 cannot prepare refuse the schema. A literal in a value set matches by its
 identity as an RDF 1.2 term.

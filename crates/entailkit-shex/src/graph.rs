@@ -164,12 +164,16 @@ pub struct Graph<'a> {
 impl<'a> Graph<'a> {
     /// Reads the triples of a graph.
     ///
+    /// The triples include those that link a reifier to its triple term and
+    /// those that annotate a reifier. A shape reads them as any other.
+    ///
     /// Each term and each triple charges a step. The memory of the graph
     /// stays held in the account, and [`memory`](Self::memory) states it.
     ///
     /// # Errors
     ///
-    /// Returns the [`Stop`] of the account.
+    /// Returns the [`Stop`] of the account, which then holds no memory of the
+    /// graph.
     pub fn read(triples: &[Triple<'a>], meter: &mut dyn Meter) -> Result<Self, Stop> {
         let mut work = Work::new(meter);
         let mut graph = Self {

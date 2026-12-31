@@ -5,21 +5,22 @@
 
 use entailkit_core::{Amounts, Quantity};
 use entailkit_evidence::Stop;
-use entailkit_rdf::Term;
+use entailkit_rdf::{Term, Triple};
 use entailkit_session::{Cancellation, Ledger};
 use entailkit_shex::{
-    Exclusion, Fault, Finding, Graph, Inert, Member, NodeConstraint, Reason, Schema, Selector,
-    ShapeExpr, Space,
+    Action, Actions, Exclusion, Fault, Finding, Graph, Inert, Interrupted, Member, NodeConstraint,
+    Occasion, Reason, Request, Schema, Selector, Shape, ShapeExpr, Space,
 };
 
 use super::support::{
-    admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape, single,
+    action, admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape,
+    single,
 };
 
 /// The shape `s`: each `p` leads to a node with the shape again, and `q`
 /// leads to `ok` once.
 #[cfg(test)]
-fn linked() -> Schema {
+pub(crate) fn linked() -> Schema {
     let mut builder = Schema::builder();
     let s = builder.declare("s").unwrap();
     let again = builder.expr(ShapeExpr::Ref(s)).unwrap();
@@ -63,6 +64,27 @@ fn a_success_that_rests_on_a_failed_check_is_forgotten() {
     let report = report.unwrap();
     let results: Vec<bool> = report.findings().iter().map(Finding::conforms).collect();
     assert_eq!(results, [false, false]);
+}
+
+#[test]
+fn a_success_two_checks_below_the_one_it_rests_on_is_forgotten_with_it() {
+    // `k` rests on `n`, and `m` on `k`, so neither is settled before `n` is.
+    let triples = [
+        ("n", "p", "m"),
+        ("m", "p", "k"),
+        ("k", "p", "n"),
+        ("m", "q", "ok"),
+        ("k", "q", "ok"),
+        ("n", "q", "no"),
+    ];
+    let schema = linked();
+    let plan = admitted(&schema).unwrap();
+    let map = ["n", "m", "k"].map(|node| (Term::Iri(node), Selector::Shape("s")));
+    let mut account = bounded(u64::MAX, u64::MAX);
+    let report = plan.validate(&graph(&triples), &map, &mut Inert, &mut account);
+    let report = report.unwrap();
+    let results: Vec<bool> = report.findings().iter().map(Finding::conforms).collect();
+    assert_eq!(results, [false, false, false]);
 }
 
 #[test]
@@ -194,6 +216,44 @@ fn a_validation_gives_back_all_but_what_its_report_states() {
 }
 
 #[test]
+fn an_operation_that_does_not_finish_gives_back_all_that_it_held() {
+    let held = |account: &Ledger| account.levels().held().of(Quantity::Memory);
+    let before = held(&bounded(0, u64::MAX));
+    let schema = linked();
+    let triples =
+        [("n", "p", "m"), ("m", "p", "n"), ("n", "q", "ok")].map(|(subject, predicate, object)| {
+            Triple {
+                subject: Term::Iri(subject),
+                predicate,
+                object: Term::Iri(object),
+            }
+        });
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let plan = admitted(&schema).unwrap();
+    let graph = Graph::read(&triples, &mut bounded(u64::MAX, u64::MAX)).unwrap();
+    let mut stops = [0; 3];
+    for steps in 0..200 {
+        let mut account = bounded(steps, u64::MAX);
+        if Request::default().admit(&schema, &mut account).is_err() {
+            assert_eq!(held(&account), before, "admission at {steps}");
+            stops[0] += 1;
+        }
+        let mut account = bounded(steps, u64::MAX);
+        if Graph::read(&triples, &mut account).is_err() {
+            assert_eq!(held(&account), before, "graph at {steps}");
+            stops[1] += 1;
+        }
+        let mut account = bounded(steps, u64::MAX);
+        let report = plan.validate(&graph, &map, &mut Inert, &mut account);
+        if report.is_err() {
+            assert_eq!(held(&account), before, "validation at {steps}");
+            stops[2] += 1;
+        }
+    }
+    assert!(stops.iter().all(|&count| count > 0 && count < 200));
+}
+
+#[test]
 fn a_value_set_check_takes_a_step_for_each_listed_value() {
     let names: Vec<String> = (0..1_000).map(|index| format!("v{index}")).collect();
     let listed: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -251,4 +311,39 @@ fn a_cancelled_host_gets_no_verdict() {
     let map = [(Term::Iri("n"), Selector::Shape("s"))];
     let stopped = plan.validate(&graph(&[]), &map, &mut Inert, &mut account);
     assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
+}
+
+#[test]
+fn a_cancellation_during_an_action_is_no_verdict_and_gives_back_memory() {
+    /// Cancels the account the first time that an action runs.
+    struct CancelOnFirst(Cancellation);
+
+    impl Actions for CancelOnFirst {
+        fn run(&mut self, _: &Action, _: &Occasion<'_>) -> Result<bool, Interrupted> {
+            self.0.cancel();
+            Ok(true)
+        }
+    }
+
+    let schema = single(|builder| {
+        let part = arc(builder, "p", None);
+        let any = repeat(builder, part, 0, None);
+        let shape = Shape {
+            expression: Some(any),
+            actions: [action("cancel")].into(),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    });
+    let plan = admitted(&schema).unwrap();
+    let triples = [("n", "p", "a"), ("n", "p", "b")];
+    let graph = graph(&triples);
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let cancellation = Cancellation::new();
+    let mut account = Ledger::new(u64::MAX, Amounts::UNBOUNDED, &cancellation);
+    let before = account.levels().held().of(Quantity::Memory);
+    let mut host = CancelOnFirst(cancellation);
+    let stopped = plan.validate(&graph, &map, &mut host, &mut account);
+    assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
+    assert_eq!(account.levels().held().of(Quantity::Memory), before);
 }
