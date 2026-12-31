@@ -846,11 +846,12 @@ impl<'a, 'm> Reader<'a, 'm> {
     /// States one clause.
     fn law(&mut self, clause: &Clause) -> Result<(), Fault> {
         let (variables, references) = self.bind(clause.width())?;
-        let mut literals = Vec::with_capacity(clause.body.len().saturating_add(1));
+        let mut literals =
+            Vec::with_capacity(clause.body.len().saturating_add(clause.beside.len()));
         for pattern in clause.body {
             literals.push(self.literal(pattern, &references)?);
         }
-        if let Some(mark) = &clause.beside {
+        for mark in clause.beside {
             literals.push(self.mark(mark, &references)?);
         }
         let head = self.literal(&clause.head, &references)?;
@@ -867,6 +868,24 @@ impl<'a, 'm> Reader<'a, 'm> {
         self.declare(Part::Rule, boxed, |draft| {
             draft.clause(universals, nodes, &premises, &[&[mark, head]])
         })
+    }
+
+    /// A constant of the theory that names no RDF term. Its name opens as no
+    /// name of a term does, so it occurs in no triple.
+    fn private(&mut self, name: fmt::Arguments<'_>) -> Result<TermRef, Fault> {
+        self.meter.reserve(1)?;
+        let mut length = Length(0);
+        // Neither counting nor writing to a string fails.
+        let _ = length.write_fmt(name);
+        let size = length.0 as u64;
+        self.memory.hold(size, self.meter)?;
+        let mut text = String::with_capacity(length.0);
+        let _ = text.write_fmt(name);
+        let ty = self.ty;
+        let symbol = self.declare(Part::Symbol, size, |draft| draft.symbol(&text, ty))?;
+        drop(text);
+        self.forget(size);
+        self.declare(Part::Term, 0, |draft| draft.constant(symbol))
     }
 
     /// Declares the variable of a number and refers to it.

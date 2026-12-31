@@ -431,14 +431,22 @@ pub(crate) enum Relation {
     DatatypeNode,
     /// The node that was created as a proposition.
     PropositionNode,
-    /// A literal and a datatype whose value space contains its value.
-    Membership,
+    /// A literal and the kind of its value. Values of one kind belong to the
+    /// same datatypes of the map and lie outside the same ones.
+    Kind,
+    /// A kind and a datatype whose value space contains its values.
+    KindMember,
     /// A literal and the first term of its value in content order.
     Representative,
     Triple,
     Violation,
-    Nonmember,
+    /// A kind and a datatype whose value space contains none of its values.
+    KindOutside,
+    /// A literal and the high and the low digit of the number of its value.
+    Digits,
+    /// A digit and the place of a bit that is zero in it.
     Zero,
+    /// A digit and the place of a bit that is one in it.
     One,
     CardinalityZero,
     CardinalityOne,
@@ -469,13 +477,15 @@ impl Relation {
             Self::TripleTermImage => "triple-term-image",
             Self::DatatypeNode => "datatype-node",
             Self::PropositionNode => "proposition-node",
-            Self::Membership => "value-member",
+            Self::Kind => "value-kind",
+            Self::KindMember => "kind-member",
             Self::Representative => "value-representative",
             Self::Triple => "triple",
             Self::Violation => "rl-violation",
-            Self::Nonmember => "value-outside",
-            Self::Zero => "value-zero",
-            Self::One => "value-one",
+            Self::KindOutside => "kind-outside",
+            Self::Digits => "value-digits",
+            Self::Zero => "digit-zero",
+            Self::One => "digit-one",
             Self::CardinalityZero => "cardinality-zero",
             Self::CardinalityOne => "cardinality-one",
             Self::PairAt => "pair-at",
@@ -499,9 +509,11 @@ impl Relation {
             Self::Literal
                 | Self::TripleTerm
                 | Self::TripleTermParts
-                | Self::Membership
+                | Self::Kind
+                | Self::KindMember
                 | Self::Representative
-                | Self::Nonmember
+                | Self::KindOutside
+                | Self::Digits
                 | Self::Zero
                 | Self::One
                 | Self::CardinalityZero
@@ -524,9 +536,9 @@ pub(crate) struct Clause {
     pub(crate) rule: Rule,
     /// The premises that are triples.
     pub(crate) body: &'static [Pattern],
-    /// The premise beside them, which comes last. The premises name the
+    /// The premises beside them, which come last. The premises name the
     /// variables of the clause from zero with no gap.
-    pub(crate) beside: Option<Mark>,
+    pub(crate) beside: &'static [Mark],
     /// The conclusion. It names only variables of the premises and the node
     /// that the clause creates.
     pub(crate) head: Pattern,
@@ -555,7 +567,7 @@ const fn clause(rule: Rule, body: &'static [Pattern], head: Pattern) -> Clause {
     Clause {
         rule,
         body,
-        beside: None,
+        beside: &[],
         head,
         node: None,
     }
@@ -566,7 +578,7 @@ const fn member(rule: Rule, class: &'static str, node: Mark) -> Clause {
     Clause {
         rule,
         body: &[],
-        beside: None,
+        beside: &[],
         head: [A, IS_A, is(class)],
         node: Some(node),
     }
@@ -601,15 +613,18 @@ const ANY: Pattern = [A, B, C];
 
 /// Each triple with a term as its object also holds with the node of the
 /// term in its place.
-const fn replace(rule: Rule, node: Relation) -> Clause {
+const fn replace(rule: Rule, node: &'static [Mark; 1]) -> Clause {
     Clause {
         rule,
         body: &[ANY],
-        beside: Some(mark(node, &[C, D])),
+        beside: node,
         head: [A, B, D],
         node: None,
     }
 }
+
+/// The parts of each triple term of the graph.
+const PARTS: &[Mark] = &[mark(Relation::TripleTermParts, &[A, B, C, D])];
 
 /// A clause that types a term of each triple term of the graph. The triple
 /// term states no triple, so no other premise reads what it is made of.
@@ -617,7 +632,7 @@ const fn within(rule: Rule, term: Slot, class: &'static str) -> Clause {
     Clause {
         rule,
         body: &[],
-        beside: Some(mark(Relation::TripleTermParts, &[A, B, C, D])),
+        beside: PARTS,
         head: [term, IS_A, is(class)],
         node: None,
     }
@@ -627,11 +642,11 @@ const RDF_RULES: [Clause; 7] = [
     Clause {
         rule: Rule::RdfD1,
         body: &[],
-        beside: Some(mark(Relation::Literal, &[A, B])),
+        beside: &[mark(Relation::Literal, &[A, B])],
         head: [C, IS_A, B],
         node: Some(mark(Relation::LiteralNode, &[A, C])),
     },
-    replace(Rule::RdfD1, Relation::LiteralNode),
+    replace(Rule::RdfD1, &[mark(Relation::LiteralNode, &[C, D])]),
     clause(Rule::RdfD2, &[ANY], [B, IS_A, is(PROPERTY)]),
     within(Rule::RdfD2, C, PROPERTY),
     member(
@@ -680,11 +695,11 @@ const RDFS_RULES: [Clause; 17] = [
     Clause {
         rule: Rule::Rdfs14,
         body: &[],
-        beside: Some(mark(Relation::TripleTerm, &[A])),
+        beside: &[mark(Relation::TripleTerm, &[A])],
         head: [B, IS_A, is(PROPOSITION)],
         node: Some(mark(Relation::TripleTermNode, &[A, B])),
     },
-    replace(Rule::Rdfs14, Relation::TripleTermNode),
+    replace(Rule::Rdfs14, &[mark(Relation::TripleTermNode, &[C, D])]),
     clause(Rule::Rdfs1, &[], [is(LANG_STRING), IS_A, is(DATATYPE)]),
     clause(Rule::Rdfs1, &[], [is(DIR_LANG_STRING), IS_A, is(DATATYPE)]),
     clause(Rule::Rdfs1, &[], [is(STRING), IS_A, is(DATATYPE)]),
@@ -768,8 +783,8 @@ const REBUILDS: [Rebuild; 2] = [
 /// The clauses that put a triple term with a node inside it in place of the
 /// triple term it is made from.
 const REPLACED: [Clause; 2] = [
-    replace(REBUILDS[0].rule, REBUILDS[0].image),
-    replace(REBUILDS[1].rule, REBUILDS[1].image),
+    replace(REBUILDS[0].rule, &[mark(REBUILDS[0].image, &[C, D])]),
+    replace(REBUILDS[1].rule, &[mark(REBUILDS[1].image, &[C, D])]),
 ];
 
 /// An axiomatic triple.
@@ -861,11 +876,14 @@ const DT_TYPES: [Clause; Datatype::ALL.len()] = {
 
 const DT_VALUES: [Clause; 2] = [
     Clause {
-        beside: Some(mark(Relation::Membership, &[A, B])),
+        beside: &[
+            mark(Relation::Kind, &[A, C]),
+            mark(Relation::KindMember, &[C, B]),
+        ],
         ..clause(Rule::DtType2, &[], [A, IS_A, B])
     },
     Clause {
-        beside: Some(mark(Relation::Representative, &[A, B])),
+        beside: &[mark(Relation::Representative, &[A, B])],
         ..clause(
             Rule::DtEq,
             &[],
@@ -1072,11 +1090,10 @@ impl Profile {
         }
         // The final fields identify the relations beside the triples.
         for (position, clause) in (0_u64..).zip(self.clauses()) {
-            for (part, mark) in [(0, &clause.beside), (1, &clause.node)] {
-                if let Some(mark) = mark {
-                    key.uint(position).uint(part).text(mark.relation.name());
-                    mark.slots.iter().for_each(|slot| slot.write(&mut key));
-                }
+            let beside = clause.beside.iter().map(|mark| (0, mark));
+            for (part, mark) in beside.chain(clause.node.iter().map(|mark| (1, mark))) {
+                key.uint(position).uint(part).text(mark.relation.name());
+                mark.slots.iter().for_each(|slot| slot.write(&mut key));
             }
         }
         // The clauses that a graph adds follow from these fields.
@@ -1109,7 +1126,7 @@ impl Profile {
 
     /// Whether some rule of the profile reads a relation.
     pub(crate) fn reads(self, relation: Relation) -> bool {
-        let mut read = self.clauses().filter_map(|clause| clause.beside.as_ref());
+        let mut read = self.clauses().flat_map(|clause| clause.beside);
         read.any(|mark| mark.relation == relation)
     }
 

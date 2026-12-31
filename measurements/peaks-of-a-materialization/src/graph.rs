@@ -66,6 +66,9 @@ impl Names {
     }
 }
 
+/// The triples of an enterprise with no employee.
+const FIXED: usize = 148;
+
 /// Eight organizations and 64 departments, followed by four assertions
 /// per employee. All names and spellings belong to the input host.
 pub(crate) struct Enterprise {
@@ -76,10 +79,8 @@ pub(crate) struct Enterprise {
 
 impl Enterprise {
     pub(crate) fn new(size: usize) -> Result<Self> {
-        if !matches!(size, 1024 | 1_019_572 | 10_000_000) {
-            return Err("expected 1024, 1019572 or 10000000 enterprise triples".into());
-        }
-        let employees = (size - 148) / 4;
+        let staffed = size.checked_sub(FIXED).filter(|rest| rest % 4 == 0);
+        let employees = staffed.ok_or("expected 148 enterprise triples and four per employee")? / 4;
         Ok(Self {
             organizations: (0..8).map(|i| format!("urn:org:{i}")).collect(),
             departments: (0..64).map(|i| format!("urn:dept:{i}")).collect(),
@@ -104,7 +105,7 @@ impl Enterprise {
         const PERSON: &str = "urn:Employee";
         const LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
         let mut seed = 42;
-        let mut graph = Vec::with_capacity(148 + 4 * self.staff.len());
+        let mut graph = Vec::with_capacity(FIXED + 4 * self.staff.len());
         let mut add = |subject, predicate, object| {
             graph.push(Triple {
                 subject: Term::Iri(subject),

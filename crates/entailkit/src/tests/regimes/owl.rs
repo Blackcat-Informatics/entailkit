@@ -175,6 +175,65 @@ fn a_functional_property_cannot_identify_distinct_values() {
     ));
 }
 
+/// The numbers of sixteen values have two digits of two bits. Each pair
+/// below differs in one digit alone, and each direction of its equality
+/// needs a rule of its own. A second spelling of a value has its number.
+#[test]
+fn a_difference_in_either_digit_is_found_in_both_directions() {
+    let words: Vec<_> = (10..26).map(|i| i.to_string()).collect();
+    let mut graph = alloc::vec![iri("functional", TYPE, FUNCTIONAL)];
+    graph.extend(words.iter().map(|word| stated(Datatype::Integer, word)));
+    let equated = |other| {
+        let mut graph = graph.clone();
+        for word in ["10", other] {
+            graph.push(Triple {
+                predicate: "functional",
+                ..stated(Datatype::Integer, word)
+            });
+        }
+        let done = run(Profile::OwlRl, &graph);
+        let clash = done.report.clash.as_ref().map(|clash| clash.rule);
+        let found = fired(&done);
+        let found = found.iter().find(|&&(rule, _)| rule == Rule::DtDiff);
+        (clash, found.map_or(0, |&(_, count)| count))
+    };
+    for (digit, other) in [("low", "11"), ("low", "12"), ("high", "14"), ("high", "18")] {
+        assert_eq!(equated(other), (Some(Rule::EqDiff1), 2), "{digit} {other}");
+    }
+    assert_eq!(equated("010"), (None, 0));
+}
+
+/// Values of several kinds stand in one graph. Each is refused by a range
+/// that its own kind lies outside, and by none that it belongs to.
+#[test]
+fn a_literal_is_refused_by_what_its_own_kind_lies_outside() {
+    use Datatype as D;
+    let cases = [
+        (D::String, "cat", D::String, D::Integer),
+        (D::Integer, "1", D::Decimal, D::NegativeInteger),
+        (D::Integer, "-1", D::NegativeInteger, D::NonNegativeInteger),
+        (D::Double, "1", D::Double, D::Float),
+        (D::Boolean, "true", D::Boolean, D::String),
+    ];
+    let values = cases.map(|(datatype, word, ..)| stated(datatype, word));
+    for (value, (.., within, outside)) in values.into_iter().zip(cases) {
+        for (range, refused) in [(within, None), (outside, Some(Rule::DtNotType))] {
+            let mut graph = values.to_vec();
+            graph.push(iri("typed", RANGE, range.iri()));
+            graph.push(Triple {
+                predicate: "typed",
+                ..value
+            });
+            let clash = run(Profile::OwlRl, &graph).report.clash;
+            assert_eq!(
+                clash.map(|clash| clash.rule),
+                refused,
+                "{value:?} {range:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_empty_violation_table_is_required_evidence() {
     let mut certificate = run(Profile::OwlRl, &[]).certificate.unwrap();

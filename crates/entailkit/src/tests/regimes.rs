@@ -850,15 +850,15 @@ fn the_identity_of_a_rule_contract_is_stable() {
         ),
         (
             Profile::D,
-            "b155baf75494a3a8043eb23832ce04923b6fc134fbe8afb1f64c714286298f7d",
+            "c75a90b539217f3eddb15597b0a9aaa05b77c40cf656fe2cb19d8b22c2972e49",
         ),
         (
             Profile::OwlRl,
-            "173e50c5251bf84e9b455d708957697007feeb1d56a449bf1a100f03f6c46ee7",
+            "c58a49a45ab98dcd05fdacf027fd3d42ee87a7635c864df371f8dd41f03dbca4",
         ),
         (
             Profile::OwlRlDomain,
-            "4fb0e536de6179267dc384a8ab09e6bdef71ca427a3d21f4826c3a3ab2fdadf9",
+            "34731a0eef9616aded1de49a8f406540b4efa6f9b217d866b470027b4d04b5b8",
         ),
     ];
     let found = Profile::ALL.map(|profile| (profile, profile.identity().to_string()));
