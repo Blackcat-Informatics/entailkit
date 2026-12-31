@@ -782,3 +782,49 @@ fn a_reach_compares_each_position_once_with_a_place() {
     let (half, whole) = (steps(64), steps(128));
     assert!(whole < 5 * half, "{half} {whole}");
 }
+
+/// BOUNDARY: a place of a head is compared with a place of a body once for all
+/// existential variables. Every witness here passes through the same
+/// positions. An analysis that compared them again for each of the witnesses
+/// would take about eight times the steps for sixteen of them.
+#[test]
+fn the_reaches_of_a_theory_share_their_comparisons() {
+    let steps = |number: usize| {
+        let copies = (0..64).map(|at| alloc::format!("r x c{at} > r x c{}", at + 1));
+        let mut rules: Vec<String> = copies.collect();
+        rules.extend((0..number).map(|at| alloc::format!("p{at} x > r y c0, q x y")));
+        rules.push("q x y, k y > p0 y".into());
+        let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
+        let (theory, _) = stated(&rules, &[], &[]);
+        let mut spent = ledger();
+        let certificate = certify(&theory, &[], &mut Refusals::default(), &mut spent).unwrap();
+        assert_eq!(certificate.criterion(), Criterion::JointAcyclicity);
+        spent.work().steps
+    };
+    let (one, many) = (steps(1), steps(16));
+    assert!(many < 4 * one, "{one} {many}");
+}
+
+/// BOUNDARY: a rule that a witness of its own fires again refuses the
+/// restricted criterion before a block is searched for any other rule. Each
+/// rule here is one, and each reads the witnesses of all. An analysis that
+/// searched every pair first would read all of the rules for each pair of
+/// them.
+#[test]
+fn a_rule_that_its_own_witness_fires_is_refused_without_the_other_searches() {
+    let steps = |number: usize| {
+        let rules: Vec<String> = (0..number)
+            .map(|at| alloc::format!("p x > r{at} x y, p y"))
+            .collect();
+        let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
+        let (theory, _) = stated(&rules, &[], &[]);
+        let (mut refusals, mut spent) = (Refusals::default(), ledger());
+        let refused = certify(&theory, &[], &mut refusals, &mut spent).unwrap_err();
+        assert_eq!(refused, Unsupported::Uncertified { rule: 0 }.into());
+        let restricted = (Criterion::RestrictedJointAcyclicity, 0);
+        assert!(refusals.iter().any(|refusal| refusal == restricted));
+        spent.work().steps
+    };
+    let (half, whole) = (steps(32), steps(64));
+    assert!(whole < 5 * half, "{half} {whole}");
+}
