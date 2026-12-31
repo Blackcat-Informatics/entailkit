@@ -19,7 +19,7 @@ use core::cmp::Ordering;
 
 use entailkit_core::{Scratch, bytes_of};
 use entailkit_datalog::Halt;
-use entailkit_evidence::{Argument, HeadPlace, Trace, Unsupported};
+use entailkit_evidence::{Argument, Criterion, HeadPlace, Refusals, Trace, Unsupported};
 use entailkit_ir::{Operand, PreparedTheory, Rule, SignedAtom};
 use entailkit_terms::TermId;
 
@@ -59,9 +59,10 @@ impl Ord for Occurrence<'_> {
 }
 
 /// Argues that the rules are super-weakly acyclic, or returns `None` for
-/// rules that are not.
+/// rules that are not and records the refusal.
 pub(crate) fn argue(
     theory: &PreparedTheory,
+    refusals: &mut Refusals,
     desk: &mut Desk<'_>,
 ) -> Result<Option<Argument>, Halt> {
     let start = desk.memory.held();
@@ -69,10 +70,14 @@ pub(crate) fn argue(
         occurrences(theory, (position, rule), atoms, desk)
     };
     let analysis = Analysis::read(theory, read, desk)?;
-    let Ok(found) = analysis.reaches(None, desk)? else {
-        drop(analysis);
-        desk.memory.rewind(start, desk.meter);
-        return Ok(None);
+    let found = match analysis.reaches(None, desk)? {
+        Ok(found) => found,
+        Err(rule) => {
+            refusals.record(Criterion::SuperWeakAcyclicity, rule);
+            drop(analysis);
+            desk.memory.rewind(start, desk.meter);
+            return Ok(None);
+        }
     };
     // The list moves to a space of its own number.
     let listed = bytes_of::<Trace>(found.len()).saturating_mul(2);

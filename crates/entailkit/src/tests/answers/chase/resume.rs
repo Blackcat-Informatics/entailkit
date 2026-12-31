@@ -22,8 +22,9 @@ use super::summary::COPIED;
 use super::{Text, closure, ledger, stated};
 use crate::held::{Chased, Held};
 use crate::{
-    Argument, Cancellation, Cause, Continuation, Evaluation, Information, Input, Kind, Mismatch,
-    PreparedTheory, QueryRef, Rank, Report, Request, RequestError, Stop, Uncertain, Unsupported,
+    Argument, Cancellation, Cause, Continuation, Criterion, Evaluation, Information, Input, Kind,
+    Mismatch, PreparedTheory, QueryRef, Rank, Refusals, Report, Request, RequestError, Stop,
+    Uncertain, Unsupported,
 };
 
 /// Three passes. Two triggers fire together in the first pass and one is
@@ -273,7 +274,8 @@ impl Meter for Commits {
 fn a_resumed_chase_commits_each_round_once() {
     for (expected, (theory, _)) in [2, 1].into_iter().zip(chases()) {
         let premises = [theory.scope("survey").unwrap()];
-        let certificate = certify(&theory, &premises, &mut ledger()).unwrap();
+        let certificate =
+            certify(&theory, &premises, &mut Refusals::default(), &mut ledger()).unwrap();
         let run = |state: &mut State, left: u64| {
             let mut meter = Commits::over(state, left);
             let ran = chase(&theory, None, &premises, &certificate, state, &mut meter);
@@ -382,16 +384,21 @@ fn a_cancelled_chase_keeps_its_passes() {
 /// holds no certificate, so the search starts again and ends with the
 /// certificate or the refusal of an attempt that was not interrupted. An
 /// analysis that read the end of its steps as the end of its criteria would
-/// refuse a theory that it certifies.
+/// refuse a theory that it certifies. The report of the stop names each
+/// criterion that refused the rules before it with its rule, and not the
+/// criterion in progress.
 #[test]
 fn a_stop_in_the_certification_refuses_no_theory() {
-    let looping = ["p x > r x y, p y", "r x y > s y x"];
+    let looping = ["q x > p x", "p x > r x y, p y", "r x y > s y x"];
     let (theory, queries) = stated(&looping, &["p a"], &["p b"]);
     let refused = investigate(&theory, &survey(queries[0]));
-    let part = Unsupported::Uncertified { rule: 0 };
+    let part = Unsupported::Uncertified { rule: 1 };
     assert_eq!(refused.evaluation, Evaluation::Unsupported(part));
+    let all = Criterion::ALL.map(|criterion| (criterion, 1));
+    assert!(refused.refusals.iter().eq(all), "{:?}", refused.refusals);
     let [_, (blocked, request), _] = chases();
     let mut stops = Vec::new();
+    let mut named = BTreeSet::new();
     for (theory, request) in [(theory, survey(queries[0])), (blocked, request)] {
         let whole = investigate(&theory, &request);
         let mut searching = 0;
@@ -404,6 +411,10 @@ fn a_stop_in_the_certification_refuses_no_theory() {
             }
             searching += 1;
             assert_eq!(spend.search, 0);
+            let known: Vec<_> = report.refusals.iter().collect();
+            let first = whole.refusals.iter().take(known.len());
+            assert!(first.eq(known.iter().copied()), "{known:?}");
+            named.insert(known.len());
             let held = report.continuation.unwrap();
             assert_eq!(held.memory(), 0);
             let ended = resumed(&theory, &request, held);
@@ -412,6 +423,8 @@ fn a_stop_in_the_certification_refuses_no_theory() {
         stops.push(searching);
     }
     assert!(stops.iter().all(|&searching| searching > 16), "{stops:?}");
+    // Some attempt stops in each criterion, the last one included.
+    assert!(named.into_iter().eq(0..Criterion::ALL.len()));
 }
 
 /// INVARIANT: a chase continues only under the question, the prepared
@@ -528,7 +541,8 @@ fn a_direct_call_refuses_the_passes_of_another_preparation() {
     let run = |(theory, request): &(PreparedTheory, Request), names: &[&str], state: &mut State| {
         let premises = names.iter().map(|name| theory.scope(name).unwrap());
         let premises: Vec<_> = premises.collect();
-        let certificate = certify(theory, &premises, &mut ledger()).unwrap();
+        let certificate =
+            certify(theory, &premises, &mut Refusals::default(), &mut ledger()).unwrap();
         let question = theory.query(request.question).unwrap();
         let mut meter = ledger();
         chase(

@@ -13,7 +13,7 @@ use entailkit_evidence::Meter;
 use entailkit_session::Ledger;
 
 use super::{ledger, stated};
-use crate::{Amounts, Cancellation, Charge, Mismatch, Quantity, Stop};
+use crate::{Amounts, Cancellation, Charge, Mismatch, Quantity, Refusals, Stop};
 
 fn held(steps: u64) -> Ledger {
     let mut ledger = Ledger::new(steps, Amounts::UNBOUNDED, &Cancellation::new());
@@ -86,7 +86,7 @@ fn a_chase_reserves_the_width_of_a_rule_for_each_buffer() {
     let (theory, asks) = stated(&[rule], &["p a", "s a a a a a a a a a"], &["p a"]);
     assert_eq!(theory.rules()[0].variables.len(), 6);
     let survey = [theory.scope("survey").unwrap()];
-    let certificate = certify(&theory, &survey, &mut ledger()).unwrap();
+    let certificate = certify(&theory, &survey, &mut Refusals::default(), &mut ledger()).unwrap();
     let question = theory.query(asks[0]).unwrap();
     let (mut state, mut log) = (State::default(), Log::default());
     chase(

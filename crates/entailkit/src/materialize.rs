@@ -698,10 +698,12 @@ fn finish<'a, L: Lawful<'a>>(
     let theory = &begun.theory;
     let grounds = match begun.held.open(meter)? {
         Open::Facts(facts) => Grounds::Closure(Program::derive(theory, facts, meter)?),
-        Open::Chase(chased) => {
+        Open::Chase(chased, refusals) => {
             let premises = Program::premises(theory);
             meter.hold(Quantity::Memory, bytes_of::<Chase>(1))?;
-            Grounds::Chase(Box::new(chased.close(theory, None, &premises, meter)?))
+            Grounds::Chase(Box::new(
+                chased.close(theory, None, &premises, refusals, meter)?,
+            ))
         }
     };
     let closed = accept(theory, &grounds, meter).map_err(halt)?;

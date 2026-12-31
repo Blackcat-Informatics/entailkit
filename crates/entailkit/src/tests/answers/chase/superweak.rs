@@ -14,7 +14,7 @@ use entailkit_evidence::source_identity;
 use super::criteria::{chased, constant, criterion, row};
 use super::reference::{Named, Rows};
 use super::{certified, ledger, proposal, stated, terminating};
-use crate::{Argument, Criterion, HeadPlace, Trace, Uncertain};
+use crate::{Argument, Criterion, HeadPlace, Refusals, Trace, Uncertain};
 
 /// A witness and its member stand in `r` both ways round, and a member of
 /// itself is needed for the first rule to fire again. No row with a witness
@@ -131,7 +131,7 @@ fn atoms_meet_exactly_where_a_row_is_an_instance_of_both() {
             let carried = carried(head, body);
             found[usize::from(carried)] += 1;
             let (theory, _) = stated(&rules, &[], &[]);
-            let certificate = certify(&theory, &[], &mut ledger());
+            let certificate = certify(&theory, &[], &mut Refusals::default(), &mut ledger());
             assert_eq!(certificate.is_err(), carried, "{rules:?}");
 
             let traces = [("y", 0), ("z", 1)].map(|(name, variable)| {

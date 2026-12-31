@@ -19,9 +19,9 @@ use super::{WIDE, asked, engine, investigate, prepared, refused};
 use crate::{
     Amounts, Argument, Body, Bound, Cancellation, Chase, ChaseFault, ChaseRow, ChaseStep,
     ChaseTable, Completeness, Evaluation, Evidence, Finding, Information, Investigation, Literal,
-    Mismatch, Position, Premise, PreparedTheory, QueryRef, Rank, Report, Request, SCHEDULE, Side,
-    Sign, SignedAtom, Stop, SymbolId, SymbolRef, Term, TermId, TermRef, TerminationCertificate,
-    Uncertain, Unsupported, Unverified, Value, VariableRef, Witness,
+    Mismatch, Position, Premise, PreparedTheory, QueryRef, Rank, Refusals, Report, Request,
+    SCHEDULE, Side, Sign, SignedAtom, Stop, SymbolId, SymbolRef, Term, TermId, TermRef,
+    TerminationCertificate, Uncertain, Unsupported, Unverified, Value, VariableRef, Witness,
 };
 
 mod binding;
@@ -198,7 +198,7 @@ fn ledger() -> Ledger {
 /// The certificate the analysis finds for some rules.
 fn certified(rules: &[&str]) -> (PreparedTheory, TerminationCertificate) {
     let (theory, _) = stated(rules, &[], &[]);
-    let certificate = certify(&theory, &[], &mut ledger()).unwrap();
+    let certificate = certify(&theory, &[], &mut Refusals::default(), &mut ledger()).unwrap();
     (theory, certificate)
 }
 
@@ -255,7 +255,7 @@ fn an_uncertified_theory_is_refused_before_any_pass() {
 fn a_certificate_does_not_compose() {
     let parts = ["p x > r x y", "r x y > p y"];
     let (union, _) = stated(&parts, &[], &[]);
-    let refused = certify(&union, &[], &mut ledger());
+    let refused = certify(&union, &[], &mut Refusals::default(), &mut ledger());
     let part = Unsupported::Uncertified { rule: 0 };
     assert_eq!(refused, Err(part.into()));
     for part in parts {
@@ -283,7 +283,10 @@ fn constants_part_the_positions_of_a_slot() {
     assert!(terminating(&theory, &certificate).is_ok());
     let (theory, _) = stated(&["r x a > r y a, s x y"], &[], &[]);
     let part = Unsupported::Uncertified { rule: 0 };
-    assert_eq!(certify(&theory, &[], &mut ledger()), Err(part.into()));
+    assert_eq!(
+        certify(&theory, &[], &mut Refusals::default(), &mut ledger()),
+        Err(part.into())
+    );
 }
 
 /// INVARIANT: the kernel rereads every obligation of a certificate. Each
@@ -343,7 +346,10 @@ fn a_forged_certificate_is_refused() {
 fn a_witness_below_one_of_the_values_it_is_created_for_is_refused() {
     let (theory, _) = stated(&["p x, q y > t x y z, q z"], &[], &[]);
     let part = Unsupported::Uncertified { rule: 0 };
-    assert_eq!(certify(&theory, &[], &mut ledger()), Err(part.into()));
+    assert_eq!(
+        certify(&theory, &[], &mut Refusals::default(), &mut ledger()),
+        Err(part.into())
+    );
     let rule = &theory.rules()[0];
     let first = rule.body[0].relation;
     let mut listed: Vec<Rank> = Vec::new();
@@ -812,7 +818,7 @@ fn by_hand(
     let survey = theory.scope("survey").unwrap();
     let chase = Chase {
         question: Some(theory.terms().digest(goal).unwrap()),
-        certificate: certify(theory, &[survey], &mut ledger()).unwrap(),
+        certificate: certify(theory, &[survey], &mut Refusals::default(), &mut ledger()).unwrap(),
         witnesses: witnesses.iter().map(witness).collect(),
         quoted: [].into(),
         steps: steps.into(),

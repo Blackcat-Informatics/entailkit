@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     Argument, Block, BlockStep, Criterion, Evaluation, Information, Placeholder, Position,
-    PreparedTheory, Reach, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
+    PreparedTheory, Reach, Refusals, Sign, Support, TerminationCertificate, Uncertain, Unsupported,
 };
 
 /// A witness of the first rule reaches `r` and `s` and never `p`, because
@@ -36,7 +36,15 @@ pub(super) const MUTUAL: [&str; 2] = ["p x > r x y, p y", "r x y > r y x"];
 /// `None` for rules that no criterion covers.
 pub(super) fn criterion(rules: &[&str]) -> Option<Criterion> {
     let (theory, _) = stated(rules, &[], &[]);
-    match certify(&theory, &[], &mut ledger()) {
+    let mut refusals = Refusals::default();
+    let found = certify(&theory, &[], &mut refusals, &mut ledger());
+    // Each criterion before the one that covers the rules refused them.
+    let covering = found.as_ref().ok().map(TerminationCertificate::criterion);
+    let before = Criterion::ALL.into_iter();
+    let before = before.take_while(|&tried| Some(tried) != covering);
+    let refused = refusals.iter().map(|(refusing, _)| refusing);
+    assert!(refused.eq(before), "{rules:?} {refusals:?}");
+    match found {
         Ok(certificate) => {
             let checked = terminating(&theory, &certificate).unwrap();
             assert_eq!(checked.criterion(), certificate.criterion());
@@ -48,6 +56,35 @@ pub(super) fn criterion(rules: &[&str]) -> Option<Criterion> {
             None
         }
     }
+}
+
+/// INVARIANT: each criterion that refuses the rules is reported with a rule
+/// that it fails at itself. The three pairs of rules need the second, the
+/// third and the fourth criterion. A report that repeated the rule of
+/// another criterion would send its reader to a rule that the criterion
+/// covers.
+#[test]
+fn each_refusal_names_a_rule_of_its_own_criterion() {
+    let (theory, _) = stated(
+        &[
+            "a x > ra x y",
+            "ra x y, q y > a y",
+            "b x > rb x y, b y",
+            "rb x y > rb y x",
+            "c x > rc x y, rc y x, sc x y",
+            "rc x x > c x",
+        ],
+        &[],
+        &[],
+    );
+    let mut refusals = Refusals::default();
+    let found = certify(&theory, &[], &mut refusals, &mut ledger());
+    assert_eq!(
+        found.unwrap_err(),
+        Unsupported::Uncertified { rule: 2 }.into()
+    );
+    let rules = refusals.iter().map(|(_, rule)| rule);
+    assert!(rules.eq([0, 2, 4, 2, 2]), "{refusals:?}");
 }
 
 /// INVARIANT: a certificate names the first criterion that covers the
@@ -309,7 +346,7 @@ fn a_false_block_certifies_no_endless_chase() {
 /// certificate holds one block. The rules hold no constant.
 fn excused(rules: &[&str], block: Block) -> Uncertain {
     let (theory, _) = stated(rules, &[], &[]);
-    assert!(certify(&theory, &[], &mut ledger()).is_err());
+    assert!(certify(&theory, &[], &mut Refusals::default(), &mut ledger()).is_err());
     let mut everywhere = Vec::new();
     for atom in theory.rules().iter().flat_map(|rule| &rule.head) {
         for position in positions(&theory, atom) {
@@ -422,7 +459,7 @@ fn a_block_excuses_no_witness_of_another_rule() {
 fn a_block_excuses_no_other_rule_from_its_witness() {
     let rules = ["p x > r x y, p y, c y", "r x y > r y y", "c x > t x y, p y"];
     let (theory, _) = stated(&rules, &[], &[]);
-    assert!(certify(&theory, &[], &mut ledger()).is_err());
+    assert!(certify(&theory, &[], &mut Refusals::default(), &mut ledger()).is_err());
     let written = |rule: usize, atom: usize| positions(&theory, &theory.rules()[rule].head[atom]);
     let (near, member, chosen) = (written(0, 0), written(0, 1), written(0, 2));
     let far = written(2, 0);
@@ -689,7 +726,7 @@ fn a_reach_compares_each_position_once_with_a_place() {
         let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
         let (theory, _) = stated(&rules, &[], &[]);
         let mut spent = ledger();
-        let certificate = certify(&theory, &[], &mut spent).unwrap();
+        let certificate = certify(&theory, &[], &mut Refusals::default(), &mut spent).unwrap();
         assert_eq!(certificate.criterion(), Criterion::JointAcyclicity);
         spent.work().steps
     };
