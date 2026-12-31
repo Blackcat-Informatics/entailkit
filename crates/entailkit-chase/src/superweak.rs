@@ -13,7 +13,6 @@
 //! to them. A rule that copies a row writes an atom of its own variables, so
 //! what the first head atom said about equal operands is lost behind it.
 
-use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
@@ -69,26 +68,27 @@ pub(crate) fn argue(
     let read = |position: u32, rule, atoms, desk: &mut Desk<'_>| {
         occurrences(theory, (position, rule), atoms, desk)
     };
-    let analysis = Analysis::read(theory, read, desk)?;
+    let mut analysis = Analysis::read(theory, read, desk)?;
     let found = match analysis.reaches(None, desk)? {
         Ok(found) => found,
         Err(rule) => {
             refusals.record(Criterion::SuperWeakAcyclicity, rule);
-            drop(analysis);
+            analysis.end(desk);
             desk.memory.rewind(start, desk.meter);
             return Ok(None);
         }
     };
+    analysis.end(desk);
     // The list moves to a space of its own number.
     let listed = bytes_of::<Trace>(found.len()).saturating_mul(2);
     desk.memory.hold(listed, desk.meter)?;
     let mut traces = Vec::with_capacity(found.len());
     for found in found {
-        let number = found.places.values().map(BTreeSet::len).sum();
+        let number = found.places.len();
         let listed = bytes_of::<HeadPlace>(number).saturating_mul(2);
         desk.memory.hold(listed, desk.meter)?;
         let mut places = Vec::with_capacity(number);
-        places.extend(found.places.values().flatten().map(|held| held.place));
+        places.extend(found.places.iter().map(|held| held.place));
         places.sort_unstable();
         traces.push(Trace {
             rule: found.rule,
