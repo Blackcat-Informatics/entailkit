@@ -119,6 +119,7 @@ pub(super) fn answer(report: &Report) -> Report {
         completeness: report.completeness,
         preservation: report.preservation,
         information: report.information,
+        refusals: report.refusals,
         proof: report.proof.clone(),
         counterproof: report.counterproof.clone(),
         countermodel: report.countermodel.clone(),

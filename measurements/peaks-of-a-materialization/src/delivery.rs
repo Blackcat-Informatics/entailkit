@@ -11,7 +11,7 @@ use entailkit::{Cancellation, Charge, Digest, Quantity, Regime, Run, Stop};
 use entailkit_chase::{State, certify, chase};
 use entailkit_datalog::Materialization;
 use entailkit_entailment::Program;
-use entailkit_evidence::{Aside, Meter};
+use entailkit_evidence::{Aside, Meter, Refusals};
 use entailkit_kernel::{check_chase, check_closure, check_termination};
 use entailkit_session::Ledger;
 
@@ -135,7 +135,7 @@ pub(crate) fn delivery(
     let mut state = State::default();
     let _triples;
     if Program::creates_nodes(&theory) {
-        let certificate = certify(&theory, &premises, &mut meter)
+        let certificate = certify(&theory, &premises, &mut Refusals::default(), &mut meter)
             .map_err(|error| format!("certification failed: {error:?}"))?;
         let mut aside = Aside::new(&mut meter);
         check_termination(&theory, &premises, &certificate, &mut aside)?;

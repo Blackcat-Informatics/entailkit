@@ -10,7 +10,7 @@ use entailkit::{Amounts, Cancellation, Quantity, Regime, Run, Selection, Stop};
 use entailkit_chase::{State, certify, chase};
 use entailkit_datalog::{Halt, Materialization};
 use entailkit_entailment::Program;
-use entailkit_evidence::{Aside, Meter};
+use entailkit_evidence::{Aside, Meter, Refusals};
 use entailkit_ir::{PreparedTheory, compile};
 use entailkit_kernel::check_termination;
 use entailkit_relations::Records;
@@ -64,7 +64,7 @@ pub(crate) fn search(
         return Ok((ledger.levels().peak().of(Quantity::Memory), state.memory()));
     }
     let premises = Program::premises(&theory);
-    let certificate = certify(&theory, &premises, meter)
+    let certificate = certify(&theory, &premises, &mut Refusals::default(), meter)
         .map_err(|error| format!("certification failed: {error:?}"))?;
     check_termination(&theory, &premises, &certificate, &mut Aside::new(meter))?;
     let mut state = State::default();

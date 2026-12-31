@@ -63,6 +63,15 @@ pub enum Criterion {
 }
 
 impl Criterion {
+    /// Every criterion, in the order in which an analysis tries them.
+    pub const ALL: [Self; 5] = [
+        Self::WeakAcyclicity,
+        Self::JointAcyclicity,
+        Self::RestrictedJointAcyclicity,
+        Self::SuperWeakAcyclicity,
+        Self::ModelSummarizingAcyclicity,
+    ];
+
     /// The name of the criterion.
     #[must_use]
     pub const fn id(self) -> &'static str {
@@ -87,6 +96,27 @@ impl Criterion {
             | Self::SuperWeakAcyclicity
             | Self::ModelSummarizingAcyclicity => 1,
         }
+    }
+}
+
+/// The criteria that do not cover some rules, each with the rule it fails at.
+///
+/// A criterion that an analysis did not finish is absent, because it did
+/// not refuse the rules. A refusal does not show that a chase diverges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Refusals([Option<u32>; Criterion::ALL.len()]);
+
+impl Refusals {
+    /// Records that a criterion fails at the rule of a position.
+    pub const fn record(&mut self, criterion: Criterion, rule: u32) {
+        self.0[criterion as usize] = Some(rule);
+    }
+
+    /// Each criterion that refused the rules with the position of its rule,
+    /// in the order of [`Criterion::ALL`].
+    pub fn iter(&self) -> impl Iterator<Item = (Criterion, u32)> {
+        let rules = Criterion::ALL.into_iter().zip(self.0);
+        rules.filter_map(|(criterion, rule)| Some((criterion, rule?)))
     }
 }
 

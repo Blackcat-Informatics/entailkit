@@ -22,8 +22,8 @@ use alloc::vec::Vec;
 use entailkit_core::{Digest, Quantity, Scratch, bytes_of, listed};
 use entailkit_datalog::{Halt, Instance, Passes, Pattern};
 use entailkit_evidence::{
-    Argument, Mismatch, Summarized, SummaryTable, SummaryValue, Unsupported, Value,
-    witness_identity,
+    Argument, Criterion, Mismatch, Refusals, Summarized, SummaryTable, SummaryValue, Unsupported,
+    Value, witness_identity,
 };
 use entailkit_ir::{PreparedTheory, Sign, SignedAtom};
 use entailkit_relations::{Slot, Solutions};
@@ -41,10 +41,18 @@ type Node = (Sign, SymbolId);
 /// Rows that open a pass, each of the relation of an atom.
 type Rows<'r> = Vec<(&'r Pattern, Box<[u32]>)>;
 
-/// Argues from a summary of the rules that their chase ends.
-pub(crate) fn argue(theory: &PreparedTheory, desk: &mut Desk<'_>) -> Result<Argument, Halt> {
+/// Argues from a summary of the rules that their chase ends, or records the
+/// rule at which it does not show that.
+pub(crate) fn argue(
+    theory: &PreparedTheory,
+    refusals: &mut Refusals,
+    desk: &mut Desk<'_>,
+) -> Result<Argument, Halt> {
     let mut passes = Passes::default();
     let argument = summarized(theory, &mut passes, desk);
+    if let Err(Halt::Unsupported(Unsupported::Uncertified { rule })) = argument {
+        refusals.record(Criterion::ModelSummarizingAcyclicity, rule);
+    }
     desk.meter.release(Quantity::Facts, passes.facts());
     desk.meter.release(Quantity::Memory, passes.memory());
     argument

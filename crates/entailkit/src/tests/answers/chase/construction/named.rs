@@ -14,7 +14,7 @@ use super::super::super::recursion::resumed;
 use super::super::super::{capped, engine, refused};
 use super::super::rows;
 use super::*;
-use crate::{Body, ChaseFault, Evidence, Mismatch, TermRef};
+use crate::{Body, ChaseFault, Evidence, Mismatch, Refusals, TermRef};
 
 /// States that a constant names a triple term of the input.
 fn name(text: &mut Text, name: &str, term: &str) {
@@ -227,7 +227,7 @@ fn a_triple_term_is_never_a_witness() {
     let state = &mut State::default();
     let meter = &mut ledger();
     let survey = [held.theory.scope("survey").unwrap()];
-    let certificate = certify(&held.theory, &survey, meter).unwrap();
+    let certificate = certify(&held.theory, &survey, &mut Refusals::default(), meter).unwrap();
     let found = chase(&held.theory, None, &survey, &certificate, state, meter).unwrap();
     let kept = state.memory() + found.memory() + certificate.memory();
     let kept = kept + entailkit_session::CONTROL;
