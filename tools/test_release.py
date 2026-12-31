@@ -97,6 +97,9 @@ class ReleaseIdentity(unittest.TestCase):
             release.release(self.root, publish=True)
         self.write("CHANGELOG.md", "# Changelog\n\n## 1.2.3\n")
         self.assertEqual(release.release(self.root, publish=True), "1.2.3")
+        self.write("CHANGELOG.md", "# Changelog\n\n## 1.2.3\n\n## Unreleased\n")
+        with self.assertRaisesRegex(SystemExit, "## Unreleased"):
+            release.release(self.root, publish=True)
 
     def test_unreleased_changes_stand_directly_above_the_version_and_once(self):
         for headings in ("## Unreleased\n\n## 1.2.2", "## Unreleased\n\n## Unreleased\n\n## 1.2.3",

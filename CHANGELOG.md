@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+- `entailkit-core`: a match on `Domain` needs a wildcard arm. The variants
+  `Schema` and `Admission` are new.
 - `entailkit-chase`: `certify` takes `&mut Refusals` before the meter.
 - `entailkit`: a struct literal of `Report` needs the field `refusals`. It
   holds each termination criterion that refused the rules, with the rule it
@@ -19,9 +21,10 @@
   `Chase::witness_naming` is new. Every identity keeps its value.
 - `entailkit-entailment`: `Profile::D`, `Profile::OwlRl` and
   `Profile::OwlRlDomain` state what is known of the value of a literal once
-  for each kind of value and each digit of a number, in place of once for each
-  literal. The entailed triples and the refusals stay the same. A run takes less
-  memory, its step counts differ, and the count of conclusions can move between
+  for each kind of value, in place of once for each literal. The two OWL RL
+  profiles state each digit of a number once. The entailed triples and the
+  refusals stay the same. A run over many literals takes less memory, the step
+  counts differ, and the count of conclusions can move between
   two rules that conclude the same row. `Profile::identity` gives a new value
   for these three profiles, and their snapshot and closure identities differ
   from those of 0.2.0. The other profiles keep their identities.

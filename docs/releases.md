@@ -46,6 +46,7 @@ attests or uploads anything.
 
 - **Source** – The run starts from the tag `v<version>`, and the tagged
   commit is on `main`.
+- **Changelog** – `CHANGELOG.md` has no `## Unreleased` heading.
 - **CI** – The latest [Rust workflow](../.github/workflows/rust.yml) run
   for the push of that commit to `main` succeeded. Both `Portable checks
   and release tests` and `Build with the minimum supported Rust version`
