@@ -206,8 +206,10 @@ Both literal objects are distinct strings. The [generator](src/graph.rs)
 uses the same SplitMix selection from seed 42 for department parents
 and then for employees' departments. It restarts for each size.
 
-Grant the engine 1 GiB of accounted memory. Limit the process address
-space to 6 GiB including the caller's typed input. Keep the other
+Grant the engine 1 GiB of accounted memory, and limit the process address
+space to 6 GiB including the caller's typed input. Repeat 1,019,572 triples
+under 16 GiB with an address space of 14 GiB. That grant asks for a
+checked closure at or under 16,850 bytes per input triple. Keep the other
 ceilings open. Use the same comparison, probes and interruption as
 for RDF and RDFS. The retained store here is the Datalog materialization
 at the evidence boundary. The row store gives strings their own ids
@@ -220,33 +222,44 @@ process high water mark. There is no final store, warm start or ratio.
 set -eu
 RUSTFLAGS="-Dwarnings" cargo build --release --locked
 program=target/release/peaks-of-a-materialization
-for n in 1024 1019572 10000000
+for n in 1024 16384 1019572 10000000
 do
     prlimit --as=6442450944 -- "$program" owl-rl "$n" 1073741824
 done
+prlimit --as=15032385536 -- "$program" owl-rl 1019572 17179869184
 ```
 
 The [enterprise measurements](owl.txt) have SHA-256
-`98af2131c0f8d1192894ddd3a81b5e72d0239b2715ff747e134952cd75ca0b02`.
+`4c6fb8d1412c309687da26772e0660f95db81f5814af61e6ab7c25d89665d8f3`.
 The engine and measurement use commit
-`feee10c3d0947ff42beffb66daebcb16342328b5` on the same host
+`a94f008b7f1be3211c4893e48453dc71808dd556` on the same host
 and compiler as the RDF study.
 
-| Input triples | Employees | Cold outcome | Peak held (bytes) | Request at stop (bytes) | Process peak (KiB) |
-| ---: | ---: | --- | ---: | ---: | ---: |
-| 1,024 | 219 | Checked | 40,251,596 | — | 41,540 |
-| 1,019,572 | 254,856 | Reading limit | 980,811,671 | 1,091,980,012 | 958,904 |
-| 10,000,000 | 2,499,963 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,527,104 |
+| Input triples | Employees | Grant (GiB) | Cold outcome | Peak held (bytes) | Request at stop (bytes) | Process peak (KiB) |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| 1,024 | 219 | 1 | Checked | 8,945,805 | — | 14,488 |
+| 16,384 | 4,059 | 1 | Checked | 134,573,817 | — | 156,364 |
+| 1,019,572 | 254,856 | 1 | Reading limit | 981,140,719 | 1,096,796,978 | 963,348 |
+| 10,000,000 | 2,499,963 | 1 | Reading limit | 1,025,434,579 | 1,193,206,739 | 2,526,728 |
+| 1,019,572 | 254,856 | 16 | Checked | 8,448,842,178 | — | 8,791,400 |
 
-Both large cases return incomplete with a continuation, zero search
-facts and no triples or certificate. They remain unqualified for
-the peak comparison. Both processes exit normally. The process
+Both large cases under 1 GiB return incomplete with a continuation, zero
+search facts and no triples or certificate. They remain unqualified for
+the peak comparison. Every process exits normally. The process
 peak includes input storage outside the engine's grant.
 
-The control closes to 1,421 RDF triples. The cold and warm results
-agree and the resumed search takes zero steps. Each peak first occurs
-in evidence at 40,251,596 bytes. That is 3,390.46 times the 11,872
-row bytes and 4.54 times the 8,859,200 bytes of retained state. All
-four comparisons exceed the factor of 1.5. Constructing the output
-begins at 30,209,611 bytes and adds 697,943. Naming the certificate
-begins at 30,473,699 and adds 185,936.
+In each checked case the cold and warm results agree and the resumed
+search takes zero steps. Each peak first occurs in checking, and the cold
+and warm peaks are equal.
+
+| Input triples | RDF triples | Peak facts | Peak per input triple (bytes) | Row store (bytes) | Peak over rows | Retained state (bytes) | Peak over state |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 1,421 | 6,244 | 8,736 | 11,872 | 753.52 | 1,831,988 | 4.88 |
+| 16,384 | 20,621 | 106,820 | 8,214 | 149,331 | 901.18 | 31,491,270 | 4.27 |
+| 1,019,572 | 1,274,606 | 6,636,886 | 8,287 | 16,135,822 | 523.61 | 1,997,120,996 | 4.23 |
+
+All comparisons exceed the factor of 1.5. The largest case is within its
+bound of 16,850 bytes per input triple. Its cold run takes 276 seconds in
+one observation. Constructing its output begins at 6,500,790,826 bytes and
+adds 707,144,957. Naming the certificate begins at 6,769,228,226 and
+adds 53,096,320.

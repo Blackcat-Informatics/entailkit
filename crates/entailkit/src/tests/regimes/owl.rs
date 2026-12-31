@@ -175,6 +175,95 @@ fn a_functional_property_cannot_identify_distinct_values() {
     ));
 }
 
+/// The numbers of sixteen values have two digits of two bits. Each pair
+/// below differs in one digit alone, and each direction of its equality
+/// needs a rule of its own. A second spelling of a value has its number.
+#[test]
+fn a_difference_in_either_digit_is_found_in_both_directions() {
+    let words: Vec<_> = (10..26).map(|i| i.to_string()).collect();
+    let mut graph = alloc::vec![iri("functional", TYPE, FUNCTIONAL)];
+    graph.extend(words.iter().map(|word| stated(Datatype::Integer, word)));
+    let equated = |other| {
+        let mut graph = graph.clone();
+        for word in ["10", other] {
+            graph.push(Triple {
+                predicate: "functional",
+                ..stated(Datatype::Integer, word)
+            });
+        }
+        let done = run(Profile::OwlRl, &graph);
+        let clash = done.report.clash.as_ref().map(|clash| clash.rule);
+        let found = fired(&done);
+        let found = found.iter().find(|&&(rule, _)| rule == Rule::DtDiff);
+        (clash, found.map_or(0, |&(_, count)| count))
+    };
+    for (digit, other) in [("low", "11"), ("low", "12"), ("high", "14"), ("high", "18")] {
+        assert_eq!(equated(other), (Some(Rule::EqDiff1), 2), "{digit} {other}");
+    }
+    assert_eq!(equated("010"), (None, 0));
+}
+
+/// The name tests cover ASCII, so `π` has an unknown membership in
+/// `xsd:Name`, and so has `π x`. `a b` lies outside it, with the same known
+/// memberships as `π x`, so a kind must hold what its values lie outside.
+#[test]
+fn an_unknown_membership_refuses_nothing() {
+    let typed = |word| Triple {
+        predicate: "typed",
+        ..stated(Datatype::String, word)
+    };
+    let range = iri("typed", RANGE, Datatype::Name.iri());
+    let other = stated(Datatype::String, "a b");
+    for (word, refused) in [("π", None), ("π x", None), ("c d", Some(Rule::DtNotType))] {
+        let clash = run(Profile::OwlRl, &[other, range, typed(word)])
+            .report
+            .clash;
+        assert_eq!(clash.map(|clash| clash.rule), refused, "{word}");
+    }
+}
+
+/// The digits of a value follow the names of the terms and not the order in
+/// which the graph gives them.
+#[test]
+fn the_closure_of_several_values_ignores_the_order_of_the_graph() {
+    let words = ["12", "3", "045", "45", "7"];
+    let mut graph = words.map(|word| stated(Datatype::Integer, word));
+    let forward = run(Profile::OwlRl, &graph).report.closure;
+    graph.reverse();
+    assert_eq!(run(Profile::OwlRl, &graph).report.closure, forward);
+}
+
+/// Values of several kinds stand in one graph. Each is refused by a range
+/// that its own kind lies outside, and by none that it belongs to.
+#[test]
+fn a_literal_is_refused_by_what_its_own_kind_lies_outside() {
+    use Datatype as D;
+    let cases = [
+        (D::String, "cat", D::String, D::Integer),
+        (D::Integer, "1", D::Decimal, D::NegativeInteger),
+        (D::Integer, "-1", D::NegativeInteger, D::NonNegativeInteger),
+        (D::Double, "1", D::Double, D::Float),
+        (D::Boolean, "true", D::Boolean, D::String),
+    ];
+    let values = cases.map(|(datatype, word, ..)| stated(datatype, word));
+    for (value, (.., within, outside)) in values.into_iter().zip(cases) {
+        for (range, refused) in [(within, None), (outside, Some(Rule::DtNotType))] {
+            let mut graph = values.to_vec();
+            graph.push(iri("typed", RANGE, range.iri()));
+            graph.push(Triple {
+                predicate: "typed",
+                ..value
+            });
+            let clash = run(Profile::OwlRl, &graph).report.clash;
+            assert_eq!(
+                clash.map(|clash| clash.rule),
+                refused,
+                "{value:?} {range:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_empty_violation_table_is_required_evidence() {
     let mut certificate = run(Profile::OwlRl, &[]).certificate.unwrap();

@@ -136,7 +136,7 @@ impl Law {
 
 pub(super) fn identify<S: KeySink>(key: &mut KeyWriter<S>) {
     key.text(super::SPECIFICATION)
-        .text("rl-value-bits-v1")
+        .text("rl-value-digits-v1")
         .uint(LAWS.len() as u64);
     for law in LAWS {
         key.text(law.rule.map_or("", Rule::id))
@@ -859,13 +859,17 @@ pub(crate) const LAWS: &[Law] = &[
         ]
     ),
     // Table 8. Type and representative rules are shared with D. Compare
-    // value bits only after equality has bound both literals.
+    // digits only after equality has bound both literals. Two numbers
+    // differ exactly when their high or their low digits differ, and two
+    // digits differ exactly when some bit does.
     infer(
         Rule::DtDiff,
         &[
             triple(&[A, SAME, B]),
-            mark(Relation::Zero, &[A, C]),
-            mark(Relation::One, &[B, C]),
+            mark(Relation::Digits, &[A, C, D]),
+            mark(Relation::Digits, &[B, E, F]),
+            mark(Relation::Zero, &[C, G]),
+            mark(Relation::One, &[E, G]),
         ],
         triple(&[A, owl!("differentFrom"), B]),
     ),
@@ -873,15 +877,43 @@ pub(crate) const LAWS: &[Law] = &[
         Rule::DtDiff,
         &[
             triple(&[A, SAME, B]),
-            mark(Relation::One, &[A, C]),
-            mark(Relation::Zero, &[B, C]),
+            mark(Relation::Digits, &[A, C, D]),
+            mark(Relation::Digits, &[B, E, F]),
+            mark(Relation::One, &[C, G]),
+            mark(Relation::Zero, &[E, G]),
+        ],
+        triple(&[A, owl!("differentFrom"), B]),
+    ),
+    infer(
+        Rule::DtDiff,
+        &[
+            triple(&[A, SAME, B]),
+            mark(Relation::Digits, &[A, C, D]),
+            mark(Relation::Digits, &[B, E, F]),
+            mark(Relation::Zero, &[D, G]),
+            mark(Relation::One, &[F, G]),
+        ],
+        triple(&[A, owl!("differentFrom"), B]),
+    ),
+    infer(
+        Rule::DtDiff,
+        &[
+            triple(&[A, SAME, B]),
+            mark(Relation::Digits, &[A, C, D]),
+            mark(Relation::Digits, &[B, E, F]),
+            mark(Relation::One, &[D, G]),
+            mark(Relation::Zero, &[F, G]),
         ],
         triple(&[A, owl!("differentFrom"), B]),
     ),
     refuse!(
         DtNotType,
         "dt-not-type",
-        &[triple(&[A, TYPE, B]), mark(Relation::Nonmember, &[A, B])]
+        &[
+            triple(&[A, TYPE, B]),
+            mark(Relation::Kind, &[A, C]),
+            mark(Relation::KindOutside, &[C, B])
+        ]
     ),
     // Table 9. Schema vocabulary.
     infer(

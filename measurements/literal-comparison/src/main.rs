@@ -148,7 +148,7 @@ fn validate_output(
         return Err("missing input".into());
     }
     if result.report.profile == Profile::D
-        && (rows != 7 * count + 32 || triples.len() != count + 32)
+        && (rows != 6 * count + 34 || triples.len() != count + 32)
     {
         return Err("wrong D closure size".into());
     }

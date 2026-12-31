@@ -169,8 +169,9 @@ fn distinct_terms_share_only_their_data_value() {
     assert_eq!(resumed.triples, whole.triples);
 }
 
-/// Every distinct double supplies one assertion, three value premises
-/// and their three conclusions. The fixed map contributes 32 more rows.
+/// Every distinct double supplies one assertion, its kind, its
+/// representative and three conclusions. The fixed map contributes 32 more
+/// rows, and the one kind of all the doubles has two memberships.
 /// A pass over every pair would also break the work bound.
 #[test]
 fn distinct_values_keep_rows_and_steps_linear() {
@@ -189,7 +190,7 @@ fn distinct_values_keep_rows_and_steps_linear() {
             .iter()
             .map(|t| t.rows.len())
             .sum();
-        assert_eq!(rows, 32 + 7 * n);
+        assert_eq!(rows, 32 + 2 + 6 * n);
         assert_eq!(done.report.datatypes.unwrap().classes, n as u64);
         let steps = done.report.run.unwrap().spend.total();
         if let Some(before) = previous {
