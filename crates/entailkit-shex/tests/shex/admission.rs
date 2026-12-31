@@ -429,6 +429,38 @@ fn a_negated_nested_shape_on_a_cycle_through_a_reference_names_the_inclusion() {
     );
 }
 
+#[test]
+fn a_negated_step_and_an_inclusion_on_one_cycle_are_refused_on_different_edges() {
+    // `a` is `{ &t }`; `b` negates `a` in its `q` constraint; `t` is `:p b`.
+    // The negated step `b -> a` and the inclusion `a -> b` through `t` lie on
+    // one cycle, so the cycle is refused although no edge holds both.
+    let mut builder = Schema::builder();
+    let root = builder.declare("root").unwrap();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("t".into()))
+        .unwrap();
+    let inner = shape(&mut builder, &[], inclusion);
+    let negated = builder.expr(ShapeExpr::Not(inner)).unwrap();
+    let q_arc = arc(&mut builder, "q", Some(negated));
+    let outer = shape(&mut builder, &[], q_arc);
+    let labelled = builder
+        .triple(
+            Some("t"),
+            TripleExpr::Constraint {
+                inverse: false,
+                predicate: "p".into(),
+                value: Some(outer),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let definition = shape(&mut builder, &[], labelled);
+    builder.define(root, definition).unwrap();
+    assert!(
+        violations(&builder.finish()).contains(&StructureError::NegatedInclusionCycle("t".into()))
+    );
+}
+
 /// Whether admission under an account of `steps` stops on the account.
 fn stopped_by_steps(schema: &Schema, steps: u64) -> bool {
     let refusal = Request::default().admit(schema, &mut bounded(steps, u64::MAX));
