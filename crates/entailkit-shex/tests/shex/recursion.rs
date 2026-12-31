@@ -8,12 +8,13 @@ use entailkit_evidence::Stop;
 use entailkit_rdf::{Term, Triple};
 use entailkit_session::{Cancellation, Ledger};
 use entailkit_shex::{
-    Exclusion, Fault, Finding, Graph, Inert, Member, NodeConstraint, Reason, Request, Schema,
-    Selector, ShapeExpr, Space,
+    Action, Actions, Exclusion, Fault, Finding, Graph, Inert, Interrupted, Member, NodeConstraint,
+    Occasion, Reason, Request, Schema, Selector, Shape, ShapeExpr, Space,
 };
 
 use super::support::{
-    admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape, single,
+    action, admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape,
+    single,
 };
 
 /// The shape `s`: each `p` leads to a node with the shape again, and `q`
@@ -310,4 +311,39 @@ fn a_cancelled_host_gets_no_verdict() {
     let map = [(Term::Iri("n"), Selector::Shape("s"))];
     let stopped = plan.validate(&graph(&[]), &map, &mut Inert, &mut account);
     assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
+}
+
+#[test]
+fn a_cancellation_during_an_action_is_no_verdict_and_gives_back_memory() {
+    /// Cancels the account the first time that an action runs.
+    struct CancelOnFirst(Cancellation);
+
+    impl Actions for CancelOnFirst {
+        fn run(&mut self, _: &Action, _: &Occasion<'_>) -> Result<bool, Interrupted> {
+            self.0.cancel();
+            Ok(true)
+        }
+    }
+
+    let schema = single(|builder| {
+        let part = arc(builder, "p", None);
+        let any = repeat(builder, part, 0, None);
+        let shape = Shape {
+            expression: Some(any),
+            actions: [action("cancel")].into(),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    });
+    let plan = admitted(&schema).unwrap();
+    let triples = [("n", "p", "a"), ("n", "p", "b")];
+    let graph = graph(&triples);
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let cancellation = Cancellation::new();
+    let mut account = Ledger::new(u64::MAX, Amounts::UNBOUNDED, &cancellation);
+    let before = account.levels().held().of(Quantity::Memory);
+    let mut host = CancelOnFirst(cancellation.clone());
+    let stopped = plan.validate(&graph, &map, &mut host, &mut account);
+    assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
+    assert_eq!(account.levels().held().of(Quantity::Memory), before);
 }
