@@ -4,17 +4,16 @@
 //! The evidence of a completed chase, and the obligations of its check.
 
 use alloc::boxed::Box;
-use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::{Digest, Domain, KeyWriter};
+use entailkit_core::{Digest, Domain, KeyWriter, listed};
 use entailkit_ir::{PreparedTheory, Sign};
 use entailkit_terms::{SymbolId, TermId};
 use thin_rust_error::{ErrorValue, StructuredError};
 
 use crate::certificate::TerminationCertificate;
-use crate::identity::{VERSION, at, content, set};
+use crate::identity::{Key, VERSION, at, content, ordered, set};
 use crate::mismatch::Mismatch;
 use crate::proof::proof_size;
 
@@ -453,20 +452,21 @@ impl Chase {
     /// Returns the [`Mismatch`] of the first part that has no identity in
     /// `theory`, as [`Evidence::identity`](crate::Evidence::identity) does.
     pub fn identity(&self, theory: &PreparedTheory) -> Result<Digest, Mismatch> {
-        let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+        let mut key = KeyWriter::digesting(Domain::Evidence, VERSION);
         match &self.question {
             Some(question) => key.uint(ASKED).digest(&theory.snapshot()).digest(question),
             None => key.uint(UNASKED).digest(&theory.snapshot()),
         };
         self.certificate.write(theory, &mut key)?;
         let named = self.named(theory)?;
-        set(&named.witnesses.iter().copied().collect(), &mut key);
-        set(&named.steps(&self.steps)?, &mut key);
+        // The steps and the rows read the witnesses by their positions.
+        set(named.witnesses.clone(), &mut key);
+        set(named.steps(&self.steps)?, &mut key);
         named.tables(&self.tables, &mut key)?;
         if !named.quoted.is_empty() {
-            set(&named.quoted.iter().copied().collect(), &mut key);
+            set(named.quoted, &mut key);
         }
-        Ok(key.finish().digest())
+        Ok(key.sum())
     }
 
     /// The [`witness_identity`] of each witness, in the order of the list.
@@ -493,7 +493,8 @@ impl Chase {
         for (position, witness) in (0_u32..).zip(&self.witnesses) {
             let fault = ChaseFault::Witness { witness: position };
             let rule = at(theory.rules(), witness.rule, fault.into())?;
-            let frontier = named.values(&witness.frontier, fault.into())?;
+            let frontier = witness.frontier.iter();
+            let frontier = listed(frontier.map(|value| named.value(value, fault.into())))?;
             let identity = witness_identity(&rule.identity, witness.variable, &frontier);
             named.witnesses.push(identity);
             named.build(&self.quoted)?;
@@ -505,9 +506,6 @@ impl Chase {
         Ok(named)
     }
 }
-
-/// The content of the rows of one signed relation, each with its pass.
-type Contents = BTreeSet<(Vec<Digest>, u32)>;
 
 /// The theory with the identity of each witness read so far.
 struct Named<'a> {
@@ -533,29 +531,29 @@ impl Named<'_> {
             if !ready {
                 break;
             }
-            let parts = self.values(parts, Mismatch::Foreign)?;
-            let parts = <[Digest; 3]>::try_from(parts).map_err(|_parts| Mismatch::Length)?;
+            let [subject, predicate, object] = parts;
+            let part = |value| self.value(value, Mismatch::Foreign);
+            let parts = [part(subject)?, part(predicate)?, part(object)?];
             self.quoted.push(quoted_identity(&parts));
         }
         Ok(())
     }
 
-    fn values(&self, values: &[Value], fault: Mismatch) -> Result<Vec<Digest>, Mismatch> {
-        let identity = |value: &Value| match *value {
+    fn value(&self, value: &Value, fault: Mismatch) -> Result<Digest, Mismatch> {
+        match *value {
             Value::Constant(term) => content(self.theory, term, fault),
             Value::Witness(witness) => at(&self.witnesses, witness, fault).copied(),
             Value::Quoted(quoted) => at(&self.quoted, quoted, fault).copied(),
-        };
-        values.iter().map(identity).collect()
+        }
     }
 
     /// The digest of each step, which covers the digests of the steps it
     /// rests on.
-    fn steps(&self, steps: &[ChaseStep]) -> Result<BTreeSet<Digest>, Mismatch> {
+    fn steps(&self, steps: &[ChaseStep]) -> Result<Vec<Digest>, Mismatch> {
         let mut digests: Vec<Digest> = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             let position = u32::try_from(index).map_err(|_overflow| Mismatch::Length)?;
-            let mut key = KeyWriter::new(Domain::Evidence, VERSION);
+            let mut key = KeyWriter::digesting(Domain::Evidence, VERSION);
             match step {
                 ChaseStep::Claim(claim) => {
                     let missing = Mismatch::Claim { step: position };
@@ -593,9 +591,9 @@ impl Named<'_> {
                     key.uint(u64::from(*atom));
                 }
             }
-            digests.push(key.finish().digest());
+            digests.push(key.sum());
         }
-        Ok(digests.into_iter().collect())
+        Ok(digests)
     }
 
     /// Appends the rule of a step, its substitution and its premises.
@@ -604,15 +602,13 @@ impl Named<'_> {
         step: u32,
         (rule, substitution, premises): (u32, &[Value], &[u32]),
         earlier: &[Digest],
-        key: &mut KeyWriter,
+        key: &mut Key,
     ) -> Result<(), Mismatch> {
         let law = at(self.theory.rules(), rule, Mismatch::Rule { step })?;
         key.digest(&law.identity).uint(substitution.len() as u64);
         for (variable, value) in (0_u32..).zip(substitution) {
             let open = Mismatch::Value { step, variable };
-            for digest in self.values(core::slice::from_ref(value), open)? {
-                key.digest(&digest);
-            }
+            key.digest(&self.value(value, open)?);
         }
         key.uint(premises.len() as u64);
         for (port, &premise) in (0_u32..).zip(premises) {
@@ -623,8 +619,8 @@ impl Named<'_> {
 
     /// Appends the rows of each signed relation that has one, in the order
     /// of their content.
-    fn tables(&self, listed: &[ChaseTable], key: &mut KeyWriter) -> Result<(), Mismatch> {
-        let mut tables: BTreeMap<(Sign, Digest), Contents> = BTreeMap::new();
+    fn tables(&self, listed: &[ChaseTable], key: &mut Key) -> Result<(), Mismatch> {
+        let mut tables = Vec::with_capacity(listed.len());
         for (table, stated) in (0_u32..).zip(listed) {
             let relation = self.theory.terms().symbol_digest(stated.relation);
             let relation = relation.map_err(|_error| Mismatch::Foreign)?;
@@ -635,22 +631,27 @@ impl Named<'_> {
                     row,
                     operand,
                 };
-                let values = self.values(&held.values, open)?;
-                let rows = tables.entry((stated.sign, relation)).or_default();
-                rows.insert((values, held.pass));
-            }
-        }
-        key.uint(tables.len() as u64);
-        for ((sign, relation), rows) in &tables {
-            key.uint(u64::from(*sign == Sign::Negative));
-            key.digest(relation).uint(rows.len() as u64);
-            for (values, pass) in rows {
-                key.uint(u64::from(*pass)).uint(values.len() as u64);
-                for value in values {
-                    key.digest(value);
+                for value in &held.values {
+                    self.value(value, open)?;
                 }
             }
+            if !stated.rows.is_empty() {
+                tables.push((stated.sign, relation, &*stated.rows));
+            }
         }
-        Ok(())
+        let digest = |value: &Value| self.value(value, Mismatch::Foreign).ok();
+        let order = |left: &ChaseRow, right: &ChaseRow| {
+            let values = left.values.iter().map(digest);
+            let values = values.cmp(right.values.iter().map(digest));
+            values.then_with(|| left.pass.cmp(&right.pass))
+        };
+        ordered(tables, order, key, |row, key| {
+            key.uint(u64::from(row.pass));
+            key.uint(row.values.len() as u64);
+            for value in &row.values {
+                key.digest(&self.value(value, Mismatch::Foreign)?);
+            }
+            Ok(())
+        })
     }
 }

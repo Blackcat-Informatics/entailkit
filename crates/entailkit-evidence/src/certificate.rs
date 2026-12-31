@@ -4,16 +4,15 @@
 //! The certificate that a chase ends, and the obligations of its check.
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use entailkit_core::{Digest, Domain, KeyWriter};
+use entailkit_core::{Digest, Domain, KeyWriter, listed};
 use entailkit_ir::{PreparedTheory, Rule, ScopeId, Sign};
 use entailkit_terms::{SymbolId, TermId};
 use thin_rust_error::StructuredError;
 
-use crate::identity::{VERSION, at, content, set};
+use crate::identity::{Key, VERSION, at, content, set};
 use crate::mismatch::Mismatch;
 
 /// The field that opens the key of each part of a certificate.
@@ -352,11 +351,11 @@ pub fn source_identity(
     scopes: impl IntoIterator<Item = ScopeId>,
 ) -> Result<Digest, Mismatch> {
     let scopes = scopes.into_iter().map(|scope| theory.scope_digest(scope));
-    let scopes: Result<BTreeSet<Digest>, _> = scopes.collect();
-    let mut key = KeyWriter::new(Domain::Source, VERSION);
+    let scopes: Result<Vec<Digest>, _> = scopes.collect();
+    let mut key = KeyWriter::digesting(Domain::Source, VERSION);
     key.digest(&theory.snapshot());
-    set(&scopes.map_err(|_error| Mismatch::Foreign)?, &mut key);
-    Ok(key.finish().digest())
+    set(scopes.map_err(|_error| Mismatch::Foreign)?, &mut key);
+    Ok(key.sum())
 }
 
 /// A proposal that the chase of the rules of a theory ends under one
@@ -432,11 +431,7 @@ impl TerminationCertificate {
     }
 
     /// Appends the content of the certificate to a key, each list as a set.
-    pub(crate) fn write(
-        &self,
-        theory: &PreparedTheory,
-        key: &mut KeyWriter,
-    ) -> Result<(), Mismatch> {
+    pub(crate) fn write(&self, theory: &PreparedTheory, key: &mut Key) -> Result<(), Mismatch> {
         key.text(self.criterion().id());
         key.uint(u64::from(self.law));
         key.digest(&self.program);
@@ -448,19 +443,19 @@ impl TerminationCertificate {
                     let mut entry = opened(RANK);
                     place(theory, &rank.position, &mut entry)?;
                     entry.uint(u64::from(rank.rank));
-                    Ok(entry.finish().digest())
+                    Ok(entry.sum())
                 };
-                set(&digests(ranks, rank)?, key);
+                set(digests(ranks, rank)?, key);
             }
             Argument::Joint(reaches) => {
-                set(&digests(reaches, |reach| reached(theory, reach))?, key);
+                set(digests(reaches, |reach| reached(theory, reach))?, key);
             }
             Argument::Restricted { reaches, blocks } => {
-                set(&digests(reaches, |reach| reached(theory, reach))?, key);
-                set(&digests(blocks, |block| blocked(theory, block))?, key);
+                set(digests(reaches, |reach| reached(theory, reach))?, key);
+                set(digests(blocks, |block| blocked(theory, block))?, key);
             }
             Argument::SuperWeak(traces) => {
-                set(&digests(traces, |trace| traced(theory, trace))?, key);
+                set(digests(traces, |trace| traced(theory, trace))?, key);
             }
             Argument::Summary { witnesses, tables } => {
                 let created = |held: &Summarized| {
@@ -468,14 +463,15 @@ impl TerminationCertificate {
                     entry.digest(&named(theory, held.rule)?.identity);
                     entry.uint(u64::from(held.variable));
                     entry.uint(u64::from(held.rank));
-                    Ok(entry.finish().digest())
+                    Ok(entry.sum())
                 };
-                set(&digests(witnesses, created)?, key);
-                let mut rows = BTreeSet::new();
+                set(digests(witnesses, created)?, key);
+                let number = tables.iter().map(|table| table.rows.len()).sum();
+                let mut rows = Vec::with_capacity(number);
                 for table in tables {
-                    rows.extend(summary(theory, witnesses, table)?);
+                    summary(theory, witnesses, table, &mut rows)?;
                 }
-                set(&rows, key);
+                set(rows, key);
             }
         }
         Ok(())
@@ -483,26 +479,22 @@ impl TerminationCertificate {
 }
 
 /// A key of a part of a certificate.
-fn opened(field: u64) -> KeyWriter {
-    let mut entry = KeyWriter::new(Domain::Evidence, VERSION);
+fn opened(field: u64) -> Key {
+    let mut entry = KeyWriter::digesting(Domain::Evidence, VERSION);
     entry.uint(field);
     entry
 }
 
-/// The digests of the entries of a list, as a set.
+/// The digests of the entries of a list.
 fn digests<T>(
     entries: &[T],
     digest: impl FnMut(&T) -> Result<Digest, Mismatch>,
-) -> Result<BTreeSet<Digest>, Mismatch> {
-    entries.iter().map(digest).collect()
+) -> Result<Vec<Digest>, Mismatch> {
+    listed(entries.iter().map(digest))
 }
 
 /// Appends the content of a position.
-fn place(
-    theory: &PreparedTheory,
-    position: &Position,
-    entry: &mut KeyWriter,
-) -> Result<(), Mismatch> {
+fn place(theory: &PreparedTheory, position: &Position, entry: &mut Key) -> Result<(), Mismatch> {
     let relation = theory.terms().symbol_digest(position.relation);
     entry.uint(u64::from(position.sign == Sign::Negative));
     entry.digest(&relation.map_err(|_error| Mismatch::Foreign)?);
@@ -531,10 +523,10 @@ fn reached(theory: &PreparedTheory, reach: &Reach) -> Result<Digest, Mismatch> {
     let position = |position: &Position| {
         let mut entry = opened(PLACE);
         place(theory, position, &mut entry)?;
-        Ok(entry.finish().digest())
+        Ok(entry.sum())
     };
-    set(&digests(&reach.positions, position)?, &mut entry);
-    Ok(entry.finish().digest())
+    set(digests(&reach.positions, position)?, &mut entry);
+    Ok(entry.sum())
 }
 
 /// The digest of a trace.
@@ -548,21 +540,22 @@ fn traced(theory: &PreparedTheory, trace: &Trace) -> Result<Digest, Mismatch> {
         entry.digest(&named(theory, place.rule)?.identity);
         entry.uint(u64::from(place.atom));
         entry.uint(u64::from(place.slot));
-        Ok(entry.finish().digest())
+        Ok(entry.sum())
     };
-    set(&digests(&trace.places, written)?, &mut entry);
-    Ok(entry.finish().digest())
+    set(digests(&trace.places, written)?, &mut entry);
+    Ok(entry.sum())
 }
 
-/// The digests of the rows of a table of a summary.
+/// Lists the digests of the rows of a table of a summary.
 fn summary(
     theory: &PreparedTheory,
     witnesses: &[Summarized],
     table: &SummaryTable,
-) -> Result<BTreeSet<Digest>, Mismatch> {
+    rows: &mut Vec<Digest>,
+) -> Result<(), Mismatch> {
     let relation = theory.terms().symbol_digest(table.relation);
     let relation = relation.map_err(|_error| Mismatch::Foreign)?;
-    digests(&table.rows, |row| {
+    for row in &table.rows {
         let mut entry = opened(SUMMARY_ROW);
         entry.uint(u64::from(table.sign == Sign::Negative));
         entry.digest(&relation).uint(row.len() as u64);
@@ -580,8 +573,9 @@ fn summary(
                 }
             };
         }
-        Ok(entry.finish().digest())
-    })
+        rows.push(entry.sum());
+    }
+    Ok(())
 }
 
 /// The digest of a block. The digest of a step covers those of the steps it
@@ -593,7 +587,7 @@ fn blocked(theory: &PreparedTheory, block: &Block) -> Result<Digest, Mismatch> {
         entry.digest(&named(theory, step.rule)?.identity);
         stand(theory, &step.substitution, &mut entry)?;
         rest(&steps, &step.premises, &mut entry)?;
-        steps.push(entry.finish().digest());
+        steps.push(entry.sum());
     }
     let mut entry = opened(BLOCK);
     entry.digest(&named(theory, block.rule)?.identity);
@@ -602,16 +596,12 @@ fn blocked(theory: &PreparedTheory, block: &Block) -> Result<Digest, Mismatch> {
     entry.uint(u64::from(block.witness));
     stand(theory, &block.values, &mut entry)?;
     rest(&steps, &block.head, &mut entry)?;
-    set(&steps.into_iter().collect(), &mut entry);
-    Ok(entry.finish().digest())
+    set(steps, &mut entry);
+    Ok(entry.sum())
 }
 
 /// Appends the values of a block.
-fn stand(
-    theory: &PreparedTheory,
-    values: &[Placeholder],
-    entry: &mut KeyWriter,
-) -> Result<(), Mismatch> {
+fn stand(theory: &PreparedTheory, values: &[Placeholder], entry: &mut Key) -> Result<(), Mismatch> {
     entry.uint(values.len() as u64);
     for value in values {
         match *value {
@@ -627,7 +617,7 @@ fn stand(
 }
 
 /// Appends the rows that a part of a block rests on.
-fn rest(steps: &[Digest], rows: &[Support], entry: &mut KeyWriter) -> Result<(), Mismatch> {
+fn rest(steps: &[Digest], rows: &[Support], entry: &mut Key) -> Result<(), Mismatch> {
     entry.uint(rows.len() as u64);
     for row in rows {
         match *row {
