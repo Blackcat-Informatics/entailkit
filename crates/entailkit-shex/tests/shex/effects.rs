@@ -9,13 +9,15 @@ use core::cell::OnceCell;
 use entailkit_rdf::{Term, Triple};
 use entailkit_shex::{
     Action, Actions, Builder, Fault, Interrupted, Occasion, Reason, Report, Schema, Selector,
-    Shape, ShapeExpr, TripleExpr,
+    Shape, ShapeExpr, TripleExpr, TripleId,
 };
 
-use super::support::{action, admitted, bounded, graph, single};
+use super::support::{
+    action, admitted, arc, bounded, directed, each, graph, one, repeat, shape, single,
+};
 
-/// Records each action with the value of its triple, fails `fail` and
-/// interrupts at `interrupt`.
+/// Records each action with the value of its triple, fails `fail`, fails `not a`
+/// for the value `a`, and interrupts at `interrupt`.
 #[derive(Default)]
 struct Host(Vec<String>);
 
@@ -30,10 +32,11 @@ impl Actions for Host {
             entry.push(' ');
             entry.push_str(value);
         }
+        let refused = entry == "not a a";
         self.0.push(entry);
         match &*action.name {
             "interrupt" => Err(Interrupted),
-            name => Ok(name != "fail"),
+            name => Ok(name != "fail" && !refused),
         }
     }
 }
@@ -194,4 +197,154 @@ fn a_start_action_that_fails_leaves_every_node_unchecked() {
 fn an_interrupted_action_ends_the_validation_without_a_verdict() {
     let (report, _) = run(&schema("start", "interrupt"), &[("m", "q", "c")], &["m"]);
     assert_eq!(report, Err(Fault::Interrupted("interrupt".into())));
+}
+
+/// A shape for one constraint or else another, each with one action, and an
+/// action of its own.
+#[cfg(test)]
+fn either(first: (bool, &str, &str), second: (bool, &str, &str), last: &str) -> Schema {
+    single(|builder| {
+        let parts = [first, second].map(|(inverse, predicate, name)| {
+            let constraint = TripleExpr::Constraint {
+                inverse,
+                predicate: predicate.into(),
+                value: None,
+                actions: [action(name)].into(),
+            };
+            builder.triple(None, constraint).unwrap()
+        });
+        let either = one(builder, &parts);
+        let shape = Shape {
+            expression: Some(either),
+            actions: [action(last)].into(),
+            ..Shape::default()
+        };
+        builder.expr(ShapeExpr::Shape(shape)).unwrap()
+    })
+}
+
+#[test]
+fn an_alternative_whose_action_fails_gives_way_to_the_next() {
+    let leaving = either((false, "p", "fail"), (false, "p", "second"), "last");
+    let (report, ran) = run(&leaving, &[("n", "p", "a")], &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["fail a", "second a", "last"]);
+
+    let entering = either((true, "p", "fail"), (true, "q", "second"), "last");
+    let triples = [("a", "p", "n"), ("b", "q", "n")];
+    let (report, ran) = run(&entering, &triples, &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["fail a", "second b", "last"]);
+}
+
+#[test]
+fn a_node_fails_by_its_first_action_when_no_assignment_passes() {
+    let both = either((false, "p", "fail"), (false, "p", "not a"), "last");
+    let (report, ran) = run(&both, &[("n", "p", "a")], &["n"]);
+    let report = report.unwrap();
+    let reason = report.findings()[0].reason.and_then(|id| report.reason(id));
+    let named = matches!(reason, Some(Reason::Action { name, .. }) if &**name == "fail");
+    assert!(named, "{reason:?}");
+    assert_eq!(ran, ["fail a", "not a a"]);
+
+    // A triple that leaves the node has to be matched, even where the
+    // expression asks for none.
+    let optional = single(|builder| {
+        let refused = acting(builder, false, "fail");
+        let any = repeat(builder, refused, 0, None);
+        shape(builder, &[], any)
+    });
+    let (report, ran) = run(&optional, &[("n", "p", "a")], &["n"]);
+    assert!(!report.unwrap().conforms());
+    assert_eq!(ran, ["fail a"]);
+
+    // The action of the shape is the same for each assignment.
+    let shape = either((false, "p", "first"), (false, "p", "second"), "fail");
+    let (report, ran) = run(&shape, &[("n", "p", "a")], &["n"]);
+    assert!(!report.unwrap().conforms());
+    assert_eq!(ran, ["first a", "fail"]);
+}
+
+/// A constraint on `p` with an action.
+#[cfg(test)]
+fn acting(builder: &mut Builder, inverse: bool, name: &str) -> TripleId {
+    let constraint = TripleExpr::Constraint {
+        inverse,
+        predicate: "p".into(),
+        value: None,
+        actions: [action(name)].into(),
+    };
+    builder.triple(None, constraint).unwrap()
+}
+
+#[test]
+fn a_failed_action_rules_out_its_own_triple_alone() {
+    // `b` has to stay at the first constraint, and `a` has to leave it.
+    let schema = single(|builder| {
+        let picky = acting(builder, false, "not a");
+        let other = arc(builder, "p", None);
+        let parts = [
+            repeat(builder, picky, 1, None),
+            repeat(builder, other, 0, None),
+        ];
+        let both = each(builder, &parts);
+        shape(builder, &[], both)
+    });
+    let (report, ran) = run(&schema, &[("n", "p", "a"), ("n", "p", "b")], &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["not a a", "not a b"]);
+    let (report, _) = run(&schema, &[("n", "p", "a")], &["n"]);
+    assert!(!report.unwrap().conforms());
+}
+
+#[test]
+fn a_group_whose_action_fails_gives_way_whole() {
+    // The alternatives repeat, so each triple could change group alone.
+    let schema = single(|builder| {
+        let [first, second, third, last] = ["p", "q", "p", "q"].map(|predicate| {
+            let part = arc(builder, predicate, None);
+            repeat(builder, part, 0, None)
+        });
+        let group = TripleExpr::EachOf {
+            parts: [first, second].into(),
+            actions: [action("fail")].into(),
+        };
+        let group = builder.triple(None, group).unwrap();
+        let plain = each(builder, &[third, last]);
+        let either = one(builder, &[group, plain]);
+        let any = repeat(builder, either, 0, None);
+        shape(builder, &[], any)
+    });
+    let (report, ran) = run(&schema, &[("n", "p", "a"), ("n", "q", "b")], &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["fail"]);
+}
+
+#[test]
+fn each_refused_incoming_triple_is_left_without_a_search() {
+    // The choices of 64 triples have more combinations than any limit.
+    let names: Vec<String> = (0..64).map(|at| format!("v{at:02}")).collect();
+    let triples: Vec<_> = names.iter().map(|name| (&**name, "p", "n")).collect();
+    let schema = single(|builder| {
+        let refused = acting(builder, true, "fail");
+        let any = repeat(builder, refused, 0, None);
+        shape(builder, &[], any)
+    });
+    let (report, ran) = run(&schema, &triples, &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran.len(), names.len());
+
+    // The one triple that the action admits is found among the others.
+    let schema = single(|builder| {
+        let parts = [
+            acting(builder, true, "not a"),
+            directed(builder, true, "q", None),
+        ];
+        let both = each(builder, &parts);
+        shape(builder, &[], both)
+    });
+    let triples = [("a", "p", "n"), ("b", "p", "n"), ("c", "q", "n")];
+    let (report, ran) = run(&schema, &triples, &["n"]);
+    assert!(report.unwrap().conforms());
+    assert_eq!(ran, ["not a a", "not a b"]);
 }

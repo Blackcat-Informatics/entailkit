@@ -149,7 +149,8 @@ pub struct Request<'r> {
     /// enter. A state is one prefix of an assignment. Only a triple that two
     /// constraints could take enters a search: two constraints on one
     /// predicate and direction, or a loop that a forward and an inverse
-    /// constraint both name.
+    /// constraint both name. A match that follows a failed action counts its
+    /// states anew.
     pub states: u64,
 }
 
@@ -376,11 +377,12 @@ impl Plan<'_> {
     /// Checks each node of a map against its shape, in order.
     ///
     /// The start actions run once, before the first node. When one fails, no
-    /// node conforms. An alternative of a choice whose action fails ends the
-    /// match of its node with that reason, and the other alternatives are not
-    /// tried. A result that is settled for a node and a declared
-    /// shape is kept for the rest of the call. A node that the graph does not
-    /// hold has no triples.
+    /// node conforms. When an action of a triple expression fails, the triples
+    /// are matched in another way, so a node fails by an action only if no
+    /// match has actions that all succeed. The reason is then the first action
+    /// that failed. A result that is settled for a node and a declared shape is
+    /// kept for the rest of the call. A node that the graph does not hold has
+    /// no triples.
     ///
     /// # Errors
     ///
