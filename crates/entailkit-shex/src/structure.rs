@@ -45,12 +45,20 @@ pub enum StructureError {
     NegatedCycle(Box<str>),
     /// The inclusion of the triple expression leads back to itself.
     InclusionCycle(Box<str>),
+    /// A cycle of nested shapes crosses the inclusion of the triple expression
+    /// and holds a negated or `EXTRA`-forced constraint. Its result is not
+    /// fixed by the greatest fixed point of a monotone reading.
+    NegatedInclusionCycle(Box<str>),
 }
 
 pub(crate) struct Analysis {
     pub(crate) dependencies: Vec<Dependency>,
     pub(crate) order: Vec<ShapeId>,
     pub(crate) recursive: Vec<bool>,
+    /// Whether each shape expression lies on a cycle of nested shapes. The
+    /// check of such an expression at a node is kept as a state, as the check
+    /// of a declared shape is.
+    pub(crate) cyclic: Vec<bool>,
     /// The triple expression that each inclusion names.
     targets: Vec<Option<TripleId>>,
     /// The triple expressions, each after those it is made of or includes.
@@ -65,31 +73,70 @@ impl Analysis {
     }
 }
 
+/// The place of an expression in the walk.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Context {
+    /// The shape expression whose triple expression holds the expression. It
+    /// is `None` only at the root of a walk.
+    owner: Option<ExprId>,
+    /// The parity of the `NOT`s above the expression in the whole walk. A
+    /// reference under an odd number is negated.
+    negated: bool,
+    /// The parity of the `NOT`s above the expression within its owner. A
+    /// nesting under an odd number is negated.
+    local: bool,
+    /// Whether a constraint whose predicate is `EXTRA` lies above the
+    /// expression. Such a reference is negated whatever the parity.
+    forced: bool,
+    /// The inclusion through which the owner reaches the expression, if any.
+    via: Option<TripleId>,
+}
+
+impl Context {
+    /// The context of the expression that a walk starts with.
+    const ROOT: Self = Self {
+        owner: None,
+        negated: false,
+        local: false,
+        forced: false,
+        via: None,
+    };
+}
+
 /// An expression still to be read, with the context that reaches it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Frame {
-    /// `negated` is the parity of the `NOT`s above the expression. `forced`
-    /// holds once a constraint whose predicate is `EXTRA` has been passed:
-    /// such a reference is negated whatever the parity.
+    /// A shape expression. `reference_only` holds while no triple constraint
+    /// lies above it.
     Shape {
         expr: ExprId,
-        negated: bool,
-        forced: bool,
+        context: Context,
         reference_only: bool,
     },
-    /// A triple expression under the shape expression that owns its `EXTRA`.
-    Triple {
-        triple: TripleId,
-        owner: ExprId,
-        negated: bool,
-        forced: bool,
-    },
+    /// A triple expression under the shape expression that owns it.
+    Triple { triple: TripleId, context: Context },
+}
+
+/// A shape expression that a constraint of another shape expression takes as
+/// its value, directly or under `AND`, `OR` and `NOT`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Nesting {
+    /// The shape expression whose constraint it is.
+    from: ExprId,
+    /// The shape expression nested in it.
+    to: ExprId,
+    /// Whether the nesting is under an odd number of negations within `from`,
+    /// or under a forced constraint.
+    negated: bool,
+    /// The inclusion through which `from` reaches the constraint, if any.
+    via: Option<TripleId>,
 }
 
 pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, Refusal> {
     let mut errors = BTreeSet::new();
     let labels = triple_labels(schema, work, &mut errors)?;
     let mut dependencies = BTreeSet::new();
+    let mut nestings = BTreeSet::new();
     for (from, (definition, label)) in schema.definitions.iter().zip(&schema.labels).enumerate() {
         work.step()?;
         let Definition::Expr(definition) = *definition else {
@@ -107,14 +154,20 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
         walk.visit(
             Frame::Shape {
                 expr: definition,
-                negated: false,
-                forced: false,
+                context: Context::ROOT,
                 reference_only: true,
             },
             work,
         )?;
         while let Some(frame) = walk.pending.pop() {
-            walk.read(frame, from, work, &mut dependencies, &mut errors)?;
+            walk.read(
+                frame,
+                from,
+                work,
+                &mut dependencies,
+                &mut nestings,
+                &mut errors,
+            )?;
         }
         work.rewind_nested(mark);
     }
@@ -130,7 +183,7 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
     for edge in &dependencies {
         work.step()?;
         let name = |shape: ShapeId| schema.labels.get(shape.0).cloned();
-        if same_part(&all, edge) {
+        if same_part(&all, edge.from.0, edge.to.0) {
             if let Some(slot) = recursive.get_mut(edge.from.0) {
                 *slot = true;
             }
@@ -138,10 +191,12 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
                 errors.extend(name(edge.to).map(StructureError::NegatedCycle));
             }
         }
-        if edge.reference_only && same_part(&unguarded, edge) {
+        if edge.reference_only && same_part(&unguarded, edge.from.0, edge.to.0) {
             errors.extend(name(edge.from).map(StructureError::ReferenceCycle));
         }
     }
+    let nestings: Vec<Nesting> = nestings.into_iter().collect();
+    let cyclic = nested_cycles(schema, &nestings, work, &mut errors)?;
     if !errors.is_empty() {
         return Err(Refusal::Structure(errors.into_iter().collect()));
     }
@@ -155,9 +210,46 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
         dependencies,
         order,
         recursive,
+        cyclic,
         targets,
         expansion,
     })
+}
+
+/// Marks the shape expressions on a cycle of nestings, and refuses a negated
+/// or forced nesting on a cycle that crosses an inclusion.
+fn nested_cycles(
+    schema: &Schema,
+    nestings: &[Nesting],
+    work: &mut Work<'_>,
+    errors: &mut BTreeSet<StructureError>,
+) -> Result<Vec<bool>, Refusal> {
+    let exprs = schema.exprs.len();
+    let nested = nested_parts(exprs, nestings, work)?;
+    work.hold(bytes_of::<bool>(exprs))?;
+    let mut cyclic = alloc::vec![false; exprs];
+    for edge in nestings {
+        work.step()?;
+        if !same_part(&nested, edge.from.0, edge.to.0) {
+            continue;
+        }
+        for expr in [edge.from, edge.to] {
+            if let Some(slot) = cyclic.get_mut(expr.0) {
+                *slot = true;
+            }
+        }
+        // An expression and a triple expression are built from earlier ones,
+        // so a cycle of nestings always crosses an inclusion.
+        if let Some(label) = inclusion_label(schema, edge.via).filter(|_| edge.negated) {
+            errors.insert(StructureError::NegatedInclusionCycle(label));
+        }
+    }
+    Ok(cyclic)
+}
+
+/// The label of the triple expression that an inclusion reaches.
+fn inclusion_label(schema: &Schema, via: Option<TripleId>) -> Option<Box<str>> {
+    schema.triples.get(via?.0)?.0.clone()
 }
 
 /// The target of each inclusion, and the triple expressions in an order that
@@ -211,8 +303,8 @@ fn inclusions(
 
 /// Whether both ends of a dependency lie in one strongly connected part, so
 /// that the dependency lies on a cycle.
-fn same_part(found: &Components, edge: &Dependency) -> bool {
-    found.part.get(edge.from.0) == found.part.get(edge.to.0)
+fn same_part(found: &Components, from: usize, to: usize) -> bool {
+    found.part.get(from) == found.part.get(to)
 }
 
 /// The strongly connected parts of the dependencies that `counted` admits.
@@ -237,6 +329,28 @@ fn parts(
     }
     let next = |node: usize, place: usize| targets.get(node)?.get(place).copied();
     Ok(components(shapes, next, || work.step())?)
+}
+
+/// The strongly connected parts of the nestings between shape expressions.
+fn nested_parts(
+    exprs: usize,
+    nestings: &[Nesting],
+    work: &mut Work<'_>,
+) -> Result<Components, Refusal> {
+    for bytes in components_bytes(exprs) {
+        work.hold(bytes)?;
+    }
+    let listed = entailkit_core::lists_bytes::<usize>(exprs, nestings.len());
+    work.hold(listed.saturating_add(bytes_of::<Vec<usize>>(exprs)))?;
+    let mut targets: Vec<Vec<usize>> = alloc::vec![Vec::new(); exprs];
+    for edge in nestings {
+        work.step()?;
+        if let Some(list) = targets.get_mut(edge.from.0) {
+            list.push(edge.to.0);
+        }
+    }
+    let next = |node: usize, place: usize| targets.get(node)?.get(place).copied();
+    Ok(components(exprs, next, || work.step())?)
 }
 
 /// The triple expression of each label.
@@ -292,22 +406,22 @@ impl Walk<'_, '_> {
         from: ShapeId,
         work: &mut Work<'_>,
         dependencies: &mut BTreeSet<Dependency>,
+        nestings: &mut BTreeSet<Nesting>,
         errors: &mut BTreeSet<StructureError>,
     ) -> Result<(), Refusal> {
         match frame {
             Frame::Shape {
                 expr,
-                negated,
-                forced,
+                context,
                 reference_only,
             } => {
-                let found = self.read_shape(expr, negated, forced, reference_only, work)?;
+                let found = self.read_shape(expr, context, reference_only, work, nestings)?;
                 if let Some(to) = found {
                     work.step()?;
                     let found = Dependency {
                         from,
                         to,
-                        negated: negated || forced,
+                        negated: context.negated || context.forced,
                         reference_only,
                     };
                     if !dependencies.contains(&found) {
@@ -317,57 +431,63 @@ impl Walk<'_, '_> {
                 }
                 Ok(())
             }
-            Frame::Triple {
-                triple,
-                owner,
-                negated,
-                forced,
-            } => self.read_triple(triple, owner, negated, forced, work, errors),
+            Frame::Triple { triple, context } => self.read_triple(triple, context, work, errors),
         }
     }
 
-    /// Queues the parts of a shape expression and returns the shape it refers
-    /// to, if it is a reference.
+    /// Queues the parts of a shape expression, records the nesting of a shape
+    /// expression under a constraint, and returns the shape it refers to, if
+    /// it is a reference.
     fn read_shape(
         &mut self,
         expr: ExprId,
-        negated: bool,
-        forced: bool,
+        context: Context,
         reference_only: bool,
         work: &mut Work<'_>,
+        nestings: &mut BTreeSet<Nesting>,
     ) -> Result<Option<ShapeId>, Refusal> {
         let schema = self.schema;
-        let shape = |expr| Frame::Shape {
+        let shape = |expr, context| Frame::Shape {
             expr,
-            negated,
-            forced,
+            context,
             reference_only,
         };
         match schema.exprs.get(expr.0) {
             Some(ShapeExpr::And(parts) | ShapeExpr::Or(parts)) => {
                 for &part in parts {
-                    self.visit(shape(part), work)?;
+                    self.visit(shape(part, context), work)?;
                 }
             }
-            Some(&ShapeExpr::Not(part)) => self.visit(
-                Frame::Shape {
-                    expr: part,
-                    negated: !negated,
-                    forced,
-                    reference_only,
-                },
-                work,
-            )?,
+            Some(&ShapeExpr::Not(part)) => {
+                let context = Context {
+                    negated: !context.negated,
+                    local: !context.local,
+                    ..context
+                };
+                self.visit(shape(part, context), work)?;
+            }
             Some(&ShapeExpr::Ref(to)) => return Ok(Some(to)),
-            Some(ShapeExpr::Shape(shape)) => {
-                if let Some(triple) = shape.expression {
-                    let frame = Frame::Triple {
-                        triple,
-                        owner: expr,
-                        negated,
-                        forced,
+            Some(ShapeExpr::Shape(shape_expr)) => {
+                if let Some(from) = context.owner {
+                    let nesting = Nesting {
+                        from,
+                        to: expr,
+                        negated: context.local || context.forced,
+                        via: context.via,
                     };
-                    self.visit(frame, work)?;
+                    if !nestings.contains(&nesting) {
+                        work.enter::<Nesting>(nestings.len())?;
+                        nestings.insert(nesting);
+                    }
+                }
+                if let Some(triple) = shape_expr.expression {
+                    let context = Context {
+                        owner: Some(expr),
+                        local: false,
+                        via: None,
+                        ..context
+                    };
+                    self.visit(Frame::Triple { triple, context }, work)?;
                 }
             }
             Some(ShapeExpr::Node(_)) | None => {}
@@ -379,19 +499,12 @@ impl Walk<'_, '_> {
     fn read_triple(
         &mut self,
         triple: TripleId,
-        owner: ExprId,
-        negated: bool,
-        forced: bool,
+        context: Context,
         work: &mut Work<'_>,
         errors: &mut BTreeSet<StructureError>,
     ) -> Result<(), Refusal> {
         let schema = self.schema;
-        let part = |triple| Frame::Triple {
-            triple,
-            owner,
-            negated,
-            forced,
-        };
+        let part = |triple| Frame::Triple { triple, context };
         match schema.triples.get(triple.0).map(|(_, triple)| triple) {
             Some(TripleExpr::EachOf { parts, .. } | TripleExpr::OneOf { parts, .. }) => {
                 for &triple in parts {
@@ -402,7 +515,19 @@ impl Walk<'_, '_> {
                 self.visit(part(inner), work)?;
             }
             Some(TripleExpr::Include(label)) => match self.labels.get(&**label) {
-                Some(&triple) => self.visit(part(triple), work)?,
+                Some(&target) => {
+                    let context = Context {
+                        via: Some(target),
+                        ..context
+                    };
+                    self.visit(
+                        Frame::Triple {
+                            triple: target,
+                            context,
+                        },
+                        work,
+                    )?;
+                }
                 None => {
                     errors.insert(StructureError::UndefinedInclusion(label.clone()));
                 }
@@ -412,18 +537,21 @@ impl Walk<'_, '_> {
                 value: Some(value),
                 ..
             }) => {
-                let extra = match schema.exprs.get(owner.0) {
+                let extra = match context.owner.and_then(|owner| schema.exprs.get(owner.0)) {
                     Some(ShapeExpr::Shape(shape)) => {
                         work.steps(shape.extra.len())?;
                         shape.extra.contains(predicate)
                     }
                     _ => false,
                 };
+                let context = Context {
+                    forced: context.forced || extra,
+                    ..context
+                };
                 self.visit(
                     Frame::Shape {
                         expr: *value,
-                        negated,
-                        forced: forced || extra,
+                        context,
                         reference_only: false,
                     },
                     work,

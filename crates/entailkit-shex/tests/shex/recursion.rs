@@ -13,8 +13,8 @@ use entailkit_shex::{
 };
 
 use super::support::{
-    action, admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape,
-    single,
+    action, admitted, among, anything, arc, bounded, check, conforms, each, graph,
+    nested_inclusion, repeat, shape, single,
 };
 
 /// The shape `s`: each `p` leads to a node with the shape again, and `q`
@@ -346,4 +346,57 @@ fn a_cancellation_during_an_action_is_no_verdict_and_gives_back_memory() {
     let stopped = plan.validate(&graph, &map, &mut host, &mut account);
     assert_eq!(stopped, Err(Fault::Stopped(Stop::Cancelled)));
     assert_eq!(account.levels().held().of(Quantity::Memory), before);
+}
+
+/// The shape `s { :p @d }` with `d { :p @d }`: the declared form of the cycle
+/// of nested shapes in `nested_inclusion(0, &[])`.
+#[cfg(test)]
+fn declared_cycle() -> Schema {
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let d = builder.declare("d").unwrap();
+    let again = builder.expr(ShapeExpr::Ref(d)).unwrap();
+    let next = arc(&mut builder, "p", Some(again));
+    let definition = shape(&mut builder, &[], next);
+    builder.define(d, definition).unwrap();
+    let to_d = builder.expr(ShapeExpr::Ref(d)).unwrap();
+    let first = arc(&mut builder, "p", Some(to_d));
+    let definition = shape(&mut builder, &[], first);
+    builder.define(s, definition).unwrap();
+    builder.finish()
+}
+
+/// Whether `n` conforms to `s` within `steps`. A stop is no verdict, so it
+/// fails the test rather than being read as a result.
+#[cfg(test)]
+fn verdict_within(schema: &Schema, triples: &[(&str, &str, &str)], steps: u64) -> bool {
+    let plan = admitted(schema).unwrap();
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let report = plan.validate(
+        &graph(triples),
+        &map,
+        &mut Inert,
+        &mut bounded(steps, u64::MAX),
+    );
+    report.expect("a verdict within the step budget").conforms()
+}
+
+#[test]
+fn a_nested_cycle_through_an_inclusion_has_the_verdict_of_the_declared_shapes() {
+    // The nested cycle has no declared shape, so each check of it at a node
+    // must be kept as a state, as the declared cycle's checks are.
+    let nested = nested_inclusion(0, &[]);
+    let declared = declared_cycle();
+    let cycle = [("n", "p", "m"), ("m", "p", "n")];
+    let chain = [("n", "p", "m")];
+    let loop_at_n = [("n", "p", "n")];
+    for triples in [&cycle[..], &chain[..], &loop_at_n[..]] {
+        assert_eq!(
+            verdict_within(&nested, triples, 10_000),
+            verdict_within(&declared, triples, 10_000),
+            "verdicts differ on {triples:?}"
+        );
+    }
+    assert!(verdict_within(&nested, &cycle, 10_000));
+    assert!(!verdict_within(&nested, &chain, 10_000));
 }

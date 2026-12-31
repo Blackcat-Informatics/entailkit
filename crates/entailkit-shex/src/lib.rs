@@ -9,8 +9,9 @@
 //! which a shape reaches it, and refuses a schema that breaks a structural
 //! requirement of `ShEx` 2.1: a dangling reference, a triple label used twice
 //! or also used by a shape, an inclusion of itself, a reference cycle that
-//! crosses no triple constraint, or a negated reference inside a dependency
-//! cycle. It then lists the occurrences of triple expressions in each shape,
+//! crosses no triple constraint, a negated reference inside a dependency
+//! cycle, or a negated or `EXTRA`-forced constraint on a cycle of nested
+//! shapes that crosses an inclusion. It then lists the occurrences of triple expressions in each shape,
 //! which are counted and paid for before they are made.
 //!
 //! [`Plan::validate`] checks the nodes of a map against their shapes in a
@@ -255,6 +256,7 @@ impl Request<'_> {
             dependencies: analysis.dependencies,
             order: analysis.order,
             recursive: analysis.recursive,
+            cyclic: analysis.cyclic,
             labels,
             bodies,
             patterns,
@@ -303,6 +305,8 @@ pub struct Plan<'a> {
     dependencies: Vec<Dependency>,
     order: Vec<ShapeId>,
     recursive: Vec<bool>,
+    /// Whether each shape expression lies on a cycle of nested shapes.
+    cyclic: Vec<bool>,
     /// The shapes, sorted by label.
     labels: Vec<ShapeId>,
     /// The body of each shape expression that has a neighbourhood.
@@ -383,7 +387,8 @@ impl Plan<'_> {
     /// first action that failed in a match. When there was no match at all, it
     /// is the triple that the shape refuses, or else the counts of the triples.
     /// A result that is settled for a node and a declared shape is
-    /// kept for the rest of the call. A node that the graph does not hold has
+    /// kept for the rest of the call. A shape expression on a cycle of nested
+    /// shapes is kept in the same way. A node that the graph does not hold has
     /// no triples.
     ///
     /// # Errors
@@ -405,6 +410,11 @@ impl Plan<'_> {
         let of = |shape: &ShapeId| self.schema.label(*shape).unwrap_or_default().cmp(label);
         let at = self.labels.binary_search_by(of).ok()?;
         self.labels.get(at).copied()
+    }
+
+    /// Whether the shape expression lies on a cycle of nested shapes.
+    fn cyclic(&self, expr: ExprId) -> bool {
+        self.cyclic.get(expr.0) == Some(&true)
     }
 
     fn body(&self, expr: ExprId) -> Option<&Body> {

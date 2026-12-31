@@ -9,15 +9,16 @@ of a map against their shapes in a `Graph` and returns a `Report`.
 
 - **Admission** reads each expression once for each context in which a shape
   reaches it. It refuses dangling or clashing labels, an inclusion of itself,
-  reference cycles that cross no triple constraint and negated recursion. The
-  occurrences that a shape expands to are counted, and paid for, before any is
-  made.
+  reference cycles that cross no triple constraint, negated recursion, and a
+  negated or `EXTRA`-forced constraint on a cycle of nested shapes that crosses
+  an inclusion. The occurrences that a shape expands to are counted, and paid
+  for, before any is made.
 - **Matching** finds how often each occurrence can be used as an interval over
   its parts. Only a triple that two constraints could take leads to a search. The
   request limits the states of that search at each node.
 - **Evaluation** keeps its own list of frames, so the depth of a schema or a
-  graph takes no host stack. A cycle of shapes is not walked once for each path
-  through it.
+  graph takes no host stack. A cycle of shapes, declared or nested through an
+  inclusion, is not walked once for each path through it.
 - **Reports** give a reason for each node that does not conform. No kernel
   checks a report, and the package produces no evidence.
 

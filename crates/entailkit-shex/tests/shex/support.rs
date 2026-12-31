@@ -138,6 +138,35 @@ pub(crate) fn check<'g>(
     plan.validate(graph, &map, &mut Inert, &mut bounded(u64::MAX, u64::MAX))
 }
 
+/// The shape `s`, whose triple constraint `t` on `p` takes a nested shape that
+/// includes `t`, so that the cycle of nested shapes crosses the inclusion. The
+/// nested shape is under `negations` `NOT`s, and both shapes name `extra`.
+pub(crate) fn nested_inclusion(negations: usize, extra: &[&str]) -> Schema {
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("t".into()))
+        .unwrap();
+    let mut value = shape(&mut builder, extra, inclusion);
+    for _ in 0..negations {
+        value = builder.expr(ShapeExpr::Not(value)).unwrap();
+    }
+    let labelled = builder
+        .triple(
+            Some("t"),
+            TripleExpr::Constraint {
+                inverse: false,
+                predicate: "p".into(),
+                value: Some(value),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let definition = shape(&mut builder, extra, labelled);
+    builder.define(s, definition).unwrap();
+    builder.finish()
+}
+
 /// Whether the node `n` conforms to the shape `s`.
 pub(crate) fn conforms(schema: &Schema, triples: &[(&str, &str, &str)]) -> bool {
     let plan = admitted(schema).unwrap();

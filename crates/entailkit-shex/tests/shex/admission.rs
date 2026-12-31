@@ -12,7 +12,9 @@ use entailkit_shex::{
     ShapeExpr, ShapeId, Space, StructureError, TripleExpr, TripleId,
 };
 
-use super::support::{action, admitted, anything, arc, bounded, directed, each, shape};
+use super::support::{
+    action, admitted, anything, arc, bounded, directed, each, nested_inclusion, shape,
+};
 
 #[cfg(test)]
 fn violations(schema: &Schema) -> Vec<StructureError> {
@@ -334,6 +336,22 @@ fn a_repeated_constraint_keeps_its_dependency_and_refuses_an_empty_range() {
         violations(&builder.finish()),
         [StructureError::NegatedCycle("s".into())]
     );
+}
+
+#[test]
+fn a_negated_or_extra_nested_cycle_through_an_inclusion_is_refused_by_name() {
+    // A cycle that a negation or an `EXTRA` predicate reaches has no result
+    // that a monotone reading fixes, so the inclusion is named.
+    let refused = [StructureError::NegatedInclusionCycle("t".into())];
+    assert_eq!(violations(&nested_inclusion(1, &[])), refused);
+    assert_eq!(violations(&nested_inclusion(0, &["p"])), refused);
+}
+
+#[test]
+fn a_nested_cycle_through_an_inclusion_is_admitted_without_a_negation() {
+    assert!(admitted(&nested_inclusion(0, &[])).is_ok());
+    // Two negations on the cycle are monotone, as for a declared reference.
+    assert!(admitted(&nested_inclusion(2, &[])).is_ok());
 }
 
 /// Whether admission under an account of `steps` stops on the account.
