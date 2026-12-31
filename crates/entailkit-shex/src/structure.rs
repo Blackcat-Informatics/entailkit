@@ -21,8 +21,8 @@ pub struct Dependency {
     pub from: ShapeId,
     /// The shape referred to.
     pub to: ShapeId,
-    /// Whether the reference is under an odd number of negations, counting a
-    /// forward constraint on an `EXTRA` predicate as one.
+    /// Whether the reference is under an odd number of negations, or under a
+    /// forward constraint on an `EXTRA` predicate.
     pub negated: bool,
     /// Whether the reference crosses no triple constraint.
     pub reference_only: bool,

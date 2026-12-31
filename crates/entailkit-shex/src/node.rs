@@ -344,12 +344,20 @@ impl NodeConstraint {
         Ok(None)
     }
 
-    /// The bytes that the texts and the lists of the constraint request.
-    /// The number of values that a check of the value set may scan.
+    /// The number of entries that a check of the value set may scan: each
+    /// member, and each exclusion of a stem.
     pub(crate) fn members(&self) -> usize {
-        self.values.as_deref().map_or(0, <[Member]>::len)
+        self.values
+            .iter()
+            .flatten()
+            .map(|member| match member {
+                Member::Stem { except, .. } => 1 + except.len(),
+                _ => 1,
+            })
+            .fold(0, usize::saturating_add)
     }
 
+    /// The bytes that the texts and the lists of the constraint request.
     pub(crate) fn memory(&self) -> u64 {
         let pattern = self.pattern.as_ref();
         let texts = [

@@ -7,7 +7,10 @@ use entailkit_core::{Amounts, Quantity};
 use entailkit_evidence::Stop;
 use entailkit_rdf::Term;
 use entailkit_session::{Cancellation, Ledger};
-use entailkit_shex::{Fault, Finding, Graph, Inert, Reason, Schema, Selector, ShapeExpr};
+use entailkit_shex::{
+    Exclusion, Fault, Finding, Graph, Inert, Member, NodeConstraint, Reason, Schema, Selector,
+    ShapeExpr, Space,
+};
 
 use super::support::{
     admitted, among, anything, arc, bounded, check, conforms, each, graph, repeat, shape, single,
@@ -198,6 +201,35 @@ fn a_value_set_check_takes_a_step_for_each_listed_value() {
     let s = builder.declare("s").unwrap();
     let node = among(&mut builder, &listed);
     builder.define(s, node).unwrap();
+    let schema = builder.finish();
+    let plan = admitted(&schema).unwrap();
+    let graph = graph(&[("n", "p", "o")]);
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let stopped = plan.validate(&graph, &map, &mut Inert, &mut bounded(100, u64::MAX));
+    assert!(matches!(
+        stopped,
+        Err(Fault::Stopped(Stop::BudgetExhausted(_)))
+    ));
+}
+
+#[test]
+fn a_stem_check_takes_a_step_for_each_exclusion() {
+    let exclusions: Vec<Exclusion> = (0..1_000)
+        .map(|index| Exclusion::Exact(format!("http://ex/x{index}").into()))
+        .collect();
+    let member = Member::Stem {
+        space: Space::Iri,
+        stem: Some("http://ex/".into()),
+        except: exclusions.into(),
+    };
+    let node = NodeConstraint {
+        values: Some([member].into()),
+        ..NodeConstraint::default()
+    };
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let expr = builder.expr(ShapeExpr::Node(node)).unwrap();
+    builder.define(s, expr).unwrap();
     let schema = builder.finish();
     let plan = admitted(&schema).unwrap();
     let graph = graph(&[("n", "p", "o")]);
