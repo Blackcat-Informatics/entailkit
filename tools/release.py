@@ -37,6 +37,7 @@ SUMS = "SHA256SUMS"
 FIXED = ("a published release cannot change: keep it if an earlier run completed it, "
          "and otherwise release a new version")
 REGISTRIES = ("rust", "npm", "pypi")
+UNRELEASED = "Unreleased"
 TABLES = ("dependencies", "build-dependencies", "dev-dependencies")
 
 
@@ -56,8 +57,12 @@ def registry_packages(workspace):
             if not local(source)}
 
 
-def release(root=Path(".")):
-    """Return the one version that every package manifest states."""
+def release(root=Path("."), publish=False):
+    """Return the one version that every package manifest states.
+
+    The changelog can hold changes for a later version under `## Unreleased`, above the
+    heading of the version. A source that is published has no such heading.
+    """
     def manifest(path):
         return tomllib.loads((root / path).read_text(encoding="utf-8"))
 
@@ -82,10 +87,16 @@ def release(root=Path(".")):
             "Check the npm provenance repository")
     script = (root / "bindings/js/index.js").read_text(encoding="utf-8")
     require(f'version = "{version}"' in script, "Check the JavaScript module version")
-    for name, pattern in (("CITATION.cff", r'^version: "?([^"\s]+)'),
-                          ("CHANGELOG.md", r"^## (.*)")):
-        newest = re.search(pattern, (root / name).read_text(encoding="utf-8"), re.MULTILINE)
-        require(newest and newest[1] == version, f"Check the version in {name}")
+    citation = (root / "CITATION.cff").read_text(encoding="utf-8")
+    cited = re.search(r'^version: "?([^"\s]+)', citation, re.MULTILINE)
+    require(cited and cited[1] == version, "Check the version in CITATION.cff")
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    headings = re.findall(r"^## (.*)", changelog, re.MULTILINE)
+    require(not publish or UNRELEASED not in headings,
+            f"Move the entries of `## {UNRELEASED}` in CHANGELOG.md under the released version")
+    if headings[:1] == [UNRELEASED]:
+        del headings[0]
+    require(headings[:1] == [version], "Check the version in CHANGELOG.md")
     return version
 
 
@@ -423,7 +434,7 @@ def main():
     parser.add_argument("--github", action="store_true",
                         help="create or complete the GitHub release from release/")
     args = parser.parse_args()
-    version = release()
+    version = release(publish=args.publish)
     crates = libraries()
     admitted()
     if args.publish:

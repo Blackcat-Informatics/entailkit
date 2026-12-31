@@ -119,6 +119,14 @@ module and `CITATION.cff`. Make it the first second-level heading of
 does not inherit the version or when a library names an internal
 dependency that the registry would not receive.
 
+Between two releases, `CHANGELOG.md` can open with `## Unreleased`
+directly above the heading of the current version. Record each change
+there that a caller must know, such as a changed interface or a changed
+identity. For a release, replace that heading with the new version. The
+release workflow runs `python3 -B tools/release.py --publish` before it
+builds a package, and that check fails while the heading is there. A
+rehearsal from a branch accepts it.
+
 Declare an internal dependency by its path and the release version. Give
 each `thin-rust-` foundation package only a crates.io version and
 `default-features = false`. Workspace members inherit both kinds of
