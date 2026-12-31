@@ -1,7 +1,9 @@
 # entailkit-shex
 
-Schema admission for ShEx. A schema is admitted with the work its inclusions
-need, and its inclusions are never expanded. An admission carries a key over
+Schema admission for ShEx. A schema stores each shape expression and triple
+expression once. Admission derives the dependencies between shapes, without
+expanding an inclusion, and refuses dangling or clashing labels, reference
+cycles that cross no triple constraint and negated recursion. It carries a key over
 the schema's SHA-256 digest, the resolver identity and the step limit, and a
 retained plan serves only a request with an equal key.
 

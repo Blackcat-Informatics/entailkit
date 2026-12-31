@@ -6,73 +6,59 @@
 //! reuse under any other source, resolver or configuration is refused.
 
 use entailkit_core::Digest;
-use entailkit_shex::{Schema, admit};
+use entailkit_shex::{Schema, ShapeExpr, TripleExpr, admit};
 
-/// A root that includes two leaves, `b` and `c`, in the order named.
+/// One shape with a constraint on each predicate, in the order named.
 #[cfg(test)]
-fn schema(first: &str, second: &str) -> Schema {
+fn schema(predicates: &[&str]) -> Schema {
     let mut builder = Schema::builder();
-    let root = builder.shape("a").unwrap();
-    let left = builder.shape("b").unwrap();
-    let right = builder.shape("c").unwrap();
-    let (x, y) = match (first, second) {
-        ("b", "c") => (left, right),
-        _ => (right, left),
-    };
-    builder.include(root, x).unwrap();
-    builder.include(root, y).unwrap();
+    let root = builder.declare("root").unwrap();
+    let parts = predicates
+        .iter()
+        .map(|&predicate| {
+            let constraint = TripleExpr::Constraint {
+                inverse: false,
+                predicate: predicate.into(),
+                value: None,
+            };
+            builder.triple(None, constraint).unwrap()
+        })
+        .collect();
+    let each = builder.triple(None, TripleExpr::EachOf(parts)).unwrap();
+    let definition = builder
+        .expr(ShapeExpr::Shape {
+            extra: Box::default(),
+            expression: Some(each),
+        })
+        .unwrap();
+    builder.define(root, definition).unwrap();
     builder.finish()
+}
+
+#[cfg(test)]
+fn key(schema: &Schema, limit: u64, resolver: &[u8]) -> Digest {
+    *admit(schema, limit, Digest::of(resolver)).unwrap().key()
 }
 
 #[test]
 fn a_key_repeats_for_the_same_schema_resolver_and_limit() {
-    let resolver = Digest::of(b"resolver-a");
-    let first = schema("b", "c");
-    let again = schema("b", "c");
-    let key = *admit(&first, 100, resolver).unwrap().key();
-    assert_eq!(key, *admit(&again, 100, resolver).unwrap().key());
+    assert_eq!(
+        key(&schema(&["p", "q"]), 100, b"a"),
+        key(&schema(&["p", "q"]), 100, b"a")
+    );
 }
 
 #[test]
-fn a_key_changes_when_the_schema_changes() {
-    let resolver = Digest::of(b"resolver-a");
-    let key = *admit(&schema("b", "c"), 100, resolver).unwrap().key();
-    let mut other = Schema::builder();
-    let root = other.shape("a").unwrap();
-    let leaf = other.shape("b").unwrap();
-    other.shape("c").unwrap();
-    other.include(root, leaf).unwrap();
-    let other = other.finish();
-    assert_ne!(key, *admit(&other, 100, resolver).unwrap().key());
+fn a_key_changes_with_the_schema_and_with_the_order_of_its_syntax() {
+    let base = key(&schema(&["p", "q"]), 100, b"a");
+    assert_ne!(base, key(&schema(&["p", "r"]), 100, b"a"));
+    assert_ne!(base, key(&schema(&["q", "p"]), 100, b"a"));
 }
 
 #[test]
-fn a_key_changes_when_the_resolver_identity_changes() {
-    let schema = schema("b", "c");
-    let key = *admit(&schema, 100, Digest::of(b"resolver-a"))
-        .unwrap()
-        .key();
-    let other = *admit(&schema, 100, Digest::of(b"resolver-b"))
-        .unwrap()
-        .key();
-    assert_ne!(key, other);
-}
-
-#[test]
-fn a_key_changes_when_the_step_limit_changes() {
-    let schema = schema("b", "c");
-    let resolver = Digest::of(b"resolver-a");
-    let key = *admit(&schema, 100, resolver).unwrap().key();
-    assert_ne!(key, *admit(&schema, 101, resolver).unwrap().key());
-}
-
-#[test]
-fn reordered_inclusions_change_the_key_because_they_change_the_plan_order() {
-    let resolver = Digest::of(b"resolver-a");
-    let first = schema("b", "c");
-    let second = schema("c", "b");
-    let ordered = admit(&first, 100, resolver).unwrap();
-    let reversed = admit(&second, 100, resolver).unwrap();
-    assert_ne!(ordered.order(), reversed.order());
-    assert_ne!(ordered.key(), reversed.key());
+fn a_key_changes_with_the_resolver_identity_and_with_the_limit() {
+    let schema = schema(&["p", "q"]);
+    let base = key(&schema, 100, b"a");
+    assert_ne!(base, key(&schema, 100, b"b"));
+    assert_ne!(base, key(&schema, 101, b"a"));
 }
