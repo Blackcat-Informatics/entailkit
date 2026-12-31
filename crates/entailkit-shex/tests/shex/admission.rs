@@ -343,8 +343,8 @@ fn stopped_by_steps(schema: &Schema, steps: u64) -> bool {
 }
 
 /// Each element that the walk of the key visits is charged before admission
-/// goes on: a start action, an import, a bare expression and an exclusion. A
-/// schema that the old walk admitted under these budgets stops on the account.
+/// goes on: a start action, an import, a bare expression and an exclusion.
+/// Each budget is below the steps that the walk of its schema takes.
 #[test]
 fn the_walk_of_the_key_charges_each_element_it_visits() {
     let mut builder = Schema::builder();
@@ -360,7 +360,7 @@ fn the_walk_of_the_key_charges_each_element_it_visits() {
     for _ in 0..3 {
         anything(&mut builder);
     }
-    assert!(stopped_by_steps(&builder.finish(), 0));
+    assert!(stopped_by_steps(&builder.finish(), 6));
 
     let mut builder = Schema::builder();
     let exclusions = (0..1_000)
