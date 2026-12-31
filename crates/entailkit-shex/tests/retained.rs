@@ -37,7 +37,9 @@ fn schema(predicates: &[&str]) -> Schema {
 
 #[cfg(test)]
 fn key(schema: &Schema, limit: u64, resolver: &[u8]) -> Digest {
-    *admit(schema, limit, Digest::of(resolver)).unwrap().key()
+    *admit(schema, limit, Digest::of(resolver), None)
+        .unwrap()
+        .key()
 }
 
 #[test]

@@ -13,7 +13,7 @@ use entailkit_shex::{
 
 #[cfg(test)]
 fn admitted(schema: &Schema) -> Result<Plan<'_>, Refusal> {
-    admit(schema, u64::MAX, Digest::of(b"resolver"))
+    admit(schema, u64::MAX, Digest::of(b"resolver"), None)
 }
 
 #[cfg(test)]
@@ -82,7 +82,7 @@ fn shared_syntax_is_read_once_in_linear_work() {
     }
     builder.define(s, expr).unwrap();
     let schema = builder.finish();
-    let plan = admit(&schema, 1_000, Digest::of(b"resolver")).expect("admitted");
+    let plan = admit(&schema, 1_000, Digest::of(b"resolver"), None).expect("admitted");
     assert_eq!(plan.dependencies().len(), 1);
     assert_eq!(plan.order(), [leaf, s]);
     assert!(!plan.recursive(s));
@@ -94,10 +94,10 @@ fn a_limit_one_below_the_work_refuses_it() {
     let steps = admitted(&schema).expect("admitted").steps();
     let resolver = Digest::of(b"resolver");
     assert_eq!(
-        admit(&schema, steps - 1, resolver).err(),
+        admit(&schema, steps - 1, resolver, None).err(),
         Some(Refusal::Steps { limit: steps - 1 })
     );
-    assert!(admit(&schema, steps, resolver).is_ok());
+    assert!(admit(&schema, steps, resolver, None).is_ok());
 }
 
 #[test]

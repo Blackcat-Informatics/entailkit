@@ -285,7 +285,7 @@ impl Walk<'_, '_> {
                 },
                 meter,
             )?,
-            Some(ShapeExpr::Shape { .. }) | None => {}
+            Some(ShapeExpr::Node(_) | ShapeExpr::Shape { .. }) | None => {}
         }
         Ok(None)
     }

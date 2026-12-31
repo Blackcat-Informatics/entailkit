@@ -141,6 +141,7 @@ name = "entailkit-shex"
 version = "0.2.0"
 dependencies = [
  "entailkit-core",
+ "entailkit-rdf",
 ]
 
 [[package]]

@@ -11,6 +11,8 @@ use alloc::vec::Vec;
 
 use entailkit_core::{Digest, Domain, KeySink, KeyWriter, Sha256};
 
+use crate::node::{NodeConstraint, NodeKind};
+
 /// The version of the canonical form of a schema.
 const SCHEMA_VERSION: u8 = 1;
 
@@ -37,6 +39,8 @@ pub enum ShapeExpr {
     Not(ExprId),
     /// The declared shape holds.
     Ref(ShapeId),
+    /// The node itself satisfies the constraint.
+    Node(NodeConstraint),
     /// The neighbourhood matches.
     Shape {
         /// The predicates whose unmatched triples are allowed.
@@ -154,6 +158,7 @@ fn write_expr(key: &mut KeyWriter<Sha256>, expr: &ShapeExpr) {
         ShapeExpr::Ref(shape) => {
             key.uint(4).uint(shape.0 as u64);
         }
+        ShapeExpr::Node(node) => write_node(key, node),
         ShapeExpr::Shape { extra, expression } => {
             key.uint(5).uint(extra.len() as u64);
             for predicate in extra {
@@ -162,6 +167,26 @@ fn write_expr(key: &mut KeyWriter<Sha256>, expr: &ShapeExpr) {
             optional(key, expression.map(|id| id.0));
         }
     }
+}
+
+fn write_node(key: &mut KeyWriter<Sha256>, node: &NodeConstraint) {
+    key.uint(6).uint(match node.kind {
+        None => 0,
+        Some(NodeKind::Iri) => 1,
+        Some(NodeKind::Blank) => 2,
+        Some(NodeKind::NonLiteral) => 3,
+        Some(NodeKind::Literal) => 4,
+    });
+    for facet in [node.length, node.min_length, node.max_length] {
+        match facet {
+            Some(value) => key.uint(1).uint(value),
+            None => key.uint(0),
+        };
+    }
+    match &node.pattern {
+        Some(pattern) => key.uint(1).text(&pattern.source).text(&pattern.flags),
+        None => key.uint(0),
+    };
 }
 
 fn write_triple(key: &mut KeyWriter<Sha256>, triple: &TripleExpr) {
@@ -246,6 +271,7 @@ impl Builder {
                 parts.iter().try_for_each(|&part| self.known_expr(part))?;
             }
             ShapeExpr::Not(part) => self.known_expr(*part)?,
+            ShapeExpr::Node(_) => {}
             ShapeExpr::Ref(shape) => {
                 if shape.0 >= self.labels.len() {
                     return Err(SchemaError::UnknownShape(*shape));

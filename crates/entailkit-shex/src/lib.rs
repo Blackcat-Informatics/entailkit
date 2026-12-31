@@ -14,13 +14,18 @@
 
 extern crate alloc;
 
+mod node;
 mod structure;
 mod syntax;
 
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use entailkit_core::{Digest, Domain, KeyWriter};
+use entailkit_rdf::Term;
 
+pub use node::{NodeConstraint, NodeKind, Pattern, PatternFacet, PatternFault, Patterns};
 pub use structure::{Dependency, StructureError};
 pub use syntax::{Builder, ExprId, Schema, SchemaError, ShapeExpr, ShapeId, TripleExpr, TripleId};
 
@@ -35,12 +40,21 @@ pub enum Refusal {
         /// The limit that the work exceeded.
         limit: u64,
     },
+    /// The schema has a `pattern` facet and the host grants no engine for it.
+    NoPatterns,
+    /// The engine cannot prepare a `pattern` facet of the schema.
+    Pattern {
+        /// The expression.
+        source: Box<str>,
+        /// Why it is not prepared.
+        fault: PatternFault,
+    },
     /// The schema breaks structural requirements. Every violation is listed.
     Structure(Vec<StructureError>),
 }
 
 /// An admitted schema with its dependencies.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Plan<'a> {
     schema: &'a Schema,
     dependencies: Vec<Dependency>,
@@ -48,6 +62,7 @@ pub struct Plan<'a> {
     recursive: Vec<bool>,
     steps: u64,
     key: Digest,
+    patterns: BTreeMap<ExprId, Box<dyn Pattern>>,
 }
 
 impl<'a> Plan<'a> {
@@ -85,6 +100,20 @@ impl<'a> Plan<'a> {
         self.steps
     }
 
+    /// Whether the node satisfies the node constraint at `expr`, or `None`
+    /// when `expr` is not a node constraint of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns the fault of the pattern engine when it gives no answer.
+    pub fn satisfies(&self, expr: ExprId, node: &Term<'_>) -> Result<Option<bool>, PatternFault> {
+        let Some(ShapeExpr::Node(constraint)) = self.schema.exprs.get(expr.0) else {
+            return Ok(None);
+        };
+        let pattern = self.patterns.get(&expr).map(Box::as_ref);
+        constraint.satisfies(node, pattern).map(Some)
+    }
+
     /// The schema that the plan admits.
     #[must_use]
     pub const fn schema(&self) -> &'a Schema {
@@ -94,20 +123,52 @@ impl<'a> Plan<'a> {
 
 /// Admits a schema, charging at most `limit` steps.
 ///
+/// Each `pattern` facet is prepared once with `patterns`, at one step each.
+///
 /// `resolver` identifies whatever declares the schema's external parts; it
-/// enters the plan's [key](Plan::key) with the schema's digest and `limit`.
+/// enters the plan's [key](Plan::key) with the schema's digest, `limit` and,
+/// when the schema has a pattern, the identity of `patterns`.
 /// The key reads the schema once more, in time linear in its size, and that
 /// read charges no steps.
 ///
 /// # Errors
 ///
-/// Returns [`Refusal::Steps`] when the work would exceed `limit`, and
+/// Returns [`Refusal::Steps`] when the work would exceed `limit`,
+/// [`Refusal::NoPatterns`] or [`Refusal::Pattern`] when a pattern cannot be
+/// prepared, and
 /// [`Refusal::Structure`] when the schema breaks a structural requirement.
-pub fn admit(schema: &Schema, limit: u64, resolver: Digest) -> Result<Plan<'_>, Refusal> {
+pub fn admit<'a>(
+    schema: &'a Schema,
+    limit: u64,
+    resolver: Digest,
+    patterns: Option<&dyn Patterns>,
+) -> Result<Plan<'a>, Refusal> {
     let mut meter = Meter { steps: 0, limit };
     let analysis = structure::analyze(schema, &mut meter)?;
     let mut key = KeyWriter::digesting(Domain::Admission, ADMISSION_VERSION);
     key.digest(&schema.digest()).digest(&resolver).uint(limit);
+    let mut prepared = BTreeMap::new();
+    for (position, expr) in schema.exprs.iter().enumerate() {
+        let ShapeExpr::Node(NodeConstraint {
+            pattern: Some(facet),
+            ..
+        }) = expr
+        else {
+            continue;
+        };
+        let engine = patterns.ok_or(Refusal::NoPatterns)?;
+        if prepared.is_empty() {
+            key.digest(&engine.identity());
+        }
+        meter.step()?;
+        let pattern = engine
+            .prepare(&facet.source, &facet.flags)
+            .map_err(|fault| Refusal::Pattern {
+                source: facet.source.clone(),
+                fault,
+            })?;
+        prepared.insert(ExprId(position), pattern);
+    }
     Ok(Plan {
         schema,
         dependencies: analysis.dependencies,
@@ -115,6 +176,7 @@ pub fn admit(schema: &Schema, limit: u64, resolver: Digest) -> Result<Plan<'_>, 
         recursive: analysis.recursive,
         steps: meter.steps,
         key: key.sum(),
+        patterns: prepared,
     })
 }
 
