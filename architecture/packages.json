@@ -471,6 +471,7 @@
       "stage": "C",
       "dependencies": [
         "core",
+        "ir",
         "evidence",
         "rdf",
         "theories",
