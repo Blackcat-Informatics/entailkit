@@ -44,6 +44,7 @@ use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+use core::convert::Infallible;
 use core::fmt;
 
 use entailkit_core::{Digest, Domain, KeyWriter, bytes_of, map_bytes};
@@ -177,18 +178,34 @@ impl Default for Request<'_> {
 impl Request<'_> {
     /// The identity of the plan of a schema under this request. It binds the
     /// digest of the schema, the identities of the resolver and the pattern
-    /// engine, and the limit on states. It reads the schema once and resolves
-    /// nothing.
+    /// engine, and the limit on states. It resolves nothing.
+    ///
+    /// The walk of the schema is not charged to an account. Admission charges
+    /// the same walk, so a host that needs the key of an admitted plan reads
+    /// [`Plan::key`] instead.
     #[must_use]
     pub fn key(&self, schema: &Schema) -> Digest {
+        match self.key_with::<Infallible>(schema, &mut || Ok(())) {
+            Ok(digest) => digest,
+            Err(never) => match never {},
+        }
+    }
+
+    /// The identity of the plan, with each element of the schema that the walk
+    /// visits charged through `step`.
+    fn key_with<E>(
+        &self,
+        schema: &Schema,
+        step: &mut dyn FnMut() -> Result<(), E>,
+    ) -> Result<Digest, E> {
         let mut key = KeyWriter::digesting(Domain::Admission, ADMISSION_VERSION);
-        key.digest(&schema.digest());
+        key.digest(&schema.digest_with(step)?);
         key.digest(&self.resolver.identity()).uint(self.states);
         match self.patterns {
             Some(patterns) => key.uint(1).digest(&patterns.identity()),
             None => key.uint(0),
         };
-        key.sum()
+        Ok(key.sum())
     }
 
     /// Admits a schema.
@@ -196,8 +213,8 @@ impl Request<'_> {
     /// The imports are resolved first, then the external declarations, and
     /// then the patterns are prepared, each in the order of the schema. The
     /// memory of the plan stays held in the account, and
-    /// [`Plan::memory`] states it. The key reads the schema once without a
-    /// charge.
+    /// [`Plan::memory`] states it. The key is the first walk of the schema, and
+    /// each element of it is charged.
     ///
     /// # Errors
     ///
@@ -209,10 +226,7 @@ impl Request<'_> {
     ) -> Result<Plan<'a>, Refusal> {
         meter.attribute(Charge::Admission);
         let mut work = Work::new(meter);
-        // The digest of the schema walks each of its labels, expressions and
-        // triples, so the walk is charged before it runs.
-        work.steps(schema.labels.len() + schema.exprs.len() + schema.triples.len())?;
-        let key = self.key(schema);
+        let key = self.key_with(schema, &mut || work.step())?;
         let schema = link::link(schema, self.resolver, &mut work)?;
         let analysis = structure::analyze(&schema, &mut work)?;
         let (bodies, compiled) = compile::compile(&schema, &analysis, &mut work)?;
@@ -306,7 +320,8 @@ impl Plan<'_> {
 
     /// Whether the plan is the one that a request would give for a schema.
     /// A plan that serves neither changed input nor changed policy is reused
-    /// only after this test.
+    /// only after this test. The walk of the schema is not charged, as
+    /// [`Request::key`] states.
     #[must_use]
     pub fn serves(&self, request: &Request<'_>, schema: &Schema) -> bool {
         self.key == request.key(schema)

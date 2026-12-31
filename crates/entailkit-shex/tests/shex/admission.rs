@@ -335,3 +335,14 @@ fn a_repeated_constraint_keeps_its_dependency_and_refuses_an_empty_range() {
         [StructureError::NegatedCycle("s".into())]
     );
 }
+
+/// Each import is walked under the account before anything is linked, so an
+/// account with no step refuses a schema that names only an import.
+#[test]
+fn an_import_is_charged_by_the_walk_of_the_key() {
+    let mut builder = Schema::builder();
+    builder.import("other");
+    let schema = builder.finish();
+    let refusal = Request::default().admit(&schema, &mut bounded(0, u64::MAX));
+    assert!(matches!(refusal, Err(Refusal::Stopped(_))), "{refusal:?}");
+}

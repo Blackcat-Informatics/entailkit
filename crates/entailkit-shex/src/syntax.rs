@@ -8,6 +8,7 @@
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+use core::convert::Infallible;
 
 use entailkit_core::{Digest, Domain, KeySink, KeyWriter, Sha256, bytes_of};
 
@@ -195,17 +196,34 @@ impl Schema {
     /// The SHA-256 digest of the schema's canonical form: the imports, the
     /// start, the declarations, the shape expressions and the triple
     /// expressions, each in the order added.
+    ///
+    /// The walk is not charged to any account. Admission walks the same form
+    /// with its account, and [`Request::key`](crate::Request::key) states it.
     #[must_use]
     pub fn digest(&self) -> Digest {
+        match self.digest_with::<Infallible>(&mut || Ok(())) {
+            Ok(digest) => digest,
+            Err(never) => match never {},
+        }
+    }
+
+    /// The digest of the canonical form. `step` is called once for each
+    /// element that the walk visits, and a failure of `step` ends the walk.
+    pub(crate) fn digest_with<E>(
+        &self,
+        step: &mut dyn FnMut() -> Result<(), E>,
+    ) -> Result<Digest, E> {
         let mut key = KeyWriter::digesting(Domain::Schema, SCHEMA_VERSION);
         key.uint(self.imports.len() as u64);
         for import in &self.imports {
+            step()?;
             key.text(import);
         }
         optional(&mut key, self.start.map(|id| id.0));
-        write_actions(&mut key, &self.start_actions);
+        write_actions(&mut key, &self.start_actions, step)?;
         key.uint(self.labels.len() as u64);
         for (label, definition) in self.labels.iter().zip(&self.definitions) {
+            step()?;
             key.text(label);
             match definition {
                 Definition::Missing => key.uint(0),
@@ -215,14 +233,15 @@ impl Schema {
         }
         key.uint(self.exprs.len() as u64);
         for expr in &self.exprs {
-            write_expr(&mut key, expr);
+            write_expr(&mut key, expr, step)?;
         }
         key.uint(self.triples.len() as u64);
         for (label, triple) in &self.triples {
+            step()?;
             text(&mut key, label.as_deref());
-            write_triple(&mut key, triple);
+            write_triple(&mut key, triple, step)?;
         }
-        key.sum()
+        Ok(key.sum())
     }
 
     /// Calls `visit` with each direct part of an expression.
@@ -298,51 +317,75 @@ pub(crate) fn text(key: &mut KeyWriter<Sha256>, value: Option<&str>) {
     };
 }
 
-fn list<S: KeySink>(key: &mut KeyWriter<S>, tag: u64, ids: impl ExactSizeIterator<Item = usize>) {
+fn list<S: KeySink, E>(
+    key: &mut KeyWriter<S>,
+    tag: u64,
+    ids: impl ExactSizeIterator<Item = usize>,
+    step: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<(), E> {
     key.uint(tag).uint(ids.len() as u64);
     for id in ids {
+        step()?;
         key.uint(id as u64);
     }
+    Ok(())
 }
 
-fn write_actions(key: &mut KeyWriter<Sha256>, actions: &[Action]) {
+fn write_actions<E>(
+    key: &mut KeyWriter<Sha256>,
+    actions: &[Action],
+    step: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<(), E> {
     key.uint(actions.len() as u64);
     for action in actions {
+        step()?;
         key.text(&action.name);
         text(key, action.code.as_deref());
     }
+    Ok(())
 }
 
-fn write_expr(key: &mut KeyWriter<Sha256>, expr: &ShapeExpr) {
+fn write_expr<E>(
+    key: &mut KeyWriter<Sha256>,
+    expr: &ShapeExpr,
+    step: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<(), E> {
     match expr {
-        ShapeExpr::And(parts) => list(key, 1, parts.iter().map(|id| id.0)),
-        ShapeExpr::Or(parts) => list(key, 2, parts.iter().map(|id| id.0)),
+        ShapeExpr::And(parts) => list(key, 1, parts.iter().map(|id| id.0), step),
+        ShapeExpr::Or(parts) => list(key, 2, parts.iter().map(|id| id.0), step),
         ShapeExpr::Not(part) => {
             key.uint(3).uint(part.0 as u64);
+            Ok(())
         }
         ShapeExpr::Ref(shape) => {
             key.uint(4).uint(shape.0 as u64);
+            Ok(())
         }
         ShapeExpr::Shape(shape) => {
             key.uint(5).uint(u64::from(shape.closed));
             key.uint(shape.extra.len() as u64);
             for predicate in &shape.extra {
+                step()?;
                 key.text(predicate);
             }
             optional(key, shape.expression.map(|id| id.0));
-            write_actions(key, &shape.actions);
+            write_actions(key, &shape.actions, step)
         }
         ShapeExpr::Node(node) => {
             key.uint(6);
-            write_node(key, node);
+            write_node(key, node, step)
         }
     }
 }
 
-fn write_triple(key: &mut KeyWriter<Sha256>, triple: &TripleExpr) {
+fn write_triple<E>(
+    key: &mut KeyWriter<Sha256>,
+    triple: &TripleExpr,
+    step: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<(), E> {
     match triple {
-        TripleExpr::EachOf { parts, .. } => list(key, 1, parts.iter().map(|id| id.0)),
-        TripleExpr::OneOf { parts, .. } => list(key, 2, parts.iter().map(|id| id.0)),
+        TripleExpr::EachOf { parts, .. } => list(key, 1, parts.iter().map(|id| id.0), step)?,
+        TripleExpr::OneOf { parts, .. } => list(key, 2, parts.iter().map(|id| id.0), step)?,
         TripleExpr::Constraint {
             inverse,
             predicate,
@@ -363,7 +406,7 @@ fn write_triple(key: &mut KeyWriter<Sha256>, triple: &TripleExpr) {
             };
         }
     }
-    write_actions(key, triple.actions());
+    write_actions(key, triple.actions(), step)
 }
 
 /// Builds a [`Schema`] one declaration and one expression at a time.

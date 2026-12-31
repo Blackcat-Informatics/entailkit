@@ -558,7 +558,11 @@ impl Space {
 }
 
 /// Writes the canonical form of a node constraint.
-pub(crate) fn write_node(key: &mut KeyWriter<Sha256>, node: &NodeConstraint) {
+pub(crate) fn write_node<E>(
+    key: &mut KeyWriter<Sha256>,
+    node: &NodeConstraint,
+    step: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<(), E> {
     key.uint(match node.kind {
         None => 0,
         Some(NodeKind::Iri) => 1,
@@ -584,6 +588,7 @@ pub(crate) fn write_node(key: &mut KeyWriter<Sha256>, node: &NodeConstraint) {
         None => key.uint(0),
     };
     for (_, bound, _) in node.ranges() {
+        step()?;
         match bound {
             Some(bound) => {
                 let kind = match bound.kind {
@@ -600,6 +605,7 @@ pub(crate) fn write_node(key: &mut KeyWriter<Sha256>, node: &NodeConstraint) {
         Some(values) => {
             key.uint(1).uint(values.len() as u64);
             for value in values {
+                step()?;
                 value.write(key);
             }
         }
@@ -607,6 +613,7 @@ pub(crate) fn write_node(key: &mut KeyWriter<Sha256>, node: &NodeConstraint) {
             key.uint(0);
         }
     }
+    Ok(())
 }
 
 /// A regular expression engine that the host grants for the `pattern` facet.

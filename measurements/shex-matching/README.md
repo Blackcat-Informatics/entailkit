@@ -53,16 +53,16 @@ expression in a shape, and a slot is one use of a constraint.
 
 | Family | Size | Steps | Occurrences | Slots | Allocations | Peak bytes | Plan bytes |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| inclusions | 4 | 313 | 95 | 32 | 79 | 4,625 | 3,569 |
-| inclusions | 8 | 3,277 | 1,535 | 512 | 107 | 57,073 | 55,409 |
-| inclusions | 12 | 49,441 | 24,575 | 8,192 | 137 | 887,249 | 884,849 |
-| choices | 4 | 65 | 5 | 4 | 46 | 1,105 | 785 |
-| choices | 8 | 117 | 9 | 8 | 60 | 2,017 | 1,409 |
-| choices | 16 | 221 | 17 | 16 | 82 | 3,841 | 2,657 |
-| incoming | any | 26 | 2 | 1 | 38 | 485 | 317 |
-| chain | any | 30 | 2 | 1 | 41 | 656 | 341 |
-| dense | any | 30 | 2 | 1 | 41 | 656 | 341 |
-| records | any | 96 | 9 | 5 | 59 | 1,365 | 821 |
+| inclusions | 4 | 341 | 95 | 32 | 79 | 4,625 | 3,569 |
+| inclusions | 8 | 3,325 | 1,535 | 512 | 107 | 57,073 | 55,409 |
+| inclusions | 12 | 49,509 | 24,575 | 8,192 | 137 | 887,249 | 884,849 |
+| choices | 4 | 101 | 5 | 4 | 46 | 1,105 | 785 |
+| choices | 8 | 203 | 9 | 8 | 60 | 2,017 | 1,409 |
+| choices | 16 | 455 | 17 | 16 | 82 | 3,841 | 2,657 |
+| incoming | any | 33 | 2 | 1 | 38 | 485 | 317 |
+| chain | any | 33 | 2 | 1 | 41 | 656 | 341 |
+| dense | any | 33 | 2 | 1 | 41 | 656 | 341 |
+| records | any | 125 | 9 | 5 | 59 | 1,365 | 821 |
 
 A validation uses the retained plan. The states are the fewest with which a
 request admits the case, over the searches at every node. The charged peak is the

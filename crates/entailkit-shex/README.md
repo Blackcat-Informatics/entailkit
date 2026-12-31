@@ -41,8 +41,8 @@ triple with a named predicate matches. The
 shexTest that tells the two apart. Two more differences concern outgoing
 triples. PurRDF counts a loop once in each direction, where this crate
 takes it as one triple. In an open shape, PurRDF ignores an outgoing predicate
-that only an inverse constraint names, where this crate matches it or leaves
-it under `EXTRA` (section 5.5.2). An adapter reports all three to its callers.
+that only an inverse constraint names. This crate fails the node unless `EXTRA`
+names the predicate, as section 5.5.2 requires. An adapter reports all three to its callers.
 
 A missing import, a missing external definition and a pattern that the engine
 cannot prepare refuse the schema. A literal in a value set matches by its
