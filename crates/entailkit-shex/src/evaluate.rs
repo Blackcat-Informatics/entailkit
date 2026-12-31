@@ -780,12 +780,16 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
                 };
                 self.freed(matching, &choices, &mut next)?
             };
+            let ran = found.is_some();
             drop(found);
             self.work.rewind_nested(mark);
             let Some((action, ruled)) = refused else {
                 break;
             };
-            first.get_or_insert(action);
+            // An action that no match ran does not say why there is none.
+            if ran {
+                first.get_or_insert(action);
+            }
             if matches!(ruled, Ruled::Shape) {
                 break;
             }

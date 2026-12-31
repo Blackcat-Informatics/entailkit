@@ -440,3 +440,46 @@ fn a_shape_action_that_fails_without_a_triple_runs_once() {
     assert!(!report.unwrap().conforms());
     assert_eq!(ran, ["fail"]);
 }
+
+#[test]
+fn a_node_without_a_match_fails_by_its_counts_and_not_by_an_action() {
+    // `EXTRA` lets `a` stay when the action refuses it. What is missing is `q`.
+    let schema = single(|builder| {
+        let part = acting(builder, false, "fail");
+        let parts = [repeat(builder, part, 0, None), arc(builder, "q", None)];
+        let both = each(builder, &parts);
+        shape(builder, &["p"], both)
+    });
+    let (report, ran) = run(&schema, &[("n", "p", "a")], &["n"]);
+    let report = report.unwrap();
+    let reason = report.findings()[0].reason.and_then(|id| report.reason(id));
+    assert!(
+        matches!(reason, Some(Reason::Cardinality { .. })),
+        "{reason:?}"
+    );
+    assert_eq!(ran, ["fail a"]);
+}
+
+#[test]
+fn a_match_that_is_tried_again_gives_back_what_the_one_before_held() {
+    let names: Vec<String> = (0..64).map(|at| format!("v{at:02}")).collect();
+    let triples: Vec<_> = names.iter().map(|name| (&**name, "p", "n")).collect();
+    let graph = graph(&triples);
+    let peak = |name: &str| {
+        let schema = single(|builder| {
+            let part = acting(builder, true, name);
+            let any = repeat(builder, part, 0, None);
+            shape(builder, &[], any)
+        });
+        let plan = admitted(&schema).unwrap();
+        let mut account = bounded(100_000, u64::MAX);
+        let before = account.levels().held().of(Quantity::Memory);
+        let map = [(Term::Iri("n"), Selector::Shape("s"))];
+        let report = plan.validate(&graph, &map, &mut Host::default(), &mut account);
+        assert!(report.unwrap().conforms());
+        account.levels().peak().of(Quantity::Memory) - before
+    };
+    // One match, against one for each triple that the action refuses.
+    let (once, again) = (peak("ok"), peak("fail"));
+    assert!(again < 2 * once, "{once} {again}");
+}
