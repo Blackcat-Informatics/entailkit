@@ -13,6 +13,7 @@ use crate::digest::{Digest, Sha256};
 /// Every key begins with its domain, so keys of different kinds never
 /// collide. A domain keeps its tag for as long as any stored key uses it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Domain {
     /// A base sort.
     Sort,
