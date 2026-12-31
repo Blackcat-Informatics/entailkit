@@ -3,6 +3,32 @@
 
 # Changelog
 
+## Unreleased
+
+- `entailkit-core`: a match on `Domain` needs a wildcard arm. The variants
+  `Schema` and `Admission` are new.
+- `entailkit-chase`: `certify` takes `&mut Refusals` before the meter.
+- `entailkit`: a struct literal of `Report` needs the field `refusals`. It
+  holds each termination criterion that refused the rules, with the rule it
+  failed at. `Refusals` and `Criterion::ALL` are new.
+- `entailkit-chase`: a termination analysis of many existential rules takes
+  far fewer steps. The certificates are the same. The rule that a refusal of
+  restricted joint acyclicity names can be another one on a cycle.
+- `entailkit-evidence`: the evidence of a chase, a closure or a
+  materialization is named without a second copy of its rows. The peak of a
+  materialization is lower. `Chase::naming`, `Closure::naming` and
+  `Evidence::naming` give the lower number of bytes, and
+  `Chase::witness_naming` is new. Every identity keeps its value.
+- `entailkit-entailment`: `Profile::D`, `Profile::OwlRl` and
+  `Profile::OwlRlDomain` state what is known of the value of a literal once
+  for each kind of value, in place of once for each literal. The two OWL RL
+  profiles state each digit of a number once. The entailed triples and the
+  refusals stay the same. A run over many literals takes less memory, the step
+  counts differ, and the count of conclusions can move between
+  two rules that conclude the same row. `Profile::identity` gives a new value
+  for these three profiles, and their snapshot and closure identities differ
+  from those of 0.2.0. The other profiles keep their identities.
+
 ## 0.2.0
 
 This release breaks the 0.1.1 interface of ten library crates. The fourteen

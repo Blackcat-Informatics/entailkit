@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 import urllib.error
 
 import release
@@ -84,10 +85,35 @@ class ReleaseIdentity(unittest.TestCase):
                     self.write(name, FILES[name])
 
     def test_the_first_changelog_heading_must_be_the_release_version(self):
-        for heading in ("Unreleased", "[1.2.4]", "v1.2.4"):
+        for heading in ("unreleased", "[Unreleased]", "[1.2.4]", "v1.2.4", "1.2.4"):
             self.write("CHANGELOG.md", f"# Changelog\n\n## {heading}\n\n## 1.2.3\n")
             with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "CHANGELOG.md"):
                 release.release(self.root)
+
+    def test_unreleased_changes_stand_above_the_version_until_it_is_published(self):
+        self.write("CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n- A change.\n\n## 1.2.3\n")
+        self.assertEqual(release.release(self.root), "1.2.3")
+        with self.assertRaisesRegex(SystemExit, "## Unreleased"):
+            release.release(self.root, publish=True)
+        self.write("CHANGELOG.md", "# Changelog\n\n## 1.2.3\n")
+        self.assertEqual(release.release(self.root, publish=True), "1.2.3")
+        self.write("CHANGELOG.md", "# Changelog\n\n## 1.2.3\n\n## Unreleased\n")
+        with self.assertRaisesRegex(SystemExit, "## Unreleased"):
+            release.release(self.root, publish=True)
+
+    def test_unreleased_changes_stand_directly_above_the_version_and_once(self):
+        for headings in ("## Unreleased\n\n## 1.2.2", "## Unreleased\n\n## Unreleased\n\n## 1.2.3",
+                         "## Unreleased"):
+            self.write("CHANGELOG.md", f"# Changelog\n\n{headings}\n")
+            with self.subTest(headings=headings), self.assertRaisesRegex(SystemExit, "CHANGELOG.md"):
+                release.release(self.root)
+
+    def test_the_publication_check_reads_the_changelog_as_one_that_is_published(self):
+        with mock.patch.object(release, "release", side_effect=SystemExit("stop")) as check:
+            for arguments, publish in ((["--publish"], True), ([], False)):
+                with mock.patch("sys.argv", ["release.py", *arguments]):
+                    self.assertRaisesRegex(SystemExit, "stop", release.main)
+                self.assertEqual(check.call_args.kwargs, {"publish": publish})
 
     def test_the_command_must_follow_the_workspace_version(self):
         name = "crates/entailkit-cli/Cargo.toml"
