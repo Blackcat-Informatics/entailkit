@@ -177,6 +177,12 @@ fn a_start_action_that_fails_leaves_every_node_unchecked() {
     let (report, ran) = run(&schema("fail", "last"), &[("m", "q", "c")], &["m", "n"]);
     let report = report.unwrap();
     assert_eq!(report.findings().len(), 2);
+    let nodes: Vec<Term<'_>> = report
+        .findings()
+        .iter()
+        .map(|finding| finding.node)
+        .collect();
+    assert_eq!(nodes, [Term::Iri("m"), Term::Iri("n")]);
     for finding in report.findings() {
         let reason = finding.reason.and_then(|id| report.reason(id));
         assert_eq!(reason, Some(&Reason::Start));

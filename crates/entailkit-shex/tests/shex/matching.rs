@@ -120,6 +120,31 @@ fn a_triple_gives_up_its_first_slot_for_one_that_has_no_other() {
     assert!(!conforms(&schema, &[("n", "p", "a")]));
 }
 
+/// A loop at the node is one triple, and a forward and an inverse constraint
+/// on its predicate can both take it, so its assignment is a search.
+#[test]
+fn a_loop_that_two_constraints_could_take_enters_a_search() {
+    let schema = single(|builder| {
+        let forward = directed(builder, false, "p", None);
+        let inverse = directed(builder, true, "p", None);
+        let either = one(builder, &[forward, inverse]);
+        shape(builder, &[], either)
+    });
+    let loop_at_n = graph(&[("n", "p", "n")]);
+    let limited = |states| {
+        let request = Request {
+            states,
+            ..Request::default()
+        };
+        let plan = request
+            .admit(&schema, &mut bounded(u64::MAX, u64::MAX))
+            .unwrap();
+        check(&plan, &loop_at_n, Term::Iri("n")).map(|report| report.conforms())
+    };
+    assert_eq!(limited(0), Err(Fault::States { limit: 0 }));
+    assert_eq!(limited(200_000), Ok(true));
+}
+
 #[test]
 fn the_limit_on_states_is_a_fault_and_admits_the_search_that_meets_it() {
     // The root, the first slot, which fails, and the second.

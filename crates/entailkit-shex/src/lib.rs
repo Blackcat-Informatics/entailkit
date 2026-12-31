@@ -145,8 +145,10 @@ pub struct Request<'r> {
     /// The regular expression engine for `pattern` facets.
     pub patterns: Option<&'r dyn Patterns>,
     /// The most states that the assignment of the triples at one node may
-    /// enter. A state is one prefix of an assignment. Only a shape with two
-    /// constraints on one predicate and direction enters any.
+    /// enter. A state is one prefix of an assignment. Only a triple that two
+    /// constraints could take enters a search: two constraints on one
+    /// predicate and direction, or a loop that a forward and an inverse
+    /// constraint both name.
     pub states: u64,
 }
 
@@ -207,6 +209,9 @@ impl Request<'_> {
     ) -> Result<Plan<'a>, Refusal> {
         meter.attribute(Charge::Admission);
         let mut work = Work::new(meter);
+        // The digest of the schema walks each of its labels, expressions and
+        // triples, so the walk is charged before it runs.
+        work.steps(schema.labels.len() + schema.exprs.len() + schema.triples.len())?;
         let key = self.key(schema);
         let schema = link::link(schema, self.resolver, &mut work)?;
         let analysis = structure::analyze(&schema, &mut work)?;
