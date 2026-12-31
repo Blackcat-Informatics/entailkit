@@ -159,7 +159,7 @@ fn a_stop_below_a_negation_or_a_choice_is_no_verdict() {
     for ceiling in 0..needed {
         let stopped = plan.validate(&graph, &map, &mut Inert, &mut bounded(ceiling, u64::MAX));
         let Err(Fault::Stopped(Stop::BudgetExhausted(bound))) = stopped else {
-            panic!("a verdict after {ceiling} of {needed} steps: {stopped:?}");
+            panic!("no budget stop at the step ceiling {ceiling}");
         };
         assert_eq!(bound.limit, ceiling);
     }
