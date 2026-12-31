@@ -8,7 +8,8 @@ use alloc::vec::Vec;
 use entailkit_core::Scratch;
 use entailkit_evidence::{Meter, Stop};
 
-/// The steps and the memory of one operation.
+/// The steps and the memory of one operation. An operation that ends in any
+/// other way than by [`end`](Self::end) gives back all that it holds.
 pub(crate) struct Work<'m> {
     meter: &'m mut dyn Meter,
     scratch: Scratch,
@@ -82,5 +83,12 @@ impl<'m> Work<'m> {
         self.nested.rewind(0, self.meter);
         self.scratch.keep(0, kept, self.meter);
         kept
+    }
+}
+
+impl Drop for Work<'_> {
+    fn drop(&mut self) {
+        self.nested.rewind(0, self.meter);
+        self.scratch.rewind(0, self.meter);
     }
 }

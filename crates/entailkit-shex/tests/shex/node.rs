@@ -9,11 +9,13 @@ use entailkit_core::Digest;
 use entailkit_rdf::{Literal, Term, Triple};
 use entailkit_shex::{
     Bound, BoundKind, Exclusion, Finding, Graph, Inert, Member, NodeConstraint, NodeKind, Pattern,
-    PatternFacet, PatternFault, Patterns, Refusal, Request, Schema, SchemaError, Selector,
+    PatternFacet, PatternFault, Patterns, Refusal, Request, Schema, SchemaError, Selector, Shape,
     ShapeExpr, Space,
 };
 
-use super::support::{among, bounded, directed, literal, shape, single};
+use super::support::{
+    admitted, among, arc, bounded, check, directed, each, literal, shape, single,
+};
 
 /// An engine for literal expressions, told apart by its name.
 struct Anchored(&'static str);
@@ -351,4 +353,52 @@ fn a_triple_term_is_a_node_that_its_reifier_leads_to() {
         .unwrap();
     let results: Vec<bool> = report.findings().iter().map(Finding::conforms).collect();
     assert_eq!(results, [true, false]);
+}
+
+#[test]
+fn a_reifier_leads_to_its_triple_term_and_its_annotations() {
+    let stated = Triple {
+        subject: Term::Iri("s"),
+        predicate: "p",
+        object: Term::Iri("o"),
+    };
+    let from = |predicate, object| Triple {
+        subject: Term::Iri("r"),
+        predicate,
+        object,
+    };
+    let schema = |annotations: &[&str]| {
+        single(|builder| {
+            let source = NodeConstraint {
+                kind: Some(NodeKind::NonLiteral),
+                ..NodeConstraint::default()
+            };
+            let source = builder.expr(ShapeExpr::Node(source)).unwrap();
+            let mut parts = vec![arc(builder, "reifies", Some(source))];
+            for annotation in annotations {
+                let value = among(builder, &["a"]);
+                parts.push(arc(builder, annotation, Some(value)));
+            }
+            let shape = Shape {
+                closed: true,
+                expression: Some(each(builder, &parts)),
+                ..Shape::default()
+            };
+            builder.expr(ShapeExpr::Shape(shape)).unwrap()
+        })
+    };
+    let triples = [
+        from("reifies", Term::Triple(&stated)),
+        from("source", Term::Iri("a")),
+    ];
+    let graph = Graph::read(&triples, &mut bounded(100, u64::MAX)).unwrap();
+    let conforms = |annotations: &[&str]| {
+        let schema = schema(annotations);
+        let plan = admitted(&schema).unwrap();
+        check(&plan, &graph, Term::Iri("r")).unwrap().conforms()
+    };
+    assert!(conforms(&["source"]));
+    // A closed shape sees the annotation, and one more is missed.
+    assert!(!conforms(&[]));
+    assert!(!conforms(&["source", "date"]));
 }

@@ -6,6 +6,7 @@
 
 use core::cell::OnceCell;
 
+use entailkit_core::Quantity;
 use entailkit_rdf::{Term, Triple};
 use entailkit_shex::{
     Action, Actions, Builder, Fault, Interrupted, Occasion, Reason, Report, Schema, Selector,
@@ -97,7 +98,11 @@ fn run<'g>(
     // No case here needs near this many steps, and one that goes on without end
     // fails.
     let mut account = bounded(100_000, u64::MAX);
+    let before = account.levels().held().of(Quantity::Memory);
     let report = plan.validate(&graph(triples), &map, &mut host, &mut account);
+    if report.is_err() {
+        assert_eq!(account.levels().held().of(Quantity::Memory), before);
+    }
     (report, host.0)
 }
 

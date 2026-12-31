@@ -5,11 +5,11 @@
 
 use entailkit_core::{Amounts, Quantity};
 use entailkit_evidence::Stop;
-use entailkit_rdf::Term;
+use entailkit_rdf::{Term, Triple};
 use entailkit_session::{Cancellation, Ledger};
 use entailkit_shex::{
-    Exclusion, Fault, Finding, Graph, Inert, Member, NodeConstraint, Reason, Schema, Selector,
-    ShapeExpr, Space,
+    Exclusion, Fault, Finding, Graph, Inert, Member, NodeConstraint, Reason, Request, Schema,
+    Selector, ShapeExpr, Space,
 };
 
 use super::support::{
@@ -191,6 +191,44 @@ fn a_validation_gives_back_all_but_what_its_report_states() {
         run(peak - 1),
         Err(Fault::Stopped(Stop::BudgetExhausted(_)))
     ));
+}
+
+#[test]
+fn an_operation_that_does_not_finish_gives_back_all_that_it_held() {
+    let held = |account: &Ledger| account.levels().held().of(Quantity::Memory);
+    let before = held(&bounded(0, u64::MAX));
+    let schema = linked();
+    let triples =
+        [("n", "p", "m"), ("m", "p", "n"), ("n", "q", "ok")].map(|(subject, predicate, object)| {
+            Triple {
+                subject: Term::Iri(subject),
+                predicate,
+                object: Term::Iri(object),
+            }
+        });
+    let map = [(Term::Iri("n"), Selector::Shape("s"))];
+    let plan = admitted(&schema).unwrap();
+    let graph = Graph::read(&triples, &mut bounded(u64::MAX, u64::MAX)).unwrap();
+    let mut stops = [0; 3];
+    for steps in 0..200 {
+        let mut account = bounded(steps, u64::MAX);
+        if Request::default().admit(&schema, &mut account).is_err() {
+            assert_eq!(held(&account), before, "admission at {steps}");
+            stops[0] += 1;
+        }
+        let mut account = bounded(steps, u64::MAX);
+        if Graph::read(&triples, &mut account).is_err() {
+            assert_eq!(held(&account), before, "graph at {steps}");
+            stops[1] += 1;
+        }
+        let mut account = bounded(steps, u64::MAX);
+        let report = plan.validate(&graph, &map, &mut Inert, &mut account);
+        if report.is_err() {
+            assert_eq!(held(&account), before, "validation at {steps}");
+            stops[2] += 1;
+        }
+    }
+    assert!(stops.iter().all(|&count| count > 0 && count < 200));
 }
 
 #[test]

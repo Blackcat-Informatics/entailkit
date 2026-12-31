@@ -219,7 +219,8 @@ impl Request<'_> {
     ///
     /// # Errors
     ///
-    /// Returns a [`Refusal`]. Nothing of the schema is then usable.
+    /// Returns a [`Refusal`]. Nothing of the schema is then usable, and the
+    /// account holds no memory of the admission.
     pub fn admit<'a>(
         &self,
         schema: &'a Schema,
@@ -387,7 +388,7 @@ impl Plan<'_> {
     /// # Errors
     ///
     /// Returns a [`Fault`], with no finding, when the validation does not
-    /// finish.
+    /// finish. The account then holds no memory of it.
     pub fn validate<'g>(
         &self,
         graph: &Graph<'g>,
