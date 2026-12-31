@@ -167,8 +167,9 @@ impl<'a> Program<'a> {
     /// term come before them. A profile that types the terms inside a triple
     /// term reads the name of each of them again. D and OWL RL also reserve the cost
     /// of reading and
-    /// grouping direct literal objects, the membership tests and each
-    /// membership and representative premise it stores. Each merge level
+    /// grouping direct literal objects, the membership tests and each row
+    /// it states about their values: their kinds, representatives and, under
+    /// OWL RL, digits and cardinalities, with what each kind and digit is. Each merge level
     /// charges both index moves and both reads of the 64-byte blocks
     /// of each spelling. Choosing the least term charges a pass over the keys.
     ///

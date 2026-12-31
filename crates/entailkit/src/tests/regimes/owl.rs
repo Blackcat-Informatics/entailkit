@@ -203,6 +203,36 @@ fn a_difference_in_either_digit_is_found_in_both_directions() {
     assert_eq!(equated("010"), (None, 0));
 }
 
+/// The name tests cover ASCII, so `π` has an unknown membership in
+/// `xsd:Name`, and so has `π x`. `a b` lies outside it, with the same known
+/// memberships as `π x`, so a kind must hold what its values lie outside.
+#[test]
+fn an_unknown_membership_refuses_nothing() {
+    let typed = |word| Triple {
+        predicate: "typed",
+        ..stated(Datatype::String, word)
+    };
+    let range = iri("typed", RANGE, Datatype::Name.iri());
+    let other = stated(Datatype::String, "a b");
+    for (word, refused) in [("π", None), ("π x", None), ("c d", Some(Rule::DtNotType))] {
+        let clash = run(Profile::OwlRl, &[other, range, typed(word)])
+            .report
+            .clash;
+        assert_eq!(clash.map(|clash| clash.rule), refused, "{word}");
+    }
+}
+
+/// The digits of a value follow the names of the terms and not the order in
+/// which the graph gives them.
+#[test]
+fn the_closure_of_several_values_ignores_the_order_of_the_graph() {
+    let words = ["12", "3", "045", "45", "7"];
+    let mut graph = words.map(|word| stated(Datatype::Integer, word));
+    let forward = run(Profile::OwlRl, &graph).report.closure;
+    graph.reverse();
+    assert_eq!(run(Profile::OwlRl, &graph).report.closure, forward);
+}
+
 /// Values of several kinds stand in one graph. Each is refused by a range
 /// that its own kind lies outside, and by none that it belongs to.
 #[test]

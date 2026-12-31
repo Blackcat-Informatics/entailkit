@@ -186,9 +186,8 @@ impl<'a> Values<'a> {
     /// Number the distinct values in order of the names of their least
     /// terms, and state the high and the low digit of each number. Unequal
     /// numbers differ in a digit, and unequal digits differ at a bit. The
-    /// bits are stated once per digit, so the rows that witness every
-    /// difference are one per term and a number near the square root of
-    /// that of the values.
+    /// bits are stated once per digit. For `n` values, the rows that witness
+    /// every difference are one per term and on the order of `√n log n`.
     fn discriminators(
         &mut self,
         reader: &mut Reader<'a, '_>,

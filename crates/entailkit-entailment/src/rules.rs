@@ -431,8 +431,9 @@ pub(crate) enum Relation {
     DatatypeNode,
     /// The node that was created as a proposition.
     PropositionNode,
-    /// A literal and the kind of its value. Values of one kind belong to the
-    /// same datatypes of the map and lie outside the same ones.
+    /// A literal and the kind of its value. Values of one kind are known to
+    /// belong to the same datatypes of the map and, under OWL RL, to lie
+    /// outside the same ones.
     Kind,
     /// A kind and a datatype whose value space contains its values.
     KindMember,
@@ -440,7 +441,8 @@ pub(crate) enum Relation {
     Representative,
     Triple,
     Violation,
-    /// A kind and a datatype whose value space contains none of its values.
+    /// A kind and a datatype whose value space is known to contain none of
+    /// its values.
     KindOutside,
     /// A literal and the high and the low digit of the number of its value.
     Digits,
