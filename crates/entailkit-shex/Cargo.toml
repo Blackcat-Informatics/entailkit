@@ -15,6 +15,7 @@ keywords = ["rdf", "shex", "validation"]
 categories = ["no-std"]
 
 [dependencies]
+entailkit-core.workspace = true
 
 [lints]
 workspace = true

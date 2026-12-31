@@ -470,6 +470,7 @@
       "package": "entailkit-shex",
       "stage": "C",
       "dependencies": [
+        "core",
         "rdf",
         "session",
         "kernel"

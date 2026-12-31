@@ -17,6 +17,13 @@ use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
+use entailkit_core::{Digest, Domain, KeyWriter};
+
+/// The version of the canonical form of a schema.
+const SCHEMA_VERSION: u8 = 1;
+/// The version of the canonical form of an admission key.
+const ADMISSION_VERSION: u8 = 1;
+
 /// The position of a shape in its schema.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapeId(u32);
@@ -37,6 +44,23 @@ impl Schema {
             ids: BTreeMap::new(),
             inclusions: Vec::new(),
         }
+    }
+
+    /// The SHA-256 digest of the schema's canonical form: each shape's label
+    /// and inclusions, in the order the shapes and inclusions were added.
+    /// Both orders are part of the form, because an admission's order follows
+    /// them.
+    #[must_use]
+    pub fn digest(&self) -> Digest {
+        let mut key = KeyWriter::digesting(Domain::Schema, SCHEMA_VERSION);
+        key.uint(self.labels.len() as u64);
+        for (label, edges) in self.labels.iter().zip(&self.inclusions) {
+            key.text(label).uint(edges.len() as u64);
+            for edge in edges {
+                key.uint(u64::from(edge.0));
+            }
+        }
+        key.sum()
     }
 }
 
@@ -128,9 +152,18 @@ pub struct Plan<'a> {
     order: Vec<ShapeId>,
     cycles: u64,
     steps: u64,
+    key: Digest,
 }
 
 impl Plan<'_> {
+    /// The identity under which the plan may be reused. It binds the schema's
+    /// digest, the resolver identity and the step limit. A plan kept beyond
+    /// this admission serves only a request whose key is equal.
+    #[must_use]
+    pub const fn key(&self) -> &Digest {
+        &self.key
+    }
+
     /// The number of shapes of the schema.
     #[must_use]
     pub const fn shapes(&self) -> usize {
@@ -172,11 +205,15 @@ impl Plan<'_> {
 /// Admits a schema, charging at most `limit` steps.
 ///
 /// Every shape is reached from some start, so each inclusion is read once.
+/// `resolver` identifies whatever declares the schema's external parts; it
+/// enters the plan's [key](Plan::key) with the schema's digest and `limit`.
+/// The key reads the schema once more, in time linear in its size, and that
+/// read charges no steps.
 ///
 /// # Errors
 ///
 /// Returns [`Refusal::Steps`] when the work would exceed `limit`.
-pub fn admit(schema: &Schema, limit: u64) -> Result<Plan<'_>, Refusal> {
+pub fn admit(schema: &Schema, limit: u64, resolver: Digest) -> Result<Plan<'_>, Refusal> {
     const UNSEEN: u8 = 0;
     const OPEN: u8 = 1;
     const DONE: u8 = 2;
@@ -217,11 +254,14 @@ pub fn admit(schema: &Schema, limit: u64) -> Result<Plan<'_>, Refusal> {
             }
         }
     }
+    let mut key = KeyWriter::digesting(Domain::Admission, ADMISSION_VERSION);
+    key.digest(&schema.digest()).digest(&resolver).uint(limit);
     Ok(Plan {
         schema,
         order,
         cycles,
         steps,
+        key: key.sum(),
     })
 }
 

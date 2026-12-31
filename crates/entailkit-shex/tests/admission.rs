@@ -5,6 +5,7 @@
 //! exponentially many paths, so an admission that expanded them would exceed
 //! any fixed limit. Admission must charge work linear in the schema.
 
+use entailkit_core::Digest;
 use entailkit_shex::{Refusal, Schema, SchemaError, ShapeId, admit};
 
 /// Shapes in layers of two, where each shape includes both shapes of the next
@@ -30,7 +31,7 @@ fn diamond(layers: usize) -> Schema {
 #[test]
 fn a_diamond_of_sixty_layers_is_admitted_in_linear_work() {
     let schema = diamond(60);
-    let plan = admit(&schema, 1_000).expect("admitted");
+    let plan = admit(&schema, 1_000, Digest::of(b"resolver")).expect("admitted");
     assert_eq!(plan.shapes(), 120);
     assert_eq!(plan.inclusions(), 2 * 2 * 59);
     assert_eq!(plan.steps(), (120 + 2 * 2 * 59) as u64);
@@ -40,12 +41,14 @@ fn a_diamond_of_sixty_layers_is_admitted_in_linear_work() {
 #[test]
 fn work_above_the_limit_is_refused_with_the_limit() {
     let schema = diamond(60);
-    let steps = admit(&schema, u64::MAX).expect("admitted").steps();
+    let steps = admit(&schema, u64::MAX, Digest::of(b"resolver"))
+        .expect("admitted")
+        .steps();
     assert_eq!(
-        admit(&schema, steps - 1).err(),
+        admit(&schema, steps - 1, Digest::of(b"resolver")).err(),
         Some(Refusal::Steps { limit: steps - 1 })
     );
-    assert!(admit(&schema, steps).is_ok());
+    assert!(admit(&schema, steps, Digest::of(b"resolver")).is_ok());
 }
 
 #[test]
@@ -58,7 +61,7 @@ fn a_chain_of_two_hundred_thousand_shapes_is_admitted_without_recursion() {
         previous = next;
     }
     let schema = builder.finish();
-    let plan = admit(&schema, u64::MAX).expect("admitted");
+    let plan = admit(&schema, u64::MAX, Digest::of(b"resolver")).expect("admitted");
     assert_eq!(plan.shapes(), 200_000);
     assert_eq!(plan.cycles(), 0);
 }
@@ -71,7 +74,7 @@ fn a_cycle_is_admitted_and_counted() {
     builder.include(a, b).unwrap();
     builder.include(b, a).unwrap();
     let schema = builder.finish();
-    let plan = admit(&schema, 100).expect("admitted");
+    let plan = admit(&schema, 100, Digest::of(b"resolver")).expect("admitted");
     assert_eq!(plan.cycles(), 1);
 }
 
