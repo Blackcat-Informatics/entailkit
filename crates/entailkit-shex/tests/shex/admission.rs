@@ -467,6 +467,22 @@ fn a_negated_step_names_an_inclusion_of_its_cycle_and_not_one_that_leaves_it() {
 }
 
 #[test]
+fn a_negated_nested_cycle_that_only_the_start_expression_reaches_is_refused() {
+    // The start expression is `{ $t :p NOT { &t } }`, and no shape is declared.
+    let mut builder = Schema::builder();
+    let inclusion = include(&mut builder, "t");
+    let nested = shape(&mut builder, &[], inclusion);
+    let negated = builder.expr(ShapeExpr::Not(nested)).unwrap();
+    let t = labelled(&mut builder, "t", "p", negated);
+    let start = shape(&mut builder, &[], t);
+    builder.start(start).unwrap();
+    assert_eq!(
+        violations(&builder.finish()),
+        [StructureError::NegatedInclusionCycle("t".into())]
+    );
+}
+
+#[test]
 fn a_negated_cycle_beside_an_inclusion_names_the_declared_shape_alone() {
     // `d { :p NOT { :q @d } ; &t }` where `t` is `:r { :z . }`: no inclusion
     // lies on the cycle.
