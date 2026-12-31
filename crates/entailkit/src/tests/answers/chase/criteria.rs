@@ -786,7 +786,7 @@ fn a_reach_compares_each_position_once_with_a_place() {
 /// BOUNDARY: a place of a head is compared with a place of a body once for all
 /// existential variables. Every witness here passes through the same
 /// positions. An analysis that compared them again for each of the witnesses
-/// would take sixteen times the steps for sixteen of them.
+/// would take about eight times the steps for sixteen of them.
 #[test]
 fn the_reaches_of_a_theory_share_their_comparisons() {
     let steps = |number: usize| {

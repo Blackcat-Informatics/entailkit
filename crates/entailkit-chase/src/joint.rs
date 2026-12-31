@@ -305,7 +305,9 @@ impl<'a, P: Place> Analysis<'a, P> {
 
     /// Gives back the memory of what the walks found.
     pub(crate) fn end(self, desk: &mut Desk<'_>) {
-        self.memory.end(desk.meter);
+        let Self { feeds, memory, .. } = self;
+        drop(feeds);
+        memory.end(desk.meter);
     }
 
     /// The reach of every existential variable, or a rule that needs a
