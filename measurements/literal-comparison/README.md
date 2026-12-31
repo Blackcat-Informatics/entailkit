@@ -19,9 +19,10 @@ The host grants one GiB of accounted memory and the request uses the same ceilin
 are fixed across the six cases. A stopped operation reports the phase
 and reason and delivers no checked triples or certificate. A completed run must deliver
 the original terms and 32 datatype declarations. For each term the
-checked interpretation holds its assertion, its two memberships and
-its representative, plus the conclusions of those three premises.
-That is seven rows per term plus 32. The equality count includes the
+checked interpretation holds its assertion, the kind of its value and
+its representative, its two types and one equality. That is six rows per
+term. All the doubles have one kind, whose two memberships and the 32
+declarations add 34 rows. The equality count includes the
 representative's edge to itself.
 
 Use the cold peak of each complete run to identify the phase that
@@ -74,34 +75,28 @@ host and gives no speed ranking.
 ## Results
 
 The engine and the measurement use commit
-`11b57a978c28decf619cb38b3d22d7f2131151ab` with the lockfile in this
+`a94f008b7f1be3211c4893e48453dc71808dd556` with the lockfile in this
 directory, including `thin-rust-sha2` 0.1.0. The host runs Linux
 7.3.8-1-cachyos on an AMD Ryzen AI Max+ 395 with 98,487,696 KiB of
 memory. The release compiler is rustc 1.103.0-nightly
 (47a8f579a 2026-12-20) for `x86_64-unknown-linux-gnu`.
 The [observations](results.tsv)
-have SHA-256 `13452299247c02e6a64efe09af6e77e1a833648358466bc253816b44960b6768`.
+have SHA-256 `373b16cc388023f4b47783e693068973d86c14cd34cb279707a9c0ae7014d526`.
 
-Both families complete at 1,000 and 10,000 literals. Peak facts equal
+Both families complete at every size. Peak facts equal
 the number of rows in each checked closure. Every probe one byte below
-the peak stops in output and requests the original peak. The table
+the peak stops in checking and requests the original peak. The table
 shows the six runs under the full grant. Search, check and total count
 steps. Proof and peak count bytes. RSS is the process peak in KiB.
 
 | Family | Literals | Peak facts | Search | Check | Total | Proof | Peak | RSS | ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| distinct | 1,000 | 7032 | 92849 | 149798 | 506433 | 329336 | 12262911 | 12708 | 60.2 |
-| shared | 1,000 | 7032 | 92849 | 149798 | 506433 | 329336 | 12262911 | 13132 | 56.8 |
-| distinct | 10,000 | 70032 | 922706 | 1490798 | 5306469 | 3281336 | 129969543 | 95072 | 864.6 |
-| shared | 10,000 | 70032 | 922706 | 1490798 | 5306469 | 3281336 | 129969543 | 95696 | 834.5 |
-| distinct | 100,000 | 700032 | 9735673 | 14900798 | 55695592 | - | 1013538075 | 865012 | 9005.3 |
-| shared | 100,000 | 700032 | 9739513 | 14900798 | 55701352 | - | 1013660955 | 866320 | 8909.1 |
-
-Both 100,000 literal runs reach 700,032 facts and stop in output.
-The distinct family requests 1,220,024,567 bytes and the shared family
-requests 1,220,147,447 bytes against 1,073,741,824 available. The peak
-column counts the highest amount actually held. Neither run delivers
-a certificate or checked triples. This size remains unqualified.
+| distinct | 1,000 | 6034 | 85787 | 145835 | 478329 | 329408 | 8382969 | 11556 | 44.5 |
+| shared | 1,000 | 6034 | 85787 | 145835 | 478329 | 329408 | 8382969 | 11444 | 41.8 |
+| distinct | 10,000 | 60034 | 850781 | 1450835 | 5022873 | 3281408 | 82301001 | 74772 | 584.8 |
+| shared | 10,000 | 60034 | 850781 | 1450835 | 5022873 | 3281408 | 82301001 | 76388 | 585.8 |
+| distinct | 100,000 | 600034 | 9002328 | 14500835 | 52836290 | 32801408 | 809983537 | 733420 | 8915.0 |
+| shared | 100,000 | 600034 | 9006168 | 14500835 | 52842050 | 32801408 | 810106417 | 735124 | 10635.6 |
 
 ## OWL RL
 
@@ -127,34 +122,36 @@ done
 ```
 
 The [OWL RL observations](owl.tsv) have SHA-256
-`5b9a78f51ffc7e02d3b18754e51caf8b4e868899b70eb270f4c82f0f0109dfee`.
+`dab15d275d64c049d73d38c98fc44b41f9a09a5a0af21cd40926b25628fc2a30`.
 The engine and measurement use commit
-`11b57a978c28decf619cb38b3d22d7f2131151ab` on the same host
+`a94f008b7f1be3211c4893e48453dc71808dd556` on the same host
 and compiler as the D study. The table gives the stored rows of a
 checked result and the highest number of facts held during any run.
 
 | Family | Literals | Outcome | Rows | Peak facts | Total steps | Peak accounted bytes |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| Distinct | 1,000 | Closure | 47,100 | 47,100 | 4,886,805 | 94,016,368 |
-| One clash | 1,000 | Checked refusal | 47,111 | 47,111 | 4,944,627 | 93,767,071 |
-| Shared | 1,000 | Join limit | — | 1,006,100 | 35,390,975 | 360,452,136 |
-| Distinct | 10,000 | Closure | 510,100 | 510,100 | 50,787,278 | 917,072,856 |
-| One clash | 10,000 | Checked refusal | 510,111 | 510,111 | 51,301,642 | 914,988,573 |
-| Shared | 10,000 | Join limit | — | 90,096 | 10,301,266 | 590,796,002 |
-| Distinct | 100,000 | Reading memory limit | — | 0 | 25,277,259 | 1,015,085,802 |
-| One clash | 100,000 | Reading memory limit | — | 0 | 25,277,266 | 1,015,087,138 |
-| Shared | 100,000 | Reading memory limit | — | 0 | 25,502,462 | 993,459,138 |
+| Distinct | 1,000 | Closure | 7,292 | 7,292 | 3,213,822 | 12,566,311 |
+| One clash | 1,000 | Checked refusal | 7,303 | 7,303 | 3,232,466 | 12,572,234 |
+| Shared | 1,000 | Join limit | — | 1,005,102 | 36,369,826 | 327,918,508 |
+| Distinct | 10,000 | Closure | 71,028 | 71,028 | 32,350,706 | 110,073,171 |
+| One clash | 10,000 | Checked refusal | 71,039 | 71,039 | 32,426,796 | 110,079,116 |
+| Shared | 10,000 | Join limit | — | 80,098 | 7,438,351 | 80,911,316 |
+| Distinct | 100,000 | Join limit | — | 704,655 | 67,279,510 | 793,254,486 |
+| One clash | 100,000 | Join limit | — | 704,661 | 67,579,791 | 799,672,171 |
+| Shared | 100,000 | Join limit | — | 700,046 | 60,932,481 | 673,473,148 |
 
 With or without one clash, ten times as many distinct values take
-10.8 times as many rows and 10.4 times as many steps. The extra
-rows include four more bit positions per term
-for distinguishing values. The single clash adds eleven rows at both
-sizes. These ratios cover only the two sizes with checked results.
+9.7 times as many rows and 10.1 or 10.0 times as many steps. The kinds of
+the values and the bits of the digits are stated once for the graph, so
+they grow more slowly than the literals. The single clash adds eleven
+rows at both sizes. These ratios cover only the two sizes with checked
+results.
 
 Grouping different spellings by value avoids comparing all pairs during
 reading. The subsequent equality rules can still produce a square
-table of `owl:sameAs` facts within a class. Both smaller shared cases
-stop during search at the join ceiling of 67,108,864. The run with
+table of `owl:sameAs` facts within a class. Every shared case
+stops during search at the join ceiling of 67,108,864. The run with
 10,000 spellings exhausts that grant earlier in the derivation.
-No shared case delivers a checked result. At 100,000 literals the
-three families exhaust the memory grant before search.
+No shared case delivers a checked result. At 100,000 literals all
+three families exhaust the join grant in search, with at most
+799,672,171 bytes held.
