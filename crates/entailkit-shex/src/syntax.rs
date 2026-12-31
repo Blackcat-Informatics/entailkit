@@ -62,6 +62,16 @@ pub enum TripleExpr {
         /// What the node at the other end must satisfy.
         value: Option<ExprId>,
     },
+    /// The part matches at least `min` and at most `max` times. No `max`
+    /// means no upper bound.
+    Repeat {
+        /// The repeated triple expression.
+        part: TripleId,
+        /// The least number of matches.
+        min: u64,
+        /// The most matches.
+        max: Option<u64>,
+    },
     /// The triple expression with this label.
     Include(Box<str>),
 }
@@ -166,6 +176,13 @@ fn write_triple(key: &mut KeyWriter<Sha256>, triple: &TripleExpr) {
             key.uint(3).uint(u64::from(*inverse)).text(predicate);
             optional(key, value.map(|id| id.0));
         }
+        TripleExpr::Repeat { part, min, max } => {
+            key.uint(5).uint(part.0 as u64).uint(*min);
+            match max {
+                Some(max) => key.uint(1).uint(*max),
+                None => key.uint(0),
+            };
+        }
         TripleExpr::Include(label) => {
             key.uint(4).text(label);
         }
@@ -263,6 +280,12 @@ impl Builder {
             TripleExpr::Constraint { value, .. } => {
                 value.iter().try_for_each(|&part| self.known_expr(part))?;
             }
+            TripleExpr::Repeat { part, min, max } => {
+                self.known_triple(*part)?;
+                if max.is_some_and(|max| max < *min) {
+                    return Err(SchemaError::EmptyRepeat);
+                }
+            }
             TripleExpr::Include(_) => {}
         }
         let id = TripleId(self.triples.len());
@@ -309,6 +332,8 @@ pub enum SchemaError {
     UnknownShape(ShapeId),
     /// The builder holds no shape expression with this id.
     UnknownExpression(ExprId),
+    /// A repetition allows fewer matches than it requires.
+    EmptyRepeat,
     /// The builder holds no triple expression with this id.
     UnknownTriple(TripleId),
 }

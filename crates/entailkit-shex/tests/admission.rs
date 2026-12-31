@@ -233,3 +233,24 @@ fn a_builder_refuses_a_second_label_a_second_definition_and_a_foreign_id() {
     builder.define(s, own).unwrap();
     assert_eq!(builder.define(s, own), Err(SchemaError::Redefined(s)));
 }
+
+#[test]
+fn a_repeated_constraint_keeps_its_dependency_and_refuses_an_empty_range() {
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let value = reference(&mut builder, s);
+    let value = builder.expr(ShapeExpr::Not(value)).unwrap();
+    let part = constraint(&mut builder, value, false);
+    let repeat = |min, max| TripleExpr::Repeat { part, min, max };
+    assert_eq!(
+        builder.triple(None, repeat(2, Some(1))),
+        Err(SchemaError::EmptyRepeat)
+    );
+    let repeated = builder.triple(None, repeat(1, None)).unwrap();
+    let definition = shape(&mut builder, &[], repeated);
+    builder.define(s, definition).unwrap();
+    assert_eq!(
+        violations(&builder.finish()),
+        [StructureError::NegatedCycle("s".into())]
+    );
+}

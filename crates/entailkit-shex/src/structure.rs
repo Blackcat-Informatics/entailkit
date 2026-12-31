@@ -311,6 +311,9 @@ impl Walk<'_, '_> {
                     self.visit(part(triple), meter)?;
                 }
             }
+            Some(&TripleExpr::Repeat { part: inner, .. }) => {
+                self.visit(part(inner), meter)?;
+            }
             Some(TripleExpr::Include(label)) => match self.labels.get(&**label) {
                 Some(&triple) => self.visit(part(triple), meter)?,
                 None => {
