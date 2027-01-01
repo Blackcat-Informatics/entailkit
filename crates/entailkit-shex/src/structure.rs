@@ -41,16 +41,25 @@ pub enum StructureError {
     LabelCollision(Box<str>),
     /// The shape refers to itself across no triple constraint.
     ReferenceCycle(Box<str>),
-    /// A negated reference to the shape lies on a dependency cycle.
+    /// A negated or `EXTRA`-forced step lies on a cycle that a reference to
+    /// the shape is part of.
     NegatedCycle(Box<str>),
     /// The inclusion of the triple expression leads back to itself.
     InclusionCycle(Box<str>),
+    /// A negated or `EXTRA`-forced step to a nested shape lies on a cycle that
+    /// crosses the inclusion of the triple expression. A step that is a
+    /// reference is a [`StructureError::NegatedCycle`] instead.
+    NegatedInclusionCycle(Box<str>),
 }
 
 pub(crate) struct Analysis {
     pub(crate) dependencies: Vec<Dependency>,
     pub(crate) order: Vec<ShapeId>,
     pub(crate) recursive: Vec<bool>,
+    /// Whether each shape expression lies on a cycle of references and nested
+    /// shapes. The check of such an expression at a node is kept as a state,
+    /// as the check of a declared shape is.
+    pub(crate) cyclic: Vec<bool>,
     /// The triple expression that each inclusion names.
     targets: Vec<Option<TripleId>>,
     /// The triple expressions, each after those it is made of or includes.
@@ -65,72 +74,140 @@ impl Analysis {
     }
 }
 
+/// Whether a context lies under a negation, and under an `EXTRA` constraint.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Mark {
+    /// Whether the parity of the `NOT`s above is odd.
+    negated: bool,
+    /// Whether a constraint whose predicate is `EXTRA` lies above.
+    forced: bool,
+}
+
+/// The place of an expression in the walk.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Context {
+    /// The shape expression whose triple expression holds the expression.
+    owner: ExprId,
+    /// The marks above the expression in the whole walk. A dependency under
+    /// a mark is negated.
+    whole: Mark,
+    /// The marks above the expression within its owner. A nesting under a
+    /// mark is negated.
+    local: Mark,
+    /// The inclusion through which the owner reaches the expression, if any.
+    via: Option<TripleId>,
+}
+
+impl Context {
+    /// The context of the expression that a walk starts with, which owns
+    /// itself and has no marks above it.
+    const fn root(owner: ExprId) -> Self {
+        let clear = Mark {
+            negated: false,
+            forced: false,
+        };
+        Self {
+            owner,
+            whole: clear,
+            local: clear,
+            via: None,
+        }
+    }
+}
+
 /// An expression still to be read, with the context that reaches it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Frame {
-    /// `negated` is the parity of the `NOT`s above the expression. `forced`
-    /// holds once a constraint whose predicate is `EXTRA` has been passed:
-    /// such a reference is negated whatever the parity.
+    /// A shape expression. `reference_only` holds while no triple constraint
+    /// lies above it. `root` marks the shape that a walk starts with, which
+    /// is not a step from its owner.
     Shape {
         expr: ExprId,
-        negated: bool,
-        forced: bool,
+        context: Context,
         reference_only: bool,
+        root: bool,
     },
-    /// A triple expression under the shape expression that owns its `EXTRA`.
-    Triple {
-        triple: TripleId,
-        owner: ExprId,
-        negated: bool,
-        forced: bool,
-    },
+    /// A triple expression under the shape expression that owns it.
+    Triple { triple: TripleId, context: Context },
+}
+
+/// A step from a shape expression to one that it reaches on a check at the
+/// same node or along a triple: a reference to a declared shape, or a shape
+/// expression nested in a constraint of its owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Edge {
+    /// The shape expression that makes the step.
+    from: ExprId,
+    /// The shape expression that the step reaches.
+    to: ExprId,
+    /// Whether the step lies under an odd number of negations within `from`,
+    /// or under a constraint of `from` whose predicate is `EXTRA`.
+    negated: bool,
+    /// The inclusion through which `from` makes the step, if any.
+    via: Option<TripleId>,
+    /// The declared shape that the step refers to, when it is a reference.
+    reference: Option<ShapeId>,
+}
+
+/// What the walks of the declared shapes and of the start expression find.
+#[derive(Default)]
+struct Found {
+    dependencies: BTreeSet<Dependency>,
+    edges: BTreeSet<Edge>,
+    errors: BTreeSet<StructureError>,
 }
 
 pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, Refusal> {
-    let mut errors = BTreeSet::new();
-    let labels = triple_labels(schema, work, &mut errors)?;
-    let mut dependencies = BTreeSet::new();
+    let mut found = Found::default();
+    let labels = triple_labels(schema, work, &mut found.errors)?;
     for (from, (definition, label)) in schema.definitions.iter().zip(&schema.labels).enumerate() {
         work.step()?;
         let Definition::Expr(definition) = *definition else {
-            errors.insert(StructureError::UndefinedShape(label.clone()));
+            found
+                .errors
+                .insert(StructureError::UndefinedShape(label.clone()));
             continue;
         };
-        let from = ShapeId(from);
-        let mark = work.nested();
-        let mut walk = Walk {
+        read_root(
             schema,
-            labels: &labels,
-            seen: BTreeSet::new(),
-            pending: Vec::new(),
-        };
-        walk.visit(
-            Frame::Shape {
-                expr: definition,
-                negated: false,
-                forced: false,
-                reference_only: true,
-            },
+            &labels,
+            definition,
+            Some(ShapeId(from)),
             work,
+            &mut found,
         )?;
-        while let Some(frame) = walk.pending.pop() {
-            walk.read(frame, from, work, &mut dependencies, &mut errors)?;
-        }
-        work.rewind_nested(mark);
     }
+    if let Some(start) = schema.start {
+        read_root(schema, &labels, start, None, work, &mut found)?;
+    }
+    let Found {
+        dependencies,
+        edges,
+        mut errors,
+    } = found;
     let (targets, expansion) = inclusions(schema, &labels, work, &mut errors)?;
 
     work.hold(bytes_of::<Dependency>(dependencies.len()))?;
     let dependencies: Vec<Dependency> = dependencies.into_iter().collect();
     let shapes = schema.labels.len();
-    let all = parts(shapes, &dependencies, |_| true, work)?;
-    let unguarded = parts(shapes, &dependencies, |edge| edge.reference_only, work)?;
+    work.hold(bytes_of::<(usize, usize)>(dependencies.len()).saturating_mul(2))?;
+    let pairs: Vec<(usize, usize)> = dependencies
+        .iter()
+        .map(|edge| (edge.from.0, edge.to.0))
+        .collect();
+    let guarded: Vec<(usize, usize)> = dependencies
+        .iter()
+        .filter(|edge| edge.reference_only)
+        .map(|edge| (edge.from.0, edge.to.0))
+        .collect();
+    let all = parts(shapes, &pairs, work)?;
+    let unguarded = parts(shapes, &guarded, work)?;
     work.hold(bytes_of::<bool>(shapes).saturating_add(bytes_of::<ShapeId>(shapes)))?;
     let mut recursive = alloc::vec![false; shapes];
     for edge in &dependencies {
         work.step()?;
         let name = |shape: ShapeId| schema.labels.get(shape.0).cloned();
-        if same_part(&all, edge) {
+        if same_part(&all, edge.from.0, edge.to.0) {
             if let Some(slot) = recursive.get_mut(edge.from.0) {
                 *slot = true;
             }
@@ -138,10 +215,13 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
                 errors.extend(name(edge.to).map(StructureError::NegatedCycle));
             }
         }
-        if edge.reference_only && same_part(&unguarded, edge) {
+        if edge.reference_only && same_part(&unguarded, edge.from.0, edge.to.0) {
             errors.extend(name(edge.from).map(StructureError::ReferenceCycle));
         }
     }
+    work.hold(bytes_of::<Edge>(edges.len()))?;
+    let edges: Vec<Edge> = edges.into_iter().collect();
+    let cyclic = cycles(schema, &edges, work, &mut errors)?;
     if !errors.is_empty() {
         return Err(Refusal::Structure(errors.into_iter().collect()));
     }
@@ -155,9 +235,142 @@ pub(crate) fn analyze(schema: &Schema, work: &mut Work<'_>) -> Result<Analysis, 
         dependencies,
         order,
         recursive,
+        cyclic,
         targets,
         expansion,
     })
+}
+
+/// Reads the expressions that one root reaches, and records what they find.
+/// `from` is the declared shape that the root defines, if any: only a
+/// declared shape has dependencies.
+fn read_root(
+    schema: &Schema,
+    labels: &BTreeMap<&str, TripleId>,
+    root: ExprId,
+    from: Option<ShapeId>,
+    work: &mut Work<'_>,
+    found: &mut Found,
+) -> Result<(), Refusal> {
+    let mark = work.nested();
+    let mut walk = Walk {
+        schema,
+        labels,
+        seen: BTreeSet::new(),
+        pending: Vec::new(),
+    };
+    walk.visit(
+        Frame::Shape {
+            expr: root,
+            context: Context::root(root),
+            reference_only: true,
+            root: true,
+        },
+        work,
+    )?;
+    while let Some(frame) = walk.pending.pop() {
+        walk.read(frame, from, work, found)?;
+    }
+    work.rewind_nested(mark);
+    Ok(())
+}
+
+/// The shape expression that defines a declared shape, if it has one.
+fn definition_expr(schema: &Schema, shape: ShapeId) -> Option<ExprId> {
+    match schema.definitions.get(shape.0)? {
+        Definition::Expr(expr) => Some(*expr),
+        _ => None,
+    }
+}
+
+/// Marks the shape expressions on a cycle of edges, and refuses a negated
+/// edge on such a cycle.
+fn cycles(
+    schema: &Schema,
+    edges: &[Edge],
+    work: &mut Work<'_>,
+    errors: &mut BTreeSet<StructureError>,
+) -> Result<Vec<bool>, Refusal> {
+    let exprs = schema.exprs.len();
+    work.hold(bytes_of::<(usize, usize)>(edges.len()))?;
+    let pairs: Vec<(usize, usize)> = edges.iter().map(|edge| (edge.from.0, edge.to.0)).collect();
+    let found = parts(exprs, &pairs, work)?;
+    work.hold(bytes_of::<bool>(exprs))?;
+    let mut cyclic = alloc::vec![false; exprs];
+    // The first inclusion and the first reference on the edges of each part.
+    work.hold(bytes_of::<PartNames>(found.members.len()))?;
+    let mut names = alloc::vec![PartNames::default(); found.members.len()];
+    for edge in edges {
+        work.step()?;
+        let Some(part) = edge_part(&found, edge) else {
+            continue;
+        };
+        for expr in [edge.from, edge.to] {
+            if let Some(slot) = cyclic.get_mut(expr.0) {
+                *slot = true;
+            }
+        }
+        if let Some(first) = names.get_mut(part) {
+            first.inclusion = first.inclusion.or(edge.via);
+            first.reference = first.reference.or(edge.reference);
+        }
+    }
+    for edge in edges {
+        work.step()?;
+        let Some(part) = edge_part(&found, edge) else {
+            continue;
+        };
+        if edge.negated {
+            let first = names.get(part).copied().unwrap_or_default();
+            errors.extend(negated_cycle(schema, edge, first));
+        }
+    }
+    Ok(cyclic)
+}
+
+/// The inclusion and the declared shape that the edges of one part name.
+#[derive(Debug, Clone, Copy, Default)]
+struct PartNames {
+    inclusion: Option<TripleId>,
+    reference: Option<ShapeId>,
+}
+
+/// The part of both ends of an edge, when they lie in one part: the edge then
+/// lies on a cycle.
+fn edge_part(found: &Components, edge: &Edge) -> Option<usize> {
+    let part = *found.part.get(edge.from.0)?;
+    (found.part.get(edge.to.0) == Some(&part)).then_some(part)
+}
+
+/// The refusal for a negated edge on a cycle. A reference names its declared
+/// shape. A nested shape has no label, so its step names the inclusion that it
+/// or its part crosses, or else the declared shape of a reference in the part.
+fn negated_cycle(schema: &Schema, edge: &Edge, first: PartNames) -> Option<StructureError> {
+    if edge.reference.is_none()
+        && let Some(label) = inclusion_label(schema, edge.via.or(first.inclusion))
+    {
+        return Some(StructureError::NegatedInclusionCycle(label));
+    }
+    let reference = edge.reference.or(first.reference)?;
+    schema
+        .labels
+        .get(reference.0)
+        .cloned()
+        .map(StructureError::NegatedCycle)
+}
+
+/// The label of the triple expression that an inclusion reaches.
+fn inclusion_label(schema: &Schema, via: Option<TripleId>) -> Option<Box<str>> {
+    schema.triples.get(via?.0)?.0.clone()
+}
+
+/// Records a step once, and counts it against the account.
+fn record(work: &mut Work<'_>, edges: &mut BTreeSet<Edge>, edge: Edge) -> Result<(), Refusal> {
+    if !edges.contains(&edge) {
+        work.enter::<Edge>(edges.len())?;
+        edges.insert(edge);
+    }
+    Ok(())
 }
 
 /// The target of each inclusion, and the triple expressions in an order that
@@ -209,34 +422,33 @@ fn inclusions(
     Ok((targets, expansion))
 }
 
-/// Whether both ends of a dependency lie in one strongly connected part, so
-/// that the dependency lies on a cycle.
-fn same_part(found: &Components, edge: &Dependency) -> bool {
-    found.part.get(edge.from.0) == found.part.get(edge.to.0)
+/// Whether both ends of an edge lie in one strongly connected part, so that
+/// the edge lies on a cycle.
+fn same_part(found: &Components, from: usize, to: usize) -> bool {
+    found.part.get(from) == found.part.get(to)
 }
 
-/// The strongly connected parts of the dependencies that `counted` admits.
-/// `dependencies` is sorted by its declaring shape.
+/// The strongly connected parts of a graph whose nodes are numbered from zero
+/// to `nodes`, and whose edges are the pairs of nodes given.
 fn parts(
-    shapes: usize,
-    dependencies: &[Dependency],
-    counted: impl Fn(&Dependency) -> bool,
+    nodes: usize,
+    edges: &[(usize, usize)],
     work: &mut Work<'_>,
 ) -> Result<Components, Refusal> {
-    for bytes in components_bytes(shapes) {
+    for bytes in components_bytes(nodes) {
         work.hold(bytes)?;
     }
-    let listed = entailkit_core::lists_bytes::<usize>(shapes, dependencies.len());
-    work.hold(listed.saturating_add(bytes_of::<Vec<usize>>(shapes)))?;
-    let mut targets: Vec<Vec<usize>> = alloc::vec![Vec::new(); shapes];
-    for edge in dependencies.iter().filter(|edge| counted(edge)) {
+    let listed = entailkit_core::lists_bytes::<usize>(nodes, edges.len());
+    work.hold(listed.saturating_add(bytes_of::<Vec<usize>>(nodes)))?;
+    let mut targets: Vec<Vec<usize>> = alloc::vec![Vec::new(); nodes];
+    for &(from, to) in edges {
         work.step()?;
-        if let Some(list) = targets.get_mut(edge.from.0) {
-            list.push(edge.to.0);
+        if let Some(list) = targets.get_mut(from) {
+            list.push(to);
         }
     }
     let next = |node: usize, place: usize| targets.get(node)?.get(place).copied();
-    Ok(components(shapes, next, || work.step())?)
+    Ok(components(nodes, next, || work.step())?)
 }
 
 /// The triple expression of each label.
@@ -263,7 +475,7 @@ fn triple_labels<'a>(
     Ok(labels)
 }
 
-/// The reading of one declared shape.
+/// The reading of the expressions that one root reaches.
 struct Walk<'a, 'b> {
     schema: &'a Schema,
     labels: &'b BTreeMap<&'a str, TripleId>,
@@ -272,7 +484,7 @@ struct Walk<'a, 'b> {
 }
 
 impl Walk<'_, '_> {
-    /// Queues an expression that this shape has not read in this context. Each
+    /// Queues an expression that this walk has not read in this context. Each
     /// queued expression costs one step, so shared syntax is read once.
     fn visit(&mut self, frame: Frame, work: &mut Work<'_>) -> Result<(), Refusal> {
         if self.seen.contains(&frame) {
@@ -289,85 +501,121 @@ impl Walk<'_, '_> {
     fn read(
         &mut self,
         frame: Frame,
-        from: ShapeId,
+        from: Option<ShapeId>,
         work: &mut Work<'_>,
-        dependencies: &mut BTreeSet<Dependency>,
-        errors: &mut BTreeSet<StructureError>,
+        found: &mut Found,
     ) -> Result<(), Refusal> {
         match frame {
             Frame::Shape {
                 expr,
-                negated,
-                forced,
+                context,
                 reference_only,
+                root,
             } => {
-                let found = self.read_shape(expr, negated, forced, reference_only, work)?;
-                if let Some(to) = found {
+                let reached =
+                    self.read_shape(expr, context, (reference_only, root), work, found)?;
+                if let (Some(from), Some(to)) = (from, reached) {
                     work.step()?;
-                    let found = Dependency {
+                    let dependency = Dependency {
                         from,
                         to,
-                        negated: negated || forced,
+                        negated: context.whole.negated || context.whole.forced,
                         reference_only,
                     };
-                    if !dependencies.contains(&found) {
-                        work.enter::<Dependency>(dependencies.len())?;
-                        dependencies.insert(found);
+                    if !found.dependencies.contains(&dependency) {
+                        work.enter::<Dependency>(found.dependencies.len())?;
+                        found.dependencies.insert(dependency);
                     }
                 }
                 Ok(())
             }
-            Frame::Triple {
-                triple,
-                owner,
-                negated,
-                forced,
-            } => self.read_triple(triple, owner, negated, forced, work, errors),
+            Frame::Triple { triple, context } => self.read_triple(triple, context, work, found),
         }
     }
 
-    /// Queues the parts of a shape expression and returns the shape it refers
-    /// to, if it is a reference.
+    /// Queues the parts of a shape expression, records each step it makes to
+    /// another shape expression, and returns the declared shape it refers to,
+    /// if it is a reference. `flags` holds whether no triple constraint lies
+    /// above the expression, and whether it is the root of its walk.
     fn read_shape(
         &mut self,
         expr: ExprId,
-        negated: bool,
-        forced: bool,
-        reference_only: bool,
+        context: Context,
+        flags: (bool, bool),
         work: &mut Work<'_>,
+        found: &mut Found,
     ) -> Result<Option<ShapeId>, Refusal> {
+        let (reference_only, root) = flags;
         let schema = self.schema;
-        let shape = |expr| Frame::Shape {
+        let shape = |expr, context| Frame::Shape {
             expr,
-            negated,
-            forced,
+            context,
             reference_only,
+            root: false,
         };
+        let local = context.local.negated || context.local.forced;
         match schema.exprs.get(expr.0) {
             Some(ShapeExpr::And(parts) | ShapeExpr::Or(parts)) => {
                 for &part in parts {
-                    self.visit(shape(part), work)?;
+                    self.visit(shape(part, context), work)?;
                 }
             }
-            Some(&ShapeExpr::Not(part)) => self.visit(
-                Frame::Shape {
-                    expr: part,
-                    negated: !negated,
-                    forced,
-                    reference_only,
-                },
-                work,
-            )?,
-            Some(&ShapeExpr::Ref(to)) => return Ok(Some(to)),
-            Some(ShapeExpr::Shape(shape)) => {
-                if let Some(triple) = shape.expression {
-                    let frame = Frame::Triple {
-                        triple,
-                        owner: expr,
-                        negated,
-                        forced,
+            Some(&ShapeExpr::Not(part)) => {
+                let context = Context {
+                    whole: Mark {
+                        negated: !context.whole.negated,
+                        ..context.whole
+                    },
+                    local: Mark {
+                        negated: !context.local.negated,
+                        ..context.local
+                    },
+                    ..context
+                };
+                self.visit(shape(part, context), work)?;
+            }
+            Some(&ShapeExpr::Ref(to)) => {
+                if let Some(target) = definition_expr(schema, to) {
+                    let edge = Edge {
+                        from: context.owner,
+                        to: target,
+                        negated: local,
+                        via: context.via,
+                        reference: Some(to),
                     };
-                    self.visit(frame, work)?;
+                    record(work, &mut found.edges, edge)?;
+                }
+                return Ok(Some(to));
+            }
+            Some(ShapeExpr::Shape(shape_expr)) => {
+                // The root of a walk is the shape itself, not a step to it.
+                if !root {
+                    let edge = Edge {
+                        from: context.owner,
+                        to: expr,
+                        negated: local,
+                        via: context.via,
+                        reference: None,
+                    };
+                    record(work, &mut found.edges, edge)?;
+                }
+                if let Some(triple) = shape_expr.expression {
+                    let body = Context {
+                        owner: expr,
+                        local: Mark {
+                            negated: false,
+                            forced: false,
+                        },
+                        via: None,
+                        ..context
+                    };
+                    self.visit(
+                        Frame::Triple {
+                            triple,
+                            context: body,
+                        },
+                        work,
+                    )?;
                 }
             }
             Some(ShapeExpr::Node(_)) | None => {}
@@ -379,19 +627,12 @@ impl Walk<'_, '_> {
     fn read_triple(
         &mut self,
         triple: TripleId,
-        owner: ExprId,
-        negated: bool,
-        forced: bool,
+        context: Context,
         work: &mut Work<'_>,
-        errors: &mut BTreeSet<StructureError>,
+        found: &mut Found,
     ) -> Result<(), Refusal> {
         let schema = self.schema;
-        let part = |triple| Frame::Triple {
-            triple,
-            owner,
-            negated,
-            forced,
-        };
+        let part = |triple| Frame::Triple { triple, context };
         match schema.triples.get(triple.0).map(|(_, triple)| triple) {
             Some(TripleExpr::EachOf { parts, .. } | TripleExpr::OneOf { parts, .. }) => {
                 for &triple in parts {
@@ -402,9 +643,23 @@ impl Walk<'_, '_> {
                 self.visit(part(inner), work)?;
             }
             Some(TripleExpr::Include(label)) => match self.labels.get(&**label) {
-                Some(&triple) => self.visit(part(triple), work)?,
+                Some(&target) => {
+                    let included = Context {
+                        via: Some(target),
+                        ..context
+                    };
+                    self.visit(
+                        Frame::Triple {
+                            triple: target,
+                            context: included,
+                        },
+                        work,
+                    )?;
+                }
                 None => {
-                    errors.insert(StructureError::UndefinedInclusion(label.clone()));
+                    found
+                        .errors
+                        .insert(StructureError::UndefinedInclusion(label.clone()));
                 }
             },
             Some(TripleExpr::Constraint {
@@ -412,19 +667,30 @@ impl Walk<'_, '_> {
                 value: Some(value),
                 ..
             }) => {
-                let extra = match schema.exprs.get(owner.0) {
+                let extra = match schema.exprs.get(context.owner.0) {
                     Some(ShapeExpr::Shape(shape)) => {
                         work.steps(shape.extra.len())?;
                         shape.extra.contains(predicate)
                     }
                     _ => false,
                 };
+                let under = Context {
+                    whole: Mark {
+                        forced: context.whole.forced || extra,
+                        ..context.whole
+                    },
+                    local: Mark {
+                        forced: context.local.forced || extra,
+                        ..context.local
+                    },
+                    ..context
+                };
                 self.visit(
                     Frame::Shape {
                         expr: *value,
-                        negated,
-                        forced: forced || extra,
+                        context: under,
                         reference_only: false,
+                        root: false,
                     },
                     work,
                 )?;

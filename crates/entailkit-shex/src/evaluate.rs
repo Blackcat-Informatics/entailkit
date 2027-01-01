@@ -4,16 +4,18 @@
 //! Validation of nodes against the shapes of a plan.
 //!
 //! The evaluation of nested shapes keeps its own list of frames, so the depth
-//! of a schema or of a graph takes no host stack. A shape that is met again
-//! at the node where it is being checked is assumed to hold there.
+//! of a schema or of a graph takes no host stack. A shape expression that is
+//! met again at the node where it is being checked is assumed to hold there.
+//! Such a shape is a declared shape, or a shape expression on a cycle of
+//! references and nested shapes, so that every cycle of checks has a state.
 //!
-//! Admission refuses a negated reference within a cycle, so an assumption can
-//! only help what rests on it. A failure is therefore final. A success that
-//! rests on a check under way is itself assumed until that check ends. It
-//! becomes final with the success of the first check of its cycle, and is
-//! forgotten when a check that it may rest on fails. Each check of a shape at
-//! a node thus ends in a final result or waits for one, and a cycle is not
-//! walked once for each path through it.
+//! Admission refuses a negated reference or constraint within a cycle, so an
+//! assumption can only help what rests on it. A failure is therefore final. A
+//! success that rests on a check under way is itself assumed until that check
+//! ends. It becomes final with the success of the first check of its cycle,
+//! and is forgotten when a check that it may rest on fails. Each check of a
+//! shape at a node thus ends in a final result or waits for one, and a cycle
+//! is not walked once for each path through it.
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
@@ -119,9 +121,9 @@ enum Frame<'p> {
     /// The parts that follow, and the reasons gathered before the first.
     Or(NodeId, &'p [ExprId], usize),
     Not(ExprId),
-    /// A shape at a node, with its number and the lowest number that the
-    /// frame below relies on.
-    Shape(NodeId, ShapeId, usize, usize),
+    /// A shape expression at a node, with its number and the lowest number
+    /// that the frame below relies on.
+    Checked(NodeId, ExprId, usize, usize),
     /// The last of the neighbourhoods under way.
     Match,
 }
@@ -256,7 +258,7 @@ struct Evaluation<'p, 'g, 'm> {
     /// Their numbers follow those of the graph. A node keeps its number for the
     /// whole call, so its settled checks serve when it is named again.
     absent: Terms<'g>,
-    states: BTreeMap<(NodeId, ShapeId), State>,
+    states: BTreeMap<(NodeId, ExprId), State>,
     /// The most states held at one time.
     states_held: usize,
     /// How many checks of a shape began.
@@ -264,7 +266,7 @@ struct Evaluation<'p, 'g, 'm> {
     /// The lowest number that the shape being checked relies on.
     low: usize,
     /// The shapes that hold on an assumption, by the end of their checks.
-    assumed: Vec<(NodeId, ShapeId, usize)>,
+    assumed: Vec<(NodeId, ExprId, usize)>,
     frames: Vec<Frame<'p>>,
     gathered: Vec<ReasonId>,
     matchings: Vec<Matching<'p>>,
@@ -440,6 +442,7 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
                 };
                 self.fail(reason).map(|reason| Some(Err(reason)))
             }
+            Some(ShapeExpr::Shape(_)) if self.plan.cyclic(expr) => self.check(node, expr),
             Some(ShapeExpr::Shape(shape)) => self.gather(node, expr, shape.closed),
             None => Err(Fault::Invariant),
         }
@@ -470,8 +473,8 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
                     .map(|reason| Some(Err(reason))),
                 Err(_) => Ok(Some(Ok(()))),
             },
-            Frame::Shape(node, shape, number, below) => {
-                self.settle((node, shape, number), below, outcome)?;
+            Frame::Checked(node, expr, number, below) => {
+                self.settle((node, expr, number), below, outcome)?;
                 Ok(Some(outcome))
             }
             Frame::Match => self.value(outcome),
@@ -490,10 +493,19 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
         self.fail(Reason::Alternatives(parts))
     }
 
-    /// Begins the check of a declared shape at a node, unless its result is
-    /// known or it is already under way.
+    /// Begins the check of a declared shape at a node. See [`Self::check`].
     fn shape(&mut self, node: NodeId, shape: ShapeId) -> Result<Option<Outcome>, Fault> {
-        match self.states.get(&(node, shape)) {
+        let Some(&Definition::Expr(expr)) = self.schema.definitions.get(shape.0) else {
+            // Admission refuses a shape without a definition.
+            return Err(Fault::Invariant);
+        };
+        self.check(node, expr)
+    }
+
+    /// Begins the check of a shape expression at a node, unless its result is
+    /// known or it is already under way.
+    fn check(&mut self, node: NodeId, expr: ExprId) -> Result<Option<Outcome>, Fault> {
+        match self.states.get(&(node, expr)) {
             Some(&State::Settled(outcome)) => return Ok(Some(outcome)),
             Some(&State::Assumed(number)) => {
                 self.low = self.low.min(number);
@@ -501,45 +513,51 @@ impl<'p, 'g> Evaluation<'p, 'g, '_> {
             }
             None => {}
         }
-        let Some(&Definition::Expr(expr)) = self.schema.definitions.get(shape.0) else {
-            // Admission refuses a shape without a definition.
-            return Err(Fault::Invariant);
-        };
         if self.states.len() >= self.states_held {
             let held = self.states_held;
-            self.work.enter::<((NodeId, ShapeId), State)>(held)?;
+            self.work.enter::<((NodeId, ExprId), State)>(held)?;
             self.states_held = held.saturating_add(1);
         }
         let number = self.begun;
         self.begun += 1;
-        self.states.insert((node, shape), State::Assumed(number));
+        self.states.insert((node, expr), State::Assumed(number));
         let below = core::mem::replace(&mut self.low, usize::MAX);
-        self.wait(Frame::Shape(node, shape, number, below), node, expr)
+        let frame = Frame::Checked(node, expr, number, below);
+        let schema = self.schema;
+        match schema.exprs.get(expr.0) {
+            // The neighbourhood of a shape expression is gathered here, not by
+            // `expr`, which would begin this check again.
+            Some(ShapeExpr::Shape(shape)) => {
+                self.work.push(&mut self.frames, frame)?;
+                self.gather(node, expr, shape.closed)
+            }
+            _ => self.wait(frame, node, expr),
+        }
     }
 
-    /// Ends the check of a declared shape. The checks that began after it and
-    /// are only assumed end their list, and share in its result.
+    /// Ends the check of a shape expression. The checks that began after it
+    /// and are only assumed end their list, and share in its result.
     fn settle(
         &mut self,
-        (node, shape, number): (NodeId, ShapeId, usize),
+        (node, expr, number): (NodeId, ExprId, usize),
         below: usize,
         outcome: Outcome,
     ) -> Result<(), Fault> {
         let low = core::mem::replace(&mut self.low, below);
         if outcome.is_ok() && low < number {
-            self.work.push(&mut self.assumed, (node, shape, number))?;
+            self.work.push(&mut self.assumed, (node, expr, number))?;
             self.low = below.min(low);
             return Ok(());
         }
-        while let Some((node, shape, _)) = self.assumed.pop_if(|(_, _, later)| *later > number) {
+        while let Some((node, expr, _)) = self.assumed.pop_if(|(_, _, later)| *later > number) {
             self.work.step()?;
             if outcome.is_ok() {
-                self.states.insert((node, shape), State::Settled(Ok(())));
+                self.states.insert((node, expr), State::Settled(Ok(())));
             } else {
-                self.states.remove(&(node, shape));
+                self.states.remove(&(node, expr));
             }
         }
-        self.states.insert((node, shape), State::Settled(outcome));
+        self.states.insert((node, expr), State::Settled(outcome));
         Ok(())
     }
 

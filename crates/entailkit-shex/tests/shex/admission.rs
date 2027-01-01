@@ -12,7 +12,9 @@ use entailkit_shex::{
     ShapeExpr, ShapeId, Space, StructureError, TripleExpr, TripleId,
 };
 
-use super::support::{action, admitted, anything, arc, bounded, directed, each, shape};
+use super::support::{
+    action, admitted, anything, arc, bounded, directed, each, nested_inclusion, shape,
+};
 
 #[cfg(test)]
 fn violations(schema: &Schema) -> Vec<StructureError> {
@@ -333,6 +335,174 @@ fn a_repeated_constraint_keeps_its_dependency_and_refuses_an_empty_range() {
     assert_eq!(
         violations(&builder.finish()),
         [StructureError::NegatedCycle("s".into())]
+    );
+}
+
+#[test]
+fn a_negated_or_extra_nested_cycle_through_an_inclusion_is_refused_by_name() {
+    // A cycle that a negation or an `EXTRA` predicate reaches has no result
+    // that a monotone reading fixes, so the inclusion is named.
+    let refused = [StructureError::NegatedInclusionCycle("t".into())];
+    assert_eq!(violations(&nested_inclusion(1, &[])), refused);
+    assert_eq!(violations(&nested_inclusion(0, &["p"])), refused);
+}
+
+#[test]
+fn a_nested_cycle_through_an_inclusion_is_admitted_without_a_negation() {
+    assert!(admitted(&nested_inclusion(0, &[])).is_ok());
+    // Two negations on one step are monotone, as for a declared reference.
+    assert!(admitted(&nested_inclusion(2, &[])).is_ok());
+}
+
+#[test]
+fn a_negated_nested_shape_that_refers_back_is_refused() {
+    // `d` negates a nested shape whose inclusion reaches a constraint that
+    // refers back to `d` under a second negation. The nested edge and the
+    // reference lie on one cycle, so the negation is not stratified.
+    let mut builder = Schema::builder();
+    let d = builder.declare("d").unwrap();
+    let inclusion = builder
+        .triple(None, TripleExpr::Include("t".into()))
+        .unwrap();
+    let nested = shape(&mut builder, &[], inclusion);
+    let p = arc(&mut builder, "p", Some(nested));
+    let back = reference(&mut builder, d);
+    let back = builder.expr(ShapeExpr::Not(back)).unwrap();
+    let r = arc(&mut builder, "r", Some(back));
+    let group = builder
+        .triple(
+            Some("t"),
+            TripleExpr::EachOf {
+                parts: [p, r].into(),
+                actions: Box::default(),
+            },
+        )
+        .unwrap();
+    let inner = shape(&mut builder, &[], group);
+    let negated = builder.expr(ShapeExpr::Not(inner)).unwrap();
+    let value = anything(&mut builder);
+    let z = arc(&mut builder, "z", Some(value));
+    let other = shape(&mut builder, &[], z);
+    let definition = builder
+        .expr(ShapeExpr::And([negated, other].into()))
+        .unwrap();
+    builder.define(d, definition).unwrap();
+    // The nested negation and the reference lie on one cycle, which crosses
+    // the inclusion of `t` as well.
+    assert_eq!(
+        violations(&builder.finish()),
+        [
+            StructureError::NegatedCycle("d".into()),
+            StructureError::NegatedInclusionCycle("t".into()),
+        ]
+    );
+}
+
+/// The constraint of `predicate` to `value`, with a label.
+#[cfg(test)]
+fn labelled(builder: &mut Builder, label: &str, predicate: &str, value: ExprId) -> TripleId {
+    let constraint = TripleExpr::Constraint {
+        inverse: false,
+        predicate: predicate.into(),
+        value: Some(value),
+        actions: Box::default(),
+    };
+    builder.triple(Some(label), constraint).unwrap()
+}
+
+#[cfg(test)]
+fn include(builder: &mut Builder, label: &str) -> TripleId {
+    builder
+        .triple(None, TripleExpr::Include(label.into()))
+        .unwrap()
+}
+
+#[test]
+fn a_negated_nested_shape_on_a_cycle_through_a_reference_names_the_inclusion() {
+    // `a { :p NOT { &f } }` where `f` is `:q @a`: the cycle from `a` through
+    // the negated nested shape crosses the inclusion of `f`.
+    let mut builder = Schema::builder();
+    let a = builder.declare("a").unwrap();
+    let back = reference(&mut builder, a);
+    labelled(&mut builder, "f", "q", back);
+    let inclusion = include(&mut builder, "f");
+    let nested = shape(&mut builder, &[], inclusion);
+    let negated = builder.expr(ShapeExpr::Not(nested)).unwrap();
+    let p = arc(&mut builder, "p", Some(negated));
+    let definition = shape(&mut builder, &[], p);
+    builder.define(a, definition).unwrap();
+    assert_eq!(
+        violations(&builder.finish()),
+        [
+            StructureError::NegatedCycle("a".into()),
+            StructureError::NegatedInclusionCycle("f".into()),
+        ]
+    );
+}
+
+#[test]
+fn a_negated_step_names_an_inclusion_of_its_cycle_and_not_one_that_leaves_it() {
+    // `s { $t :p { :q NOT { &u ; &t } } }` where `u` is `:r { :z . }`. The
+    // negated step crosses no inclusion itself. That of `t` closes its cycle,
+    // and that of `u` starts on the cycle and leaves it.
+    let mut builder = Schema::builder();
+    let s = builder.declare("s").unwrap();
+    let z = arc(&mut builder, "z", None);
+    let leaf = shape(&mut builder, &[], z);
+    labelled(&mut builder, "u", "r", leaf);
+    let leaving = include(&mut builder, "u");
+    let closing = include(&mut builder, "t");
+    let both = each(&mut builder, &[leaving, closing]);
+    let inner = shape(&mut builder, &[], both);
+    let negated = builder.expr(ShapeExpr::Not(inner)).unwrap();
+    let q = arc(&mut builder, "q", Some(negated));
+    let outer = shape(&mut builder, &[], q);
+    let t = labelled(&mut builder, "t", "p", outer);
+    let definition = shape(&mut builder, &[], t);
+    builder.define(s, definition).unwrap();
+    assert_eq!(
+        violations(&builder.finish()),
+        [StructureError::NegatedInclusionCycle("t".into())]
+    );
+}
+
+#[test]
+fn a_negated_nested_cycle_that_only_the_start_expression_reaches_is_refused() {
+    // The start expression is `{ $t :p NOT { &t } }`, and no shape is declared.
+    let mut builder = Schema::builder();
+    let inclusion = include(&mut builder, "t");
+    let nested = shape(&mut builder, &[], inclusion);
+    let negated = builder.expr(ShapeExpr::Not(nested)).unwrap();
+    let t = labelled(&mut builder, "t", "p", negated);
+    let start = shape(&mut builder, &[], t);
+    builder.start(start).unwrap();
+    assert_eq!(
+        violations(&builder.finish()),
+        [StructureError::NegatedInclusionCycle("t".into())]
+    );
+}
+
+#[test]
+fn a_negated_cycle_beside_an_inclusion_names_the_declared_shape_alone() {
+    // `d { :p NOT { :q @d } ; &t }` where `t` is `:r { :z . }`: no inclusion
+    // lies on the cycle.
+    let mut builder = Schema::builder();
+    let d = builder.declare("d").unwrap();
+    let z = arc(&mut builder, "z", None);
+    let leaf = shape(&mut builder, &[], z);
+    labelled(&mut builder, "t", "r", leaf);
+    let beside = include(&mut builder, "t");
+    let back = reference(&mut builder, d);
+    let q = arc(&mut builder, "q", Some(back));
+    let nested = shape(&mut builder, &[], q);
+    let negated = builder.expr(ShapeExpr::Not(nested)).unwrap();
+    let p = arc(&mut builder, "p", Some(negated));
+    let both = each(&mut builder, &[p, beside]);
+    let definition = shape(&mut builder, &[], both);
+    builder.define(d, definition).unwrap();
+    assert_eq!(
+        violations(&builder.finish()),
+        [StructureError::NegatedCycle("d".into())]
     );
 }
 
